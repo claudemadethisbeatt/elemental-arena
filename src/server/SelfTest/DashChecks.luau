@@ -557,7 +557,7 @@ local tests: { Fixture.Test } = {
 			}
 			local alongs: { number } = {}
 			local lines: { string } = {}
-			local invalid = 0
+			local notStanding, refused = 0, 0
 			for run = 1, VARIABILITY_RUNS do
 				local direction = directions[(run - 1) % #directions + 1]
 				character:PivotTo(home)
@@ -589,6 +589,8 @@ local tests: { Fixture.Test } = {
 				local watch = character:GetAttributeChangedSignal("CombatState"):Connect(function()
 					if character:GetAttribute("CombatState") ~= "Dashing" and dashTo == nil then
 						dashTo = os.clock()
+						-- Where the character was when the server ended the dash, not a frame later.
+						atEnd = flat(root.Position - start):Dot(direction.unit)
 					end
 				end)
 				ctx.track(watch)
@@ -607,32 +609,31 @@ local tests: { Fixture.Test } = {
 					if onset == nil and flat(root.AssemblyLinearVelocity).Magnitude > 5 then
 						onset = now - t0
 					end
-					if dashTo ~= nil and atEnd == nil and now >= dashTo then
-						atEnd = flat(position - start):Dot(direction.unit)
-					end
 					previous, previousAt = position, now
 				end
 				added:Disconnect()
 				removed:Disconnect()
 				watch:Disconnect()
 				local along = flat(root.Position - start):Dot(direction.unit)
-				if started ~= true or not ready then
-					invalid += 1
+				if not ready then
+					notStanding += 1
+				elseif started ~= true then
+					refused += 1
 				else
 					table.insert(alongs, along)
 				end
 				table.insert(
 					lines,
 					string.format(
-						"%2d %s: along %.1f (at the dash end %s, integral of speed %.1f); constraint lived %s, target peak %.0f and %.0f at its end; movement seen %s after the request; biggest step in one frame %.1f; owner %s; started %s ready %s",
+						"%2d %s: along %.1f (at the dash end %s, integral of speed %.1f); constraint lived %s, target peak %s and %s in the last sample before it went; movement seen %s after the request; biggest step in one frame %.1f; owner %s; started %s ready %s",
 						run,
 						direction.label,
 						along,
 						if atEnd then string.format("%.1f", atEnd) else "?",
 						integral,
 						if born and died then string.format("%.3f s", died - born) else "?",
-						target,
-						lastTarget,
+						if target > 0 then string.format("%.0f", target) else "?",
+						if target > 0 then string.format("%.0f", lastTarget) else "?",
 						if onset then string.format("+%.2f s", onset) else "never",
 						jump,
 						if owner then "client" else "server",
@@ -642,25 +643,49 @@ local tests: { Fixture.Test } = {
 				)
 				task.wait(DASH_COOLDOWN_WAIT)
 			end
+			if #alongs == 0 then
+				ctx.inconclusive(
+					"samples_valid",
+					string.format(
+						"no dash started on a standing character (%d not standing, %d refused)",
+						notStanding,
+						refused
+					)
+				)
+				return
+			end
 			local low, high, sum = math.huge, -math.huge, 0
 			for _, value in alongs do
 				low, high, sum = math.min(low, value), math.max(high, value), sum + value
 			end
-			local mean = if #alongs > 0 then sum / #alongs else 0
+			local mean = sum / #alongs
 			local variance = 0
 			for _, value in alongs do
 				variance += (value - mean) ^ 2
 			end
 			local spread = if #alongs > 1 then math.sqrt(variance / (#alongs - 1)) else 0
-			ctx.check(
-				"samples_valid",
-				invalid == 0,
-				string.format(
-					"%d of %d dashes started on a standing character",
-					VARIABILITY_RUNS - invalid,
-					VARIABILITY_RUNS
+			if refused > 0 then
+				ctx.check(
+					"samples_valid",
+					false,
+					string.format("%d dashes were refused on a standing character", refused)
 				)
-			)
+			elseif notStanding > 0 then
+				ctx.inconclusive(
+					"samples_valid",
+					string.format(
+						"%d of %d dashes were skipped: the character was not standing (the rest are reported)",
+						notStanding,
+						VARIABILITY_RUNS
+					)
+				)
+			else
+				ctx.check(
+					"samples_valid",
+					true,
+					string.format("%d dashes, all on a standing character", VARIABILITY_RUNS)
+				)
+			end
 			ctx.check(
 				"report",
 				true,

@@ -48,6 +48,14 @@ exactly and report what they ask for. Step 5 is new and short:
    character (state changes only; there is no animation or sound yet).
 3. Swap the roles (drive client 2, look at client 1) once.
 
+**Distance variation (step 1b, new).** After step 1 run once the numbers-only diagnostic, in the same session:
+
+```lua
+game.ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S10-1v" }, verbose = true })
+```
+
+It dashes 12 times on the flat floor and prints, per dash, what could make the distance differ: the distance at the end of the dash and at the end of the window, the constraint's life on the server, its target speed, when the server first saw movement, the biggest one-frame step, and who owns the character's physics. Send the whole Output.
+
 **Feel notes (step 6).** One line each: dash distance (too far, too short, right), dash speed, dash
 cooldown (1.2 s), combo pace, block responsiveness, anything you tried to do that the game would not let you
 do, anything that flung or stuck a character. These are playtest findings (T1.10): they are recorded, and
@@ -69,7 +77,7 @@ State on 2026-12-19: every PR below is open, mergeable, and has a passing `check
 |---|---|---|---|---|
 | #7 | T1.2 input system (base `main`) | unit tests, Codex review gate passed | S8: conditional pass | S8-R1 to R5 (client-side input checks), movement replication |
 | #8 | T1.3 light combo | unit tests, Codex gate passed; harness S9-1 to S9-4f passed in Studio | developer-reported harness runs | S9-5 is not observable in Studio (code review only) |
-| #9 | T1.4 directional dash | unit tests, Codex gate passed | harness S10-2, S10-3, S10-3b, S10-4, S10-4d, S10-4w, S10-4e passed | **S10-1 not yet passed** (reworked, rerun pending); **S10-5 and S10-6 manual, not run** |
+| #9 | T1.4 directional dash | unit tests, Codex gate passed | harness S10-2, S10-3, S10-3b, S10-4, S10-4d, S10-4w, S10-4e passed; S10-1 starts are now valid (grounded, still, flat) and 4 of 5 distances pass | **S10-1 one case failed on distance** (positive X, 10.7 against a minimum of 11), and free-dash distances vary from 10.3 to 17.0 studs in the same place; a repeated-sample diagnostic (S10-1v) is waiting to run; **S10-5 and S10-6 manual, not run** |
 | #10 | T1.5 blocking | unit tests, Codex gate passed; harness S11-1 to S11-4f passed | developer-reported harness runs | **S11-5 manual, not run** |
 | #11 | overnight docs, checklists | docs only | none needed | none |
 | #20 | T1.11 harness **and the dash force-bound fix** (`Dash.maxForce` in `Server/Movement`, found by the harness) | unit tests, Codex review (rounds 1 to 9) | Studio runs, see TASKS T1.11 | S10-1 rerun |
@@ -79,10 +87,10 @@ version with the weak force bound (wall-shortened dashes barely move) on `main`.
 batch, not as optional test tooling.
 
 **Not part of this batch:** Developer 2's PRs (#2, #12 to #16, #18), which are theirs and need their own
-review and approval, and #19 (the T1.0 decision sheet, docs only).
+review and approval, and #19 (the T1.0 decision sheet, docs only). PR #18 (HUD, `af20cb9`): Developer 2's human Studio checks passed (reported); Codex review found 2 medium and 2 low findings in the stock-health-bar restore and the width scale, posted on the PR; mobile layout is not verified. It is independent of the stack and does not block it.
 
 **Recommended conditions before asking for the merge authorization:**
-1. S10-1 passes on its flat floor (section 1, step 1).
+1. S10-1 passes on its flat floor (section 1, step 1), **or a developer decides how much distance variation a dash may have after reading the S10-1v numbers** (the 11 to 17 window is a Temporary agent default, not a confirmed design value).
 2. S10-5, S10-6 and S11-5 reported (section 1).
 3. S8-R1 to R5 reported, or explicitly waived by a developer with the reason written in TASKS.
 4. One decision on the open nit: the stale header comment in `src/server/Combat.luau` (comment only).
@@ -147,13 +155,13 @@ Agreed on PR #18 (Developer 2, 2026-12-19) and recorded here:
 
 | Piece | Owner | State |
 |---|---|---|
-| `src/client/Hud/` (2D health and state HUD, later cooldowns, element badge, target numbers) | Developer 2 | PR #18, commit `af20cb9` answers the review: retry and restore of the stock health bar, width-clamped scale, `PlayerRemoving` cleanup. **Not yet re-reviewed by the agents.** |
+| `src/client/Hud/` (2D health and state HUD, later cooldowns, element badge, target numbers) | Developer 2 | PR #18, commit `af20cb9`: Developer 2's Studio checks passed; independent review done, changes requested (2 medium, 2 low), mobile layout still unverified |
 | `src/client/Feedback/` (3D character hit flash from `CombatHealth` drops; no 2D elements, no remotes, no Config, no contract change) | Developer 1 | **Not started**: proposed as a small task after the batch merge, as presentation only |
 | Wiring `HudController.start()` into `src/client/init.client.luau` | Developer 1, one line | after PR #7 is merged (it takes no arguments, does not yield, is safe to call once) |
 | `docs/HUD_SPEC.md` (D2-05) | Developer 2 | PR #15, changes requested earlier, not yet reviewed again |
 
 Order of work, none of it before the batch is authorized:
-1. Re-review PR #18 at `af20cb9` (Codex plus agent read). If it passes, it is ready for a human to merge.
+1. PR #18 at `af20cb9`: reviewed, findings posted. When Developer 2 answers them and the mobile layout is checked, it is ready for a human to merge.
 2. After #7 is merged: the `init.client.luau` wiring line (Developer 1), in its own small PR.
 3. `src/client/Feedback/` (Developer 1): read `CombatHealth` on every character, flash for a bounded time,
    clean up every connection and instance when the character goes away. Unit-testable parts in `src/shared`

@@ -23,16 +23,24 @@ export type InputMap = {
 
 local DEVICES: { [string]: boolean } =
 	table.freeze({ Keyboard = true, Mouse = true, Gamepad = true })
+-- The client adapter reports these mouse inputs and no others, so a binding to another would never fire.
+-- Keyboard and Gamepad codes are Roblox KeyCode names: too many to list here, and an unknown one
+-- simply never matches.
+local MOUSE_CODES: { [string]: boolean } =
+	table.freeze({ MouseButton1 = true, MouseButton2 = true, MouseButton3 = true })
 
 local InputMap = {}
 
 -- Errors on a bad configuration (a programmer error), never on a player's input.
 function InputMap.new(config: InputConfig.InputConfig): InputMap
 	for action, requests in config.actions do
+		local sends = 0
 		for phase, request in requests :: { [string]: string } do
 			assert(phase == "press" or phase == "release", action .. ": unknown phase " .. phase)
 			assert(Contract.ACTIONS[request], action .. ": not a Contract action: " .. request)
+			sends += 1
 		end
+		assert(sends > 0, action .. ": sends no request on any phase")
 	end
 
 	local lookup: { [string]: string } = {}
@@ -46,6 +54,10 @@ function InputMap.new(config: InputConfig.InputConfig): InputMap
 			assert(
 				type(binding.code) == "string" and binding.code ~= "",
 				action .. ": binding code must be a non-empty string"
+			)
+			assert(
+				binding.device ~= "Mouse" or MOUSE_CODES[binding.code],
+				action .. ": not a supported mouse input: " .. binding.code
 			)
 			local key = binding.device .. ":" .. binding.code
 			assert(lookup[key] == nil, "two actions share one input: " .. key)

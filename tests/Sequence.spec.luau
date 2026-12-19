@@ -98,7 +98,9 @@ suite["a clock that goes backwards never opens a resync"] = function()
 	local gate = Sequence.new(RESYNC)
 	TestKit.truthy(gate.accept("a", 10, 100), "10 at t=100")
 	TestKit.falsy(gate.accept("a", 5, 0), "an earlier clock reading")
-	TestKit.falsy(gate.accept("a", 5, 129.9), "just before the resync")
+	-- An accepted request stamped earlier than the latest time seen must not pull the clock back.
+	TestKit.truthy(gate.accept("a", 11, 0), "11 is accepted even with an earlier clock reading")
+	TestKit.falsy(gate.accept("a", 5, 129.9), "just before the resync, counted from t=100")
 	TestKit.truthy(gate.accept("a", 5, 130), "the resync counts from the latest time seen")
 end
 

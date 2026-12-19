@@ -36,7 +36,7 @@ suite["every shipped semantic action sends a real Contract action"] = function()
 			end
 		end
 		TestKit.truthy(sent > 0, action .. " sends nothing")
-		TestKit.truthy(requests ~= nil, action)
+		TestKit.truthy(table.isfrozen(requests), action .. " requests")
 	end
 	TestKit.equal(map.requestFor("LightAttack", "press"), "LightAttack")
 end
@@ -142,6 +142,12 @@ suite["malformed configuration errors instead of silently misbehaving"] = functi
 	)
 	rejects({}, { Cheat = { press = "DealDamage" } }, "a request that is not in the Contract")
 	rejects({}, { LightAttack = { hold = "LightAttack" } }, "an unknown phase")
+	rejects({}, { LightAttack = {} }, "an action that sends nothing on any phase")
+	rejects(
+		{ LightAttack = { { device = "Mouse", code = "MouseButton4" } } },
+		{ LightAttack = { press = "LightAttack" } },
+		"a mouse input the client adapter never reports"
+	)
 end
 
 return suite

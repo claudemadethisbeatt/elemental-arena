@@ -93,7 +93,7 @@ A production experience is created later (before Phase 10), never by an agent.
 5. Not observable yet: bucket cleanup on leave (code review only).
 6. Branch dependence. The numbers in step 3 and 4 are those of `main` and `go/combat-core`, where no
    handler exists. From `go/input-system` on, a valid request reaches the `ActionRequest` handler
-   (T1.2), so `Unhandled` stays 0 and `Accepted` counts the valid ones. See S8-3 for those numbers.
+   (T1.2), so `Unhandled` stays 0 and `Accepted` counts the valid ones. See S8-4 for those numbers.
 
 ## S7. Combat core: health, death, respawn, leave (T1.1)
 
@@ -225,7 +225,8 @@ run. Use a fresh **Play** session for S7-1, and a 2-player local server for S7-2
 **S7-3. Unchanged by T1.1.**
 
 1. The network pipeline: repeat S6 steps 1 to 3. Expected `Invalid = 3`, `Unhandled = 2`, no
-   `Accepted`, no `Throttled`.
+   `Accepted`, no `Throttled`. **This is the expectation on `go/combat-core` and `main`, where no
+   handler is registered. On `go/input-system` and later, use S8-4 instead.**
 2. Sync boundaries: after `rojo serve` connects, `ServerScriptService.Server.Combat`,
    `ReplicatedStorage.Shared.Fighter` and `ReplicatedStorage.Shared.Config.Combat` appear and nothing in
    Workspace changes. `ServerStorage.CombatDebug` exists only while a Studio test is running.
@@ -241,29 +242,38 @@ is the `ActionRequest` handler: sequence gate, then the `LightAttack` executor. 
 counts outcomes as attributes on `ReplicatedStorage.Remotes.ActionRequest`: `Executed` (the action
 started), `Refused` (the fighter refused it: dead, wrong state, cooldown), `Stale` (the sequence gate
 dropped it), `NoExecutor` (valid, but nothing implements that action yet). `Accepted` still counts
-what passed the rate limit and the payload check, before the handler. Use a fresh **Play** for each of
-S8-1 to S8-3; paste each script whole.
+what passed the rate limit and the payload check, before the handler. Use a fresh **Play** for S8-1, S8-2
+and S8-4; S8-3 continues the session of S8-2 without restarting. Paste each script whole.
 
 **S8-1. Real input (Play).**
 
 1. Context **Client**. Paste and run:
    ```lua
    local player = game.Players.LocalPlayer
-   local t0 = os.clock()
+   local t0, lastStart
    local function watch(c)
    	c:GetAttributeChangedSignal("CombatState"):Connect(function()
-   		print(string.format("state %-10s at +%.2fs", c:GetAttribute("CombatState"), os.clock() - t0))
+   		local state = c:GetAttribute("CombatState")
+   		t0 = t0 or os.clock() -- the clock starts at the first Attacking
+   		local gap = ""
+   		if state == "Attacking" then
+   			gap = lastStart and string.format("  (%.2fs after the previous Attacking)", os.clock() - lastStart) or ""
+   			lastStart = os.clock()
+   		end
+   		print(string.format("state %-10s at +%.2fs%s", state, os.clock() - t0, gap))
    	end)
    end
    watch(player.Character)
    player.CharacterAdded:Connect(watch)
    print("watching; click the left mouse button in the 3D view once, then stop touching it")
    ```
-2. Click the left mouse button once in the 3D view (not on the Command Bar or any panel).
-   Expected: `Attacking` at about +0.00 s after the click, `Recovering` 0.30 s later, `Idle` 0.40 s after
-   that, so 0.70 s in all (each within about 0.2 s).
-3. Click as fast as you can for three seconds. Expected: the state cycles `Attacking`, `Recovering`,
-   `Idle` and starts again only when it is `Idle`; it never goes `Attacking` twice in a row.
+2. Click the left mouse button once in the 3D view (not on the Command Bar or any panel), whenever you
+   like. Expected: `Attacking` at +0.00 s (the clock starts at the first one), `Recovering` about 0.30 s
+   later, `Idle` about 0.40 s after that, so 0.70 s in all (each within about 0.2 s).
+3. Click as fast as you can for three seconds. Expected: each `Attacking` line says it came at least
+   0.65 s after the previous one (the cooldown is 0.70 s), and the state never goes `Attacking` twice in a
+   row without `Recovering` between. `Idle` may be skipped in this output: a click that lands right at the
+   end of the cooldown starts the next attack before `Idle` is published.
 4. Click on the Command Bar and press keys there. Expected: no `Attacking`.
 5. Failure: any red text; a click that never starts an attack; `Attacking` twice in a row; an attack
    from a click on a panel; a timing off by more than 0.3 s.
@@ -312,14 +322,17 @@ The server now remembers 1003. Your real client counter is still at 1, as if the
 2. Wait 35 seconds counting from the last line of S8-2, without clicking.
 3. Click once. Expected: an attack starts (`Executed` is 3), because 30 s passed without an accepted
    request and the baseline restarted from your counter. Clicks keep working afterwards.
+   If step 1 is done more than 30 s after S8-2 ended, it executes and the test is moot: do step 1 within
+   20 s of the last S8-2 line, or start S8-2 again.
 4. Failure: the click at step 3 still does nothing; the click at step 1 starts an attack (the gate
    is not working).
 
 **S8-4. Request pipeline counters on this branch (Play, fresh; replaces S6 steps 3 and 4 here).**
 
-1. Repeat S6 steps 1 and 2 (the five requests). Expected on the server: `Accepted = 2`,
+1. Repeat S6 steps 1 and 2 (the five requests); then wait 1 s so the rate-limit bucket refills (the five
+   requests all consume tokens, valid or not). Expected on the server: `Accepted = 2`,
    `Invalid = 3`, `NoExecutor = 2`, no `Unhandled`, no `Throttled`, no `Stale`.
-2. Repeat S6 step 4 (the 50-request loop). Expected: `Throttled` about 40, `Accepted` about 12,
+2. Repeat S6 step 4 (the 50-request loop) once. Expected: `Throttled` about 40, `Accepted` about 12,
    `NoExecutor` about 12. No red text.
 3. Why: both are `Dash` requests, which have no executor until T1.4; every request is new to the
    sequence gate because the numbers rise (1, 3, 11 to 60).

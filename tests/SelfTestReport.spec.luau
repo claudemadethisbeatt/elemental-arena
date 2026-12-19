@@ -110,7 +110,7 @@ suite["errors that name project scripts are project errors, others are for a hum
 		"shared module"
 	)
 	TestKit.falsy(Report.isProjectError("CommandBar:26: attempt to index nil"), "command bar")
-	TestKit.falsy(Report.isProjectError("Failed to load sound rbxassetid://203785492"), "engine")
+	TestKit.falsy(Report.isProjectError("Failed to load sound rbxassetid://0"), "engine")
 end
 
 return suite

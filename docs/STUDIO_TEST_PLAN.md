@@ -67,6 +67,7 @@ end of the run too.
 | `S9-1`, `S9-2`, `S9-3`, `S9-4` | S9-1 to S9-4 parts 1 to 5 |
 | `S9-4f` (destructive) | S9-4 part 6: the attacker leaves around the hit moment (the swing is timed by the measured kick latency; `leaves_before_hit` counts only if the removal came first, `hit_follows_removal_order` holds either way) |
 | `S10-1`, `S10-2`, `S10-3`, `S10-3b`, `S10-4`, `S10-4d` | S10-1 to S10-4 |
+| `S10-4w` | S10-4 part d with a wall 10 studs ahead, behind B: a dash shortened by the wall still stops at B and does not push it (new; the force bound differs from the dash's own speed only when a wall shortens it) |
 | `S10-4e` (destructive) | a player leaves in the middle of a dash (new) |
 | `S11-1`, `S11-2`, `S11-3`, `S11-4` | S11-1 to S11-4 |
 | `S11-4f` (destructive) | S11-4's second part: a player leaves while holding a block |
@@ -1305,7 +1306,10 @@ if b then
 	local rb = cb.HumanoidRootPart
 	local startA, startB = root.Position, rb.Position
 	local peakB, peakUp, peakSpin, rose = 0, 0, 0, 0
+	local closest, farthestB = math.huge, 0
 	local watch = game:GetService("RunService").Heartbeat:Connect(function()
+		closest = math.min(closest, (rb.Position - root.Position):Dot(forward))
+		farthestB = math.max(farthestB, flat(rb.Position - startB).Magnitude)
 		peakB = math.max(peakB, flat(rb.AssemblyLinearVelocity).Magnitude)
 		peakUp = math.max(peakUp, math.abs(rb.AssemblyLinearVelocity.Y))
 		peakSpin = math.max(peakSpin, rb.AssemblyAngularVelocity.Magnitude)
@@ -1317,6 +1321,8 @@ if b then
 	print(string.format("A moved %.1f, B moved %.1f", flat(root.Position - startA).Magnitude, flat(rb.Position - startB).Magnitude))
 	print(string.format("B throughout: peak horizontal %.0f, peak vertical %.0f, peak spin %.1f, rose %.1f", peakB, peakUp, peakSpin, rose))
 	print(string.format("B speed afterwards %.1f (expect under 5)", flat(rb.AssemblyLinearVelocity).Magnitude))
+	print(string.format("closest A got to B along the dash %.1f (expect 0.5 or more), B farthest from its place %.1f (expect under 2)", closest, farthestB))
+	print("A constraint gone", root:FindFirstChild("DashVelocity") == nil, "A speed afterwards", string.format("%.1f", flat(root.AssemblyLinearVelocity).Magnitude), "state", ca:GetAttribute("CombatState"), "dash direction", ca:GetAttribute("CombatDashDirection"))
 else
 	print("skipped: needs two players")
 end
@@ -1324,8 +1330,7 @@ print("S10-4 finished; check Output for red text")
 ```
 
 Expected: a, `dash true`, `stun true`, `moved` between 4 and 12, residual speed under 5, `constraint gone true`;
-b, `constraint gone true`; c, no red text; d, the dash is not refused and not shortened by the other
-player: it stops at B (DECISIONS D-020: a standard dash stops at fighters as at walls), A moved 2 studs or
+b, `constraint gone true`; c, no red text; d, the dash is not refused and it stops at B (DECISIONS D-020: a standard dash stops at fighters as at walls), A moved 2 studs or
 more and ends at least 0.5 studs behind B; B is not launched, dragged or displaced (ends under 2 studs from
 where it stood, peak horizontal under about 80, peak vertical under 25, peak spin under 20, `rose` under 3
 studs, speed afterwards under 5); A's constraint is gone and its speed afterwards under 5. The 2-stud limit

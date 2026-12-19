@@ -130,6 +130,136 @@ type WallCase = {
 	most: number,
 }
 
+-- S10-4d and S10-4w: a dash with another player in its way (DECISIONS D-020). With `wallDistance`, a wall
+-- stands that many studs ahead of A, behind B.
+local function obstructed(ctx: Fixture.Context, wallDistance: number?)
+	local a = ctx.players[1]
+	local _, root = standing(ctx, a)
+	local cb = ctx.fresh(ctx.players[2], false)
+	task.wait(1)
+	local forward = flat(root.CFrame.LookVector).Unit
+	cb:PivotTo(CFrame.new(root.Position + forward * 6))
+	task.wait(0.5)
+	local rb = ctx.root(cb)
+	local startA, startB = root.Position, rb.Position
+	if wallDistance ~= nil then
+		-- A wall behind B shortens the dash's planned distance, which is the case where the force
+		-- bound (Dash.maxForce) differs from the dash's own speed.
+		ctx.wall(
+			CFrame.lookAt(
+				startA + forward * (wallDistance + 0.5),
+				startA + forward * (wallDistance + 1.5)
+			),
+			Vector3.new(14, 12, 1)
+		)
+	end
+	-- Where B stands relative to A's dash line right now, not where it was put: it may have moved.
+	local facing = flat(root.CFrame.LookVector).Unit
+	local offset = startB - startA
+	local inPath = offset:Dot(facing)
+	local lateral = (flat(offset) - facing * inPath).Magnitude
+	local vertical = math.abs(offset.Y)
+	local onTheLine = inPath >= 4
+		and inPath <= 8
+		and lateral < 1.5
+		and vertical < 2.5
+		and facing:Dot(forward) > 0.999
+	local peakB, peakUp, peakSpin, rose = 0, 0, 0, 0
+	-- Through the whole dash, not only at the end: the closest A got to B (negative: it passed), and
+	-- the farthest B was from where it stood.
+	local closest, farthestB = math.huge, 0
+	ctx.track(RunService.Heartbeat:Connect(function()
+		closest = math.min(closest, (rb.Position - root.Position):Dot(forward))
+		farthestB = math.max(farthestB, flat(rb.Position - startB).Magnitude)
+		peakB = math.max(peakB, flat(rb.AssemblyLinearVelocity).Magnitude)
+		peakUp = math.max(peakUp, math.abs(rb.AssemblyLinearVelocity.Y))
+		peakSpin = math.max(peakSpin, rb.AssemblyAngularVelocity.Magnitude)
+		rose = math.max(rose, rb.Position.Y - startB.Y)
+	end))
+	local dashed = ctx.invoke("dash", a.Name)
+	task.wait(1.5)
+	local after = flat(rb.AssemblyLinearVelocity).Magnitude
+	local movedA = flat(root.Position - startA):Dot(forward)
+	local detail = string.format(
+		"dash %s; B stood %.1f studs ahead, %.1f to the side and %.1f higher or lower (needs 4 to 8, under 1.5 and under 2.5); A moved %.1f forward (stops at B), B moved %.1f (under 2); B peak horizontal %.0f (<80), vertical %.0f (<25), spin %.1f (<20), rose %.1f (<3), speed afterwards %.1f (<5)",
+		tostring(dashed),
+		inPath,
+		lateral,
+		vertical,
+		movedA,
+		flat(rb.Position - startB).Magnitude,
+		peakB,
+		peakUp,
+		peakSpin,
+		rose,
+		after
+	)
+	-- Design decision (Developer 1): a standard dash stops at other fighters, as it does at walls
+	-- (the engine's collision does it; there is no pass-through). So the dash must stop short of B,
+	-- and B must stay where it was: not launched, not dragged, not displaced.
+	local gap = closest
+	local displacedB = farthestB
+	local dashingNow = a.Character ~= nil and a.Character:GetAttribute("CombatState") == "Dashing"
+	if not onTheLine then
+		for _, id in
+			{
+				"dash_stops_at_fighter",
+				"fighter_not_displaced",
+				"other_player_not_launched",
+				"cleaned_up",
+			}
+		do
+			ctx.inconclusive(id, "B was not standing in the dash's path: " .. detail)
+		end
+	else
+		ctx.check(
+			"dash_stops_at_fighter",
+			dashed == true and movedA >= 2 and gap >= 0.5,
+			string.format(
+				"dash %s; A moved %.1f of the %.1f studs to B (needs 2 or more, and to stay at least 0.5 studs behind B the whole time: closest %.1f); an unobstructed dash goes 11 to 17",
+				tostring(dashed),
+				movedA,
+				inPath,
+				gap
+			)
+		)
+		ctx.check(
+			"fighter_not_displaced",
+			displacedB < MAX_DISPLACEMENT,
+			string.format(
+				"B was at most %.1f studs from where it stood (under %.1f)",
+				displacedB,
+				MAX_DISPLACEMENT
+			)
+		)
+		ctx.check(
+			"other_player_not_launched",
+			dashed == true
+				and peakB < 80
+				and peakUp < 25
+				and peakSpin < 20
+				and rose < 3
+				and after < 5,
+			detail
+		)
+		local residualA = flat(root.AssemblyLinearVelocity).Magnitude
+		ctx.check(
+			"cleaned_up",
+			root:FindFirstChild("DashVelocity") == nil
+				and not dashingNow
+				and a.Character ~= nil
+				and a.Character:GetAttribute("CombatDashDirection") == nil
+				and residualA < 5,
+			string.format(
+				"constraint gone %s, Dashing now %s, A's speed afterwards %.1f (<5)",
+				tostring(root:FindFirstChild("DashVelocity") == nil),
+				tostring(dashingNow),
+				residualA
+			)
+		)
+	end
+end
+
 local tests: { Fixture.Test } = {
 	{
 		id = "S10-1",
@@ -671,116 +801,15 @@ local tests: { Fixture.Test } = {
 		title = "A dash stops at another player standing in its way (two players)",
 		players = 2,
 		run = function(ctx: Fixture.Context)
-			local a = ctx.players[1]
-			local _, root = standing(ctx, a)
-			local cb = ctx.fresh(ctx.players[2], false)
-			task.wait(1)
-			local forward = flat(root.CFrame.LookVector).Unit
-			cb:PivotTo(CFrame.new(root.Position + forward * 6))
-			task.wait(0.5)
-			local rb = ctx.root(cb)
-			local startA, startB = root.Position, rb.Position
-			-- Where B stands relative to A's dash line right now, not where it was put: it may have moved.
-			local facing = flat(root.CFrame.LookVector).Unit
-			local offset = startB - startA
-			local inPath = offset:Dot(facing)
-			local lateral = (flat(offset) - facing * inPath).Magnitude
-			local vertical = math.abs(offset.Y)
-			local onTheLine = inPath >= 4
-				and inPath <= 8
-				and lateral < 1.5
-				and vertical < 2.5
-				and facing:Dot(forward) > 0.999
-			local peakB, peakUp, peakSpin, rose = 0, 0, 0, 0
-			ctx.track(RunService.Heartbeat:Connect(function()
-				peakB = math.max(peakB, flat(rb.AssemblyLinearVelocity).Magnitude)
-				peakUp = math.max(peakUp, math.abs(rb.AssemblyLinearVelocity.Y))
-				peakSpin = math.max(peakSpin, rb.AssemblyAngularVelocity.Magnitude)
-				rose = math.max(rose, rb.Position.Y - startB.Y)
-			end))
-			local dashed = ctx.invoke("dash", a.Name)
-			task.wait(1.5)
-			local after = flat(rb.AssemblyLinearVelocity).Magnitude
-			local movedA = flat(root.Position - startA):Dot(forward)
-			local detail = string.format(
-				"dash %s; B stood %.1f studs ahead, %.1f to the side and %.1f higher or lower (needs 4 to 8, under 1.5 and under 2.5); A moved %.1f forward (stops at B), B moved %.1f (under 2); B peak horizontal %.0f (<80), vertical %.0f (<25), spin %.1f (<20), rose %.1f (<3), speed afterwards %.1f (<5)",
-				tostring(dashed),
-				inPath,
-				lateral,
-				vertical,
-				movedA,
-				flat(rb.Position - startB).Magnitude,
-				peakB,
-				peakUp,
-				peakSpin,
-				rose,
-				after
-			)
-			-- Design decision (Developer 1): a standard dash stops at other fighters, as it does at walls
-			-- (the engine's collision does it; there is no pass-through). So the dash must stop short of B,
-			-- and B must stay where it was: not launched, not dragged, not displaced.
-			local gap = (rb.Position - root.Position):Dot(forward)
-			local displacedB = flat(rb.Position - startB).Magnitude
-			local dashingNow = a.Character ~= nil
-				and a.Character:GetAttribute("CombatState") == "Dashing"
-			if not onTheLine then
-				for _, id in
-					{
-						"dash_stops_at_fighter",
-						"fighter_not_displaced",
-						"other_player_not_launched",
-						"cleaned_up",
-					}
-				do
-					ctx.inconclusive(id, "B was not standing in the dash's path: " .. detail)
-				end
-			else
-				ctx.check(
-					"dash_stops_at_fighter",
-					dashed == true and movedA >= 2 and gap >= 0.5,
-					string.format(
-						"dash %s; A moved %.1f of the %.1f studs to B (needs 2 or more, and to end at least 0.5 studs behind B: %.1f); an unobstructed dash goes 11 to 17",
-						tostring(dashed),
-						movedA,
-						inPath,
-						gap
-					)
-				)
-				ctx.check(
-					"fighter_not_displaced",
-					displacedB < MAX_DISPLACEMENT,
-					string.format(
-						"B ended %.1f studs from where it stood (under %.1f)",
-						displacedB,
-						MAX_DISPLACEMENT
-					)
-				)
-				ctx.check(
-					"other_player_not_launched",
-					dashed == true
-						and peakB < 80
-						and peakUp < 25
-						and peakSpin < 20
-						and rose < 3
-						and after < 5,
-					detail
-				)
-				local residualA = flat(root.AssemblyLinearVelocity).Magnitude
-				ctx.check(
-					"cleaned_up",
-					root:FindFirstChild("DashVelocity") == nil
-						and not dashingNow
-						and a.Character ~= nil
-						and a.Character:GetAttribute("CombatDashDirection") == nil
-						and residualA < 5,
-					string.format(
-						"constraint gone %s, Dashing now %s, A's speed afterwards %.1f (<5)",
-						tostring(root:FindFirstChild("DashVelocity") == nil),
-						tostring(dashingNow),
-						residualA
-					)
-				)
-			end
+			obstructed(ctx, nil)
+		end,
+	},
+	{
+		id = "S10-4w",
+		title = "A dash shortened by a wall stops at a player in front of it (two players)",
+		players = 2,
+		run = function(ctx: Fixture.Context)
+			obstructed(ctx, 10)
 		end,
 	},
 	{
@@ -801,6 +830,12 @@ local tests: { Fixture.Test } = {
 					seen.to = now
 				end
 			end))
+			-- The character can go before the player does (and the server's cleanup stops the dash without
+			-- publishing a new state), so the earlier of the two is when the dash was cut.
+			local charGone: { at: number? } = { at = nil }
+			ctx.track(leaver.CharacterRemoving:Connect(function()
+				charGone.at = charGone.at or os.clock()
+			end))
 			-- Studio removes a kicked player about a second later (measured: +1.03 s), long after a 0.25 s
 			-- dash would be over. So the dash is started to cover the expected removal, in the middle of it.
 			local dash: { at: number?, ok: any } = { at = nil, ok = nil }
@@ -812,17 +847,18 @@ local tests: { Fixture.Test } = {
 			local removedAt = ctx.leave(leaver)
 			task.wait(1)
 			local started = dash.at
+			local goneAt = math.min(removedAt or math.huge, charGone.at or math.huge)
 			if removedAt == nil then
 				ctx.inconclusive(
 					"leaves_mid_dash",
 					"the server did not remove the kicked player in time: investigate the engine before blaming the project"
 				)
-			elseif started == nil or started > removedAt then
+			elseif started == nil or started >= goneAt then
 				ctx.inconclusive(
 					"leaves_mid_dash",
 					string.format(
 						"the dash was not requested before the player was removed (removed after %.2f s, kick latency %.2f s)",
-						removedAt - ctx.kickedAt(),
+						goneAt - ctx.kickedAt(),
 						ctx.kickLatency()
 					)
 				)
@@ -832,20 +868,20 @@ local tests: { Fixture.Test } = {
 					false,
 					"the dash was refused while the player was still there: " .. tostring(dash.ok)
 				)
-			elseif removedAt > started + DASH_WINDOW - 0.03 then
+			elseif goneAt > started + DASH_WINDOW - 0.03 then
 				ctx.inconclusive(
 					"leaves_mid_dash",
 					string.format(
 						"the player was removed %+.2f s after the start of a %.2f s dash, so after it or too near its end to be sure; the next run starts it by the measured latency (%.2f s)",
-						removedAt - started,
+						goneAt - started,
 						DASH_WINDOW,
 						ctx.kickLatency()
 					)
 				)
 			elseif
 				seen.from == nil
-				or seen.from >= removedAt
-				or (seen.to ~= nil and seen.to <= removedAt)
+				or seen.from >= goneAt
+				or (seen.to ~= nil and seen.to <= goneAt)
 			then
 				ctx.inconclusive(
 					"leaves_mid_dash",
@@ -853,7 +889,7 @@ local tests: { Fixture.Test } = {
 						"the dash was not in progress when the player was removed (Dashing seen: %s, ended %s)",
 						tostring(seen.from ~= nil),
 						if seen.to
-							then string.format("%.2f s before the removal", removedAt - seen.to)
+							then string.format("%.2f s before the removal", goneAt - seen.to)
 							else "never"
 					)
 				)

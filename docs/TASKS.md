@@ -88,6 +88,8 @@ reasonable first choice. These gaps must be closed before T1.0 can be marked Con
 7. **Numbers.** Health and melee damage are not defined, so every damage figure is relative. No Studio check of feel, readability or pacing has run.
 8. **Dependencies.** The draft assumes one element per player (Q-03) and the 120 x 120 arena of WP-A.
 
+A second review of the draft, against the combat systems built since (T1.1 on `main`, T1.2 to T1.5 on unmerged branches), and the list of decisions both developers must make, is in [DEVELOPER2_REVIEWS.md](DEVELOPER2_REVIEWS.md) section 3 and 4.
+
 ## Phase 1: Vertical slice (implementation sequence, not started)
 
 Do not start before T0.9, except T1.0 and WP-B (design documents) and WP-A under D-018 once its
@@ -96,7 +98,7 @@ awaiting human approval (Q-08).
 
 | ID | Task | Owner | Depends on | Acceptance (summary) | Status |
 |---|---|---|---|---|---|
-| T1.0 | Specify Steam's gameplay effect; pick the one Fire and one Water ability for Phase 1, with numbers (damage, cooldown, range, duration) | H (D2 drafts) | — | Spec in GAME_DESIGN.md, marked Confirmed by both developers | doing: Developer 2 pushed a Provisional WP-B draft on `dev2/steam-design` (commit `8f3e6fe`, no PR yet). Developer 1's agent reviewed it: see T1.0 review notes; not yet reviewed by Developer 1 or confirmed |
+| T1.0 | Specify Steam's gameplay effect; pick the one Fire and one Water ability for Phase 1, with numbers (damage, cooldown, range, duration) | H (D2 drafts) | — | Spec in GAME_DESIGN.md, marked Confirmed by both developers | doing: Developer 2 pushed a Provisional WP-B draft on `dev2/steam-design` (commit `8f3e6fe`, pull request #2, whose base must be changed to `main`). Developer 1's agent reviewed it: see T1.0 review notes; not yet reviewed by Developer 1 or confirmed |
 | T1.1 | Server `Combat` core: per-player CombatState, death/respawn reset, cleanup on leave | D1 | T0.9 | Lune tests for rules; Studio S4 still passes | done on merge of PR #5 (`go/combat-core`): Codex review passed after 3 rounds; Studio S7 passed (developer-reported 2026-12-19, on `3621461`; see the Studio verification log) |
 | T1.2 | Client input map and `ActionRequest` sending with `seq`; server `seq` replay check | D1 | T1.1 | Lune tests for seq rule; malformed requests dropped | todo |
 | T1.3 | Light-attack combo with server hit validation | D1 | T1.2 | Phase 1 criterion 3; Studio test written | todo |

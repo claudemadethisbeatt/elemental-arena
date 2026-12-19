@@ -21,15 +21,35 @@ Terms used below. *Coordination files* are files you may change only after the r
 
 | ID | Package | Status | Evidence or what is missing |
 |---|---|---|---|
-| D2-01 | Steam and ability design | **REVIEW** | Pull request #2 (`dev2/steam-design`, commit `8f3e6fe`). Developer 1's agent reviewed it: [TASKS.md](TASKS.md), "T1.0 review notes". Its base branch is stale; see the package. Not yet reviewed by Developer 1. |
-| D2-02 | The Confluence arena blockout | **SPEC SUBMITTED** (pull request #12, under review) | The Studio blockout itself is not started. It needs you to accept the constraints in D-018, and a Studio place (own copy, or Team Create after Developer 1's owner steps). A no-Studio fallback exists. |
-| D2-03 | Arena environment asset plan | **SUBMITTED** (pull request #13, under review) | Documentation only. Depends on nothing. |
-| D2-04 | Visual effects | **SPEC SUBMITTED** (pull request #14, under review); integration **BLOCKED** | Presentation events do not exist yet (see [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md)). |
-| D2-05 | Combat HUD | **SPEC SUBMITTED** (pull request #15, under review); integration of health and state waits for Q-06 | The health and state attributes (T1.1) are on `main` and passed Studio S7 (developer-reported 2026-12-19). Wiring a HUD in `src/client/` still needs the Q-06 decision. |
+| D2-01 | Steam and ability design | **REVIEW** | Pull request #2 (`dev2/steam-design`, commit `8f3e6fe`). Reviewed twice by Developer 1's agent: [TASKS.md](TASKS.md), "T1.0 review notes", and [DEVELOPER2_REVIEWS.md](DEVELOPER2_REVIEWS.md) section 3 (it is clean to merge into `main`; its base branch is stale and must be changed to `main`). Next: revision 2 below the draft. |
+| D2-02 | The Confluence arena blockout | **CHANGES REQUESTED** (pull request #12) | Seven blocking points, in the review comment and [DEVELOPER2_REVIEWS.md](DEVELOPER2_REVIEWS.md). The Studio blockout itself is not started; it needs you to accept the constraints in D-018 and a Studio place (own copy, or Team Create after Developer 1's owner steps). |
+| D2-03 | Arena environment asset plan | **CHANGES REQUESTED** (pull request #13) | Four blocking points. Documentation only; it builds on D2-02, so approve that first. |
+| D2-04 | Visual effects | **CHANGES REQUESTED** (pull request #14); integration **BLOCKED** | Seven blocking points. Presentation events do not exist yet (see [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md)); runtime work waits for T1.0, T1.6, T1.7, Q-03, Q-06. |
+| D2-05 | Combat HUD | **CHANGES REQUESTED** (pull request #15); health and state code **READY after Q-06** | Six blocking points, the first only because pull request #5 merged after the spec was written. The health and state attributes (T1.1) are on `main` and passed Studio S7 (developer-reported 2026-12-19). Wiring a HUD in `src/client/` needs the Q-06 decision. |
 | D2-06 | Original animations | **BLOCKED** | Needs real combat timings (T1.3, T1.4 on unmerged branches) and a human to upload. Requirements and naming can be written now. |
-| D2-07 | Playtest preparation | **SUBMITTED** (pull request #16, under review) | Documentation only. |
+| D2-07 | Playtest preparation | **CHANGES REQUESTED** (pull request #16) | Nine blocking points. The "current build" path can be used by two humans now; the formal T1.10 run waits for T1.3 to T1.9, Q-02, Q-03 and S5. |
 
 COMPLETE: none yet.
+
+## Next assignments (2026-12-19, after the first reviews)
+
+These are proposals from Developer 1's agent until both developers agree; everything stays Provisional. The
+rules in [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md) apply: one task per branch, `dev2/<feature>` only, start by
+merging `origin/main` (never rebase or force-push), open or update a pull request, never merge. The review
+findings for every pull request are in a comment on it; [DEVELOPER2_REVIEWS.md](DEVELOPER2_REVIEWS.md) has the
+summary. **Do not wait for Developer 1 on anything marked READY.** Order, most valuable first:
+
+| # | Work | Branch | Allowed files | Acceptance | Depends on |
+|---|---|---|---|---|---|
+| 1 | **D2-01 revision 2.** Retarget pull request #2 to `main`; add the "WP-B revision 2" section or `docs/STEAM_AND_ABILITIES_SPEC.md` described in D2-01. Answer each point in [DEVELOPER2_REVIEWS.md](DEVELOPER2_REVIEWS.md) section 3.2 and each decision in section 4 with a recommendation. Gates T1.6 and T1.7. | `dev2/steam-design` (existing; add commits) | `docs/GAME_DESIGN.md` (add only), `docs/STEAM_AND_ABILITIES_SPEC.md` (new), `art/concepts/` | The eight original gaps, every point in section 3.2 and every decision in section 4 each have an answer or an explicit open question; every number marked Provisional; no code; `lune run check` and `lune run build` pass | Nothing. **READY** |
+| 2 | **Fix pull requests #12, #15, #16** (the three that unblock the most). Resolve each blocking point or answer it in the pull request. For #12, first test one `WedgePart` in Studio and record which side is tall. | `dev2/arena-blockout`, `dev2/combat-hud`, `dev2/playtest-preparation` (existing) | Only the files each package already lists | Each blocking point fixed or answered in a reply; numbers reconciled between the text and the SVG; CI green | Nothing for the text changes. The wedge test needs a Studio session. **READY** |
+| 3 | **Fix pull requests #13 and #14.** | `dev2/environment-assets`, `dev2/vfx-prototypes` (existing) | Only the files each package already lists | As above | #13 after #12 is approved. **READY** |
+| 4 | **HUD health and state, in code (T1.8, first part).** Show `CombatHealth` out of `CombatMaxHealth`, and `CombatState` in text for all nine states, for the local character. Nothing about abilities, cooldowns, elements or Steam. | `dev2/hud-health-state` (new, from `main`) | New files only: `src/client/Hud/` and, for a pure display model that Lune can test, `src/shared/HudModel.luau` with `tests/HudModel.spec.luau`. **Do not edit `src/client/init.client.luau`** (pull request #7 changes it); Developer 1 adds the single start call after #7 merges | Reads only the three attributes on `main`; rebinds on `CharacterAdded`; reads the current values at once; every state has a text or shape cue, never color alone; health is clamped and NaN or infinity are ignored; connections are removed when the character goes; Lune tests for the model (clamping, NaN, unknown state, all nine states); `lune run check` and `lune run build` pass; a Studio check for a human is written (respawn, death at 0, two players) and not claimed | **Q-06 agreed** (Developer 2 edits Q-06 in `docs/DECISIONS.md` in a pull request, or both developers say so) and the pull request #15 points 1, 2 and 7 fixed. Nothing unmerged. **READY after Q-06** |
+| 5 | **Studio-only work.** (a) When #12 is approved and you have a Studio place: build the blockout in your own copy of the place. (b) When #14 is approved: build the effects gallery in Studio as concepts, with no connection to combat. No repository code. | Same branches (notes and screenshots only) | `docs/`, `art/concepts/` | Built as specified; a human records what was seen; nothing claimed that a human did not observe | A Studio place (Developer 1's owner steps); for (a) D-018 accepted. **READY after the place exists** |
+| 6 | **D2-06 animations: still BLOCKED.** Keep it blocked until S9, S10 and S11 have passed in Studio, Developer 1 has said the combo, dash and block timings are stable (their `Config` unchanged through a review), and a human upload path for animation IDs exists. Until then you may write only `docs/ANIMATION_SPEC.md` (requirements and naming) | `dev2/animation-pipeline` | `docs/ANIMATION_SPEC.md` | Requirements only; no IDs; no claims of timing | S9, S10, S11 and the timing confirmation |
+
+Not for Developer 2, for context: Developer 1 is verifying the combat branches in Studio (T1.2 to T1.5) and
+will not start T1.6 or T1.7 until the Steam specification is confirmed.
 IN PROGRESS: none recorded. Add your branch here when you start.
 
 Old names: WP-A is D2-02, WP-B is D2-01, WP-C is D2-04 and D2-05, WP-D is D2-07.

@@ -7,7 +7,8 @@
 	Moving and Airborne are NOT action states. They are independent properties read from the
 	Humanoid, so an airborne character can attack and a moving character can block.
 	Rationale and the full transition rules: docs/ARCHITECTURE.md, "Combat state".
-	The table is PROVISIONAL (docs/DECISIONS.md D-006); Phase 2 tunes cancels and buffering.
+	The model and the table are an agent Recommendation (docs/DECISIONS.md D-006);
+	Phase 2 tunes cancels and buffering.
 ]]
 
 export type State =
@@ -49,6 +50,9 @@ local TRANSITIONS: { [State]: { [State]: true } } = {
 	Dead = { Idle = true },
 }
 
+for _, targets in TRANSITIONS do
+	table.freeze(targets)
+end
 CombatState.TRANSITIONS = table.freeze(TRANSITIONS)
 
 function CombatState.isState(value: unknown): boolean

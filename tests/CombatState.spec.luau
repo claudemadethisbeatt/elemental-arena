@@ -10,6 +10,59 @@ for state in CombatState.TRANSITIONS do
 	table.insert(STATES, state)
 end
 
+-- Written out independently of the implementation, so removing a state or edge fails a test.
+local EXPECTED_STATES = {
+	"Idle",
+	"Attacking",
+	"Recovering",
+	"Blocking",
+	"Dodging",
+	"Dashing",
+	"Casting",
+	"Stunned",
+	"Dead",
+}
+
+local REQUIRED_EDGES: { { CombatState.State } } = {
+	{ "Idle", "Attacking" },
+	{ "Idle", "Blocking" },
+	{ "Idle", "Dodging" },
+	{ "Idle", "Dashing" },
+	{ "Idle", "Casting" },
+	{ "Attacking", "Attacking" }, -- next combo hit
+	{ "Attacking", "Recovering" },
+	{ "Recovering", "Attacking" }, -- buffered combo
+	{ "Recovering", "Idle" },
+	{ "Blocking", "Idle" }, -- block release does not recover
+	{ "Blocking", "Stunned" }, -- guard break
+	{ "Dodging", "Recovering" },
+	{ "Dashing", "Recovering" },
+	{ "Casting", "Recovering" },
+	{ "Stunned", "Stunned" }, -- stun refresh
+	{ "Stunned", "Idle" },
+	{ "Dead", "Idle" }, -- respawn
+}
+
+suite["exactly the expected states exist"] = function()
+	for _, state in EXPECTED_STATES do
+		TestKit.truthy(CombatState.isState(state), "missing state " .. state)
+	end
+	TestKit.equal(#STATES, #EXPECTED_STATES, "state count")
+end
+
+suite["required transitions are legal"] = function()
+	for _, edge in REQUIRED_EDGES do
+		TestKit.truthy(CombatState.canTransition(edge[1], edge[2]), edge[1] .. " -> " .. edge[2])
+	end
+end
+
+suite["the transition table cannot be changed at runtime"] = function()
+	TestKit.truthy(table.isfrozen(CombatState.TRANSITIONS), "outer table not frozen")
+	for from, targets in CombatState.TRANSITIONS do
+		TestKit.truthy(table.isfrozen(targets), from .. " targets not frozen")
+	end
+end
+
 suite["every transition target is a known state"] = function()
 	for from, targets in CombatState.TRANSITIONS do
 		for to in targets do

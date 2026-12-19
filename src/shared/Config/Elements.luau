@@ -1,7 +1,7 @@
 --!strict
 --[[
-	Element definitions: data only. Everything here is a PROVISIONAL design proposal
-	(docs/GAME_DESIGN.md, docs/DECISIONS.md D-008), not a confirmed decision.
+	Element definitions: data only. Elements, names and identity are PROVISIONAL proposals from the
+	brief (docs/DECISIONS.md D-008); the hex palettes are agent Recommendations (docs/ART_DIRECTION.md).
 	Names are concepts; no ability has mechanics yet. Phase 1 implements one ability per element.
 	Colors are hex strings so this module stays pure (Color3.fromHex converts them on Roblox).
 	Animation, VFX and audio references are added when real, imported assets exist. Never invent IDs.
@@ -55,5 +55,14 @@ local Elements: { [ElementId]: Element } = {
 		},
 	},
 }
+
+-- Freeze every level so no consumer can change the shared definitions at runtime.
+for _, element in Elements do
+	table.freeze(element.identity)
+	table.freeze(element.palette)
+	table.freeze(element.kit.abilities)
+	table.freeze(element.kit)
+	table.freeze(element)
+end
 
 return table.freeze(Elements)

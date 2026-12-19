@@ -23,7 +23,7 @@ export type Remote = {
 	validate: ((payload: unknown) -> boolean)?,
 }
 
--- PROVISIONAL action names, matching the Phase 1 acceptance criteria (docs/DEVELOPMENT_ROADMAP.md).
+-- Action names: agent Recommendation matching the Phase 1 acceptance criteria (docs/DEVELOPMENT_ROADMAP.md).
 local ACTIONS: { [string]: boolean } = table.freeze({
 	LightAttack = true,
 	BlockStart = true,

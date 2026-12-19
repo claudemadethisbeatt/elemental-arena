@@ -1,3 +1,4 @@
+--!strict
 --[[
 	Builds a fresh place file from the Rojo project. Usage (from the repo root): lune run build
 	Output: build/place.rbxl (gitignored). It holds only the Git-owned code, no map.

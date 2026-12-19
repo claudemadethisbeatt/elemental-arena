@@ -22,10 +22,11 @@ function RateLimiter.new(perSecond: number, burst: number): RateLimiter
 			bucket = { tokens = burst, at = now }
 			buckets[key] = bucket
 		end
-		-- max(0, ...) so a clock that goes backwards never mints tokens.
+		-- A clock that goes backwards never mints tokens: elapsed is clamped, and the bucket keeps the
+		-- latest time it has seen, so refilling resumes only once the clock passes that time again.
 		local elapsed = math.max(0, now - bucket.at)
 		bucket.tokens = math.min(burst, bucket.tokens + elapsed * perSecond)
-		bucket.at = now
+		bucket.at = math.max(bucket.at, now)
 		if bucket.tokens < 1 then
 			return false
 		end

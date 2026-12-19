@@ -42,6 +42,8 @@ None of these overlap with Developer 1's implementation tasks.
 
 ### WP-A: The Confluence blockout (T1.9)
 
+Starts after Phase 0 sign-off (T0.9), unless both developers approve an early start (Q-08).
+
 Build in the **development place** (Workspace), not in Git.
 
 - Folder `Workspace.Arena` containing everything; anchored parts only; plain materials.
@@ -82,8 +84,9 @@ A short playtest script and feedback form for T1.10 (what to try, what to ask) i
 
 - Your branch prefix is not confirmed yet (Q-05). Until it is, use `dev2/<feature>`.
 - Never push to `main`, never force-push, never merge your own PR.
-- One work package per branch. PR description: task ID, what and why, how you checked it
-  (`lune run check` result if you touched anything it checks; Studio checks you ran, with results).
+- One work package per branch. PR description: task ID, what and why, the results of
+  `lune run check` and `lune run build` (always, even for docs-only PRs), the Studio checks you ran
+  with their results, and the Studio checks still outstanding.
 
 ## Testing requirements
 

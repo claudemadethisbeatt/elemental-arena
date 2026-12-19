@@ -83,6 +83,8 @@ suite["rate limiter keeps players apart and ignores a clock going backwards"] = 
 	TestKit.truthy(limiter.take("a", 10), "a first")
 	TestKit.truthy(limiter.take("b", 10), "b is not limited by a")
 	TestKit.falsy(limiter.take("a", 5), "backwards clock minted a token")
+	TestKit.falsy(limiter.take("a", 6), "refilled before the clock passed its latest time")
+	TestKit.truthy(limiter.take("a", 11), "refills once the clock passes its latest time")
 end
 
 suite["forget resets a player's bucket"] = function()

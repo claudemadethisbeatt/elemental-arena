@@ -1,8 +1,9 @@
 --!strict
 --[[
 	Small checks for validating untrusted client payloads. Pure.
-	Every check returns false (never errors) for any input, including nil, NaN, huge numbers,
-	userdata and tables with metatables, because a client can send any of those.
+	They run on the value the server receives AFTER Roblox deserializes it (metatables are already
+	stripped, and mixed or non-string table keys may already be converted or dropped). They still
+	reject metatables, mixed tables, NaN, infinity and wrong types defensively, and never error.
 ]]
 
 local Check = {}

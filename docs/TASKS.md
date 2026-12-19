@@ -23,7 +23,7 @@ human developer. Assignments are provisional until both developers confirm them 
 | T0.1 | Repository foundation: toolchain pins, Rojo project, check/test/build scripts, CI, tests, agent files, docs | D1 | — | `lune run check` and `lune run build` pass locally and in CI; PR open | review | requested |
 | T0.2 | Independent review of T0.1 | Codex / H | T0.1 | Review completed; legitimate findings fixed or answered in the PR | todo | — |
 | T0.3 | Create the Elemental Arena **development** experience and place (STUDIO_TEST_PLAN S0) | H | — | Experience exists in the agreed group or account; R15; max players set; IDs recorded in the PR or a private note, not invented | todo | — |
-| T0.4 | Connect Rojo to Studio and run S1-S3 | H | T0.1, T0.3 | S1-S3 results reported by a human | todo | — |
+| T0.4 | Connect Rojo to Studio and run S1-S3 and S6 | H | T0.1, T0.3 | S1-S3 and S6 results reported by a human | todo | — |
 | T0.5 | Two-player local server test S4 | H | T0.4 | S4 result reported | todo | — |
 | T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | todo | — |
 | T0.7 | Confirm Developer 2's branch prefix and preferred responsibilities (Q-05, Q-06) | H | — | Prefix recorded in AGENTS.md; ownership table updated | todo | — |
@@ -32,7 +32,8 @@ human developer. Assignments are provisional until both developers confirm them 
 
 ## Phase 1: Vertical slice (implementation sequence, not started)
 
-Do not start before T0.9, except design tasks T1.0 and WP-A/WP-B (they only need docs).
+Do not start before T0.9, except the documentation-only tasks T1.0 and WP-B/WP-C/WP-D. WP-A (T1.9)
+builds in Studio, so it waits for T0.9 unless both humans approve an early start (Q-08).
 
 | ID | Task | Owner | Depends on | Acceptance (summary) | Status |
 |---|---|---|---|---|---|
@@ -45,5 +46,5 @@ Do not start before T0.9, except design tasks T1.0 and WP-A/WP-B (they only need
 | T1.6 | One Fire and one Water ability from data | D1 | T1.0, T1.1 | Criteria 6-7 | todo |
 | T1.7 | Steam reaction runtime with cap, ownership, cleanup | D1 | T1.0, T1.6 | Criterion 8 and 12 | todo |
 | T1.8 | Minimal HUD from replicated state | D1 or D2 | T1.1 | Criterion 9; readable without color | todo |
-| T1.9 | Arena blockout imported into the dev place (WP-A) | D2 | T0.3 | Spec in GEMINI_HANDOFF WP-A | todo |
+| T1.9 | Arena blockout imported into the dev place (WP-A) | D2 | T0.3, T0.9 (or Q-08) | Spec in GEMINI_HANDOFF WP-A | todo |
 | T1.10 | Two-player playtest and findings | H | T1.3-T1.9 | Notes recorded; go/no-go for Phase 2 | todo |

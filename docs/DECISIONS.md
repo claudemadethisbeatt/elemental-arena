@@ -59,7 +59,7 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 - Alternatives: one flat enum including Moving/Airborne (rejected: cannot express an airborne attack);
   hierarchical state machine library (rejected: unjustified complexity).
 - Consequences: aerial actions are Attacking/Casting while airborne. Cancel rules are deferred to Phase 2.
-- Status: **Recommended** (agent). Transition details **Provisional**.
+- Status: **Recommended** (agent), including the transition table.
 
 ### D-007 First reaction: Steam only
 
@@ -96,8 +96,8 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 
 ### D-012 Remotes declared in one contract, created at runtime
 
-- Decision: `src/shared/Net/Contract.luau` lists every remote with validator and rate limit;
-  `Server/Network` creates them in `ReplicatedStorage.Remotes` at startup.
+- Decision: `src/shared/Net/Contract.luau` lists every remote (client-to-server ones with a validator
+  and a rate limit); `Server/Network` alone creates them in `ReplicatedStorage.Remotes` at startup.
 - Alternatives: remotes as instances in `default.project.json` (rejected: a second list to keep in sync
   and no place for validators).
 - Status: **Recommended** (agent).
@@ -134,3 +134,4 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 | Q-05 | Developer 2's branch prefix | T0.7 |
 | Q-06 | Developer 2's preferred responsibilities | Work package split |
 | Q-07 | Enable branch protection on `main`? | Repository settings |
+| Q-08 | May WP-A (arena blockout in Studio) start before Phase 0 sign-off? | T1.9 timing |

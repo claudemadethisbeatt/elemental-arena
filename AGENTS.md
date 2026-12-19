@@ -76,8 +76,9 @@ Everything else in the place (Workspace, Lighting, StarterGui, ServerStorage, So
 1. **Server authoritative.** The server decides health, damage, combat state, ability availability,
    cooldowns, resources, hits, reactions, match outcomes, rewards and progression. Clients send
    *intent* only. Never trust a client-reported hit, damage, position claim or cooldown.
-2. **Every remote is declared in `src/shared/Net/Contract.luau`** with a direction, a validator and
-   a rate limit. No `Instance.new("RemoteEvent")` anywhere else.
+2. **Every remote is declared in `src/shared/Net/Contract.luau`** (client-to-server ones with a
+   validator and a rate limit) and **created only by `src/server/Network.luau`**. No other code
+   creates RemoteEvents or RemoteFunctions.
 3. **Pure rules, thin adapters.** Gameplay rules are pure Luau in `src/shared` (no `game`,
    `workspace` or `Instance` at require time; `tests/SharedPurity.spec.luau` enforces it). Roblox-facing
    code in `src/server` and `src/client` wraps them.

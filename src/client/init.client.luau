@@ -14,8 +14,10 @@ if not remotes then
 	return
 end
 
+-- Replication of the folder's children is not atomic, so wait for each remote, not just the folder.
 for name in Contract.remotes do
-	if not remotes:FindFirstChild(name) then
+	local remote = remotes:WaitForChild(name, 10)
+	if not (remote and remote:IsA("RemoteEvent")) then
 		warn("[Client] missing remote: " .. name)
 		return
 	end

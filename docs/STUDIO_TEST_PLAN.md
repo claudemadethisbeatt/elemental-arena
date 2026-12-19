@@ -66,6 +66,29 @@ A production experience is created later (before Phase 10), never by an agent.
 3. Make a trivial edit in `src/` (a comment), save, and confirm only that script updates.
 4. The map is intact.
 
+## S6. Network pipeline (rate limit, validation, dispatch)
+
+`Server/Network` counts outcomes as attributes on each RemoteEvent, in Studio only.
+
+1. Press **Play**. On the Test tab, switch **Current: Client**.
+2. Paste into the Command Bar and run:
+   ```lua
+   local r = game.ReplicatedStorage.Remotes.ActionRequest
+   r:FireServer({ action = "Dash", seq = 1 })          -- valid
+   r:FireServer({ action = "DealDamage", seq = 2 })    -- unknown action
+   r:FireServer("Dash")                               -- not a table
+   r:FireServer({ action = "Dash", seq = 0 / 0 })      -- NaN
+   r:FireServer(setmetatable({ action = "Dash", seq = 3 }, {}))  -- metatable is stripped in transit
+   ```
+3. Switch **Current: Server**. Select `ReplicatedStorage.Remotes.ActionRequest`, Properties >
+   Attributes. Expected: `Invalid = 3`, `Unhandled = 2` (valid requests, but Phase 0 has no handler),
+   no `Accepted`, no `Throttled`, no errors in Output.
+4. Back on the client, run `for i = 1, 50 do game.ReplicatedStorage.Remotes.ActionRequest:FireServer({ action = "Dash", seq = 10 + i }) end`.
+   Expected on the server: `Throttled` rises by roughly 40 (the burst is 10) and `Unhandled` by
+   roughly 10.
+5. Not observable yet: `Accepted` (needs a Phase 1 handler) and bucket cleanup on leave (code
+   review only until Phase 1 adds per-player state that can be inspected).
+
 ## Performance procedures (P1-P3)
 
 Record numbers only from real measurements, with the date, device and player count.

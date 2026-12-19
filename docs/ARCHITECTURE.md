@@ -46,7 +46,7 @@ Rules:
 | `Shared/Net/Contract` | shared | Every remote: direction, validator, rate limit | `Net.spec` |
 | `Shared/Net/Check` | shared | Payload checks that never error | `Net.spec` |
 | `Shared/Net/RateLimiter` | shared | Per-player token bucket | `Net.spec` |
-| `Server/Network` | server | Creates remotes; rate limit, validate, dispatch | Studio S2 |
+| `Server/Network` | server | Creates remotes; rate limit, validate, dispatch | Studio S2, S6 |
 | `Server` (init) / `Client` (init) | both | Entry points; set `ServerReady` / `ClientReady` | Studio S2-S3 |
 
 Planned module areas, added only when a task needs them: Combat, Movement, Elements (kit runtime),
@@ -69,8 +69,10 @@ client result.
 
 ## 5. Network contract (built: pipeline; design: combat remotes)
 
-All remotes are declared in `src/shared/Net/Contract.luau`. `Server/Network` creates one RemoteEvent
-per entry in `ReplicatedStorage.Remotes` (parented last, so clients never see a partial folder).
+All remotes are declared in `src/shared/Net/Contract.luau` (the only declaration site).
+`Server/Network` is the only creation site: one RemoteEvent per entry in `ReplicatedStorage.Remotes`.
+Replication is not atomic, so a client can see the folder before its children; clients
+`WaitForChild` each remote they use.
 
 **Naming.** PascalCase. Client-to-server remotes are requests named `<Thing>Request`
 (`ActionRequest`). Server-to-client remotes are facts named `<Thing>Changed` or `<Thing>Happened`
@@ -89,7 +91,12 @@ can stall them, and the server must never wait on a client.
 3. Dispatch to the one registered handler (`Network.handle`). No handler yet: drop.
 4. The handler validates against server state: alive, `CombatState.canTransition`, cooldown, range.
 
-Dropped requests get no reply and are not logged per request (logging would be a spam vector).
+Dropped requests get no reply and are not logged per request (logging would be a spam vector). In
+Studio only, each RemoteEvent counts outcomes in attributes `Accepted`, `Throttled`, `Invalid`,
+`Unhandled` so a human can observe the pipeline (STUDIO_TEST_PLAN S6).
+
+Validators run on the value *after* Roblox deserializes it: metatables are already stripped and
+mixed or non-string table keys may already be converted. They stay defensive anyway.
 
 **Sequence numbers.** Requests carry `seq` (integer). In Phase 1 the server keeps the last accepted
 `seq` per player and drops anything not greater, which rejects duplicates and replays.
@@ -104,7 +111,7 @@ finite components and magnitude. Strings are enums, never free text.
 cosmetic, high-frequency server-to-client updates where a lost packet does not matter.
 
 **Declared now:** `ActionRequest { action: LightAttack | BlockStart | BlockEnd | Dash | Ability, seq }`,
-20/s, burst 10 (PROVISIONAL). Phase 1 adds direction/aim fields and server-to-client remotes when the
+20/s, burst 10 (Temporary values). Phase 1 adds direction/aim fields and server-to-client remotes when the
 features that need them exist.
 
 ## 6. Combat state (built: rules; design: runtime)
@@ -117,7 +124,7 @@ One state per character, held by the server (`CombatState.State`):
 combine freely with any state (an airborne attack, a moving block). Aerial actions are an `Attacking`
 or `Casting` state while airborne, not separate states.
 
-Legal transitions (`CombatState.TRANSITIONS`, PROVISIONAL D-006):
+Legal transitions (`CombatState.TRANSITIONS`, agent Recommendation D-006):
 
 | From | To |
 |---|---|
@@ -135,7 +142,8 @@ Rules for the runtime (Phase 1):
 
 - **Interruptions.** A hit that stuns moves any interruptible state to `Stunned`; it cancels the
   current action, its pending hits and its effects.
-- **Recovery.** Every action ends in `Recovering` for a short time from config, then `Idle`.
+- **Recovery.** Every action except `Blocking` ends in `Recovering` for a short time from config, then
+  `Idle`. Releasing a block returns straight to `Idle`.
 - **Input buffering.** The server accepts one buffered request during `Recovering` (or the last part
   of `Attacking` for combos) and starts it when legal. Window lengths are config.
 - **Cancels.** Only the transitions in the table; dash- and ability-cancels are Phase 2 decisions.
@@ -239,4 +247,8 @@ element cues.
 Tools are pinned in `rokit.toml` (Rojo 7.7.1, Lune 0.11.1, StyLua 2.6.0, Selene 0.32.0, luau-lsp 1.70.1).
 `lune run check` downloads Roblox type definitions for the pinned luau-lsp version into `.cache/`.
 Selene's `roblox` standard library is generated from Roblox's live API dump and cached per user, so
-lint results can change when Roblox adds APIs; CI regenerates it every run. CI pins actions by commit SHA.
+lint results can change when Roblox adds APIs; CI regenerates it every run. **Known limit:** a local
+cache can differ from CI's. If local lint and CI disagree, delete the cache
+(`%LOCALAPPDATA%\selene\roblox.yml` on Windows, `~/.cache/selene/roblox.yml` on Linux) and rerun
+`lune run check`; CI is the reference. Pinning a generated snapshot in the repo is possible later if
+this causes real trouble. CI pins actions by commit SHA.

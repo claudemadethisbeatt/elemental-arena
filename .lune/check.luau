@@ -1,3 +1,4 @@
+--!strict
 --[[
 	Runs every check CI runs, in the same order. Usage (from the repo root): lune run check
 	  1. StyLua format check (src, tests, .lune)

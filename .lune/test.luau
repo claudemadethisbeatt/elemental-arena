@@ -1,3 +1,4 @@
+--!strict
 --[[
 	Unit test runner. Usage (from the repo root): lune run test
 	Runs every tests/*.spec.luau. Each spec returns { [testName]: () -> () }; a test fails by erroring.

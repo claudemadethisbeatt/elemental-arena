@@ -80,9 +80,22 @@ suite["reaction caps are positive integers"] = function()
 	end
 end
 
-suite["config tables are frozen"] = function()
+suite["config tables are frozen at every level"] = function()
 	TestKit.truthy(table.isfrozen(Elements), "Elements must be frozen")
+	for key, element in Elements do
+		for _, part in
+			{ element, element.kit, element.kit.abilities, element.identity, element.palette } :: { any }
+		do
+			TestKit.truthy(table.isfrozen(part), key .. " has an unfrozen table")
+		end
+	end
 	TestKit.truthy(table.isfrozen(Reactions), "Reactions must be frozen")
+	for key, reaction in Reactions do
+		TestKit.truthy(
+			table.isfrozen(reaction) and table.isfrozen(reaction.elements),
+			key .. " is not frozen"
+		)
+	end
 end
 
 return suite

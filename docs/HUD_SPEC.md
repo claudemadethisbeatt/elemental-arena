@@ -346,10 +346,10 @@ To honor `AGENTS.md` Rule 5 (*"One owner per concern"*) and keep 2D HUD overlays
      HudController.start()
      ```
    - **Non-blocking startup:** If `LocalPlayer:FindFirstChildOfClass("PlayerGui")` is already present, `CombatHud` mounts synchronously; if `PlayerGui` is delayed, `HudController` waits asynchronously (up to `15 s`) in a tracked startup thread cancelled on `stop()` without blocking `init.client.luau`.
-2. **Stock Roblox Health Bar Lifecycle (`Enum.CoreGuiType.Health`):**
-   - `HudController.start()` reads and remembers the prior `StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType.Health)` boolean via `pcall` (defaulting to `true` if CoreScripts have not registered `Health` yet) and calls `SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)`.
-   - If CoreScripts have not registered `CoreGuiType.Health` yet at startup, a tracked background loop retries up to `20` times every `0.25 s` (`5.0 s` bound) and exits immediately once registered or if `stop()` is called.
-   - If mounting errors or `HudController.stop()` is called, the remembered `CoreGuiType.Health` boolean is restored via `pcall`.
+2. **Stock Roblox Health Bar Lifecycle (`Enum.CoreGuiType.Health`, PR #18 @ `c6a8517`):**
+   - **Read-before-disable rule:** `suppressCoreHealth` requires `pcall(StarterGui.GetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health)` to succeed and return a `boolean` **before** calling `SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)`. It never guesses or defaults `savedCoreHealth` to `true`.
+   - **Bounded startup retry:** If CoreScripts have not registered `CoreGuiType.Health` yet at startup, a session-guarded thread (`coreGuiThread`) retries the full read-and-disable step up to `20` times every `0.25 s` (`5.0 s` bound) and exits immediately once registered or if `stop()` runs.
+   - **Retry-capable restoration:** On `HudController.stop()` (or if `mountHud` throws), `restoreCoreHealth` cancels `coreGuiThread` and keeps `savedCoreHealth` intact until `pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, prior)` succeeds, retrying up to `20 × 0.25 s` in `restoreThread` (automatically cancelled if a new `start()` begins).
 3. **Replicated Data Read (Read-Only, `main` T1.1 Contract):**
    - Reads only `CombatHealth` (`number`), `CombatMaxHealth` (`number`), and `CombatState` (`string`) on `LocalPlayer.Character` via immediate `GetAttribute` on character bind plus `GetAttributeChangedSignal` for each attribute.
    - Missing, `nil`, `NaN`, infinite, or non-positive `CombatMaxHealth` renders `"HP  -- / --"` (`0` fill width, `low = false`). Missing or unrecognized `CombatState` renders `"[?] --"`.
@@ -357,4 +357,23 @@ To honor `AGENTS.md` Rule 5 (*"One owner per concern"*) and keep 2D HUD overlays
    - Per-character connections (`characterScope`) disconnect automatically on `Player.CharacterRemoving`, when a new `CharacterAdded` fires, or when `character.AncestryChanged` leaves `game`, resetting the view to unavailable (`"-- / --"`, `"[?] --"`) until the new character's attributes replicate.
    - `Players.PlayerRemoving` automatically calls `HudController.stop()` when `LocalPlayer` leaves.
    - `HudController.stop()` is **idempotent**: it cancels any pending `PlayerGui` or `CoreGui` retry threads, restores `Enum.CoreGuiType.Health`, disconnects `characterScope`, `permanentScope`, and `cameraConnection`, and destroys `CombatHud`. Normal gameplay in `init.client.luau` does **not** need to call `stop()`, though test harnesses can `start()` -> `stop()` -> `start()` cleanly.
+
+### 7.3 Step-by-Step HUD Initialization & Rollback Procedure (Doc Only — Do Not Edit `src/client/init.client.luau` Prematurely)
+
+1. **Prerequisites Before Wiring:**
+   - PR #7 (`go/input-system`) is merged to `main` (so `src/client/init.client.luau` has settled).
+   - PR #18 (`dev2/hud-health-state` @ `c6a8517`) receives final independent Codex/Claude sign-off and Developer 1's merge authorization.
+2. **Exact 1-Line Bootstrap Wiring (Executed by Developer 1 in a Small Integration PR):**
+   - In `src/client/init.client.luau`, add:
+     ```luau
+     local HudController = require(script.Hud.HudController)
+     HudController.start()
+     ```
+   - Verify `lune run check` (`77+` unit tests) and `lune run build` succeed before syncing into Studio.
+3. **Post-Wiring Verification Gate (Pending Joint Integration Session):**
+   - Confirm `PlayerGui.CombatHud` mounts on both clients in a 2-player local server, `Enum.CoreGuiType.Health` is suppressed (`false`), all state transitions (`Idle`, `Attacking`, `Blocking`, `Dashing`, `Recovering`, `Dead`) update live, and respawning rebinds without duplicate listeners or Output warnings.
+4. **Immediate Rollback Procedure (If Any Defect Appears in Joint Playtest):**
+   - **Live Studio runtime rollback (no restart required):** Run `require(game.Players.LocalPlayer.PlayerScripts.Client.Hud.HudController).stop()` in the Client Command Bar — destroys `CombatHud`, disconnects all scopes, and restores `Enum.CoreGuiType.Health` to its remembered pre-start boolean.
+   - **Branch / Git rollback:** Remove or revert the single `HudController.start()` commit in `src/client/init.client.luau` (leaving `src/client/Hud/` inert and uninvoked, or reverting the PR #18 merge commit cleanly since no server/shared/network file depends on `src/client/Hud/`).
+   - **Studio-owned cleanup:** Ensure any temporary `StarterGui.CombatHudMockup` from earlier design mock-ups is deleted so no static mock-up frame shadows or lingers after rollback.
 

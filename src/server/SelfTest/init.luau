@@ -306,7 +306,15 @@ local function runTest(
 	local first = #report.entries() + 1
 	local present = sortedPlayers()
 	local entered = false
-	if test.destructive == true and options.destructive ~= true then
+	if Fixture.outstandingRespawns() > 0 then
+		-- A respawn call of an earlier test never returned (that test was cancelled in the middle of it):
+		-- it may replace a character at any moment, so nothing more is run and nothing is respawned.
+		report.record(
+			test.id,
+			"skipped",
+			"not run: a respawn call of an earlier test has not returned; restart the test server"
+		)
+	elseif test.destructive == true and options.destructive ~= true then
 		report.record(test.id, "skipped", "it removes a player: pass destructive = true to run it")
 	elseif #present < test.players then
 		report.record(

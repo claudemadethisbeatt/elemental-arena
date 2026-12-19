@@ -202,9 +202,10 @@ function Fixture.begin(
 			end)
 			return
 		end
-		-- Still loading: park it the moment its root part exists. The wait is cancelled with the test.
+		-- Still loading: park it the moment its root part exists, however long that takes. The wait is
+		-- cancelled when the test ends.
 		local worker = task.spawn(function()
-			local root = character:WaitForChild("HumanoidRootPart", 5)
+			local root = character:WaitForChild("HumanoidRootPart")
 			if root and not finished and player.Character == character then
 				guarded("park " .. player.Name, function()
 					park(character)

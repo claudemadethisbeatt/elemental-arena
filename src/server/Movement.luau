@@ -10,8 +10,9 @@
 	collisions, so walls and floors still stop the character. The constraint is bounded on purpose: its
 	force is limited to mass * speed / forceRampSeconds on the horizontal axes only, so a dash can never
 	push with more than it needs, never lifts anything, and leaves gravity and jumping alone. It runs at a
-	constant speed, eases to zero over the last exitSeconds, and is destroyed at the end of the dash: nothing
-	is left pushing. The sweep is made first, so a dash toward a wall is shortened to stop before it, and
+	constant target speed, eases the target to zero over the last exitSeconds, and is destroyed at the end of
+	the dash: nothing is left pushing. The character's real speed follows the target within the force
+	bound, so the timings are targets: a late scheduler or a resisting wall can delay the actual stop. The sweep is made first, so a dash toward a wall is shortened to stop before it, and
 	refused when almost nothing is left (Shared/Dash.plan).
 
 	Two steps, so that a dash is never half made. `prepare` builds the constraint switched off and says no
@@ -30,6 +31,9 @@
 	-- shortcut: the dash ends when the Fighter's deadline says so, not when the owner's physics has been
 	seen to reach zero speed; whether anything is left (an airborne exit, a late replication) is measured in
 	Studio (docs/STUDIO_TEST_PLAN.md S10), not guaranteed here.
+	-- shortcut: Blockcast ignores a part its box already overlaps at the start, so a wall at a shallow angle
+	that only grazes the start box does not shorten the dash in advance; the engine's collisions still stop
+	the character at it and the end check bounds where it can finish (S10-3 observes this).
 ]]
 
 local Players = game:GetService("Players")
@@ -47,6 +51,8 @@ export type Run = {
 	z: number,
 	plan: Dash.Plan,
 	config: Dash.Config,
+	-- When the Fighter's Dashing state ends (os.clock time); set when the run begins.
+	deadline: number,
 	easing: boolean,
 	thread: thread?,
 	tween: Tween?,
@@ -199,6 +205,13 @@ function Movement.prepare(
 		velocity.ForceLimitsEnabled = true
 		velocity.ForceLimitMode = Enum.ForceLimitMode.PerAxis
 		velocity.MaxAxesForce = Vector3.new(force, 0, force)
+		-- Vector3 holds single-precision numbers: a finite force or speed can still overflow to infinity,
+		-- which would leave the limit unbounded. Check what the engine actually holds.
+		local limit, target = velocity.MaxAxesForce, velocity.VectorVelocity
+		assert(
+			isPositiveFinite(limit.X) and isPositiveFinite(limit.Z) and target.Magnitude < math.huge,
+			"the dash's force or speed does not fit a Vector3"
+		)
 		velocity.Parent = root
 	end)
 	if not ok then
@@ -215,6 +228,7 @@ function Movement.prepare(
 		z = z,
 		plan = plan,
 		config = config,
+		deadline = 0,
 		easing = false,
 		thread = nil,
 		tween = nil,
@@ -235,6 +249,7 @@ function Movement.begin(character: Model, run: Run, deadline: number)
 		finish(character, previous)
 	end
 	active[character] = run
+	run.deadline = deadline
 	run.velocity.Enabled = true
 	local easeAt = deadline - run.config.exitSeconds
 	run.thread = task.delay(math.max(0, easeAt - os.clock()), function()
@@ -257,7 +272,8 @@ function Movement.stop(character: Model, eased: boolean)
 			task.cancel(run.thread)
 			run.thread = nil
 		end
-		ease(character, run, os.clock() + run.config.exitSeconds)
+		-- Never past the Fighter's own deadline, even if the scheduled ease was late.
+		ease(character, run, math.min(run.deadline, os.clock() + run.config.exitSeconds))
 	end
 end
 

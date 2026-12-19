@@ -367,8 +367,10 @@ function Combat.startAction(player: Player, spec: Fighter.ActionSpec): boolean
 	end
 	local now = os.clock()
 	sync(now)
-	entry.dashDirection = nil -- a debug Dashing state has no direction of its own to show
 	local began = Fighter.start(entry.slot.fighter, spec, now)
+	if began then
+		entry.dashDirection = nil -- a debug Dashing state has no direction of its own to show
+	end
 	settle()
 	return began
 end

@@ -263,12 +263,16 @@ Rules for the runtime (Phase 1):
   already overlaps at the start, which would let a dash begin against a wall that only touches the front of
   the box. A wall shortens the dash to stop `wallSkinStuds` short, at the same duration and so a lower speed;
   a wall that leaves less than `minDistanceStuds` refuses the dash with no state change and no cooldown.
+  -- shortcut: a wall at a shallow angle that only grazes the start box is still ignored, because the pull-back
+  moves the box only a little away from it; the engine's collisions stop the character at it and the end check
+  bounds where it can finish. Studio S10-3 observes this; a directional overlap check is a later refinement.
 - **Movement.** One `LinearVelocity` on the root, created by the server and simulated by the character's
   owner (the engine's own collisions still apply). Force is bounded to `mass * speed / forceRampSeconds`,
   horizontal only, so the character's real speed lags the target by up to that ramp. The target is constant,
-  then eases linearly to zero over `exitSeconds`, ending at the Fighter's own deadline (an absolute time, so a
-  late scheduler cannot stretch it), and the constraint is destroyed. No impulse. If a stun interrupts, the
-  same ease-out runs from where it is. A character that cannot be driven (its assembly is anchored, which
+  then eases linearly to zero over `exitSeconds`, aimed at the Fighter's own deadline (an absolute time, so
+  the schedule cannot drift; the character's real speed still follows the target within the force bound, so a
+  late scheduler or a resisting wall can delay the actual stop), and the constraint is destroyed. No impulse.
+  If a stun interrupts, the same ease-out runs from where it is, never past that deadline. A character that cannot be driven (its assembly is anchored, which
   would make the force limit unbounded, or its mass is not a usable number) is refused. The constraint is
   built switched off before the Fighter commits and enabled after, so a failure while building it leaves no
   state, cooldown or combo changed. -- shortcut: that nothing is left moving after the exit, in particular

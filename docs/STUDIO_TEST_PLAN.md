@@ -908,6 +908,66 @@ Failure: any `FAIL`; the character inside or past a wall; a dash toward the 1.8 
 anything; the follow-up dash refused; the dash away from the wall behind refused. If `moved` is a stud or two outside its window on the short cases, report the
 number: the sweep box and the skin are Temporary.
 
+**S10-3b. Walls at a shallow angle (an observation, about 10 s).**
+
+A wall that only grazes the sweep box at the start is not seen by the sweep (the engine's `Blockcast` ignores a
+part its box already overlaps), so a dash along or slightly into such a wall is not shortened in advance. What
+must still hold is that the character **never ends up on the other side of the wall**. The script puts a
+long wall 1.1 studs to the right of the character, parallel to its dash (0 degrees), then leaning into the
+dash line by 5 and by 10 degrees, dashes forward, and prints how far the character went and which side of the
+wall's face it is on afterwards:
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a = game.Players:GetPlayers()[1]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	return player.Character
+end
+local ca = fresh(a)
+task.wait(2)
+local root = ca.HumanoidRootPart
+local home = ca:GetPivot()
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+for _, lean in { 0, 5, 10 } do
+	ca:PivotTo(home)
+	task.wait(0.6)
+	local start = root.Position
+	local base = CFrame.lookAt(start, start + flat(root.CFrame.LookVector))
+	local wall = Instance.new("Part")
+	wall.Anchored = true
+	wall.Size = Vector3.new(1, 12, 40)
+	wall.CFrame = base * CFrame.new(1.6, 0, -10) * CFrame.Angles(0, math.rad(lean), 0)
+	wall.Parent = workspace
+	local normal = wall.CFrame:VectorToWorldSpace(Vector3.new(-1, 0, 0)) -- out of the face that looks at us
+	local face = wall.CFrame:PointToWorldSpace(Vector3.new(-0.5, 0, 0))
+	local before = normal:Dot(start - face)
+	local started = hook:Invoke("dash", a.Name)
+	task.wait(0.8)
+	local after = normal:Dot(root.Position - face)
+	local moved = flat(root.Position - start):Dot(flat(root.CFrame.LookVector))
+	print(string.format("lean %2d degrees: started=%s moved %.1f, distance from the wall's face before %.2f after %.2f %s", lean, tostring(started), moved, before, after, (after > 0.2) and "ok" or "FAIL: crossed the wall"))
+	wall:Destroy()
+	task.wait(1)
+end
+print("S10-3b finished; check Output for red text")
+```
+
+Expected: `started=true` in all three; `after` stays positive (above 0.2): the character is never on the
+far side of the face. `moved` is up to about 14 along the parallel wall; for the leaning walls it may be
+shorter, because the character meets the wall and is stopped or slid along it by the engine. Report the numbers
+for 5 and 10 degrees: they say how much the missing overlap check matters.
+
+Failure: `FAIL: crossed the wall`; red text; a character left inside the wall.
+
 **S10-4. Interruptions, and other players.**
 
 Run (about 20 s). Part d needs two players (Test > Clients and Servers: 2 Players); with one, parts a to c run
@@ -1028,66 +1088,70 @@ each step: only their **changes** matter, because the focus click and any attack
 Failure: a dash that goes much farther than 14 studs, flings the character, lifts it or leaves it moving after
 the end; a dash through a wall; a queued dash after an attack; rubber-banding at every dash.
 
-**S10-6. A dash in the air (one player, about 8 s).**
+**S10-6. A dash in the air (a recorder, then real keys in one client window, about 2 min).**
+
+A character is simulated by its own client, so a jump started from the server is unreliable. This script
+only **records**; you do the jumping and dashing with the keyboard. Run it in the Server context, click into the
+game window, and follow the steps. Each landing prints one line and each dash prints one line.
 
 ```lua
-local hook = game.ServerStorage.CombatDebug
-local a = game.Players:GetPlayers()[1]
-local function fresh(player)
-	local old = player.Character
-	player:LoadCharacter()
-	repeat
-		task.wait()
-	until player.Character
-		and player.Character ~= old
-		and player.Character:GetAttribute("CombatHealth")
-	return player.Character
-end
-local ca = fresh(a)
-task.wait(2)
-local root, humanoid = ca.HumanoidRootPart, ca.Humanoid
+local player = game.Players:GetPlayers()[1]
+local character = player.Character
+local root, humanoid = character.HumanoidRootPart, character.Humanoid
+local ground = root.Position.Y
 local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
 end
-local ground = root.Position.Y
--- A plain jump, for comparison.
-humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-local plain = 0
-local t0 = os.clock()
-while os.clock() - t0 < 1 do
-	task.wait()
-	plain = math.max(plain, root.Position.Y - ground)
-end
-task.wait(1)
--- The same jump with a dash just after take-off.
-local start = root.Position
-humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-task.wait(0.05)
-local dashed = hook:Invoke("dash", a.Name, { dx = 0, dz = -1 })
-task.wait(0.35)
-local airSpeed = flat(root.AssemblyLinearVelocity).Magnitude
-local stillInAir = humanoid.FloorMaterial == Enum.Material.Air
-local peak = 0
-t0 = os.clock()
-while os.clock() - t0 < 1 do
-	task.wait()
-	peak = math.max(peak, root.Position.Y - ground)
-end
-task.wait(0.5)
-print(string.format("plain jump rose %.1f; jump with a dash rose %.1f (expect within 1.5 of each other)", plain, peak))
-print("dash started", dashed, "(expect true)")
-print(string.format("0.1 s after the dash ended: horizontal speed %.1f, still in the air %s (expect under 5, true)", airSpeed, tostring(stillInAir)))
-print(string.format("moved %.1f studs (expect 11 to 17)", flat(root.Position - start).Magnitude))
-print(string.format("speed after landing %.1f (expect under 5)", flat(root.AssemblyLinearVelocity).Magnitude))
-print("S10-6 finished; check Output for red text")
+local peak, dashedInJump = 0, false
+local dash, last = nil, "Idle"
+local connection
+connection = game:GetService("RunService").Heartbeat:Connect(function()
+	if not character.Parent then
+		connection:Disconnect()
+		return
+	end
+	local rise = root.Position.Y - ground
+	local state = character:GetAttribute("CombatState")
+	if rise > 0.3 then
+		peak = math.max(peak, rise)
+	elseif peak > 1 then
+		print(string.format("landed: the jump rose %.1f studs%s", peak, dashedInJump and " (a dash happened during it)" or ""))
+		peak, dashedInJump = 0, false
+	end
+	if state == "Dashing" and last ~= "Dashing" then
+		dash = { t = os.clock(), start = root.Position, airborne = humanoid.FloorMaterial == Enum.Material.Air, rise = 0, speed = nil, air = nil }
+		dashedInJump = dash.airborne
+	end
+	if dash then
+		local t = os.clock() - dash.t
+		dash.rise = math.max(dash.rise, rise)
+		if t >= 0.35 and not dash.speed then
+			dash.speed = flat(root.AssemblyLinearVelocity).Magnitude
+			dash.air = humanoid.FloorMaterial == Enum.Material.Air
+		end
+		if t >= 1.5 then
+			print(string.format("dash: started in the air %s, moved %.1f, 0.1 s after it ended speed %.1f (still in the air %s), speed now %.1f", tostring(dash.airborne), flat(root.Position - dash.start).Magnitude, dash.speed or -1, tostring(dash.air), flat(root.AssemblyLinearVelocity).Magnitude))
+			dash = nil
+		end
+	end
+	last = state
+end)
+print("recording; do the steps, then run connection:Disconnect() or stop Play")
 ```
 
-Expected: the values in each line's parentheses. If the plain jump rose 0 the Humanoid did not jump
-(report it; this test then says nothing). If `still in the air` is false the character landed before the
-sample: run it again.
+1. Press **Space** once and wait to land. Note the printed rise (the plain jump).
+2. Wait 2 s. Press **Space** and press **Q** right after take-off (the dash while rising). Wait to land.
+3. Wait 2 s. Press **Space** and press **Q** at the top of the jump (the dash at the apex). Wait to land.
+4. Wait 2 s. Press **Q** on the ground (the plain dash). Wait.
+5. Repeat step 2 and 3 once each, in a different direction (hold **A** or **D**).
 
-Failure: the dash cancels or flattens the jump; the character keeps sliding in the air or after landing
-(`horizontal speed` of 5 or more); a dash that goes far past 17 studs; red text.
+Expected: every dash prints `moved` 11 to 17; for the dashes started in the air, `0.1 s after it ended speed` under 5
+and `still in the air true` (if it says false, the character had landed already: repeat with an earlier Q);
+`speed now` under 5 for all of them; the jumps with a dash rise within 1.5 studs of the plain jump.
+
+Failure: the dash flattens or cancels the jump (a much lower rise); the character keeps sliding in the air
+or after landing (a speed of 5 or more); a dash far past 17 studs; red text. If the jump never prints (no
+rise above 1), the jumps did not happen: report it and repeat.
 
 **S10-7. Not observable in Studio.** That a dash cannot be used to leave the map or cross a wall by an
 exploiting client (the sweep and the end check are server-side; a general anti-exploit review is later work),
@@ -1103,7 +1167,7 @@ press. A hit from inside the front 160 degrees (80 either side of the way the de
 its damage and none of its stun; a hit from outside does full damage and stun, and a stun breaks the guard.
 The numbers are the Temporary values in `Config/Block`.
 `ServerStorage.CombatDebug` has two new commands: `block` (raise) and `unblock` (lower), each returning whether
-it did anything. S11-1 needs one player; S11-2 and S11-3 need two (Test > Clients and Servers: 2 Players).
+it did anything. S11-1 and S11-4 need one player; S11-2, S11-3 and S11-5 need two (Test > Clients and Servers: 2 Players).
 All scripts run in the **Server** context and respawn the players they use. Do not touch a character while a
 script runs.
 
@@ -1249,10 +1313,12 @@ The edge itself (80 degrees) is not tried: it is a floating-point boundary, test
 Failure: any `FAIL`; red text. A `raised false` or `taken false` makes that line meaningless (report it). A
 turn of 79 degrees that takes full damage, or 85 that is blocked, is a real finding: report the line.
 
-**S11-3. A full combo against a block, and a guard break (two players, about 22 s).**
+**S11-3. A full combo against a block, a guard break, and a block between swings (two players, about 30 s).**
 
-Player 1 lands the whole four-hit combo on player 2. First player 2 blocks while facing player 1, then
-player 2 blocks with their back turned. The script sends each request as soon as the server will take it.
+Part 1 and 2: player 1 lands the whole four-hit combo on player 2, first while player 2 blocks facing player 1,
+then while player 2 blocks with their back turned. The script sends each request as soon as the server will
+take it, and refuses to count a part whose block was not up. Part 3: the combo is forgotten when a block is
+raised between two swings.
 
 ```lua
 local hook = game.ServerStorage.CombatDebug
@@ -1268,12 +1334,21 @@ local function fresh(player)
 	player.Character.HumanoidRootPart.Anchored = true
 	return player.Character
 end
-local function run(label, turn)
+local function setup(turn)
 	local ca, cb = fresh(a), fresh(b)
 	task.wait(1)
 	cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4) * CFrame.Angles(0, math.pi + math.rad(turn), 0))
 	task.wait(0.3)
-	print(label, "raised", hook:Invoke("block", b.Name))
+	return ca, cb
+end
+local function run(label, turn)
+	local ca, cb = setup(turn)
+	local raised = hook:Invoke("block", b.Name)
+	task.wait(0.1)
+	if raised ~= true or cb:GetAttribute("CombatState") ~= "Blocking" then
+		print(label .. ": INCONCLUSIVE, the block was not up (raised " .. tostring(raised) .. ", state " .. tostring(cb:GetAttribute("CombatState")) .. "): run again")
+		return
+	end
 	local accepted, start = 0, os.clock()
 	while accepted < 4 and os.clock() - start < 4 do
 		if hook:Invoke("light", a.Name) == true then
@@ -1295,17 +1370,53 @@ local function run(label, turn)
 end
 run("blocked, facing the attacker", 0)
 run("not blocked, back turned", 180)
+
+-- Part 3: stage 1 and 2 land (6 + 6), A goes Idle, raises and lowers a block, and attacks again inside the
+-- combo's continue window (0.5 s after the swing ended). If the block did not end the combo this attack is
+-- stage 3 (7 damage); it must be stage 1 (6).
+local ca, cb = setup(0)
+local landed = 0
+local t0 = os.clock()
+while landed < 2 and os.clock() - t0 < 4 do
+	if hook:Invoke("light", a.Name) == true then
+		landed += 1
+	end
+	task.wait(0.03)
+end
+local sawAttack = false
+repeat
+	task.wait(0.02)
+	local state = ca:GetAttribute("CombatState")
+	sawAttack = sawAttack or state == "Attacking"
+until (sawAttack and state == "Idle") or os.clock() - t0 > 6
+local idleAt = os.clock()
+local raised = hook:Invoke("block", a.Name)
+local lowered = hook:Invoke("unblock", a.Name)
+local before = cb:GetAttribute("CombatHealth")
+local accepted = hook:Invoke("light", a.Name)
+local late = os.clock() - idleAt
+task.wait(0.6)
+local lost = before - cb:GetAttribute("CombatHealth")
+if late > 0.18 or raised ~= true or lowered ~= true or accepted ~= true then
+	print(string.format("block between swings: INCONCLUSIVE (raised %s, lowered %s, attack %s, %.2f s after Idle; it must be under 0.18): run again", tostring(raised), tostring(lowered), tostring(accepted), late))
+else
+	print(string.format("block between swings: the next attack did %s damage %s", tostring(lost), lost == 6 and "ok (stage 1)" or "FAIL (7 would mean the combo continued)"))
+end
+ca.HumanoidRootPart.Anchored = false
+cb.HumanoidRootPart.Anchored = false
 print("S11-3 finished; check Output for red text")
 ```
 
 Expected: the first line `4 requests accepted, B health 92.75, B state Blocking, B was stunned: false` (1.5, 1.5,
 1.75 and 2.5 damage, and the finisher's 0.5 s stun ignored). The second `4 requests accepted, B health 71,
-B state Idle, B was stunned: true` (6, 6, 7 and 10 damage; the finisher stuns, which breaks the guard).
+B state Idle, B was stunned: true` (6, 6, 7 and 10 damage; the finisher stuns, which breaks the guard). The
+third `the next attack did 6 damage ok (stage 1)`.
 
 Failure: red text; fewer than 4 requests accepted (report it: the combo timing is S9's); health values that
-differ; a blocked finisher that stuns; an unblocked one that does not.
+differ; a blocked finisher that stuns; an unblocked one that does not; a third part that says `FAIL`.
+`INCONCLUSIVE` is not a failure: run the script again.
 
-**S11-4. Lifecycle (one player, about 12 s).**
+**S11-4. Lifecycle (one player, about 15 s).**
 
 ```lua
 local hook = game.ServerStorage.CombatDebug
@@ -1326,38 +1437,119 @@ print("block", hook:Invoke("block", a.Name))
 task.wait(0.2)
 print("state", ca:GetAttribute("CombatState"), "(expect Blocking)")
 local cb = fresh(a)
-task.wait(0.5)
+task.wait(0.2)
 print("new life, state", cb:GetAttribute("CombatState"), "(expect Idle)")
+
+print("-- a block cooldown does not survive a life")
+-- A debug block action with a long cooldown on the same key the real block uses ("Block").
+local long = { state = "Blocking", activeSeconds = 1, recoverySeconds = 0, cooldownKey = "Block", cooldownSeconds = 60 }
+print("act with a 60 s Block cooldown", hook:Invoke("act", a.Name, long), "(expect true)")
+print("a real block now", hook:Invoke("block", a.Name), "(expect false: the cooldown is running)")
+hook:Invoke("damage", a.Name, 500)
+local cc = fresh(a)
+print("new life, state", cc:GetAttribute("CombatState"), "(expect Idle)")
 print("block at once on the new life", hook:Invoke("block", a.Name), "(expect true: nothing survives a respawn)")
 task.wait(0.2)
-print("state", cb:GetAttribute("CombatState"), "(expect Blocking)")
+print("state", cc:GetAttribute("CombatState"), "(expect Blocking)")
 print("damage", hook:Invoke("damage", a.Name, 500))
 task.wait(0.3)
-print("state when dead", cb:GetAttribute("CombatState"), "(expect Dead)")
+print("state when dead", cc:GetAttribute("CombatState"), "(expect Dead)")
 print("S11-4 finished; check Output for red text")
 ```
 
-Expected: the values in each line's parentheses, no red text. Then press Stop and run again with a second
-player who leaves (Test > Clients and Servers, close the second window) while holding a block: no red text in
-the server Output.
+Expected: the values in each line's parentheses, no red text. Note that the block of the first life was never
+released: the point is that the next life starts `Idle`. Then press Stop and run again with a second
+player who leaves (Test > Clients and Servers, close the second window) while holding a block (use `block` on
+that player first): no red text in the server Output.
 
-**S11-5. Real input (Play, 2 players: two client windows).**
+**S11-5. Real input (Play, 2 players: two client windows, one script).**
 
-1. Press **Play**; in each window click once to focus it.
-2. Window 1: hold **F**. In the server's Explorer (Server context), `Workspace > <player 1> > Attributes`:
-   `CombatState` is `Blocking` while held and `Idle` when you let go.
-3. Window 1: hold **F** and, while holding it, alt-tab to another program. The block should lower at once
-   (the client sends a release when the window loses focus). If it lasts until 5 s instead, report it.
-4. Window 2: stand in front of player 1 facing them and click to attack three times (about one per second);
-   window 1 holds **F** and faces window 2's character. Player 1 takes 1.5, 1.5, 1.75. Then window 1 turns away
-   (still holding **F**) and window 2 attacks again: full damage (6, 6, 7).
-5. Mash **F** (about 8 presses a second for 3 s). Expected: it raises at most once per 0.6 s and never gets
-   stuck up; the server Output stays free of red text. In the `ActionRequest` remote's attributes, `Executed`
-   and `Refused` account for the presses and releases together, `Throttled` stays at 0 or small.
-6. Report how it feels: the arc too wide or narrow (you cannot see it: report what blocks and what does not),
-   a release that lags, any block that stays up.
+Switching between client windows (or to the Studio window) takes focus away from a window, and the client
+then releases everything held, including the block: so **a held F cannot be tested while you also click
+in another window**. The attacker here is therefore driven by the server script, and you only touch window 1.
 
-Failure: a block that stays up past 5 s or after letting go; damage that does not match the facing; red text.
+1. Start a 2-player local server (Test > Clients and Servers: 2 Players, Start). Do not touch window 2.
+2. In the **Server** context, paste and run:
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	return player.Character
+end
+local ca, cb = fresh(a), fresh(b)
+task.wait(1)
+cb.HumanoidRootPart.Anchored = true
+local here = ca.HumanoidRootPart.Position
+cb:PivotTo(CFrame.lookAt(here + Vector3.new(0, 0, -4), here)) -- player 2, 4 studs north of player 1, facing them
+ca:PivotTo(CFrame.lookAt(here, here + Vector3.new(0, 0, -4))) -- and player 1 facing player 2
+print("READY: click into window 1 now. Do not move the character. Press and hold F for 4 seconds, then let go.")
+local function attack(label)
+	local accepted, start = 0, os.clock()
+	while accepted < 3 and os.clock() - start < 3 do
+		if hook:Invoke("light", b.Name) == true then
+			accepted += 1
+		end
+		task.wait(0.03)
+	end
+	task.wait(1.2)
+	print(label, "accepted", accepted, "player 1 health", ca:GetAttribute("CombatHealth"))
+end
+local function waitFor(state, seconds)
+	local limit = os.clock() + seconds
+	repeat
+		task.wait(0.05)
+	until ca:GetAttribute("CombatState") == state or os.clock() > limit
+	return ca:GetAttribute("CombatState") == state
+end
+-- 1. While you hold F facing the attacker: three blocked hits.
+if waitFor("Blocking", 60) then
+	task.wait(0.3)
+	local before = ca:GetAttribute("CombatHealth")
+	attack("1 holding F, facing the attacker")
+	print("   lost", before - ca:GetAttribute("CombatHealth"), "(expect 4.75: 1.5, 1.5 and 1.75)")
+else
+	print("1 you did not press F within 60 s: nothing tested")
+	return
+end
+-- 2. Let go of F: three clean hits.
+print("2 you should have let go of F by now (keep still, do not press F). The attack follows in 4 s.")
+waitFor("Idle", 30)
+task.wait(4)
+local before = ca:GetAttribute("CombatHealth")
+attack("2 not blocking")
+print("   lost", before - ca:GetAttribute("CombatHealth"), "(expect 19: 6, 6 and 7)")
+-- 3. Focus loss: hold F, then alt-tab to Studio while holding it.
+print("3 press and hold F, then alt-tab to the Studio window while still holding it (not before 8 s after step 2 began)")
+if waitFor("Blocking", 60) then
+	local raisedAt = os.clock()
+	waitFor("Idle", 10)
+	print(string.format("3 the block lasted %.1f s (expect under 3: the client releases when the window loses focus; 5.0 means it did not)", os.clock() - raisedAt))
+end
+cb.HumanoidRootPart.Anchored = false
+print("S11-5 finished; check Output for red text")
+```
+
+3. Click window 1 and, without moving the character, press and hold **F** for 4 s, then let go (step 1 runs by itself
+   once the script sees the block up, and step 2 four seconds after it sees you let go). Keep still and do not
+   press F for 10 s more. Then press and hold **F** and, while still holding it, alt-tab to Studio (step 3). You can
+   read the printed results afterwards: the Output is not visible while window 1 has focus.
+4. Then, in window 1, **mash F** (about 8 presses a second for 3 s) and read the server Output and the
+   `ReplicatedStorage.Remotes.ActionRequest` attributes. Expected: the block raises at most once per 0.6 s and
+   never gets stuck up, `Throttled` stays 0 or small, no red text.
+5. Report how it feels: the arc too wide or narrow (report what blocks and what does not), a release that lags,
+   any block that stays up.
+
+Expected: the `lost` values in the parentheses and a step 3 time under 3 s.
+
+Failure: a block that stays up past 5 s or after letting go; damage that does not match; red text.
 
 **S11-6. Not observable in Studio.** Animation, sound and hit feedback (none exist yet); behavior under real
 network latency (a local server has none, so the effect of a press that reaches the server late is only

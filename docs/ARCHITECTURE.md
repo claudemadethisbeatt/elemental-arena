@@ -264,12 +264,16 @@ Rules for the runtime (Phase 1):
   already overlaps at the start, which would let a dash begin against a wall that only touches the front of
   the box. A wall shortens the dash to stop `wallSkinStuds` short, at the same duration and so a lower speed;
   a wall that leaves less than `minDistanceStuds` refuses the dash with no state change and no cooldown.
+  -- shortcut: a wall at a shallow angle that only grazes the start box is still ignored, because the pull-back
+  moves the box only a little away from it; the engine's collisions stop the character at it and the end check
+  bounds where it can finish. Studio S10-3 observes this; a directional overlap check is a later refinement.
 - **Movement.** One `LinearVelocity` on the root, created by the server and simulated by the character's
   owner (the engine's own collisions still apply). Force is bounded to `mass * speed / forceRampSeconds`,
   horizontal only, so the character's real speed lags the target by up to that ramp. The target is constant,
-  then eases linearly to zero over `exitSeconds`, ending at the Fighter's own deadline (an absolute time, so a
-  late scheduler cannot stretch it), and the constraint is destroyed. No impulse. If a stun interrupts, the
-  same ease-out runs from where it is. A character that cannot be driven (its assembly is anchored, which
+  then eases linearly to zero over `exitSeconds`, aimed at the Fighter's own deadline (an absolute time, so
+  the schedule cannot drift; the character's real speed still follows the target within the force bound, so a
+  late scheduler or a resisting wall can delay the actual stop), and the constraint is destroyed. No impulse.
+  If a stun interrupts, the same ease-out runs from where it is, never past that deadline. A character that cannot be driven (its assembly is anchored, which
   would make the force limit unbounded, or its mass is not a usable number) is refused. The constraint is
   built switched off before the Fighter commits and enabled after, so a failure while building it leaves no
   state, cooldown or combo changed. -- shortcut: that nothing is left moving after the exit, in particular
@@ -288,7 +292,10 @@ Rules for the runtime (Phase 1):
 - **Request.** `BlockStart` raises the block and `BlockEnd` lowers it; neither carries a payload (the
   validator rejects `dx` and `dz` on them). The client sends `BlockStart` on press and `BlockEnd` on release,
   and releases everything held when the window loses focus (`Client/Input`). Both go through the same
-  sequence gate as every action, so a release that arrives before its press is dropped as stale.
+  sequence gate as every action. If the network delivers a release (sequence 12) before its press (11), the
+  gate accepts the release, the executor finds nothing to lower and counts it `Refused`, and the press then
+  arrives as `Stale` and is dropped: the block is never raised (`Block.spec` has a test for exactly this). A
+  release that is lost or throttled leaves the guard up until `maxHoldSeconds`.
 - **Rules.** Blocking is a Fighter action with no recovery, started from `Idle` only and on its own cooldown
   from the press (a tap cannot be repeated at once). It ends by release (`Fighter.release`, which does
   nothing in any other state), by a stun (a guard break: the table's `Blocking` to `Stunned`), by death, or
@@ -296,14 +303,21 @@ Rules for the runtime (Phase 1):
   forever. Raising a block ends the combo, like a dash. No attack, dash or ability starts while it is held.
 - **Mitigation.** When a hit lands (`Server/Combat.resolveHit`), `Shared/Block.blocks` asks whether the victim
   is `Blocking` and the attacker is within `halfAngleDegrees` of the way the victim faces, on the ground plane
-  (height ignored, as it is for the hit volume). If so the hit does `damageMultiplier` of its damage and, with
+  (height is not part of the arc; whether the hit reaches the victim at all, height included, is `Shared/Hit`).
+  If so the hit does `damageMultiplier` of its damage and, with
   `blocksStun`, none of its stun. A hit from outside the arc does full damage and its full stun, so a stunning
   blow from behind breaks the guard. An attacker at the defender's own ground position counts as in front;
   anything not finite is never blocked. The state read is the victim's at the hit's own instant (the global
-  stepping of section 6), so a block that ended or was broken at that moment does not block it.
+  stepping of section 6), so a block that ended or was broken at that moment does not block it. Two hits at
+  the same instant resolve in attacker-id order, so a stunning blow from behind breaks the guard for the hits
+  resolved after it and not for those before it; that order is deterministic but arbitrary. A press counts from
+  when the server accepts it: one that reaches the server after a hit's moment does not block that hit, and
+  network latency is not compensated.
 - **Not built:** guard meter, parry, perfect block, movement penalty while blocking, blocking projectiles or
-  areas. Each is a new field in `Config/Block` and a rule in `Shared/Block`; the request, the state and
-  the hook in `resolveHit` stay as they are.
+  areas. None is specified yet; each would need its own design before it is added to `Config/Block`,
+  `Shared/Block` and the hook in `resolveHit`.
+- **Spec check.** `Fighter` refuses a `Blocking` spec with a recovery (the table sends `Blocking` to `Idle`,
+  never to `Recovering`), so a bad config is a startup error rather than an illegal transition at runtime.
 - **Presentation.** The replicated `CombatState` attribute (`Blocking`) is all a client needs.
   -- shortcut: no animation, sound or hit feedback yet.
 - -- shortcut: the defender's facing is its character's orientation, which its owner turns like any other

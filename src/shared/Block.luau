@@ -6,7 +6,8 @@
 
 	A block is directional: it guards the arc in front of the defender and nothing behind or beside. Whoever
 	is hit from there takes full damage and the full stun. It is raised the moment the server accepts the
-	request, so a defender never loses to latency it could not see.
+	request, so a press that reaches the server after a hit's moment does not block that hit. The arc is
+	on the ground plane; whether the hit reaches the victim at all (including its height) is Shared/Hit.
 ]]
 
 local BlockData = require("./Config/Block")

@@ -3,9 +3,12 @@
 
 local Block = require("../src/shared/Block")
 local BlockData = require("../src/shared/Config/Block")
+local Dash = require("../src/shared/Dash")
+local DashData = require("../src/shared/Config/Dash")
 local Fighter = require("../src/shared/Fighter")
 local LightCombo = require("../src/shared/LightCombo")
 local LightComboData = require("../src/shared/Config/LightCombo")
+local Sequence = require("../src/shared/Net/Sequence")
 local TestKit = require("./TestKit")
 
 local suite: TestKit.Suite = {}
@@ -127,6 +130,19 @@ suite["nothing starts while a block is held, but a stun breaks it"] = function()
 	TestKit.equal(f.state, "Stunned")
 end
 
+suite["the block's cooldown and the dash's are separate"] = function()
+	TestKit.truthy(SPEC.cooldownKey ~= Dash.spec(DashData).cooldownKey, "the two keys differ")
+	-- A dash, then a block while the dash's cooldown still runs.
+	local f = Fighter.new(100)
+	Fighter.start(f, Dash.spec(DashData), 0)
+	TestKit.truthy(Fighter.start(f, SPEC, 0.5), "a block inside the dash's cooldown")
+	-- A block, then a dash while the block's cooldown still runs.
+	local g = Fighter.new(100)
+	Fighter.start(g, SPEC, 0)
+	Fighter.release(g, 0.1)
+	TestKit.truthy(Fighter.start(g, Dash.spec(DashData), 0.3), "a dash inside the block's cooldown")
+end
+
 -- Which hits are blocked ----------------------------------------------------------------------------------
 
 local ORIGIN = { x = 10, y = 3, z = 10 }
@@ -246,6 +262,56 @@ suite["a hit from the same spot counts as in front, and broken numbers are never
 	)
 end
 
+suite["the configuration is what is used, not constants"] = function()
+	local custom: any = table.clone(C)
+	custom.maxHoldSeconds = 2
+	custom.cooldownSeconds = 0.25
+	local spec = Block.spec(custom)
+	TestKit.equal(spec.activeSeconds, 2, "the hold")
+	TestKit.equal(spec.cooldownSeconds, 0.25, "the cooldown")
+	local f = Fighter.new(100)
+	Fighter.start(f, spec, 0)
+	Fighter.update(f, 1.9)
+	TestKit.equal(f.state, "Blocking", "still held at 1.9")
+	Fighter.update(f, 2)
+	TestKit.equal(f.state, "Idle", "over at 2")
+	-- A narrower arc: 30 degrees either side.
+	custom.halfAngleDegrees = 30
+	local function at(degrees: number): Block.Vec
+		local radians = math.rad(degrees)
+		return { x = 10 + math.sin(radians) * 5, y = 3, z = 10 - math.cos(radians) * 5 }
+	end
+	TestKit.truthy(
+		Block.blocks("Blocking", ORIGIN, FACING, at(20), custom),
+		"20 degrees is inside 30"
+	)
+	TestKit.falsy(
+		Block.blocks("Blocking", ORIGIN, FACING, at(40), custom),
+		"40 degrees is outside 30"
+	)
+	TestKit.truthy(blocks(at(40)), "and inside the shipped 80")
+end
+
+suite["a defender or attacker at the same ground spot is in front, even a hair behind"] = function()
+	-- Closer than the overlap tolerance, the angle means nothing: a rear attacker 0.5 micro-stud away counts.
+	TestKit.truthy(blocks({ x = ORIGIN.x, y = 3, z = ORIGIN.z + 0.5e-6 }), "a hair behind")
+	TestKit.falsy(
+		blocks({ x = ORIGIN.x, y = 3, z = ORIGIN.z + 1e-3 }),
+		"a thousandth of a stud behind is behind"
+	)
+end
+
+suite["a NaN height on the defender or attacker is never blocked"] = function()
+	TestKit.falsy(
+		Block.blocks("Blocking", { x = 10, y = 0 / 0, z = 10 }, FACING, { x = 10, y = 3, z = 5 }, C),
+		"defender"
+	)
+	TestKit.falsy(
+		Block.blocks("Blocking", ORIGIN, FACING, { x = 10, y = 0 / 0, z = 5 }, C),
+		"attacker"
+	)
+end
+
 -- What is left of a blocked hit ----------------------------------------------------------------------------
 
 suite["a blocked hit keeps a fraction of its damage and, if configured, none of its stun"] = function()
@@ -264,6 +330,114 @@ suite["a blocked hit keeps a fraction of its damage and, if configured, none of 
 	damage, stun = Block.mitigate(C, 0, 0)
 	near(damage, 0, "no damage stays none")
 	near(stun, 0, "no stun stays none")
+end
+
+-- A hit at the instant it lands -------------------------------------------------------------------------------
+
+-- Player 1 starts stage 1 at 0 (its hit lands at 0.10); player 2 raises a block at 0 that lasts `hold` seconds.
+-- LightCombo.advanceAll brings both to the hit's instant before handing it over, however late the step that
+-- runs it is: this returns whether player 2 was Blocking at that instant.
+local function blockedAtHit(hold: number, stepTo: number): boolean?
+	local attacker: LightCombo.Slot =
+		{ id = 1, fighter = Fighter.new(100), combo = LightCombo.new() }
+	local defender: LightCombo.Slot =
+		{ id = 2, fighter = Fighter.new(100), combo = LightCombo.new() }
+	local custom: any = table.clone(C)
+	custom.maxHoldSeconds = hold
+	Fighter.start(defender.fighter, Block.spec(custom), 0)
+	LightCombo.request(attacker.fighter, attacker.combo, LightComboData, 0)
+	local result: boolean? = nil
+	LightCombo.advanceAll({ attacker, defender }, LightComboData, stepTo, function()
+		result = Block.blocks(defender.fighter.state, ORIGIN, FACING, { x = 10, y = 3, z = 5 }, C)
+	end)
+	return result
+end
+
+suite["a block is judged at the instant the hit lands, not at the end of the step that ran it"] = function()
+	TestKit.equal(blockedAtHit(0.11, 0.1), true, "still up when the hit lands (0.11 > 0.10)")
+	TestKit.equal(
+		blockedAtHit(0.5, 5),
+		true,
+		"up at 0.10 although it expired long before the step ended"
+	)
+	TestKit.equal(
+		blockedAtHit(0.1, 5),
+		false,
+		"a block that ends at the hit's own instant does not block it"
+	)
+	TestKit.equal(blockedAtHit(0.09, 5), false, "ended just before the hit")
+end
+
+-- Two hits at one instant resolve in attacker-id order, so the order is part of the result: a stunning blow
+-- from behind breaks the guard for whatever is resolved after it. (Server/Combat resolves in id order.)
+suite["two hits at one instant: a guard break affects only the hits resolved after it"] = function()
+	local function run(order: { string }): (string, number)
+		local f = Fighter.new(100)
+		Fighter.start(f, SPEC, 0)
+		for _, kind in order do
+			local front = kind == "front"
+			local attacker = if front then { x = 10, y = 3, z = 6 } else { x = 10, y = 3, z = 14 }
+			local damage, stun = if front then 6 else 10, if front then 0 else 0.5
+			if Block.blocks(f.state, ORIGIN, FACING, attacker, C) then
+				damage, stun = Block.mitigate(C, damage, stun)
+			end
+			local _, died = Fighter.damage(f, damage)
+			if not died and stun > 0 then
+				Fighter.stun(f, stun, 0.1)
+			end
+		end
+		return f.state, f.health
+	end
+	local state, health = run({ "front", "rear" })
+	TestKit.equal(state, "Stunned", "front first")
+	near(health, 100 - 1.5 - 10, "the front hit was blocked, the finisher broke the guard")
+	state, health = run({ "rear", "front" })
+	TestKit.equal(state, "Stunned", "rear first")
+	near(health, 100 - 10 - 6, "the front hit landed on a broken guard at full damage")
+end
+
+suite["a blocked hit that is still lethal kills, and one that is not leaves a fraction"] = function()
+	local f = Fighter.new(100)
+	Fighter.start(f, SPEC, 0)
+	f.health = 1.2
+	local damage = Block.mitigate(C, 6, 0)
+	local applied, died = Fighter.damage(f, damage)
+	near(applied, 1.2, "only what is left is removed")
+	TestKit.truthy(died, "1.5 of damage kills 1.2 of health")
+	TestKit.equal(f.state, "Dead")
+	local g = Fighter.new(100)
+	Fighter.start(g, SPEC, 0)
+	g.health = 1.6
+	_, died = Fighter.damage(g, damage)
+	TestKit.falsy(died, "1.5 of damage does not kill 1.6")
+	near(g.health, 0.1, "a fraction of health is kept")
+	TestKit.equal(g.state, "Blocking", "and the block stays up")
+end
+
+suite["raising a block between two swings ends the combo"] = function()
+	local f = Fighter.new(100)
+	local memory = LightCombo.new()
+	LightCombo.request(f, memory, LightComboData, 0) -- stage 1; its swing ends at 0.25, recovery to 0.55
+	Fighter.update(f, 0.6)
+	TestKit.equal(f.state, "Idle")
+	-- What Combat.blockStart does: start the block, then forget the combo.
+	TestKit.truthy(Fighter.start(f, SPEC, 0.6), "raised")
+	LightCombo.interrupt(memory)
+	Fighter.release(f, 0.65)
+	-- 0.72 is inside the 0.5 s window after the swing ended (0.25 + 0.5), where stage 2 would have started.
+	local outcome = LightCombo.request(f, memory, LightComboData, 0.72)
+	TestKit.equal(outcome, "started")
+	TestKit.equal(memory.stage, 1, "stage 1 again, not stage 2")
+end
+
+suite["a release that arrives before its press never raises the block"] = function()
+	local gate = Sequence.new(30)
+	local f = Fighter.new(100)
+	-- The client sent the press as 11 and the release as 12; the network delivers 12 first.
+	TestKit.truthy(gate.accept("a", 12, 0), "the release passes the gate")
+	TestKit.falsy(Fighter.release(f, 0.01), "and finds nothing to lower")
+	TestKit.falsy(gate.accept("a", 11, 0.02), "the press is now stale, so it is dropped")
+	TestKit.equal(f.state, "Idle", "no block was raised")
 end
 
 return suite

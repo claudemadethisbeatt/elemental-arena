@@ -353,6 +353,7 @@ suite["canStart rejects malformed specs"] = function()
 		{ state = "Idle" },
 		{ state = "Stunned" },
 		{ state = "Dead" },
+		{ state = "Blocking", recoverySeconds = 2 }, -- the table has no Blocking -> Recovering
 		{ state = "Recovering" },
 		{ state = "Nonsense" },
 		{ activeSeconds = 0 },
@@ -457,7 +458,12 @@ suite["a block starts from Idle only, and nothing else starts while it is held"]
 	local f = fresh()
 	Fighter.start(f, block(), 0)
 	for _, to in { "Attacking", "Dashing", "Dodging", "Casting", "Blocking" } do
-		local ok, why = Fighter.canStart(f, spec({ state = to }), 1)
+		-- A block has no recovery (checkSpec enforces it), so the second block is built without one.
+		local ok, why = Fighter.canStart(
+			f,
+			spec({ state = to, recoverySeconds = if to == "Blocking" then 0 else nil }),
+			1
+		)
 		TestKit.falsy(ok, to .. " while blocking")
 		TestKit.equal(why, "state", to)
 	end

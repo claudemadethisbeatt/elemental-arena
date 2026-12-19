@@ -963,12 +963,20 @@ for _, case in cases do
 	local function clearance(point)
 		return out:Dot(point - level)
 	end
-	-- Config/Dash (Temporary): the box is 2.4 wide and is cast from 2.4 behind the character.
-	local overlaps = clearance(start - fwd * 2.4) < 1.2 * (math.cos(t) + math.sin(t))
+	-- Config/Dash (Temporary): the box is 2.4 wide and is cast from 2.4 behind the character, along its facing.
+	local function overlapsNow()
+		local position = root.Position
+		local facing = flat(root.CFrame.LookVector).Unit
+		local sideways = facing:Cross(Vector3.yAxis)
+		local halfWidth = 1.2 * (math.abs(out:Dot(sideways)) + math.abs(out:Dot(facing)))
+		return clearance(position - facing * 2.4) < halfWidth, facing
+	end
+	local expected = overlapsNow()
 	task.wait(0.4)
 	local settled = clearance(root.Position)
-	if settled < 0.9 then
-		print(string.format("lean %2d, c %.2f: INCONCLUSIVE, the character was pushed by the wall when it appeared (clearance %.2f): run again", lean, c, settled))
+	local overlaps, facingNow = overlapsNow()
+	if settled < 0.9 or overlaps ~= expected or facingNow:Dot(fwd) < 0.999 then
+		print(string.format("lean %2d, c %.2f: INCONCLUSIVE, the wall moved the character or turned it (clearance %.2f, overlap %s, was %s): run again", lean, c, settled, tostring(overlaps), tostring(expected)))
 	else
 		local lowest, along_ = math.huge, 0
 		local connection = RunService.Heartbeat:Connect(function()
@@ -978,7 +986,16 @@ for _, case in cases do
 		local started = hook:Invoke("dash", a.Name)
 		task.wait(1)
 		connection:Disconnect()
-		local verdict = if lowest <= 0.4 then "FAIL: the character got into the wall" elseif started ~= true then (if overlaps then "ok, but the dash was refused although the box overlaps the wall: report it" else "ok (refused: the sweep saw this wall)") else "ok"
+		local verdict
+		if lowest <= 0.4 then
+			verdict = "FAIL: the character got into the wall"
+		elseif overlaps and (started ~= true or along_ < 0.3) then
+			verdict = "INCONCLUSIVE: the dash did not run although the box overlaps the wall (started " .. tostring(started) .. "), so nothing was exercised: report it"
+		elseif not overlaps then
+			verdict = "ok, an ordinary wall (refused or shortened by the sweep, never through it)"
+		else
+			verdict = "ok"
+		end
 		print(string.format("lean %2d, c %.2f: box overlaps the wall %s, started=%s, moved %.1f forward, closest to the face %.2f %s", lean, c, tostring(overlaps), tostring(started), along_, lowest, verdict))
 	end
 	wall:Destroy()
@@ -987,11 +1004,13 @@ end
 print("S10-3b finished; check Output for red text")
 ```
 
-Expected: `box overlaps the wall true` for the first two cases and `false` for the third (if the script says
-otherwise, the geometry changed: report it). For the first two, `started=true` (the sweep does not see the wall)
-and `closest to the face` stays well above 0.4 (an ordinary collision stops the character near 1.0); report
-`moved` (up to about 14 along a parallel wall, less where the wall leans in). The third is refused or
-shortened. This test cannot make a leaning wall overlap more: the character itself is about 1 stud wide on each
+Expected: `box overlaps the wall true` for the first two cases and `false` for the third (the script
+recomputes this from where the character really stands and faces just before the dash, and says
+`INCONCLUSIVE` if that differs from the plan: run again). For the first two, `started=true` (the sweep does not
+see the wall), `moved` is above 0.3, and `closest to the face` stays well above 0.4 (an ordinary collision stops
+the character near 1.0). The parallel wall (0 degrees) allows about 14 studs; at 5 degrees the wall closes on
+the character after about half a stud, so a short move is expected there: report the number. The third case
+is refused or shortened. This test cannot make a leaning wall overlap more: the character itself is about 1 stud wide on each
 side, which is why only these cases exist.
 
 Failure: `FAIL: the character got into the wall`; red text; a character left inside a wall.
@@ -1144,7 +1163,8 @@ local function report(d, note)
 	if settled >= 5 then
 		table.insert(problems, "still moving at 5 or more")
 	end
-	print(string.format("dash [%s] begun at %.1f up, vertical speed %.0f: moved %.1f by its end, speed 0.1 s after %.1f (in the air then: %s), speed 1.5 s after %.1f%s -> %s", d.kind, d.onsetRise, d.vy, d.moved or -1, d.exitSpeed or -1, tostring(d.airAtExit), settled, note, if #problems == 0 then "ok" else "FAIL: " .. table.concat(problems, "; ")))
+	local verdict = if note ~= "" then "INCONCLUSIVE: the next dash began before this one had settled for 1.5 s; wait for each dash line before pressing Q again" elseif #problems == 0 then "ok" else "FAIL: " .. table.concat(problems, "; ")
+	print(string.format("dash [%s] begun at %.1f up, vertical speed %.0f: moved %.1f by its end, speed 0.1 s after %.1f (in the air then: %s), speed 1.5 s after %.1f%s -> %s", d.kind, d.onsetRise, d.vy, d.moved or -1, d.exitSpeed or -1, tostring(d.airAtExit), settled, note, verdict))
 	if d.kind == "rising" then
 		print("   " .. (if d.airAtExit then "the exit was observed in the air, as this case needs" else "INCONCLUSIVE for the air: it had landed before the exit sample, press Q earlier in the jump"))
 	end
@@ -1196,10 +1216,13 @@ end)
 print("recording; do the steps, then stop Play")
 ```
 
+Wait for each dash's line to print (about 2 s after it) before pressing Q again: a dash that begins sooner is
+reported as `INCONCLUSIVE`.
+
 1. Press **Space** once and wait to land. Note the printed rise (the plain jump).
 2. Wait 2 s. Press **Space**, then **Q** at once while still rising (the dash while rising). Wait to land.
 3. Wait 2 s. Press **Space**, then **Q** at the top of the jump (the dash at the apex). Wait to land.
-4. Wait 2 s. Press **Q** on the ground (the plain dash). Wait.
+4. Wait 2 s. Press **Q** on the ground (the plain dash). Wait for its dash line.
 5. Repeat steps 2 and 3 once each while holding **A** or **D** only until you press Q; after Q, let go of **every**
    key and do not touch the keyboard until the dash line is printed.
 
@@ -1439,10 +1462,11 @@ run("not blocked, back turned", 180)
 -- be stage 1 (6). The control must give 7, or the pacing did not reach the window and the test is void.
 local function third(withBlock)
 	local ca, cb = setup(0)
-	local accepted, t0 = 0, os.clock()
+	local accepted, t0, firstAt = 0, os.clock(), nil
 	while accepted < 2 and os.clock() - t0 < 4 do
 		if hook:Invoke("light", a.Name) == true then
 			accepted += 1
+			firstAt = firstAt or os.clock()
 		end
 		task.wait(0.03)
 	end
@@ -1465,11 +1489,14 @@ local function third(withBlock)
 	local before = cb:GetAttribute("CombatHealth")
 	local started = hook:Invoke("light", a.Name)
 	local late = os.clock() - idleAt
+	-- The combo's window closes 1.0 s after the first attack at the earliest (stage 2 ends at 0.5 s, then 0.5 s
+	-- of window), however late this script observed the Idle: a request past 0.95 s proves nothing.
+	local sinceFirst = os.clock() - (firstAt or t0)
 	task.wait(0.6)
 	local lost = before - cb:GetAttribute("CombatHealth")
 	ca.HumanoidRootPart.Anchored = false
 	cb.HumanoidRootPart.Anchored = false
-	local valid = accepted == 2 and sawSecondHit and sawIdle and raised == true and lowered == true and started == true and late < 0.15
+	local valid = accepted == 2 and sawSecondHit and sawIdle and raised == true and lowered == true and started == true and late < 0.15 and sinceFirst < 0.95
 	return lost, valid, late
 end
 local control, controlValid, controlLate = third(false)
@@ -1543,9 +1570,10 @@ that player first): no red text in the server Output.
 
 Switching between client windows (or to the Studio window) takes focus away from a window, and the client
 then releases everything held, including the block: so **a held F cannot be tested while you also click
-in another window**. The attacker here is therefore driven by the server script, and you only touch window 1.
+in another window**. The attacker here is therefore driven by the server script, and you only touch the defender's window (the script prints which player that is).
 
-1. Start a 2-player local server (Test > Clients and Servers: 2 Players, Start). Do not touch window 2.
+1. Start a 2-player local server (Test > Clients and Servers: 2 Players, Start). Never touch the attacker's window
+   (the other one).
 2. In the **Server** context, paste and run:
 
 ```lua
@@ -1586,16 +1614,33 @@ local function waitFor(state, seconds)
 	until ca:GetAttribute("CombatState") == state or os.clock() > limit
 	return ca:GetAttribute("CombatState") == state
 end
+-- Wait for the block to be up. Returns the last moment it was seen NOT up: the block was raised after
+-- that, so a time measured from it can only be too long, never too short, and a block that expired by
+-- itself (5 s) cannot look shorter than it was.
+local function waitForBlock(seconds)
+	local limit = os.clock() + seconds
+	local lastDown = os.clock()
+	repeat
+		task.wait(0.05)
+		if ca:GetAttribute("CombatState") ~= "Blocking" then
+			lastDown = os.clock()
+		end
+	until ca:GetAttribute("CombatState") == "Blocking" or os.clock() > limit
+	if ca:GetAttribute("CombatState") == "Blocking" then
+		return lastDown
+	end
+	return nil
+end
 -- 1. While you hold F facing the attacker: three blocked hits, and the hold must end by your release.
-if waitFor("Blocking", 60) then
-	local raisedAt = os.clock()
+local raisedAfter = waitForBlock(60)
+if raisedAfter then
 	task.wait(0.3)
 	local before = ca:GetAttribute("CombatHealth")
 	attack("1 holding F, facing the attacker")
 	print("   lost", before - ca:GetAttribute("CombatHealth"), "(expect 4.75: 1.5, 1.5 and 1.75)")
 	if waitFor("Idle", 10) then
-		local held = os.clock() - raisedAt
-		print(string.format("   you held F for %.1f s %s", held, held < 4.9 and "ok (released by hand)" or "FAIL: that is the 5 s limit, so the block expired by itself and your release was not seen (or you held it that long: repeat and let go at about 4 s)"))
+		local held = os.clock() - raisedAfter
+		print(string.format("   you held F for at most %.1f s %s", held, held < 4.9 and "ok (released by hand)" or "FAIL: that is the 5 s limit, so the block expired by itself and your release was not seen (or you held it that long: repeat and let go at about 4 s)"))
 	else
 		print("   FAIL: the block was still up 10 s after the attack: your release was not seen")
 	end
@@ -1611,10 +1656,10 @@ attack("2 not blocking")
 print("   lost", before - ca:GetAttribute("CombatHealth"), "(expect 19: 6, 6 and 7)")
 -- 3. Focus loss: hold F, then alt-tab to Studio while holding it.
 print("3 press and hold F, then alt-tab to the Studio window while still holding it")
-if waitFor("Blocking", 60) then
-	local raisedAt = os.clock()
+local raisedAfterFocus = waitForBlock(60)
+if raisedAfterFocus then
 	local lowered = waitFor("Idle", 10)
-	local lasted = os.clock() - raisedAt
+	local lasted = os.clock() - raisedAfterFocus
 	print(string.format("3 the block lasted %.1f s %s", lasted, (lowered and lasted < 3) and "ok (the client released it when the window lost focus)" or "FAIL: expected under 3 s; 5 s means the focus loss did not release it"))
 else
 	print("3 you did not press F within 60 s: not tested")
@@ -1629,7 +1674,7 @@ print("S11-5 finished; check Output for red text")
    until the script prints step 3's instruction (about 8 s later). Then press and hold **F** and, while still
    holding it, alt-tab to Studio. The Output is not visible while the game window has focus, so read the printed
    results afterwards.
-4. Then, in window 1, **mash F** (about 8 presses a second for 3 s) and read the server Output and the
+4. Then, in the defender's window, **mash F** (about 8 presses a second for 3 s) and read the server Output and the
    `ReplicatedStorage.Remotes.ActionRequest` attributes. Expected: the block raises at most once per 0.6 s and
    never gets stuck up, `Throttled` stays 0 or small, no red text.
 5. Report how it feels: the arc too wide or narrow (report what blocks and what does not), a release that lags,

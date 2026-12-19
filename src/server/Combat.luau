@@ -15,8 +15,8 @@
 	Humanoid.Health is NOT the health of record. The stock Roblox health bar and its regeneration do not
 	follow CombatHealth; the HUD (T1.8) reads CombatHealth. -- shortcut: no spawn protection yet.
 
-	damage and startAction are the entry points later tasks call (T1.3 and on). Nothing registers an
-	ActionRequest handler yet: that is T1.2, so the network pipeline is unchanged (S6 still holds).
+	damage and startAction are the entry points later tasks call (T1.3 and on). Server/Actions (T1.2)
+	registers the ActionRequest handler, so the pipeline counters are those of S8-4, not of S6.
 ]]
 
 local Players = game:GetService("Players")

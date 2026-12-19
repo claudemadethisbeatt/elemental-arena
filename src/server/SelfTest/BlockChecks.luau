@@ -437,18 +437,23 @@ local tests: { Fixture.Test } = {
 		destructive = true,
 		run = function(ctx: Fixture.Context)
 			local leaver = ctx.players[#ctx.players]
-			ctx.fresh(leaver, false)
+			local character = ctx.fresh(leaver, false)
 			task.wait(1)
 			local raised = ctx.invoke("block", leaver.Name)
 			task.wait(0.2)
+			local blocking = character:GetAttribute("CombatState") == "Blocking"
 			local removedAt = ctx.leave(leaver)
 			-- Past the block's longest hold (5 s): the timer of a player who is gone must do nothing.
 			task.wait(6.5)
-			if raised ~= true then
+			if raised ~= true or not blocking then
 				ctx.check(
 					"leaves_while_blocking",
 					false,
-					"block " .. tostring(raised) .. " (expected true)"
+					string.format(
+						"block %s (expected true), state Blocking before the kick: %s",
+						tostring(raised),
+						tostring(blocking)
+					)
 				)
 			elseif removedAt == nil then
 				ctx.inconclusive(

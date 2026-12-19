@@ -5,19 +5,22 @@
 	CombatDebug hook receives the command "selftest" from a human; nothing runs it on its own, and a live server
 	never even requires it.
 
-	    game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true })
+	    game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true, verbose = true })
 
-	Options (all optional): `only` = { "S9", "S10-1" } selects tests by id prefix; `destructive` = true also runs
-	the tests that kick a player (after every other test); `verbose` = true prints every check, not only the
-	ones that did not pass.
+	Options (all optional, any other key is refused): `only` = { "S9", "S10-1" } selects tests by id prefix
+	(each prefix must select something); `destructive` = true also runs the tests that kick a player (after every
+	other test); `verbose` = true prints every check, not only the ones that did not pass.
 
 	What it touches: the characters of the players in the server (respawned, moved, anchored for the length of
-	a test, released at its end), temporary Parts in the Workspace, and the Studio-only hook. Nothing is saved or
-	published: this game has no data stores, and the harness refuses to run outside Studio.
+	a test, released at its end; players a test does not use wait far away and are put back), temporary Parts in
+	the Workspace, and the Studio-only hook. Nothing is saved or published: this game has no data stores, and the
+	harness refuses to run outside Studio.
 
 	Tests are isolated: each respawns the players it uses and registers everything else it makes with its
-	Context (Fixture.luau), which removes it when the test ends however it ended. A test that raises an error is
-	a failed check, not a crash of the run.
+	Context (Fixture.luau), which removes it when the test ends however it ended. A test that raises an error,
+	or that does not finish within TEST_TIMEOUT_SECONDS (it is cancelled), is a failed check, not a crash of the
+	run. After the last test the players are respawned fresh and that is checked too (RESTORE), so the verdict
+	covers every error line logged during the run.
 
 	A check ends passed, failed, skipped or inconclusive (Report.luau). Skipped and inconclusive are never passes;
 	a run with any of them reports INCOMPLETE, not PASS. The manual scripts in the test plan stay valid and are
@@ -40,11 +43,14 @@ local SUITES: { { Fixture.Test } } = {
 
 export type Options = { only: { string }?, destructive: boolean?, verbose: boolean? }
 
--- Temporary: longest message shown, and most error lines listed, per test.
+-- Temporary: longest message shown, and most error lines listed, per check.
 local MESSAGE_LIMIT = 220
 local MESSAGES_SHOWN = 3
 -- Temporary: the engine delivers log lines a little after the code that caused them.
 local LOG_SETTLE_SECONDS = 0.2
+-- Temporary: the longest test (S7-1, S11-3) takes about 45 s; a test that is still going after this has hung.
+local TEST_TIMEOUT_SECONDS = 150
+local OPTION_KEYS = { only = true, destructive = true, verbose = true }
 
 local TAGS: { [string]: string } = {
 	passed = "ok",
@@ -63,12 +69,49 @@ local function say(text: string)
 	print("[selftest] " .. text)
 end
 
+-- The last test: everybody who is still in the server gets a fresh character, so a human finds the place as
+-- they would after a normal respawn, and the verdict covers any error that respawn logs.
+local restore: Fixture.Test = {
+	id = "RESTORE",
+	title = "Players respawned fresh at the end",
+	players = 0,
+	run = function(ctx: Fixture.Context)
+		local players = Players:GetPlayers()
+		local waiting = #players
+		local failures: { string } = {}
+		for _, player in players do
+			task.spawn(function()
+				xpcall(player.LoadCharacterAsync, function(err: any)
+					table.insert(failures, player.Name .. ": " .. tostring(err))
+				end, player)
+				waiting -= 1
+			end)
+		end
+		local finished = ctx.waitUntil(function()
+			return waiting == 0
+		end, 10)
+		ctx.check(
+			"respawned",
+			finished and #failures == 0,
+			if #failures > 0
+				then table.concat(failures, " | ")
+				elseif finished then "every player respawned"
+				else "a respawn was still going after 10 s"
+		)
+	end,
+}
+
 local function readOptions(argument: any): (Options?, string?)
 	if argument == nil then
 		return {}, nil
 	end
 	if type(argument) ~= "table" then
 		return nil, "the argument must be a table or nil"
+	end
+	for key in argument do
+		if not OPTION_KEYS[key] then
+			return nil, "unknown option " .. tostring(key) .. " (known: only, destructive, verbose)"
+		end
 	end
 	local options: Options = {}
 	if argument.destructive ~= nil then
@@ -84,13 +127,21 @@ local function readOptions(argument: any): (Options?, string?)
 		options.verbose = argument.verbose
 	end
 	if argument.only ~= nil then
-		if type(argument.only) ~= "table" then
-			return nil, "only must be a list of id prefixes"
+		local list = argument.only
+		if type(list) ~= "table" or #list == 0 then
+			return nil, "only must be a non-empty list of id prefixes"
+		end
+		local count = 0
+		for _ in list do
+			count += 1
+		end
+		if count ~= #list then
+			return nil, "only must be a plain list, without gaps or keys"
 		end
 		local only: { string } = {}
-		for _, prefix in argument.only do
-			if type(prefix) ~= "string" then
-				return nil, "only must be a list of id prefixes"
+		for _, prefix in list do
+			if type(prefix) ~= "string" or #prefix == 0 then
+				return nil, "only must hold non-empty strings"
 			end
 			table.insert(only, prefix)
 		end
@@ -122,6 +173,20 @@ local function queue(): { Fixture.Test }
 	return ordered
 end
 
+-- The players a test uses and the rest. A destructive test uses the last ones, so the first stay for the next.
+local function split(
+	present: { Player },
+	wanted: number,
+	fromTheEnd: boolean
+): ({ Player }, { Player })
+	local used, rest = {}, {}
+	for index, player in present do
+		local isUsed = if fromTheEnd then index > #present - wanted else index <= wanted
+		table.insert(if isUsed then used else rest, player)
+	end
+	return used, rest
+end
+
 local function shorten(message: string): string
 	if #message > MESSAGE_LIMIT then
 		return string.sub(message, 1, MESSAGE_LIMIT) .. "..."
@@ -129,40 +194,44 @@ local function shorten(message: string): string
 	return message
 end
 
--- The error lines logged while the test ran: one check, failed if any names project code, inconclusive if
--- there are only others (the engine logs errors of its own: a human classifies them), passed if none.
+local function listed(lines: { string }): string
+	local shown = {}
+	for index = 1, math.min(#lines, MESSAGES_SHOWN) do
+		table.insert(shown, shorten(lines[index]))
+	end
+	return table.concat(shown, " | ")
+end
+
+-- The error lines logged while the test ran, as two checks: one fails if any names project code, the other
+-- is inconclusive if some name no project script (the engine logs errors of its own: a human classifies
+-- them). Both are recorded whatever the other found, so neither hides the other.
 local function recordLog(test: Fixture.Test, report: Report.Recorder, lines: { string })
 	local project, other = {}, {}
 	for _, line in lines do
-		table.insert(if Report.isProjectError(line) then project else other, shorten(line))
+		table.insert(if Report.isProjectError(line) then project else other, line)
 	end
-	local id = test.id .. ".log"
-	if #project > 0 then
-		report.record(
-			id,
-			"failed",
-			string.format(
+	report.record(
+		test.id .. ".log_project",
+		if #project > 0 then "failed" else "passed",
+		if #project > 0
+			then string.format(
 				"%d error line(s) name project code, first: %s",
 				#project,
-				table.concat(
-					table.move(project, 1, math.min(#project, MESSAGES_SHOWN), 1, {}),
-					" | "
-				)
+				listed(project)
 			)
-		)
-	elseif #other > 0 then
-		report.record(
-			id,
-			"inconclusive",
-			string.format(
+			else "no error line names project code"
+	)
+	report.record(
+		test.id .. ".log_other",
+		if #other > 0 then "inconclusive" else "passed",
+		if #other > 0
+			then string.format(
 				"%d error line(s) name no project script; classify them (project or Roblox) before trusting this run: %s",
 				#other,
-				table.concat(table.move(other, 1, math.min(#other, MESSAGES_SHOWN), 1, {}), " | ")
+				listed(other)
 			)
-		)
-	else
-		report.record(id, "passed", "no error output while the test ran")
-	end
+			else "no other error line"
+	)
 end
 
 local function show(test: Fixture.Test, entries: { Report.Entry }, verbose: boolean)
@@ -178,7 +247,7 @@ local function show(test: Fixture.Test, entries: { Report.Entry }, verbose: bool
 	end
 	say(
 		string.format(
-			"%-12s %s %s (%d of %d checks passed)",
+			"%-14s %s %s (%d of %d checks passed)",
 			"[" .. TAGS[worst] .. "]",
 			test.id,
 			test.title,
@@ -193,12 +262,38 @@ local function show(test: Fixture.Test, entries: { Report.Entry }, verbose: bool
 	end
 end
 
+-- Run the test body in its own thread and give up on it after TEST_TIMEOUT_SECONDS, so a yield that never
+-- returns (a respawn that stalls) cannot hold the run, the log connection or the anchored characters.
+local function runBounded(test: Fixture.Test, context: Fixture.Context): string?
+	local failure: string? = nil
+	local finished = false
+	local thread = task.spawn(function()
+		xpcall(test.run, function(err: any)
+			failure = tostring(err)
+		end, context)
+		finished = true
+	end)
+	local deadline = os.clock() + TEST_TIMEOUT_SECONDS
+	while not finished and os.clock() < deadline do
+		task.wait(0.1)
+	end
+	if not finished then
+		task.cancel(thread)
+		return string.format(
+			"the test did not finish within %d s and was cancelled",
+			TEST_TIMEOUT_SECONDS
+		)
+	end
+	return failure
+end
+
 local function runTest(
 	test: Fixture.Test,
 	options: Options,
 	report: Report.Recorder,
 	invoke: Fixture.Invoke,
-	errors: { string }
+	errors: { string },
+	claimed: { upTo: number }
 )
 	local first = #report.entries() + 1
 	local present = sortedPlayers()
@@ -212,40 +307,44 @@ local function runTest(
 		)
 	else
 		say("running " .. test.id .. " " .. test.title)
-		local errorMark = #errors
-		local context, finish = Fixture.begin(test, report, invoke, present)
-		local failure: string? = nil
-		xpcall(test.run, function(err: any)
-			failure = tostring(err)
-		end, context)
+		local used, rest = split(present, test.players, test.destructive == true)
+		if test.players == 0 then
+			rest = {} -- a test that uses nobody has nobody to park
+		end
+		local context, finish = Fixture.begin(test, report, invoke, used, rest)
+		local failure = runBounded(test, context)
 		finish()
 		if failure then
 			report.record(test.id .. ".error", "failed", shorten(failure))
 		end
 		task.wait(LOG_SETTLE_SECONDS)
-		recordLog(test, report, table.move(errors, errorMark + 1, #errors, 1, {}))
+		-- The error lines since the last test ended, so none falls between two tests unseen.
+		recordLog(test, report, table.move(errors, claimed.upTo + 1, #errors, 1, {}))
+		claimed.upTo = #errors
 	end
 	local entries = report.entries()
 	show(test, table.move(entries, first, #entries, 1, {}), options.verbose == true)
 end
 
--- `errors` collects every error line the engine logs while the run lasts (see `run`).
 local function execute(options: Options, invoke: Fixture.Invoke, errors: { string }): string
 	local report = Report.new()
-	local testCount = 0
+	local claimed = { upTo = 0 }
+	local selected: { Fixture.Test } = {}
 	for _, test in queue() do
 		if Report.matches(test.id, options.only) then
-			testCount += 1
-			runTest(test, options, report, invoke, errors)
+			table.insert(selected, test)
 		end
 	end
-
-	-- Leave the server as a human found it: everybody who stayed is back on a fresh character.
-	for _, player in Players:GetPlayers() do
-		pcall(player.LoadCharacterAsync, player)
+	for _, test in selected do
+		runTest(test, options, report, invoke, errors, claimed)
+	end
+	-- Only a run that did something leaves things to put back.
+	if #selected > 0 then
+		table.insert(selected, restore)
+		runTest(restore, options, report, invoke, errors, claimed)
 	end
 
-	local summary = report.summary(testCount)
+	local summary = report.summary(#selected)
 	if options.only and #options.only > 0 then
 		summary ..= " [only: " .. table.concat(options.only, ", ") .. "]"
 	end
@@ -264,6 +363,22 @@ function SelfTest.run(argument: any, invoke: Fixture.Invoke): string
 	local options, problem = readOptions(argument)
 	if not options then
 		return "SELFTEST refused: " .. tostring(problem)
+	end
+	if options.only then
+		-- A prefix that selects nothing is a typo; a run must not go ahead as if it meant something else.
+		local all = queue()
+		for _, prefix in options.only do
+			local found = false
+			for _, test in all do
+				if Report.matches(test.id, { prefix }) then
+					found = true
+					break
+				end
+			end
+			if not found then
+				return "SELFTEST refused: no test id starts with " .. prefix
+			end
+		end
 	end
 	running = true
 	local errors: { string } = {}

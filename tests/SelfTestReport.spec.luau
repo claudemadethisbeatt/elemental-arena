@@ -79,6 +79,10 @@ suite["entries come back in recording order and cannot be edited from outside"] 
 	TestKit.equal(entries[2].detail, "two")
 	table.remove(entries, 1)
 	TestKit.equal(#report.entries(), 2)
+	-- Changing an entry that was handed out must not change the report or its verdict.
+	report.entries()[2].status = "passed"
+	TestKit.equal(report.entries()[2].status, "failed")
+	TestKit.equal(report.verdict(), "FAIL")
 end
 
 suite["no filter selects every id"] = function()

@@ -12,47 +12,55 @@ fail, notes) in the task or pull request. Results of runs are kept in the "Studi
 | Multiplayer | A human, Studio local server with 2+ clients | S4, Phase 1 tests |
 | Performance | A human, MicroProfiler / Developer Console | P1-P3 (Phase 8, sooner if something feels slow) |
 
-## SA. Automated self-test (Studio only, one command, about 8 minutes)
+## SA. Automated self-test (Studio only, one command, about 10 minutes)
 
 `ServerStorage.CombatDebug` (Studio only) has the command `selftest`. It runs the server-side checks of S7-1,
 S9, S10 and S11 in one go, in a fixed order, and reports every check by id. It is **manual** (nothing runs it
 on its own; a live server never loads it) and **Studio only** (it refuses to run anywhere else). It changes
 only the characters of the players in the test server, temporary Parts in the Workspace and the hook itself;
-nothing is saved, published or sent. The scripts above stay valid as the fallback, and are the way to look
-closer at anything the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: written, not
-yet run in Studio (see the verification log).
+nothing is saved, published or sent. Players a test does not use are parked far away, anchored, and put back
+when it ends. The scripts in S7 to S11 stay valid as the fallback, and are the way to look closer at anything
+the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: written and reviewed by Codex
+(round 1: request changes, all high and medium findings fixed; see TASKS T1.11), **not yet run in Studio**.
 
 **Setup.** Rojo connected (S1) and a flat place with 20 studs free around the spawn (an empty baseplate is
 ideal; the dash checks measure distances). Test > Clients and Servers: **3 Players**, Start. Three players
 let the three destructive checks (a player leaving mid-swing, mid-dash, while blocking) all run; with two the
 last one is reported as skipped. Touch nothing in the client windows while it runs.
 
-**Run** in the **Server** context (Test tab, Current: button), pasting this one line:
+**Run** in the **Server** context (Test tab, Current: button), pasting this one line. The first run asks for
+every check to be printed (`verbose`), because the numbers it measures (hit times, dash distances) are what
+the Temporary values are tuned from:
 
 ```lua
-game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true })
+game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true, verbose = true })
 ```
 
-Options (all optional), as keys of the table: `only = { "S9", "S10-1" }` runs only the tests whose id starts
-with one of them (an id boundary counts: `S1` does not select `S10-1`, and `S10-4` does not select `S10-4d`);
-`destructive = true` also runs the three tests that kick a player, last; `verbose = true` prints every check.
+Options (all optional; any other key, a malformed list or a prefix that selects nothing is refused before
+anything runs): `only = { "S9", "S10-1" }` runs only the tests whose id starts with one of the prefixes (an id
+boundary counts: `S1` does not select `S10-1`, and `S10-4` does not select `S10-4d`); `destructive = true`
+also runs the three tests that kick a player, last; `verbose = true` prints every check.
 
 **Reading it.** Every line starts with `[selftest]`. A test line is `[ok]`, `[SKIP]`, `[INCONCLUSIVE]` or `[FAIL]`
-(its worst check), followed by indented lines for each check that was not a pass: its id (`S9-1.damage_sequence`)
-and the numbers it saw. The last line is the verdict:
+(its worst check), followed by indented lines for each check that was not a pass (all of them with `verbose`):
+its id (`S9-1.damage_sequence`) and the numbers it saw. The last line is the verdict:
 
 | Verdict | Meaning |
 |---|---|
 | `PASS` | Every check ran and passed. Only this counts as a pass. |
-| `FAIL` | At least one check failed: a project defect until shown otherwise. |
-| `INCOMPLETE` | Nothing failed, but some checks were skipped (too few players, destructive tests not requested) or inconclusive (a timing window was missed, the engine did not deliver an event, an error line that names no project script). **Skipped and inconclusive checks are never passes.** Re-run just those with `only`, or use the manual script. |
+| `FAIL` | At least one check failed (including a test that raised an error or did not finish within 150 s and was cancelled): a project defect until shown otherwise. |
+| `INCOMPLETE` | Nothing failed, but some checks were skipped (too few players, destructive tests not requested) or inconclusive (a timing window was missed, the engine did not deliver an event, a player left without being asked to, an error line that names no project script). **Skipped and inconclusive checks are never passes.** Re-run just those with `only`, or use the manual script. |
 
-Each test also records a `.log` check: any error line the engine logged while the test ran. One that names
-project code (`ServerScriptService.Server`, `ReplicatedStorage.Shared`) is a failure; one that names neither
-is inconclusive until a human classifies it as a project defect or a Roblox internal message, and the
-classification is written down (TASKS, Studio verification log). It is never silently ignored. Warnings are not errors.
+Each test also records two log checks for the error lines the engine logged while it ran (and between it and
+the previous test): `.log_project` fails if a line names project code (`ServerScriptService.Server`,
+`ReplicatedStorage.Shared`); `.log_other` is inconclusive if a line names neither, until a human classifies it
+as a project defect or a Roblox internal message and writes the classification down (TASKS, Studio
+verification log). Both are always recorded, so neither hides the other, and none is silently ignored.
+Warnings are not errors. The last test, `RESTORE`, respawns everybody who is left, so its log checks cover the
+end of the run too.
 
-**What to send back:** the last line, and every `[selftest]` line that is not `[ok]`.
+**What to send back:** on the first run the whole `[selftest]` output; after that the last line and every
+`[selftest]` line that is not `[ok]`.
 
 | Self-test id | Replaces (still valid as the manual fallback) |
 |---|---|
@@ -71,10 +79,15 @@ S11-5 (real keys, a real dash in the air, a real `F` hold with two clients), and
 feels. The `S9-5`, `S10-7` and `S11-6` items remain code review.
 
 **Limits.** Studio timers are frame-sized, so a check that sits 0.05 to 0.2 s from a timing edge can flip;
-re-run it with `only` before judging it, and report both runs. The kick tests depend on the engine removing
-the player quickly (the plan's own limit: before the hit moment, 0.10 s): when it does not, they say
-inconclusive and carry the measured time. The self-test respawns players with `Player:LoadCharacterAsync`.
-Its own pure part (`Report`) is covered by Lune tests; the Studio part is checked by running it.
+re-run it with `only` before judging it, and report both runs. A test that needs an interruption inside a
+short window (a stun, a death, a removal during the 0.10 s before a hit or the 0.25 s of a dash) first checks
+that the window was still open and says inconclusive, with the time it measured, if it was not. The three kick
+tests depend on the engine removing the player quickly (`S9-4f` and `S10-4e` compare the removal time with the
+hit moment and the end of the dash; `S11-4f` checks the block was up before the kick): if the engine is slower
+they say inconclusive and carry the measured time, and the manual script is the fallback. A player who leaves
+without the test asking for it makes every check of that test inconclusive. The self-test respawns players
+with `Player:LoadCharacterAsync`. Its pure part (`Report`) is covered by Lune tests; the Studio part is
+checked by running it.
 
 ## S0. Create the development experience (once, T0.3)
 

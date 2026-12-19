@@ -65,7 +65,11 @@ function Report.new(): Recorder
 			table.insert(list, { id = id, status = status, detail = detail })
 		end,
 		entries = function(): { Entry }
-			return table.clone(list)
+			local copy: { Entry } = {}
+			for _, entry in list do
+				table.insert(copy, table.clone(entry))
+			end
+			return copy
 		end,
 		counts = counts,
 		verdict = verdict,

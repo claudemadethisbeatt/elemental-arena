@@ -12,10 +12,20 @@ local Fixture = require(script.Parent.Fixture)
 
 -- S9's failure line: a hit more than 0.3 s from its time. Studio timers are frame-sized.
 local HIT_TOLERANCE = 0.3
-local HIT_DELAYS = { 0.10, 0.10, 0.12, 0.16 }
-local COMBO_DAMAGE = { 94, 88, 81, 71 } -- B's health after each stage
+-- Where each hit falls, in seconds after the first click, when the clicks are 0.32 s apart.
+local CLICK_TIMES = { 0, 0.32, 0.64, 0.96 }
+local HIT_TIMES = { 0.10, 0.42, 0.76, 1.12 }
+local COMBO_DAMAGE = { 94, 88, 81, 71 } -- the target's health after each stage
+-- Temporary: the finisher's stun starts with its hit; allow the frame-sized difference of two clocks.
+local FINISHER_TOLERANCE = 0.1
+local STUN_SECONDS = 0.5
+-- Temporary: how far the clicks may drift from their pace before the hit times mean nothing.
+local CLICK_DRIFT = 0.15
+-- A held request lands 0.35 s after the first click and an immediate one 0.20 s: tell them apart.
+local HELD_TOLERANCE = 0.12
 
 type Hit = { health: number, at: number }
+type StateChange = { state: string, at: number }
 type VolumeCase = { id: string, label: string, at: CFrame, hit: boolean }
 
 local function watchHealth(ctx: Fixture.Context, character: Model): { Hit }
@@ -29,6 +39,25 @@ local function watchHealth(ctx: Fixture.Context, character: Model): { Hit }
 	return hits
 end
 
+local function watchStates(ctx: Fixture.Context, character: Model): { StateChange }
+	local changes: { StateChange } = {}
+	ctx.track(character:GetAttributeChangedSignal("CombatState"):Connect(function()
+		table.insert(
+			changes,
+			{ state = tostring(character:GetAttribute("CombatState")), at = os.clock() }
+		)
+	end))
+	return changes
+end
+
+local function describe(changes: { StateChange }): string
+	local parts = {}
+	for _, change in changes do
+		table.insert(parts, string.format("%s %.2f", change.state, change.at))
+	end
+	return table.concat(parts, ", ")
+end
+
 local function healthOf(character: Model): number
 	return character:GetAttribute("CombatHealth") :: number
 end
@@ -40,13 +69,11 @@ local tests: { Fixture.Test } = {
 		players = 2,
 		run = function(ctx: Fixture.Context)
 			local a = ctx.players[1]
-			local _, cb = ctx.duel(nil)
-			local hits = watchHealth(ctx, cb)
-			local states: { string } = {}
-			ctx.track(cb:GetAttributeChangedSignal("CombatState"):Connect(function()
-				table.insert(states, tostring(cb:GetAttribute("CombatState")))
-			end))
-			ctx.expect("target_starts_at_100", healthOf(cb), 100)
+			local attacker, target = ctx.duel(nil)
+			local hits = watchHealth(ctx, target)
+			local attackerStates = watchStates(ctx, attacker)
+			local targetStates = watchStates(ctx, target)
+			ctx.expect("target_starts_at_100", healthOf(target), 100)
 
 			local sent: { number } = {}
 			local answers: { any } = {}
@@ -82,28 +109,86 @@ local tests: { Fixture.Test } = {
 					.. table.concat(healths, ",")
 					.. " (expected 94,88,81,71: 6, 6, 7, 10 damage, once each)"
 			)
+
+			-- Hit times are measured from the first click, as the plan's timeline is. A request that was sent
+			-- late would move every later hit, so a drifting pace says nothing about the combo.
+			local drift = 0
+			for index, planned in CLICK_TIMES do
+				drift = math.max(drift, math.abs(sent[index] - sent[1] - planned))
+			end
 			local worst = 0
 			for index, hit in hits do
-				if sent[index] then
-					worst = math.max(worst, math.abs(hit.at - sent[index] - HIT_DELAYS[index]))
+				worst = math.max(worst, math.abs(hit.at - sent[1] - HIT_TIMES[index]))
+			end
+			local timing = string.format(
+				"the worst hit was %.2f s from the plan's time (limit %.1f s), the clicks %.2f s from their pace",
+				worst,
+				HIT_TOLERANCE,
+				drift
+			)
+			if drift > CLICK_DRIFT then
+				ctx.inconclusive(
+					"hit_times",
+					"the clicks were sent late, so the hit times say nothing: " .. timing
+				)
+			else
+				ctx.check("hit_times", #hits == 4 and worst <= HIT_TOLERANCE, timing)
+			end
+
+			-- The attacker only ever swings and recovers: four swings, ending in recovery and then Idle.
+			local swings, onlyCombatStates = 0, true
+			for _, entry in attackerStates do
+				if entry.state == "Attacking" then
+					swings += 1
+				elseif entry.state ~= "Recovering" and entry.state ~= "Idle" then
+					onlyCombatStates = false
 				end
 			end
+			local n = #attackerStates
 			ctx.check(
-				"hit_times",
-				#hits == 4 and worst <= HIT_TOLERANCE,
-				string.format(
-					"the worst hit was %.2f s from its time (limit %.1f s)",
-					worst,
-					HIT_TOLERANCE
-				)
+				"attacker_states",
+				onlyCombatStates
+					and swings == 4
+					and n >= 2
+					and attackerStates[n].state == "Idle"
+					and attackerStates[n - 1].state == "Recovering",
+				"attacker states: "
+					.. describe(attackerStates)
+					.. " (expected four Attacking among Recovering, ending Recovering then Idle)"
 			)
+
+			-- The finisher, and only the finisher, stuns for about 0.5 s.
+			local stunnedAt: number? = nil
+			local idleAt: number? = nil
+			local otherStates = false
+			for _, entry in targetStates do
+				if entry.state == "Stunned" and stunnedAt == nil then
+					stunnedAt = entry.at
+				elseif entry.state == "Idle" and stunnedAt ~= nil and idleAt == nil then
+					idleAt = entry.at
+				elseif entry.state ~= "Stunned" and entry.state ~= "Idle" then
+					otherStates = true
+				end
+			end
+			local stunDetail = "target states: "
+				.. describe(targetStates)
+				.. string.format(" (the fourth hit was at %.2f)", if hits[4] then hits[4].at else 0)
 			ctx.check(
 				"finisher_stuns",
-				table.find(states, "Stunned") ~= nil,
-				"target states seen: " .. table.concat(states, ", ")
+				hits[4] ~= nil
+					and stunnedAt ~= nil
+					and idleAt ~= nil
+					and not otherStates
+					and math.abs(stunnedAt - hits[4].at) < FINISHER_TOLERANCE
+					and math.abs(idleAt - stunnedAt - STUN_SECONDS) < HIT_TOLERANCE,
+				stunDetail
+					.. string.format(
+						" (expected Stunned with the fourth hit, Idle %.1f s later)",
+						STUN_SECONDS
+					)
 			)
-			ctx.expect("target_ends_idle", cb:GetAttribute("CombatState"), "Idle")
-			ctx.expect("target_ends_at_71", healthOf(cb), 71)
+			ctx.expect("target_ends_idle", target:GetAttribute("CombatState"), "Idle")
+			ctx.expect("target_ends_at_71", healthOf(target), 71)
 		end,
 	},
 	{
@@ -112,9 +197,10 @@ local tests: { Fixture.Test } = {
 		players = 2,
 		run = function(ctx: Fixture.Context)
 			local a = ctx.players[1]
-			local _, cb = ctx.duel(nil)
-			local hits = watchHealth(ctx, cb)
+			local _, target = ctx.duel(nil)
+			local hits = watchHealth(ctx, target)
 
+			local t0 = os.clock()
 			local click1 = ctx.invoke("light", a.Name)
 			task.wait(0.10)
 			local click2 = ctx.invoke("light", a.Name)
@@ -128,34 +214,53 @@ local tests: { Fixture.Test } = {
 			for _, hit in hits do
 				table.insert(healths, hit.health)
 			end
+			-- Stage 1 hits 0.10 s after the first click; the held request starts stage 2 when the 0.25 s swing
+			-- ends and its hit lands 0.10 s later (0.35 s), not at once (0.20 s).
+			local first, held = hits[1], hits[2]
 			ctx.check(
 				"two_hits_exactly",
-				table.concat(healths, ",") == "94,88",
-				"health after each hit: "
-					.. table.concat(healths, ",")
-					.. " (expected 94,88: stage 1, then the held request as stage 2)"
+				table.concat(healths, ",") == "94,88"
+					and first ~= nil
+					and held ~= nil
+					and math.abs(first.at - t0 - 0.10) <= HELD_TOLERANCE
+					and math.abs(held.at - t0 - 0.35) <= HELD_TOLERANCE,
+				string.format(
+					"health after each hit: %s (expected 94,88), at +%s and +%s (expected +0.10 and +0.35, each within %.2f s)",
+					table.concat(healths, ","),
+					if first then string.format("%.2f", first.at - t0) else "-",
+					if held then string.format("%.2f", held.at - t0) else "-",
+					HELD_TOLERANCE
+				)
 			)
 
-			local before = healthOf(cb)
+			-- A new combo: a request too early to hold is refused. The gap is read just before that request,
+			-- as the plan does; a request in the last 0.20 s of a swing is held, not refused.
 			local click4 = ctx.invoke("light", a.Name)
 			local clickedAt = os.clock()
 			task.wait(0.02)
-			local click5 = ctx.invoke("light", a.Name)
 			local gap = os.clock() - clickedAt
+			local click5 = ctx.invoke("light", a.Name)
 			task.wait(2)
 			ctx.expect("new_combo_click", click4, true)
 			if gap >= 0.05 then
-				ctx.inconclusive(
-					"too_early_refused",
-					string.format(
-						"the second click came %.3f s after the first, inside the 0.05 s window",
-						gap
-					)
+				local why = string.format(
+					"the second click came %.3f s after the first, inside the 0.05 s window",
+					gap
 				)
+				ctx.inconclusive("too_early_refused", why)
+				ctx.inconclusive("new_combo_hit", why .. ": it may have been held and hit")
 			else
 				ctx.expect("too_early_refused", click5, false)
+				ctx.check(
+					"new_combo_hit",
+					#hits == 3 and hits[3].health == 82,
+					"hits so far: "
+						.. #hits
+						.. ", health now "
+						.. healthOf(target)
+						.. " (expected exactly one more hit, to 82)"
+				)
 			end
-			ctx.expect("new_combo_hit", before - healthOf(cb), 6)
 		end,
 	},
 	{
@@ -420,7 +525,8 @@ local tests: { Fixture.Test } = {
 			task.wait(0.4)
 			local t0 = os.clock()
 			local light = ctx.invoke("light", leaver.Name)
-			task.wait(0.03)
+			-- At once: the hit moment is 0.10 s after the swing starts and the engine takes a moment to remove
+			-- a kicked player; a removal that comes later than that is inconclusive, not a pass.
 			local removedAt = ctx.leave(leaver)
 			task.wait(1)
 			if light ~= true then
@@ -452,7 +558,15 @@ local tests: { Fixture.Test } = {
 					)
 				)
 			end
-			ctx.expect("leaver_is_gone", ctx.invoke("damage", leaver.Name, 10), "no such player")
+			if removedAt ~= nil then
+				ctx.expect(
+					"leaver_is_gone",
+					ctx.invoke("damage", leaver.Name, 10),
+					"no such player"
+				)
+			else
+				ctx.inconclusive("leaver_is_gone", "the player was never removed")
+			end
 		end,
 	},
 }

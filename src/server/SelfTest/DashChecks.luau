@@ -21,11 +21,6 @@ local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
 end
 
-local function dashDirectionAttribute(character: Model): Vector3?
-	local value = character:GetAttribute("CombatDashDirection")
-	return if typeof(value) == "Vector3" then value else nil
-end
-
 -- A fresh, settled, unanchored character of the player and where it stands, for a dash.
 local function standing(ctx: Fixture.Context, player: Player): (Model, BasePart, CFrame)
 	local character = ctx.fresh(player, false)
@@ -40,6 +35,8 @@ type DirectionCase = {
 	-- The unit direction the dash must go: nil means the way the character faces.
 	expected: Vector3?,
 }
+
+type LeanCase = { lean: number, c: number, overlap: boolean, least: number?, most: number? }
 
 type WallCase = {
 	id: string,
@@ -93,13 +90,19 @@ local tests: { Fixture.Test } = {
 				local t0 = os.clock()
 				local dashingFor, peak, rise = 0, 0, 0
 				local published: Vector3? = nil
+				local wrongType = false
 				local last = t0
 				while os.clock() - t0 < 0.8 do
 					task.wait()
 					local now = os.clock()
 					if character:GetAttribute("CombatState") == "Dashing" then
 						dashingFor += now - last
-						published = dashDirectionAttribute(character) or published
+						local raw = character:GetAttribute("CombatDashDirection")
+						if typeof(raw) == "Vector3" then
+							published = raw
+						elseif raw ~= nil then
+							wrongType = true
+						end
 					end
 					last = now
 					peak = math.max(peak, flat(root.AssemblyLinearVelocity).Magnitude)
@@ -119,7 +122,8 @@ local tests: { Fixture.Test } = {
 					and peak < 100
 					and rise < 1
 					and root:FindFirstChild("DashVelocity") == nil
-					and dashDirectionAttribute(character) == nil
+					and character:GetAttribute("CombatDashDirection") == nil
+					and not wrongType
 					and published ~= nil
 					and (flat(published) - expected).Magnitude < 0.05
 				ctx.check(
@@ -313,7 +317,14 @@ local tests: { Fixture.Test } = {
 			local a = ctx.players[1]
 			local character, root, home = standing(ctx, a)
 			-- { lean in degrees, c: the face's perpendicular distance from the character's centre line at the start }.
-			local cases = { { lean = 0, c = 1.1 }, { lean = 5, c = 1.05 }, { lean = 10, c = 1.1 } }
+			-- `overlap` is whether the pulled-back box must overlap the wall (the case this test is about);
+			-- `least` and `most` bound how far the dash may go when the plan says so: the parallel wall allows
+			-- about 14 studs, and the 10 degree wall is an ordinary wall the sweep sees (refused or shortened).
+			local cases: { LeanCase } = {
+				{ lean = 0, c = 1.1, overlap = true, least = 10 },
+				{ lean = 5, c = 1.05, overlap = true },
+				{ lean = 10, c = 1.1, overlap = false, most = 11 },
+			}
 			for _, case in cases do
 				local lean, c = case.lean, case.c
 				local id = string.format("lean_%d", lean)
@@ -345,14 +356,20 @@ local tests: { Fixture.Test } = {
 				task.wait(0.4)
 				local settled = clearance(root.Position)
 				local overlaps, facingNow = overlapsNow()
-				if settled < 0.9 or overlaps ~= expected or facingNow:Dot(fwd) < 0.999 then
+				if
+					settled < 0.9
+					or overlaps ~= expected
+					or overlaps ~= case.overlap
+					or facingNow:Dot(fwd) < 0.999
+				then
 					ctx.inconclusive(
 						id,
 						string.format(
-							"the wall moved the character or turned it (clearance %.2f, overlap %s, was %s)",
+							"the wall moved the character or turned it, or the box does not overlap as planned (clearance %.2f, overlap %s, was %s, planned %s)",
 							settled,
 							tostring(overlaps),
-							tostring(expected)
+							tostring(expected),
+							tostring(case.overlap)
 						)
 					)
 				else
@@ -362,6 +379,7 @@ local tests: { Fixture.Test } = {
 						lowest = math.min(lowest, clearance(root.Position))
 						travelled = math.max(travelled, flat(root.Position - from):Dot(fwd))
 					end)
+					ctx.track(connection)
 					local started = ctx.invoke("dash", a.Name)
 					task.wait(1)
 					connection:Disconnect()
@@ -379,6 +397,26 @@ local tests: { Fixture.Test } = {
 							id,
 							"the dash was refused although the box overlaps the wall, so nothing was exercised: "
 								.. detail
+						)
+					elseif case.least and travelled < case.least then
+						ctx.check(
+							id,
+							false,
+							string.format(
+								"it should travel at least %.0f studs: %s",
+								case.least,
+								detail
+							)
+						)
+					elseif case.most and started == true and travelled >= case.most then
+						ctx.check(
+							id,
+							false,
+							string.format(
+								"it should be refused or shortened below %.0f studs: %s",
+								case.most,
+								detail
+							)
 						)
 					else
 						ctx.check(id, true, detail)
@@ -398,60 +436,103 @@ local tests: { Fixture.Test } = {
 
 			-- a. Stunned in the middle of the dash: it stops early, easing out.
 			do
-				local _, root = standing(ctx, a)
+				local character, root = standing(ctx, a)
 				local start = root.Position
 				local dashed = ctx.invoke("dash", a.Name, { dx = 0, dz = -1 })
 				task.wait(0.1)
+				local dashing = character:GetAttribute("CombatState") == "Dashing"
 				local stunned = ctx.invoke("stun", a.Name, 0.5)
 				task.wait(0.8)
 				local moved = flat(root.Position - start).Magnitude
 				local residual = flat(root.AssemblyLinearVelocity).Magnitude
-				ctx.check(
-					"stunned_mid_dash",
-					dashed == true
-						and stunned == true
-						and moved > 4
-						and moved < 12
-						and residual < 5
-						and root:FindFirstChild("DashVelocity") == nil,
-					string.format(
-						"dash %s, stun %s, moved %.1f (4 to 12), residual speed %.1f (<5), constraint gone %s",
-						tostring(dashed),
-						tostring(stunned),
-						moved,
-						residual,
-						tostring(root:FindFirstChild("DashVelocity") == nil)
-					)
+				local detail = string.format(
+					"dash %s, dashing at the stun %s, stun %s, moved %.1f (4 to 12), residual speed %.1f (<5), constraint gone %s",
+					tostring(dashed),
+					tostring(dashing),
+					tostring(stunned),
+					moved,
+					residual,
+					tostring(root:FindFirstChild("DashVelocity") == nil)
 				)
+				if dashed == true and not dashing then
+					ctx.inconclusive(
+						"stunned_mid_dash",
+						"the dash was already over when the stun came: " .. detail
+					)
+				else
+					ctx.check(
+						"stunned_mid_dash",
+						dashed == true
+							and stunned == true
+							and moved > 4
+							and moved < 12
+							and residual < 5
+							and root:FindFirstChild("DashVelocity") == nil,
+						detail
+					)
+				end
 			end
 
 			-- b. Killed in the middle of the dash.
 			do
-				local _, root = standing(ctx, a)
+				local character, root = standing(ctx, a)
 				local dashed = ctx.invoke("dash", a.Name, { dx = 0, dz = -1 })
 				task.wait(0.1)
-				ctx.invoke("damage", a.Name, 500)
+				local dashing = character:GetAttribute("CombatState") == "Dashing"
+				local dealt = ctx.invoke("damage", a.Name, 500)
 				task.wait(0.6)
-				ctx.check(
-					"killed_mid_dash",
-					dashed == true and root:FindFirstChild("DashVelocity") == nil,
-					string.format(
-						"dash %s, constraint gone %s",
-						tostring(dashed),
-						tostring(root:FindFirstChild("DashVelocity") == nil)
-					)
+				local detail = string.format(
+					"dash %s, dashing at the death %s, damage %s (expected 100), state %s (expected Dead), constraint gone %s",
+					tostring(dashed),
+					tostring(dashing),
+					tostring(dealt),
+					tostring(character:GetAttribute("CombatState")),
+					tostring(root:FindFirstChild("DashVelocity") == nil)
 				)
+				if dashed == true and not dashing then
+					ctx.inconclusive(
+						"killed_mid_dash",
+						"the dash was already over when the lethal hit came: " .. detail
+					)
+				else
+					ctx.check(
+						"killed_mid_dash",
+						dashed == true
+							and dealt == 100
+							and character:GetAttribute("CombatState") == "Dead"
+							and root:FindFirstChild("DashVelocity") == nil,
+						detail
+					)
+				end
 			end
 
 			-- c. The character is removed in the middle of the dash: the cleanup must not raise (the
-			-- per-test log check, S10-4.log, is what fails if it does).
+			-- S10-4.log_project and log_other checks are what fail if it does).
 			do
 				local character = standing(ctx, a)
 				local dashed = ctx.invoke("dash", a.Name, { dx = 0, dz = -1 })
 				task.wait(0.1)
+				local dashing = character:GetAttribute("CombatState") == "Dashing"
 				character:Destroy()
 				task.wait(1)
-				ctx.expect("removed_mid_dash_started", dashed, true)
+				local detail = string.format(
+					"dash %s, dashing when it was removed %s, character gone %s",
+					tostring(dashed),
+					tostring(dashing),
+					tostring(character.Parent == nil)
+				)
+				if dashed == true and not dashing then
+					ctx.inconclusive(
+						"removed_mid_dash",
+						"the dash was already over when the character was removed: " .. detail
+					)
+				else
+					ctx.check(
+						"removed_mid_dash",
+						dashed == true and character.Parent == nil,
+						detail
+					)
+				end
 			end
 		end,
 	},
@@ -469,6 +550,7 @@ local tests: { Fixture.Test } = {
 			task.wait(0.5)
 			local rb = ctx.root(cb)
 			local startA, startB = root.Position, rb.Position
+			local inPath = (startB - startA):Dot(forward)
 			local peakB, peakUp, peakSpin, rose = 0, 0, 0, 0
 			ctx.track(RunService.Heartbeat:Connect(function()
 				peakB = math.max(peakB, flat(rb.AssemblyLinearVelocity).Magnitude)
@@ -479,26 +561,38 @@ local tests: { Fixture.Test } = {
 			local dashed = ctx.invoke("dash", a.Name)
 			task.wait(1.5)
 			local after = flat(rb.AssemblyLinearVelocity).Magnitude
-			ctx.check(
-				"other_player_not_launched",
-				dashed == true
-					and peakB < 80
-					and peakUp < 25
-					and peakSpin < 20
-					and rose < 3
-					and after < 5,
-				string.format(
-					"dash %s; A moved %.1f, B moved %.1f; B peak horizontal %.0f (<80), vertical %.0f (<25), spin %.1f (<20), rose %.1f (<3), speed afterwards %.1f (<5)",
-					tostring(dashed),
-					flat(root.Position - startA).Magnitude,
-					flat(rb.Position - startB).Magnitude,
-					peakB,
-					peakUp,
-					peakSpin,
-					rose,
-					after
-				)
+			local movedA = flat(root.Position - startA):Dot(forward)
+			local detail = string.format(
+				"dash %s; B stood %.1f studs ahead; A moved %.1f forward (11 to 17: not shortened), B moved %.1f; B peak horizontal %.0f (<80), vertical %.0f (<25), spin %.1f (<20), rose %.1f (<3), speed afterwards %.1f (<5)",
+				tostring(dashed),
+				inPath,
+				movedA,
+				flat(rb.Position - startB).Magnitude,
+				peakB,
+				peakUp,
+				peakSpin,
+				rose,
+				after
 			)
+			if inPath < 4 or inPath > 8 then
+				ctx.inconclusive(
+					"other_player_not_launched",
+					"B was not standing in the dash's path: " .. detail
+				)
+			else
+				ctx.check(
+					"other_player_not_launched",
+					dashed == true
+						and movedA >= 11
+						and movedA <= 17
+						and peakB < 80
+						and peakUp < 25
+						and peakSpin < 20
+						and rose < 3
+						and after < 5,
+					detail
+				)
+			end
 		end,
 	},
 	{
@@ -508,9 +602,11 @@ local tests: { Fixture.Test } = {
 		destructive = true,
 		run = function(ctx: Fixture.Context)
 			local leaver = ctx.players[#ctx.players]
-			standing(ctx, leaver)
+			local character = standing(ctx, leaver)
+			local dashedAt = os.clock()
 			local dashed = ctx.invoke("dash", leaver.Name, { dx = 0, dz = -1 })
-			task.wait(0.1)
+			local dashing = character:GetAttribute("CombatState") == "Dashing"
+			-- At once: the dash lasts 0.25 s and the engine takes a moment to remove a kicked player.
 			local removedAt = ctx.leave(leaver)
 			task.wait(1)
 			if dashed ~= true then
@@ -523,6 +619,14 @@ local tests: { Fixture.Test } = {
 				ctx.inconclusive(
 					"leaves_mid_dash",
 					"the server did not remove the kicked player in time: investigate the engine before blaming the project"
+				)
+			elseif not dashing or removedAt - dashedAt >= 0.25 then
+				ctx.inconclusive(
+					"leaves_mid_dash",
+					string.format(
+						"the player was removed at +%.2f s, after the 0.25 s dash was over",
+						removedAt - dashedAt
+					)
 				)
 			else
 				ctx.expect(

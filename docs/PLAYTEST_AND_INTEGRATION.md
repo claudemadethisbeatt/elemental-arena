@@ -102,6 +102,14 @@ numbered step, then the feel notes. Anything unexpected: report it exactly, do n
 concise pass or fail table and the exact list of PRs ready to merge; nothing merges until Developer 1 authorizes each PR
 by number.
 
+**Results so far (developer-reported 2026-12-19, head `7c19570`; Output was summarized in chat, the agent ran no Studio check).**
+
+| Step | Result | Detail |
+|---|---|---|
+| 1 full harness, 3 players, `destructive = true`, `verbose = true` | **INCOMPLETE** (not a pass) | `185 passed, 0 failed, 0 skipped, 2 inconclusive (187 checks in 21 tests)`. Both inconclusive checks are S9-4f's (`leaves_before_hit`, `hit_follows_removal_order`): the attacker was removed 0.018 s before the hit moment, inside the 0.05 s band where the order cannot be told; target health stayed 100; removal and both log checks passed. DC-1 window active: S10-1 7 of 7 (distances 10.1, 11.2, 12.2, 11.4, 11.3); S10-1v 4 of 4, 12 samples, min 11.3, mean 11.4, max 11.6, standard deviation 0.1; S10-3 and the other dash groups passed; no zero-movement dash seen; RESTORE 3 of 3 |
+| 1 supplement: `only = { "S9-4f" }`, fresh 2-player server | **PASS** (separate run) | `SELFTEST PASS: 8 passed, 0 failed, 0 skipped, 0 inconclusive (8 checks in 2 tests) [only: S9-4f]`; S9-4f 5 of 5, attacker removed 0.071 s before the hit moment, health 100, no errors, RESTORE 3 of 3. It is supplementary evidence for the two inconclusive checks; it does not turn the full run into a PASS, and no timing tolerance or criterion was changed |
+| 2 to 7 | not yet reported | |
+
 ---
 
 ## 2. Combat stack batch-merge readiness (assessment, not a request)

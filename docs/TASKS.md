@@ -51,6 +51,7 @@ here has been run. Studio's own local log was read as corroboration where noted.
 | S9 light combo (T1.3) | **Not run yet** | — | Everything: S9-1 to S9-4 in STUDIO_TEST_PLAN |
 | S10 directional dash (T1.4) | **Not run yet** | — | Everything: S10-1 to S10-6 (and S10-3b) in STUDIO_TEST_PLAN |
 | S11 blocking (T1.5) | **Not run yet** | — | Everything: S11-1 to S11-5 in STUDIO_TEST_PLAN |
+| Final regression on `7c19570` (T1.11, `docs/PLAYTEST_AND_INTEGRATION.md` section 1) | Step 1 **INCOMPLETE** (185 passed, 0 failed, 2 inconclusive, both S9-4f); targeted S9-4f rerun **PASS** (separate run, `[only: S9-4f]`); steps 2 to 7 pending | developer-reported 2026-12-19 in chat; the two runs are recorded separately in PLAYTEST_AND_INTEGRATION | steps 2 to 7; the full-run Output text is not in the repository |
 
 Incidents, with the fix:
 

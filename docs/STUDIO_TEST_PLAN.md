@@ -546,8 +546,10 @@ line.
 
 **S9-4. Interruptions and leaving.**
 
-Run last (takes about 25 s). Each part respawns both players, then A is stunned, killed or removed
-around its swing. The final part kicks player 1:
+Run last (takes about 25 s). Each part respawns both players, then A is stunned, killed or removed around
+its swing. Studio timers are frame-sized, so every part times itself and prints `INCONCLUSIVE` when a
+step came too late to test what the part is for; an inconclusive part is not a failure, run the script
+again. The final part kicks player 1:
 
 ```lua
 local hook = game.ServerStorage.CombatDebug
@@ -569,22 +571,39 @@ local function setup()
 	cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4))
 	task.wait(0.4)
 end
+local t0
+local function elapsed()
+	return os.clock() - t0
+end
+local function inconclusive(why)
+	print("INCONCLUSIVE: " .. why .. "; run the script again")
+end
 
-print("-- 1. A is stunned before the hit moment")
+print("-- 1. A is stunned before the hit moment (+0.10 s)")
 setup()
+t0 = os.clock()
 print("light", hook:Invoke("light", a.Name))
 task.wait(0.05)
 print("stun", hook:Invoke("stun", a.Name, 1))
+if elapsed() >= 0.10 then
+	inconclusive(string.format("the stun came at +%.2f s", elapsed()))
+end
 task.wait(1.5)
 print("B health", cb:GetAttribute("CombatHealth"), "(expect 100)")
 
-print("-- 2. A is stunned after stage 1 landed, with a request held")
+print("-- 2. A is stunned after stage 1 landed (+0.10 s), with a request held, before the swing ends (+0.25 s)")
 setup()
+t0 = os.clock()
 print("light", hook:Invoke("light", a.Name))
 task.wait(0.15)
+local heldAt = elapsed()
 print("held", hook:Invoke("light", a.Name), "(expect true)")
-task.wait(0.05)
+task.wait(0.03)
+local stunAt = elapsed()
 print("stun", hook:Invoke("stun", a.Name, 1))
+if heldAt < 0.10 or stunAt >= 0.25 then
+	inconclusive(string.format("held at +%.2f s, stunned at +%.2f s", heldAt, stunAt))
+end
 task.wait(2)
 print("B health", cb:GetAttribute("CombatHealth"), "(expect 94: stage 1 landed, the held request never started)")
 print("A state", ca:GetAttribute("CombatState"), "(expect Idle)")
@@ -596,48 +615,70 @@ print("light", hook:Invoke("light", a.Name))
 task.wait(1)
 print("B health", cb:GetAttribute("CombatHealth"), "(expect 0)")
 
-print("-- 4. A dies before the hit moment")
+print("-- 4. A dies before the hit moment (+0.10 s)")
 setup()
+t0 = os.clock()
 print("light", hook:Invoke("light", a.Name))
 task.wait(0.05)
 print("damage", hook:Invoke("damage", a.Name, 500), "(expect 100)")
+if elapsed() >= 0.10 then
+	inconclusive(string.format("A died at +%.2f s", elapsed()))
+end
 task.wait(1)
 print("B health", cb:GetAttribute("CombatHealth"), "(expect 100)")
 
-print("-- 5. A's character is removed before the hit moment")
+print("-- 5. A's character is removed before the hit moment (+0.10 s)")
 setup()
+local removedAt
+local removing = a.CharacterRemoving:Connect(function()
+	removedAt = elapsed()
+end)
+t0 = os.clock()
 print("light", hook:Invoke("light", a.Name))
 task.wait(0.03)
 ca:Destroy()
 task.wait(1)
+removing:Disconnect()
+print(removedAt and string.format("CharacterRemoving fired at +%.2f s", removedAt) or "CharacterRemoving did NOT fire (report this)")
+if removedAt and removedAt >= 0.10 then
+	inconclusive("the character was removed after the hit moment")
+end
 print("B health", cb:GetAttribute("CombatHealth"), "(expect 100)")
-cb.HumanoidRootPart.Anchored = false
 
-print("-- 6. A leaves the game before the hit moment (player 1's window closes)")
+print("-- 6. A leaves the game before the hit moment (+0.10 s); player 1's window closes")
 setup()
-local t0 = os.clock()
+local leftAt
+local leaving = game.Players.PlayerRemoving:Connect(function(player)
+	if player == a then
+		leftAt = elapsed()
+	end
+end)
+t0 = os.clock()
 print("light", hook:Invoke("light", a.Name))
 task.wait(0.03)
 a:Kick("S9-4 leave test")
-while a.Parent ~= nil and os.clock() - t0 < 2 do
+local waited = os.clock()
+while not leftAt and os.clock() - waited < 3 do
 	task.wait()
 end
-local removedAt = os.clock() - t0
 task.wait(1)
-print(string.format("A removed at +%.2fs (the hit moment is +0.10s)", removedAt))
-print("B health", cb:GetAttribute("CombatHealth"), "(expect 100 if A left before +0.10s, else 94)")
-cb.HumanoidRootPart.Anchored = false
+leaving:Disconnect()
+print(leftAt and string.format("PlayerRemoving fired at +%.2f s", leftAt) or "PlayerRemoving did NOT fire in 3 s (report this)")
+if leftAt and leftAt >= 0.10 then
+	inconclusive("the player left after the hit moment, so the hit rightly landed (B 94)")
+end
+print("B health", cb:GetAttribute("CombatHealth"), "(expect 100 if A left before +0.10 s)")
 print("S9-4 finished; check Output for red text")
 ```
 
 Expected: every line matches its "expect" note; `stun true` twice; `light true` in every part; no red text
-through the end. In part 5 the character removal is what the cleanup path sees when a player's character
-goes away: no error, no hit, and player 1 respawns by itself a few seconds later. In part 6 the result is
-only meaningful if `A removed at` is below +0.10 s; if it is later, the hit rightly landed (A was still in
-the game) and the part is **inconclusive**, not failed. Report the time either way. After the kick, player
-1's window shows a disconnect message: that is the test.
+through the end; no `INCONCLUSIVE` (if there is one, that part says nothing: run the script again). In
+parts 5 and 6 the two event lines show that the engine reported the removal; what the test checks is that
+the server's cleanup then ran without an error and without a hit. Respawn after part 5 is not tested: the
+script respawns both players itself. After the kick, player 1's window shows a disconnect message: that is
+the test.
 
-Failure: any "expect" mismatch other than part 6's inconclusive case; any red text.
+Failure: any "expect" mismatch in a part that was not inconclusive; any red text; an event line saying `did NOT fire`.
 
 **S9-5. Not observable in Studio.** That a timer is gone when a player leaves mid-swing (code review of
 `remove` in `Server/Combat`; S9-4 only shows there is no error and no hit). Client prediction and

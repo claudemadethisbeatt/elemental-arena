@@ -672,7 +672,7 @@ end
 
 -- Properties ------------------------------------------------------------------------------------------
 
-suite["random play: one hit per started stage, never after death, state stays consistent"] = function()
+suite["random play: hits land exactly when the fixture's swings say, and never after a stun or death"] = function()
 	-- Park-Miller generator: reproducible, and good enough for a test.
 	local seed = 48271
 	local function random(): number
@@ -680,83 +680,92 @@ suite["random play: one hit per started stage, never after death, state stays co
 		return seed / 2147483647
 	end
 
-	local starts, holds, hitsSeen, stuns, deaths, cooldownRefusals = 0, 0, 0, 0, 0, 0
-	local heldStarts = 0
-
-	-- One life is over: every hit belongs to a started stage, each stage hit at most once, in order.
-	-- `clickStarts` counts the stages the test itself saw start; the rest were started by a held request.
-	-- `cancelled` counts the hits a stun or a death took away, counted from the test's own
-	-- bookkeeping, so a hit that silently goes missing makes the totals disagree.
-	local function audit(w: World, label: string, clickStarts: number, cancelled: number)
-		TestKit.equal(
-			#w.hits,
-			w.memory.attackId - cancelled,
-			label .. ": one hit for each stage that was not cancelled"
-		)
-		heldStarts += w.memory.attackId - clickStarts
-		local perAttack: { [number]: number } = {}
-		local lastAt = -1
-		for _, hit in w.hits do
-			perAttack[hit.attackId] = (perAttack[hit.attackId] or 0) + 1
-			TestKit.equal(
-				perAttack[hit.attackId],
-				1,
-				label .. ": attack " .. hit.attackId .. " hit twice"
-			)
-			TestKit.truthy(
-				hit.attackId >= 1 and hit.attackId <= w.memory.attackId,
-				label .. ": unknown attack"
-			)
-			TestKit.truthy(hit.at >= lastAt, label .. ": hits out of order")
-			lastAt = hit.at
-			hitsSeen += 1
+	-- An independent model of the fixture, kept from the click outcomes and the test's own stuns and kills,
+	-- never from the implementation's memory: every swing lasts 0.5 s and its hit lands 0.25 s in, in every
+	-- stage. A held request starts the instant the swing ends. A stun or death takes away every hit and
+	-- every held start that has not happened yet.
+	local SWING, HIT = 0.5, 0.25
+	type Model = { expected: { number }, lastStart: number, hold: boolean, holdStarts: number }
+	local function newModel(): Model
+		return { expected = {}, lastStart = -100, hold = false, holdStarts = 0 }
+	end
+	local function settle(m: Model, now: number)
+		if m.hold and m.lastStart + SWING <= now then
+			m.lastStart += SWING
+			table.insert(m.expected, m.lastStart + HIT)
+			m.hold = false
+			m.holdStarts += 1
 		end
+	end
+	local function cancel(m: Model, now: number)
+		settle(m, now)
+		m.hold = false
+		for index = #m.expected, 1, -1 do
+			if m.expected[index] > now then
+				table.remove(m.expected, index)
+			end
+		end
+	end
+
+	local starts, holds, stuns, deaths, cooldownRefusals = 0, 0, 0, 0, 0
+	local modelHits, modelHoldStarts = 0, 0
+
+	-- One life is over: the hits that landed are the hits the model expected, at the same times.
+	local function audit(w: World, m: Model, label: string)
+		table.sort(m.expected)
+		TestKit.equal(#w.hits, #m.expected, label .. ": number of hits")
+		for index, hit in w.hits do
+			TestKit.truthy(
+				math.abs(hit.at - m.expected[index]) < 1e-9,
+				label .. ": hit " .. index .. " at " .. hit.at .. ", expected " .. m.expected[index]
+			)
+			TestKit.truthy(hit.attackId >= 1 and hit.attackId <= w.memory.attackId, label)
+		end
+		modelHits += #m.expected
+		modelHoldStarts += m.holdStarts
 	end
 
 	for run = 1, 60 do
 		local w = world()
+		local m = newModel()
 		local now = 0
-		local clickStarts, cancelled = 0, 0
 		for _ = 1, 120 do
 			now += random() * 0.4
 			local roll = random()
 			if roll < 0.7 then
 				local outcome, why = w.click(now)
+				settle(m, now)
 				if outcome == "started" then
 					starts += 1
-					clickStarts += 1
+					m.lastStart = now
+					table.insert(m.expected, now + HIT)
 				elseif outcome == "held" then
 					holds += 1
+					m.hold = true
 				elseif why == "cooldown" then
 					cooldownRefusals += 1
 				end
 			elseif roll < 0.85 then
 				w.advance(now)
-				local pending = w.memory.hitAt ~= nil
 				if Fighter.stun(w.fighter, 0.2 + random() * 0.6, now) then
 					LightCombo.interrupt(w.memory)
 					stuns += 1
-					if pending then
-						cancelled += 1
-					end
+					cancel(m, now)
 				end
 			elseif roll < 0.88 then
 				w.advance(now)
 				local hitsBefore = #w.hits
-				local pending = w.memory.hitAt ~= nil
 				if Fighter.kill(w.fighter) then
 					LightCombo.interrupt(w.memory)
 					deaths += 1
-					if pending then
-						cancelled += 1
-					end
+					cancel(m, now)
 					w.advance(now + 10)
 					TestKit.equal(#w.hits, hitsBefore, "a hit landed after death")
 					TestKit.equal(w.fighter.state, "Dead")
 				end
-				audit(w, "run " .. run .. " life", clickStarts, cancelled)
+				audit(w, m, "run " .. run .. " life")
 				w = world() -- a new life: a new Fighter and Memory, as the server does
-				clickStarts, cancelled = 0, 0
+				m = newModel()
 			else
 				w.advance(now)
 			end
@@ -767,12 +776,13 @@ suite["random play: one hit per started stage, never after death, state stays co
 			TestKit.equal(w.fighter.health, 100, "health is not the combo's business")
 		end
 		w.advance(now + 100) -- let every pending hit land
-		audit(w, "run " .. run, clickStarts, cancelled)
+		settle(m, now + 100)
+		audit(w, m, "run " .. run)
 	end
-	TestKit.truthy(heldStarts >= 5, "coverage: stages started by a held request " .. heldStarts)
 	TestKit.truthy(starts >= 100, "coverage: starts " .. starts)
 	TestKit.truthy(holds >= 10, "coverage: holds " .. holds)
-	TestKit.truthy(hitsSeen >= 50, "coverage: hits " .. hitsSeen)
+	TestKit.truthy(modelHoldStarts >= 5, "coverage: held starts the model saw " .. modelHoldStarts)
+	TestKit.truthy(modelHits >= 50, "coverage: hits " .. modelHits)
 	TestKit.truthy(stuns >= 20, "coverage: stuns " .. stuns)
 	TestKit.truthy(deaths >= 5, "coverage: deaths " .. deaths)
 	TestKit.truthy(cooldownRefusals >= 1, "coverage: cooldown refusals " .. cooldownRefusals)

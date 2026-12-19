@@ -8,7 +8,8 @@
 	Lifecycle. A character appearing creates a fresh Fighter and a fresh combo Memory, so nothing from
 	a previous life survives. Humanoid.Died (a hit, a fall, a kill plane) kills the Fighter. Roblox
 	then respawns the player on its own, with its default respawn time. The Fighter is dropped when its
-	character is removed and when the player leaves, together with its connections and its timer.
+	character is removed and when the player leaves, together with its connections; the shared timer
+	is then re-armed for whoever is left.
 
 	Time is events, not a per-frame loop: one task.delay for the whole server, armed for the next moment
 	anything is due (a state ending, a hit landing, a held attack starting) and re-armed after every
@@ -204,7 +205,7 @@ end
 
 -- Bring every fighter up to date: a dead Humanoid means a dead Fighter, then everything due runs in
 -- time order across all of them and the hits that landed are resolved as they come.
-local function sync()
+local function sync(now: number)
 	local slots: { LightCombo.Slot } = {}
 	local byId: { [number]: Entry } = {}
 	for _, entry in entries do
@@ -212,7 +213,7 @@ local function sync()
 		table.insert(slots, entry.slot)
 		byId[entry.slot.id] = entry
 	end
-	LightCombo.advanceAll(slots, LightComboConfig, os.clock(), function(slot, event)
+	LightCombo.advanceAll(slots, LightComboConfig, now, function(slot, event)
 		local attacker = byId[slot.id]
 		if attacker then
 			resolveHit(attacker, event)
@@ -229,11 +230,14 @@ local function settle()
 end
 
 function refresh()
-	sync()
+	sync(os.clock())
 	settle()
 end
 
 local function adopt(player: Player, character: Model, humanoid: Humanoid)
+	-- Everything due before this life began is settled first: a new fighter must not take a blow that
+	-- landed before it existed, even if the timer for it ran late.
+	sync(os.clock())
 	local entry: Entry = {
 		slot = {
 			id = player.UserId,
@@ -252,7 +256,7 @@ local function adopt(player: Player, character: Model, humanoid: Humanoid)
 		end)
 	)
 	reconcile(entry) -- already dead before we connected
-	publish(entry)
+	settle()
 end
 
 local function onCharacter(player: Player, character: Model)
@@ -316,8 +320,9 @@ function Combat.damage(player: Player, amount: number): number
 	if not entry then
 		return 0
 	end
-	sync()
-	local applied = hurt(entry, amount, 0, os.clock())
+	local now = os.clock() -- one reading for the whole operation: nothing may fall between two of them
+	sync(now)
+	local applied = hurt(entry, amount, 0, now)
 	settle()
 	return applied
 end
@@ -328,8 +333,9 @@ function Combat.stun(player: Player, seconds: number): boolean
 	if not entry then
 		return false
 	end
-	sync()
-	local stunned = Fighter.stun(entry.slot.fighter, seconds, os.clock())
+	local now = os.clock()
+	sync(now)
+	local stunned = Fighter.stun(entry.slot.fighter, seconds, now)
 	if stunned then
 		LightCombo.interrupt(entry.slot.combo)
 	end
@@ -343,8 +349,9 @@ function Combat.startAction(player: Player, spec: Fighter.ActionSpec): boolean
 	if not entry then
 		return false
 	end
-	sync()
-	local began = Fighter.start(entry.slot.fighter, spec, os.clock())
+	local now = os.clock()
+	sync(now)
+	local began = Fighter.start(entry.slot.fighter, spec, now)
 	settle()
 	return began
 end
@@ -356,9 +363,10 @@ function Combat.lightAttack(player: Player): boolean
 	if not entry then
 		return false
 	end
-	sync()
+	local now = os.clock()
+	sync(now)
 	local slot = entry.slot
-	local outcome = LightCombo.request(slot.fighter, slot.combo, LightComboConfig, os.clock())
+	local outcome = LightCombo.request(slot.fighter, slot.combo, LightComboConfig, now)
 	settle()
 	return outcome ~= "refused"
 end

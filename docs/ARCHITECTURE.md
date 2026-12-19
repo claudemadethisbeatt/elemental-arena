@@ -183,13 +183,14 @@ Rules for the runtime (Phase 1):
   caused it, so `damage` and `startAction` first treat a dead Humanoid as a dead Fighter.
 - `Server/Combat` holds one `Fighter` per player with a living character, created when the character
   appears, killed on `Humanoid.Died`, dropped on `CharacterRemoving` and `PlayerRemoving` with its
-  connections and its timer. Respawn is Roblox's own; a new character means a new `Fighter`.
+  connections (the shared timer is re-armed for whoever is left). Respawn is Roblox's own; a new
+  character means a new `Fighter`, and everything due before it appeared is settled first.
 - **Health of record is the Fighter, not `Humanoid.Health`.** The server mirrors the Fighter to
   attributes on the character (`CombatState`, `CombatHealth`, `CombatMaxHealth`) for the HUD and for
   Studio checks. A lethal hit sets `Humanoid.Health = 0` so Roblox runs the death and respawn it
   already has. The stock health bar does not follow CombatHealth.
-- One `task.delay` per fighter, armed for the next state end and cancelled on re-arm or removal. No
-  per-frame loop.
+- One `task.delay` for the whole server, armed for the soonest moment anything is due and re-armed after
+  every change (built in T1.3, section 6). No per-frame loop.
 - Not built yet when T1.1 was written (built since: combos and one held request, T1.3): blocking (T1.5). In Studio only, `ServerStorage.CombatDebug` (a BindableFunction) lets a
   human call `damage` and `act` from the server Command Bar (STUDIO_TEST_PLAN S7).
 

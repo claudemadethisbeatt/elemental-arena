@@ -9,6 +9,8 @@
 	                 for one fighter alone)
 	  request(...)   then, for a LightAttack request
 	  interrupt(..)  when the fighter is stunned or killed
+	advance and request must be given the SAME `now` (one reading of the clock per operation): a held start
+	that falls between two different readings would be skipped.
 	A hit is evaluated once per stage, at its hit moment, so one swing cannot hit twice. Whether a
 	hit reaches anyone is Shared/Hit, and what it does to them is the server's.
 

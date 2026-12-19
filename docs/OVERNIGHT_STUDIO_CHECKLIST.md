@@ -1,7 +1,7 @@
 # Overnight Studio checklist (Phase 1: T1.1 to T1.5)
 
 One ordered list of every manual Studio test for the combat features built so far, with the branch each one
-needs. **Nothing in this file has been run.** Agents cannot run Studio; a result counts only when a human
+needs. **S7 passed and S8 conditionally passed (developer-reported, 2026-12-19; see the verification log); S9 to S11 have not been run.** Agents cannot run Studio; a result counts only when a human
 runs the test and reports it (typed, not a button), and the agent then records it in the "Studio
 verification log" in [TASKS.md](TASKS.md). This file orders and summarizes; the scripts, the exact
 expected output and the failure conditions are in [STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md), in the section
@@ -78,7 +78,7 @@ session builds on the earlier ones, so a failure upstream makes downstream resul
 | Session | Branch | PR | Tests | Players | Time |
 |---|---|---|---|---|---|
 | A | `go/combat-core` | #5 (merged) | S7-1, S7-2, S7-3: **done, passed 2026-12-19 (developer-reported)** | 1, then 2 | 20 min |
-| B | `go/input-system` | #7 | S8-1, S8-2, S8-3, S8-4 | 1 | 20 min |
+| B | `go/input-system` | #7 | S8-1 to S8-4 and the regressions: **done 2026-12-19, conditional pass (developer-reported)**; still open: S8-R in the plan | 1, then 2 | 10 min left |
 | C | `go/light-combo` | #8 | S9-1 to S9-4 (run S9-4 last) | 2 (local server) | 15 min |
 | D | `go/directional-dash` | #9 | S10-1 to S10-6 and S10-3b | 1, part of S10-4 needs 2 | 30 min |
 | E | `go/blocking` | #10 | S11-1 to S11-5, then the regression list | 1; S11-2, S11-3 and S11-5 need 2 | 35 min |
@@ -182,10 +182,10 @@ Output text that is red and the printed lines around it. Nothing is recorded as 
 | S7-1 | `go/combat-core` | Passed (reported 2026-12-19, `3621461`) | Recorded in the Studio verification log in `docs/TASKS.md` |
 | S7-2 | `go/combat-core` | Passed (reported 2026-12-19, `3621461`) | Player 2 closed about 6 s in; no server errors through 42 s |
 | S7-3 | `go/combat-core` | Passed (reported 2026-12-19, `3621461`) | Counters `Invalid=3 Unhandled=2`, then `Throttled=40 Unhandled=12` |
-| S8-1 | `go/input-system` | | |
-| S8-2 | `go/input-system` | | |
-| S8-3 | `go/input-system` | | |
-| S8-4 | `go/input-system` | | |
+| S8-1 | `go/input-system` | Conditional pass (reported 2026-12-19, `c8ddbb8`) | 7 cycles, shortest gap 0.77 s; click count, panel and key input, focus loss not confirmed (S8-R) |
+| S8-2 | `go/input-system` | Passed (reported 2026-12-19, `c8ddbb8`) | Two runs, counters exactly `0/0/0/0`, `1/0/0/0`, `1/0/2/1`, `2/1/2/1` |
+| S8-3 | `go/input-system` | Passed (reported 2026-12-19, `c8ddbb8`) | First attempt missed the window (inconclusive); repeat: `Stale 3`, then `Executed 3` after 35 s |
+| S8-4 | `go/input-system` | Passed (reported 2026-12-19, `c8ddbb8`) | `Accepted 2 Invalid 3 NoExecutor 2`, then `Accepted 12 Throttled 40 NoExecutor 12` |
 | S9-1 | `go/light-combo` | | |
 | S9-2 | `go/light-combo` | | |
 | S9-3 | `go/light-combo` | | |

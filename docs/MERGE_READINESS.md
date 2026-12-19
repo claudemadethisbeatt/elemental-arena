@@ -28,7 +28,7 @@ stack branch (`git merge-tree`, nothing written, repeated 2026-12-19) reports no
 How to read the S10 column: the dash moved the character in every run since the one zero-movement result: 15 of 15
 real-key dashes, 10 of 10 through `CombatDebug`, 12 of 12 in S10-1v. The 22 client-owned dashes listed one by one delivered 10.0 to 12.6 studs (mean 11.6), not
 the nominal 14, so the harness's lower bound of 11 sits inside the spread. Both are documented in
-[DASH_INVESTIGATION.md](DASH_INVESTIGATION.md) (closed 2026-12-19; section 0 holds the Proposed decision DC-1). They are
+[DASH_INVESTIGATION.md](DASH_INVESTIGATION.md) (closed 2026-12-19; section 0 holds DC-1, provisional and subject to Developer 2's agreement). They are
 open questions, not a known gameplay defect, and the decision needs both developers.
 
 ### Production code that lives only in a later PR
@@ -58,7 +58,7 @@ it should move them to the merged section (a docs edit in the merging PR or just
 | PR | Owner | Content | State | Depends on | Note |
 |---|---|---|---|---|---|
 | #19 | Developer 1 | T1.0 decision sheet (docs only) | clean, check passed | none | recommendation, not a decision |
-| #18 | Developer 2 | `src/client/Hud/` (health and state HUD, `HudModel` with tests) | draft at `c6a8517`, clean, check passed; the four earlier review findings read as fixed; Studio regression and mobile result developer-reported; re-review pending | wiring line needs #7 | not mine to change; re-review before a human merges |
+| #18 | Developer 2 | `src/client/Hud/` (health and state HUD, `HudModel` with tests) | draft at `c6a8517`, clean, check passed; the four earlier review findings resolved; independent re-review: changes requested (1 medium, 1 low, not yet posted); Studio regression and mobile result developer-reported | wiring line needs #7 | not mine to change; Developer 2 answers the re-review before a human merges |
 | #16, #15, #14, #13, #12, #2 | Developer 2 | playtest protocol, HUD spec, VFX spec, environment plan, arena layout, Steam design | all docs and art, clean | none | review each before merging; none changes `src/` |
 
 The one-line wiring of the HUD into `src/client/init.client.luau` can only be written after #7 is on `main`.
@@ -66,7 +66,7 @@ The one-line wiring of the HUD into `src/client/init.client.luau` can only be wr
 ## 3. Recommended order and mechanics (not executed)
 
 Recommended conditions before the batch authorization (unchanged from
-[PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 2): the dash calibration decision (DC-1), a full
+[PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 2): Developer 2's agreement to DC-1 and the threshold change it allows, a full
 `selftest` run on the head to be merged, S10-5, S10-6 and S11-5 reported, S8-R1 to R5 reported or waived with a reason, the one comment-only nit
 decided, nothing found in the playtest that is a defect.
 
@@ -99,7 +99,7 @@ No code blocker is known. Every gate left is a human decision or a manual check.
 | Blocker | Kind | Clears when |
 |---|---|---|
 | Merge authorization naming #20 | human decision | a developer authorizes the batch |
-| Dash calibration, DC-1 ([DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0) | human decision; it settles the S10-1 window | both developers approve, change or reject it |
+| DC-1 ([DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0): Developer 1 accepted it as provisional | Developer 2's agreement, then the Studio-only threshold change, its Codex review and CI on the final head | Developer 2 answers |
 | A full `selftest` run on the head to be merged (about 10 min; the last full run was before the fixes) | manual Studio action | a human reports it |
 | S10-5, S10-6, S11-5 (about 20 min; S11-5 needs two windows) and S8-R1 to R5 (reported done without Output) | manual Studio action, or a waiver with a reason | a human reports or waives |
 | The two-player session ([PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 1) | manual, two people | both developers play it; it is also the joint playtest |
@@ -120,5 +120,5 @@ No code blocker is known. Every gate left is a human decision or a manual check.
 ## 5. Recommendation
 
 Ready for further Studio testing and for a private playtest once the blockers above are cleared: yes. Ready for a merge
-authorization: after DC-1 is decided and the Studio checks are reported or waived; the gap is evidence and decisions,
+authorization: after DC-1 is agreed and implemented and the Studio checks are reported or waived; the gap is evidence and decisions,
 not code. Ready for a public release: no (H1, M1, M2).

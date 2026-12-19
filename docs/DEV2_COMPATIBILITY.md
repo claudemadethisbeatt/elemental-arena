@@ -11,7 +11,7 @@ sections 7.2 and 7.3), #16 56f8b9a, #18 c6a8517 (draft; was af20cb9).
 
 | PR | Content | Touches `src/` | Contract check | Depends on | Verdict |
 |---|---|---|---|---|---|
-| #18 | Health and state HUD (`src/client/Hud/`, `HudModel` and its Lune spec) | yes, client only | reads only `CombatHealth`, `CombatMaxHealth`, `CombatState`; all on `main`; no remote, no `FireServer`, no `OnClientEvent`; rebinds on `CharacterAdded`, cleans up on `CharacterRemoving` | wiring needs #7 | Compatible. At `c6a8517` the four review findings read as fixed (code read by the agent, no re-review recorded); see 2 and 7. |
+| #18 | Health and state HUD (`src/client/Hud/`, `HudModel` and its Lune spec) | yes, client only | reads only `CombatHealth`, `CombatMaxHealth`, `CombatState`; all on `main`; no remote, no `FireServer`, no `OnClientEvent`; rebinds on `CharacterAdded`, cleans up on `CharacterRemoving` | wiring needs #7 | Compatible. At `c6a8517` the four earlier findings are resolved; the independent re-review asks for changes (1 medium, 1 low); see 2. |
 | #15 | HUD specification | no | fallbacks for every unimplemented input; proposals are marked Proposed | proposals need a contract PR | Compatible, with the cooldown-publish hazard in section 3. |
 | #14 | VFX specification | no | reads `CombatDashDirection` (#9, unmerged), proposes `CombatElement`, `CombatStatus`, `CombatStatusEndsAt` | #9 merge, ability contract | Compatible if built against mocks until then. |
 | #16 | Multiplayer playtest protocol | no | uses merged and unmerged names correctly labelled | the dash distance decision | One expectation needs updating, see 2. |
@@ -29,16 +29,23 @@ A dry-run merge of each Developer 2 branch with `main` is clean (GitHub reports 
    ambiguous. Action: Developer 2 changes the criterion after the decision. Developer 1 does not edit their file. The same
    14 appears in `ARENA_LAYOUT.md` (lines 163, 369, 381, 382, 539), `STEAM_AND_ABILITIES_SPEC.md` (209) and
    `art/concepts/steam-reaction-flow.svg` (57); all follow the decision.
-2. **#18, review findings (posted on the PR on 2026-12-19):** two medium findings (the stock health bar's setting is
-   read and restored through failure paths that can leave it hidden or restore a wrong value) and two low ones (the
-   width scale). At `c6a8517` all four read as resolved in the code (agent read, not a review round). In a scratch
-   checkout of that head the agent's `lune run check` and `lune run build` passed (77 tests, 0 failed). That read found
-   two new low concerns, unverified in Studio: the width scale is exactly 0 for a viewport of 24 px or less (a camera that
-   reports a 1 by 1 viewport in the first frames would hide the HUD until the next size change), and the touch layout is
-   chosen from the last input type at mount. Smaller notes: no Lune test covers `HudController`; retry loops end
-   silently; the first relative require outside `src/shared`. Studio regression and the mobile relocation are
-   developer-reported only (section 7). Not a blocker for the combat stack; a new independent review of `c6a8517` is
-   still needed before a human merges it.
+2. **#18, review findings.** The four findings posted on 2026-12-19 (two medium on the stock health bar's restore, two
+   low on the width scale and unused exports) are **resolved** at `c6a8517`. An independent re-review of that head
+   (Codex, static, read-only) returned **changes requested**, not yet posted on the PR (it waits for Developer 1's OK):
+   - Medium: if `stop()`'s first restore of the stock health bar fails and `start()` is then called with no
+     `Players.LocalPlayer`, `start()` bumps the session id and returns; the pending restore thread sees a stale id and
+     exits, so the stock bar stays disabled. The agent read the code and confirms the sequence. The client entry point
+     always has a `LocalPlayer`, so the practical risk is small, but the fix is small too (check `LocalPlayer` before
+     invalidating the session).
+   - Low: the malformed-width tests all use a height of 1080, where the ordinary scale and the fallback are both 1, so
+     a regression that ignores bad widths would still pass. Use 720 or 2160.
+   The agent's own read (no Studio) adds two low concerns that need a Studio measurement: the width scale is exactly 0
+   for a viewport of 24 px or less (a camera that reports 1 by 1 in the first frames would hide the HUD until the next
+   size change), and the touch layout is chosen from the last input type at mount. Smaller notes: no Lune test covers
+   `HudController`; retry loops end silently; the first relative require outside `src/shared`. In a scratch checkout of
+   `c6a8517` the agent's `lune run check` and `lune run build` passed (77 tests, 0 failed). Studio regression and
+   the mobile relocation are developer-reported only (section 7). Not a blocker for the combat stack; a human merges #18
+   only after Developer 2 answers the re-review and the narrow-width and cold-start checks are done.
 3. **#15 and #14 propose attributes and a remote that do not exist** (`CombatElement`, `Ability<N>ReadyAt`,
    `Ability<N>Duration`, `CombatStatus`, `CombatStatusEndsAt`, a server-to-client remote `CombatFeedback`). They are
    correctly labelled Proposed with fallbacks. They become real only through the contract pull request in
@@ -83,9 +90,13 @@ cost of publishing grows with every attribute added.
    and the Team Create integration ([TEAM_CREATE_PREPARATION.md](TEAM_CREATE_PREPARATION.md)). Config A (160 by 160
    baseline) is Developer 2's Provisional arena baseline (`ARENA_LAYOUT.md` says neither configuration is approved until a
    human runs the single-session A/B check and both developers record a decision; no `DECISIONS.md` entry approves one);
-   Config B (duel) stays optional. Mobile notch padding stays deferred. Developer 2 reports 54 parts; the repository's
-   layout records 53 anchored parts (and 24 colliders, which agree).
-4. PR #18's review findings are reported fixed at `c6a8517`; a re-review is pending before a human merges it.
+   Config B (duel) stays optional. Mobile notch padding stays deferred. Part count (reconciled, not a defect): the repository's 53 is
+   the sum of the layout's folder counts (9+12+8+8+4+3+9, KillPlane included), equals the 53 rows of its part table, and is
+   the builder's expected value (the builder counts every `BasePart` under `Arena`); the 24 colliders agree. The reported
+   54 is on no pushed branch. The likely reading is one part added in Developer 2's unpushed Block 3 work, which the
+   repository cannot confirm. It becomes a defect only if the builder's printed `Parts=` line disagrees with the layout
+   after Block 3 is pushed; until then ask Developer 2 for that line and for the name of the part.
+4. PR #18: earlier findings resolved at `c6a8517`; the re-review's medium and low findings (section 2) go to Developer 2 first.
 5. `TASKS.md` ownership lists `src/` as Developer 1's and has no row for `src/client/Hud/` (Developer 2) or
    `src/client/Feedback/` (Developer 1); both were agreed in PR #18's comments and are recorded only in
    [PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 4. A human adds the rows.
@@ -103,12 +114,12 @@ Developer 2's latest commit (docs only) is later than that comment.
 
 | Reported | What the repository holds | Label |
 |---|---|---|
-| Config A: 160 by 160 baseline, 54 parts, 24 colliders | design and offline audit of 24 colliders recorded; the count there is 53 parts | design recorded; 54 conflicts with the repository |
+| Config A: 160 by 160 baseline, 54 parts, 24 colliders | design and offline audit of 24 colliders recorded; the count there is 53 parts | design recorded; 53 in the repository, 54 reported: reconciled in section 5, item 3 (unpushed Block 3 is the likely cause), not a defect |
 | Config B stays reversible | toggle design and scripts recorded; every Observed cell blank | design recorded; Studio cycle developer-reported |
 | Modular kit 10 of 10 prefab audits | an offline Lune static check (10 definitions, 33 parts) is recorded and labelled not Studio; the Studio audit's Observed cell is blank | static result recorded; Studio result developer-reported |
 | Eight VFX gallery cells built | builder script recorded as Command Bar text; Observed blank | developer-reported |
 | Grayscale check still unobserved | recorded as Unmeasured | consistent |
-| #18 at `c6a8517`: Studio regression passed, 77 of 77 Lune tests | the code and tests are in the branch; the agent's scratch run confirms 77 passed; the PR comment says the Studio check would still run | tests verified by the agent; Studio regression developer-reported through chat |
+| #18 at `c6a8517`: Studio regression passed, 77 of 77 Lune tests | the code and tests are in the branch; the agent's scratch run confirms 77 passed; the PR comment says the Studio check would still run | tests verified by the agent; Studio regression developer-reported through chat; independent re-review: changes requested (section 2) |
 | Mobile portrait and landscape relocation passed | PR comment only (391 by 758 and 733 by 391, attributed to Block 2); the review had asked for 300 and 320 px | developer-reported; the narrow cases are not covered |
 | VFX stress peak 67 to 68 ms (p95, worst), no leaked parts or emitters | targets only (P3: zero leaks); no measured value; the checklist defines median and worst of three frames, not p95; no pass threshold | developer-reported |
 | Physical traversal, camera, multiplayer pending | recorded as blank Observed cells | consistent |

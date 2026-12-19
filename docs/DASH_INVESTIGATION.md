@@ -30,11 +30,16 @@ material gameplay defect reproduces. Everything under "Proposed" is the agent's 
 - The distance on the arena's real floor materials, under real latency, and how it feels: the joint playtest.
 - Server ownership gives about 1.2 studs more and an immediate server view, but it adds an ownership lifecycle to every player's character and was measured in three dashes.
 
-**Proposed decision DC-1 (needs both developers)**
+**DC-1: provisional calibration decision for the private playtest.** Developer 1 told the agent on 2026-12-19 (chat) to proceed with the points below as a **provisional** decision, **subject to Developer 2's agreement**. Until Developer 2 agrees it is not Decided and no threshold is changed. It is not a design decision about the dash's final distance.
 1. Keep the mechanism and automatic network ownership. No evidence shows a defect in the implementation (option C), and S10-8c's gain does not reach 14.
-2. Change no dash constant before the joint playtest. `Dash.distance` stays 14 as the **planned** distance (the wall sweep uses it); the **delivered** distance is about 12.
-3. Re-center the Temporary S10-1 window, do not widen it: 9 to 15 (12 plus or minus 3) instead of 11 to 17 (14 plus or minus 3). The width stays 6 studs; the lower bound drops by 2 and the upper bound drops by 2. All 25 listed dashes (22 client-owned, 3 server-owned) pass; zero movement and any distance over 15 still fail; every other S10-1 criterion is unchanged. This is a threshold change in `src/server/SelfTest/DashChecks.luau` (Studio only). It is **not made**; it follows approval. If approved, the wording "about 14" in S10-5 and `OVERNIGHT_STUDIO_CHECKLIST.md` and PT-05a becomes "planned 14, delivered about 12".
-4. If the playtest says 12 feels short, option A is the next step (raise the plan speed toward 75.7 studs/s by the model in section 2.3). It changes production constants, so it needs S10-2 to S10-5, a new full harness run and a Codex review first.
+2. Change no production dash constant. Two numbers stay in every document and neither replaces the other: the **configured, planned distance** is 14 studs (`Dash.distance`, used by the wall sweep and the plan speed); the **observed gameplay distance** is about 12 studs (mean 11.6, range 10.0 to 12.6, 22 client-owned dashes).
+3. The Studio-only acceptance window for an unobstructed dash moves from 11 to 17 to 9 to 15 (12 plus or minus 3; the width stays 6, nothing is widened). This is a provisional design decision that records what the game does. It is **not** evidence that the original implementation met its 14-stud target: it did not (mean 11.6 is 83 percent of 14).
+   - Passes the new window: the 25 listed dashes (22 client-owned, 3 server-owned), and the earlier S10-1 reruns' 12.3, 11.3, 11.4, 10.7, 12.2, 10.4 and 11.6.
+   - Still fails it: zero movement (0.0 and 0.4 in the failed run), and an over-long dash such as the single unexplained 17.0 (S10-1 rerun, never repeated).
+   - Where the 11 to 17 criterion lives, all to be changed together or not at all: `DashChecks.luau` (S10-1: `along > 11`, `along < 17`, the `TOO SHORT` and `TOO LONG` labels and the printed text; S10-3 `no_wall` and `wall_behind`: `least = 11`, `most = 17`; the S10-4d and S10-1v message texts), and in this repository's docs the S10-6 recorder script, S10-1, S10-3, S10-5 and S10-6 expected text, `OVERNIGHT_STUDIO_CHECKLIST.md` and PT-05a. The wall-shortened windows (5 to 9.5, 1.2 to 4.5) depend on the wall's distance, not on the planned distance, and do not change. DC-1 as first written named only S10-1; extending it to S10-3 is part of what Developer 2 is asked to agree.
+4. The original zero-movement result stays **unresolved and monitored**. The window does not hide it (0 is outside 9 to 15). The joint playtest watches for an accepted dash that does not move the character; the notes to take are in `TEAM_CREATE_PREPARATION.md`.
+5. Calibration is revisited after the joint arena playtest if the playtest says so (arena floors, ramps, latency, feel). Option A (raise the plan speed toward 75.7 studs/s by the model in section 2.3) is the next step then; it changes production constants, so it needs S10-2 to S10-5, a new full harness run and a Codex review first.
+6. Once Developer 2 agrees: implement the threshold change (Studio only, no `src/shared` or production file), a focused Codex review, `lune run check` and `lune run build`, CI on the exact final head, then the final regression in [PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md) section 1.
 
 ## 1. Evidence ledger (nothing removed, nothing reinterpreted)
 
@@ -208,7 +213,7 @@ Candidate improvements, not done (they change the fixture, not the production co
 
 ## 6. Decisions a human has to make
 
-1. Dash calibration: approve, change or reject the Proposed DC-1 (section 0).
+1. Developer 2 agrees to, changes or rejects DC-1 (section 0); Developer 1 accepted it as provisional on 2026-12-19.
 2. Whether the unexplained zero-movement observation is only watched in the joint playtest (recommended; nothing here
    reopens it).
 3. Whether any combat merge waits for the zero-movement question. The evidence does not require it for a restricted

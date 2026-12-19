@@ -73,16 +73,34 @@ relocation check, a VFX stress peak of about 67 to 68 ms and no leaked parts or 
 traversal, camera and multiplayer. Blocked: animations and the arena export. So the first session has no animations, and
 the arena enters the shared place only by a human with the export procedure.
 
-**Before the session:** the decision DC-1, the regression of RETURN_CHECKLIST Part 2 steps 1 to 5 reported or waived, the
-merge authorization (or the branch agreement), and sections 1 and 4 above.
+**Before the session:** DC-1 agreed by Developer 2 and its threshold change in the head, the final combat regression
+([PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md) section 1) reported, the merge authorization (or the branch
+agreement), and sections 1 and 4 above.
 
 | Minutes | What |
 |---|---|
 | 0 to 10 | Preconditions (section 1) and the first-session checks (section 4). |
-| 10 to 40 | The two-player gameplay session, [PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md) section 1: light combo, dash, block, hit registration, the HUD if it is wired. Notes go to T1.10. |
+| 10 to 40 | A real duel on two machines (one keyboard cannot duel itself, [PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md) section 1): light combo, dash, block, hit registration, the HUD if it is wired. Notes go to T1.10. |
 | 40 to 50 | What only two people can judge: how the dash distance feels (DC-1), the input delay on the real connection (derived at about one round trip, never measured), the arena floors. **Watch for the one unexplained failure:** an accepted dash that does not move the character. Write down the time, the floor, whether the other player saw it move, and the Output lines of both windows. |
 | 50 to 60 | Findings and decisions in T1.10 notes. No script is edited in Studio. |
 
-## 7. Not done
+## 7. Arena and HUD integration order (Proposed)
+
+1. The combat code first (precondition 1); nothing of Developer 2's art or HUD is needed to test combat.
+2. Arena import, a human action by Developer 2 in the session, with `ARENA_LAYOUT.md` section 7 (the builder aborts if a
+   `Baseplate` or a stray `SpawnLocation` is present). Record the builder's line `[Arena Builder Rev 2] Parts=N
+   (expected 53), Colliders=M (expected 24)`. Developer 2 reported 54 parts; the repository records 53
+   ([DEV2_COMPATIBILITY.md](DEV2_COMPATIBILITY.md) section 5, item 3). If N is 54, Developer 2 names the added part
+   and updates the expected counts in their file; that is a documentation update, not a defect.
+3. Developer 2's arena checks A1 to A9 (`ARENA_LAYOUT.md` 9.3). For the dash (A7) the expectation is the planned 14 and
+   the observed about 12 (DC-1). Record the distance per floor (flat, ramp, step, water edge). A distance outside 9 to
+   15 on the arena is a playtest finding to write down; it does not by itself reopen the dash investigation.
+4. HUD: PR #18 is merged by a human only after Developer 2 answers its re-review. Then Developer 1 adds the one-line
+   wiring PR (`HudController.start()` from `src/client/init.client.luau`), which also needs #7 in `main`. Checks, by
+   humans: the HUD shows `CombatHealth`, `CombatMaxHealth` and `CombatState` for the local player; the stock health bar is
+   hidden and comes back when the HUD stops; the Device Emulator at 300 and 320 px portrait (the open concern in the review).
+5. Results go to `docs/TASKS.md` T1.9 and T1.10 notes.
+
+## 8. Not done
 
 No Roblox action of any kind was taken by an agent. This file records a plan only.

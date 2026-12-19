@@ -3,8 +3,9 @@
 An original multiplayer Roblox battlegrounds game built with Luau and Rojo. Players wield elements,
 and the elements react with each other: Fire meets Water and the arena fills with Steam.
 
-**Current phase: 0, Foundation.** Next: a two-player vertical slice
-([docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md)).
+**Current phase: 1, Playable vertical slice** (a two-player combat slice). Phase 0 is closed with
+documented exceptions. See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) and
+[docs/TASKS.md](docs/TASKS.md).
 
 ## Setup
 

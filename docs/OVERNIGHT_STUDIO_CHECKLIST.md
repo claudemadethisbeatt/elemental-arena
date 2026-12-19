@@ -18,7 +18,7 @@ The five tasks are stacked, each branch on the one below it:
 
 ```
 main
- └─ go/combat-core        T1.1  PR #5   combat core: health, death, respawn, cleanup
+ └─ go/combat-core        T1.1  PR #5   combat core: health, death, respawn, cleanup (merged 2026-12-19, S7 passed)
      └─ go/input-system   T1.2  PR #7   input map, ActionRequest with seq, replay gate
          └─ go/light-combo        T1.3  PR #8   four-stage light combo, server hit volumes
              └─ go/directional-dash  T1.4  #9  directional dash with wall sweep
@@ -77,7 +77,7 @@ session builds on the earlier ones, so a failure upstream makes downstream resul
 
 | Session | Branch | PR | Tests | Players | Time |
 |---|---|---|---|---|---|
-| A | `go/combat-core` | #5 | S7-1, S7-2, S7-3 | 1, then 2 | 20 min |
+| A | `go/combat-core` | #5 (merged) | S7-1, S7-2, S7-3: **done, passed 2026-12-19 (developer-reported)** | 1, then 2 | 20 min |
 | B | `go/input-system` | #7 | S8-1, S8-2, S8-3, S8-4 | 1 | 20 min |
 | C | `go/light-combo` | #8 | S9-1 to S9-4 (run S9-4 last) | 2 (local server) | 15 min |
 | D | `go/directional-dash` | #9 | S10-1 to S10-6 and S10-3b | 1, part of S10-4 needs 2 | 30 min |
@@ -85,12 +85,14 @@ session builds on the earlier ones, so a failure upstream makes downstream resul
 
 ### Fast path (if time is short)
 
-Run session A alone on `go/combat-core` (it is the foundation and PR #5's own check). Then run everything else
+Session A is done (passed 2026-12-19, developer-reported). Run everything else
 on `go/blocking` only: S8-2 to S8-4, S9-1 to S9-4, S10-1 to S10-6, S10-3b and S11-1 to S11-5 are all valid there.
 You lose S8-1 (it needs `go/input-system`) and the ability to tell which task a failure belongs to: a failure
 on `go/blocking` is then re-run on the branch of its own section before anyone concludes where the bug is.
 
 ### Session A: `go/combat-core` (T1.1)
+
+**Status: passed** (developer-reported 2026-12-19, `go/combat-core` at `3621461`), and PR #5 is merged. Keep this section for a rerun after any later change to T1.1.
 
 Preconditions: sessions run in a **fresh Play** for S7-1, and a **2-player local server** (Test > Clients and
 Servers: 2 Players, Start) for S7-2.
@@ -177,9 +179,9 @@ Output text that is red and the printed lines around it. Nothing is recorded as 
 
 | Test | Branch | Result (you fill in) | Notes |
 |---|---|---|---|
-| S7-1 | `go/combat-core` | | |
-| S7-2 | `go/combat-core` | | |
-| S7-3 | `go/combat-core` | | |
+| S7-1 | `go/combat-core` | Passed (reported 2026-12-19, `3621461`) | Recorded in the Studio verification log in `docs/TASKS.md` |
+| S7-2 | `go/combat-core` | Passed (reported 2026-12-19, `3621461`) | Player 2 closed about 6 s in; no server errors through 42 s |
+| S7-3 | `go/combat-core` | Passed (reported 2026-12-19, `3621461`) | Counters `Invalid=3 Unhandled=2`, then `Throttled=40 Unhandled=12` |
 | S8-1 | `go/input-system` | | |
 | S8-2 | `go/input-system` | | |
 | S8-3 | `go/input-system` | | |

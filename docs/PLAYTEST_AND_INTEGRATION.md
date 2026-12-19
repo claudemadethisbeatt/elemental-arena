@@ -1,0 +1,163 @@
+# Playtest session, merge readiness and shared-environment integration
+
+Status: **Recommended** (agent proposal, 2026-12-19). Nothing here is a human decision until a developer
+says so. Nothing in this document has been merged, published or done in Roblox.
+
+Contents: 1. The two-player gameplay session. 2. Combat stack merge readiness. 3. Shared development
+environment (Team Create). 4. HUD and hit feedback coordination with Developer 2.
+
+---
+
+## 1. The two-player gameplay session (about 30 minutes)
+
+Goal: the checks only a human can do (real input, how it feels, what a second client sees), in one sitting,
+after the automated harness (`docs/STUDIO_TEST_PLAN.md`, section SA) has passed. The harness result is
+recorded in `docs/TASKS.md` T1.11; this session does not repeat it.
+
+**One keyboard, two windows.** Switching windows takes focus away from one client, which then releases
+everything it holds (including a block). So at any moment one human drives one client; the other client
+is either a script (as in S11-5) or an observer. Do not plan a simultaneous duel between two humans on one
+machine; a real duel needs two machines (see section 3).
+
+**Before starting.** Keep the Studio window and both client windows in the foreground whenever you can:
+Studio throttles an unfocused window, and the first harness runs showed the server seeing movement up to
+0.5 s late. Rojo connected (S1). A flat place with 20 studs free around the spawn.
+
+| Order | What | Where | Time | Needs |
+|---|---|---|---|---|
+| 1 | Harness: S10-1 on its own flat floor (and nothing else) | Server context, 1 line below | 2 min | 1 player (3 are fine) |
+| 2 | S10-5 real dash input, steps 1 to 8 | Play, one client window | 8 min | 1 player |
+| 3 | S10-6 a dash in the air (recorder, then keys) | Play, one client window | 4 min | 1 player |
+| 4 | S11-5 real block input against a scripted attacker | Test > Clients and Servers: 2 Players | 8 min | 2 players |
+| 5 | Replication look: what the second client sees | 2 Players, both windows visible | 5 min | 2 players |
+| 6 | Feel notes | any | 3 min | none |
+
+Step 1, in the Server context:
+
+```lua
+game.ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S10-1" }, verbose = true })
+```
+
+Steps 2 to 4 are the scripts of `docs/STUDIO_TEST_PLAN.md` S10-5, S10-6 and S11-5, unchanged; follow them
+exactly and report what they ask for. Step 5 is new and short:
+
+1. With 2 players running, in client 1 dash in four directions and throw a light combo at the other character
+   (stand 3 studs from it, click four times, 0.5 s apart).
+2. Look at **client 2's window only**. Report: does the dash look like a smooth burst or does the character
+   teleport or stutter; does the end of the dash snap back; does the combo's fourth hit visibly stun the
+   character (state changes only; there is no animation or sound yet).
+3. Swap the roles (drive client 2, look at client 1) once.
+
+**Feel notes (step 6).** One line each: dash distance (too far, too short, right), dash speed, dash
+cooldown (1.2 s), combo pace, block responsiveness, anything you tried to do that the game would not let you
+do, anything that flung or stuck a character. These are playtest findings (T1.10): they are recorded, and
+none changes a number by itself. Every number involved is **Temporary** until a human decides it.
+
+**Report back as:** the Output of step 1, then for steps 2 to 5 the pass or failure line of each numbered
+step, then the feel notes. Anything unexpected: report it exactly, do not interpret it.
+
+---
+
+## 2. Combat stack batch-merge readiness (assessment, not a request)
+
+Nothing is merged. Merging PRs 7 to 11 and 20 needs explicit authorization from a developer for each batch.
+
+State on 2026-12-19: every PR below is open, mergeable, and has a passing `check` CI job at its head. Heads:
+`#7 067108d, #8 d47da2c, #9 00cfcd2, #10 483458f, #11 a303fd6, #20` (see the PR for its current head).
+
+| PR | Content | Automated evidence | Human evidence | Open |
+|---|---|---|---|---|
+| #7 | T1.2 input system (base `main`) | unit tests, Codex review gate passed | S8: conditional pass | S8-R1 to R5 (client-side input checks), movement replication |
+| #8 | T1.3 light combo | unit tests, Codex gate passed; harness S9-1 to S9-4f passed in Studio | developer-reported harness runs | S9-5 is not observable in Studio (code review only) |
+| #9 | T1.4 directional dash | unit tests, Codex gate passed | harness S10-2, S10-3, S10-3b, S10-4, S10-4d, S10-4w, S10-4e passed | **S10-1 not yet passed** (reworked, rerun pending); **S10-5 and S10-6 manual, not run** |
+| #10 | T1.5 blocking | unit tests, Codex gate passed; harness S11-1 to S11-4f passed | developer-reported harness runs | **S11-5 manual, not run** |
+| #11 | overnight docs, checklists | docs only | none needed | none |
+| #20 | T1.11 harness **and the dash force-bound fix** (`Dash.maxForce` in `Server/Movement`, found by the harness) | unit tests, Codex review (rounds 1 to 9) | Studio runs, see TASKS T1.11 | S10-1 rerun |
+
+**Important:** the production dash fix is only in #20. Merging #7 to #11 without #20 would put the
+version with the weak force bound (wall-shortened dashes barely move) on `main`. Treat #20 as part of the
+batch, not as optional test tooling.
+
+**Not part of this batch:** Developer 2's PRs (#2, #12 to #16, #18), which are theirs and need their own
+review and approval, and #19 (the T1.0 decision sheet, docs only).
+
+**Recommended conditions before asking for the merge authorization:**
+1. S10-1 passes on its flat floor (section 1, step 1).
+2. S10-5, S10-6 and S11-5 reported (section 1).
+3. S8-R1 to R5 reported, or explicitly waived by a developer with the reason written in TASKS.
+4. One decision on the open nit: the stale header comment in `src/server/Combat.luau` (comment only).
+5. Nothing found in steps 5 and 6 of the session that is a defect rather than a feel note.
+
+**Recommended merge mechanics (after authorization).** `gh pr merge N --merge`, in order #7, #8, #9, #10, #11,
+#20. Each PR's base is the previous branch, so after each merge: change the next PR's base to `main`
+(`gh pr edit N --base main`), wait for its `check` job, merge. Six CI waits. Do not delete the branches
+until all six are in. Alternative with fewer waits: retarget #20 (it contains all the others) to `main` and
+merge it once; GitHub may then show #7 to #11 as merged because their commits are in `main`, but that
+behavior is unverified here, so treat it as an option to decide, not as the plan.
+
+---
+
+## 3. Shared development environment (Team Create) integration procedure
+
+Status: **Recommended / Provisional**. Every step in Roblox is a human action; the agents do not touch
+Roblox experiences, place settings or invitations. No experience, universe or place ID is written in the
+repository: they stay with the developers (AGENTS.md, Assets).
+
+**What is shared and what is not.**
+- Code lives in git and reaches Studio through Rojo: `ReplicatedStorage.Shared`,
+  `ServerScriptService.Server`, `StarterPlayer.StarterPlayerScripts.Client`. These are never edited in Studio.
+- Everything else (Workspace, Lighting, StarterGui, ServerStorage, SoundService) is Studio-owned: it lives in
+  the development place, not in git (ARCHITECTURE section on Rojo). Developer 2's arena and art work is here.
+
+**Risk to avoid.** Two people each running Rojo against the same Team Create place would both write the
+script folders into the one shared place. Rule: **in a Team Create session only one developer runs Rojo,
+and only for the code they are testing**; the other works in Studio-owned content only, and nobody edits
+Rojo-managed scripts in Studio. This follows from how Team Create replicates edits and should be
+confirmed in the first joint session (step 6).
+
+**Procedure (human steps).**
+1. Developer 1 makes a backup copy of the development place file (outside the repository, never committed;
+   `*.rbxl` is ignored).
+2. Developer 1 opens the development place in Studio and turns on Team Create (Home tab > Team Create). The
+   place must be private to the developers.
+3. Developer 1 invites Developer 2 by their Roblox username, in Studio's Team Create invite dialog, with
+   edit permission only. Nothing is published and the experience stays unpublished or private.
+4. Developer 2 opens the place from their own Studio (File > Open from Roblox), not by running anything
+   from the repository.
+5. Developer 2 clones the repository and installs the pinned tools (`rokit install`). Developer 2 does not
+   run `rojo serve` while Developer 1 is connected to the same place.
+6. First joint check, 10 minutes: Developer 2 moves a Part in Workspace; Developer 1 sees it appear. Developer 1
+   runs `rojo serve` and connects; Developer 2 confirms the script folders appeared once (not twice) and the
+   Workspace edit is still there. Developer 1 disconnects; confirm nothing else changed.
+7. Developer 2's arena blockout (T1.9, Gemini handoff WP-A) is imported into the Studio-owned part of the
+   place by Developer 2 inside the session. Developer 2's PRs #2 and #12 to #16 hold only documents and
+   concept art (checked at their current heads); none of them changes `src/`.
+8. Record the result (what worked, what did not) in `docs/TASKS.md` under T1.9. If step 6 shows Rojo and
+   Team Create clash, the fallback is: Developer 2 works in Team Create for the art and Developer 1 tests
+   code in their own copy of the place; the two meet by Developer 1 copying finished map content in.
+
+**Not done by any agent, by design:** publishing, changing experience settings, inviting anyone, sharing
+place files, touching Project Convergence.
+
+---
+
+## 4. HUD and hit feedback: coordination with Developer 2
+
+Agreed on PR #18 (Developer 2, 2026-12-19) and recorded here:
+
+| Piece | Owner | State |
+|---|---|---|
+| `src/client/Hud/` (2D health and state HUD, later cooldowns, element badge, target numbers) | Developer 2 | PR #18, commit `af20cb9` answers the review: retry and restore of the stock health bar, width-clamped scale, `PlayerRemoving` cleanup. **Not yet re-reviewed by the agents.** |
+| `src/client/Feedback/` (3D character hit flash from `CombatHealth` drops; no 2D elements, no remotes, no Config, no contract change) | Developer 1 | **Not started**: proposed as a small task after the batch merge, as presentation only |
+| Wiring `HudController.start()` into `src/client/init.client.luau` | Developer 1, one line | after PR #7 is merged (it takes no arguments, does not yield, is safe to call once) |
+| `docs/HUD_SPEC.md` (D2-05) | Developer 2 | PR #15, changes requested earlier, not yet reviewed again |
+
+Order of work, none of it before the batch is authorized:
+1. Re-review PR #18 at `af20cb9` (Codex plus agent read). If it passes, it is ready for a human to merge.
+2. After #7 is merged: the `init.client.luau` wiring line (Developer 1), in its own small PR.
+3. `src/client/Feedback/` (Developer 1): read `CombatHealth` on every character, flash for a bounded time,
+   clean up every connection and instance when the character goes away. Unit-testable parts in `src/shared`
+   only if there are any; the rest is verified in Studio with the two-player session of section 1.
+4. Cooldown display and later HUD pieces stay with Developer 2, after the ability contracts exist.
+
+Questions that stay open and need Developer 2 or a human: none blocks the playable prototype.

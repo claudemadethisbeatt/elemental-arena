@@ -25,7 +25,7 @@ human developer. Assignments are provisional until both developers confirm them 
 | T0.3 | Create the Elemental Arena **development** experience and place (STUDIO_TEST_PLAN S0) | H | — | Experience exists in the agreed group or account; R15; max players set; IDs recorded in the PR or a private note, not invented | done 2026-12-18 (developer-reported: private, Max Players 12, R15). IDs are not in the repo; keep them in a private note | — |
 | T0.4 | Connect Rojo to Studio and run S1-S3 (S6 recommended) | H | T0.1, T0.3 | S1-S3 results reported by a human; S6 too if run | done 2026-12-18 (developer-reported): S1-S3 and S6 passed; S1 was reported in aggregate, see Studio verification log | — |
 | T0.5 | Two-player local server test S4 | H | T0.4 | S4 result reported | done 2026-12-18 (developer-reported, see Studio verification log) | — |
-| T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | todo. Not verified on Developer 2's machine. Their branch `dev2/steam-design` passes `lune run check` (30 tests) and `lune run build` in an isolated copy on Developer 1's machine (2026-12-19); that says nothing about their own toolchain, and no CI ran on it (no PR) | — |
+| T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | done 2026-12-19, reported by Developer 2 in pull request #2 (rokit install, `lune run check` 30 tests, `lune run build` all passed on their machine). Not independently reproduced; their branch content also passes in an isolated copy on Developer 1's machine | — |
 | T0.7 | Confirm Developer 2's branch prefix and preferred responsibilities (Q-05, Q-06) | H | — | Prefix recorded in AGENTS.md; ownership table updated | doing: Q-05 decided (D-016); Q-06 proposed by Developer 1, awaiting Developer 2 (DECISIONS Q-06); ownership table not updated yet | — |
 | T0.8 | Decide whether to enable branch protection on `main` (Q-07) | H | — | Decision recorded in DECISIONS.md | done 2026-12-19 (D-017 applied: PR and passing `check` required, 0 reviewers, admins included) | — |
 | T0.9 | Human sign-off of Phase 0 | H | T0.1-T0.6 | Recorded here with date | done 2026-12-19 on Developer 1's instruction at merge, with exceptions listed in Phase 0 closure | — |
@@ -68,7 +68,7 @@ passing on every commit of the PR, the Codex review (4 rounds, approve), and the
 (no open review findings, no conflicts, no secrets or place files tracked).
 
 **Closed with these exceptions, carried into Phase 1** (nothing here blocks T1.1 to T1.5):
-- **T0.6 not verified.** Developer 2 has not reported running `rokit install` and `lune run check` on their machine.
+- **T0.6 reported, not reproduced.** Developer 2 reported the toolchain results in pull request #2; no one has reproduced them on their machine.
 - **T0.7 half done.** Q-05 is decided (D-016). Q-06 is a proposal until Developer 2 agrees; then update the ownership table.
 - Studio check S1 was reported in aggregate, not item by item. S5 waits for the arena blockout.
 - Keep a private note of the experience and place IDs; do not put them in the repo until code needs them.

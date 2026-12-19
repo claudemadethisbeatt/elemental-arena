@@ -1,0 +1,242 @@
+# Architecture
+
+Status: Phase 0. What exists is marked **built**; everything else is **design** for later phases and
+must not be built ahead of the roadmap. Decision IDs (D-xxx) refer to [DECISIONS.md](DECISIONS.md).
+
+## 1. Principles
+
+1. Server authoritative, clients send intent (D-010).
+2. Pure rules in `src/shared`, thin Roblox adapters in `src/server` and `src/client` (D-011).
+3. Data-driven elements and reactions (D-008, D-009); one network contract (D-012).
+4. One owner per concern: one combat system, one camera owner, one HUD.
+5. No framework, no speculative modules (D-011).
+
+## 2. Rojo mapping and ownership (built)
+
+`default.project.json` maps three folders. Every service in the tree has `$ignoreUnknownInstances`,
+so Rojo never deletes what Studio added next to them.
+
+| Roblox instance | Source | Owner | Replicates to clients |
+|---|---|---|---|
+| `ReplicatedStorage.Shared` | `src/shared` | **Git** | Yes (by design: shared rules, config, contract) |
+| `ServerScriptService.Server` | `src/server` | **Git** | **No** (server-only code) |
+| `StarterPlayer.StarterPlayerScripts.Client` | `src/client` | **Git** | Yes (client code) |
+| `ReplicatedStorage.Remotes` | created at runtime by `Server/Network` | Runtime | Yes |
+| Workspace (maps, spawns, props), Lighting, StarterGui, ServerStorage, SoundService, everything else | — | **Studio** | Roblox defaults |
+
+Rules:
+
+- **Inside a Git-owned folder, Rojo is the truth**: anything added or edited there in Studio is
+  deleted or overwritten on the next sync. Edit code only in the editor.
+- **Studio-owned content is never in this repo** and never synced. Maps and art live in the
+  development place file, which is backed up outside Git (STUDIO_TEST_PLAN S0).
+- Before accepting a Rojo sync, read the plugin's change list. It must only touch the three Git-owned
+  folders.
+- `lune run build` produces `build/place.rbxl` with Git-owned code only (no map). It proves the project
+  builds; it is not the development place.
+
+## 3. Module map (built)
+
+| Module | Side | Purpose | Tested |
+|---|---|---|---|
+| `Shared/Config/Elements` | shared | Fire and Water data (PROVISIONAL names and identity) | `Config.spec` |
+| `Shared/Config/Reactions` | shared | Steam definition and its safety cap | `Config.spec` |
+| `Shared/ReactionRules` | shared | `find(a, b)`: which reaction two elements make | `ReactionRules.spec` |
+| `Shared/CombatState` | shared | Action states and legal transitions | `CombatState.spec` |
+| `Shared/Net/Contract` | shared | Every remote: direction, validator, rate limit | `Net.spec` |
+| `Shared/Net/Check` | shared | Payload checks that never error | `Net.spec` |
+| `Shared/Net/RateLimiter` | shared | Per-player token bucket | `Net.spec` |
+| `Server/Network` | server | Creates remotes; rate limit, validate, dispatch | Studio S2 |
+| `Server` (init) / `Client` (init) | both | Entry points; set `ServerReady` / `ClientReady` | Studio S2-S3 |
+
+Planned module areas, added only when a task needs them: Combat, Movement, Elements (kit runtime),
+Reactions (runtime), Physics, Camera, Animation, Interface.
+
+## 4. Authority boundaries
+
+| Server decides (authoritative) | Client may do |
+|---|---|
+| Health, damage, death | Collect input and send intent |
+| Combat state and transitions | Predict its own animation and movement start |
+| Ability availability, cooldowns, resources | Render HUD from replicated state |
+| Hit detection and validation | Camera presentation |
+| Elemental reactions: whether, where, who owns | Cosmetic VFX, audio, debris |
+| Knockback and dash distance limits | Cosmetic prediction, corrected by the server |
+| Match outcome, rewards, progression | — |
+
+A client prediction that the server rejects is rolled back on the client; the server never adopts a
+client result.
+
+## 5. Network contract (built: pipeline; design: combat remotes)
+
+All remotes are declared in `src/shared/Net/Contract.luau`. `Server/Network` creates one RemoteEvent
+per entry in `ReplicatedStorage.Remotes` (parented last, so clients never see a partial folder).
+
+**Naming.** PascalCase. Client-to-server remotes are requests named `<Thing>Request`
+(`ActionRequest`). Server-to-client remotes are facts named `<Thing>Changed` or `<Thing>Happened`
+(`StateChanged`, `ReactionHappened`).
+
+**Direction.** Client-to-server requests never get a direct reply. The server answers through state
+(attributes, replicated values) or a server-to-client event. RemoteFunctions are not used: a client
+can stall them, and the server must never wait on a client.
+
+**Pipeline for every client-to-server request** (`Server/Network`):
+
+1. Rate limit per player (token bucket, `perSecond` and `burst` from the contract). Over the limit:
+   drop.
+2. Validate the payload shape (`validate`): plain table, only known keys, enums, integer ranges, no
+   NaN or infinity, no metatables. Invalid: drop.
+3. Dispatch to the one registered handler (`Network.handle`). No handler yet: drop.
+4. The handler validates against server state: alive, `CombatState.canTransition`, cooldown, range.
+
+Dropped requests get no reply and are not logged per request (logging would be a spam vector).
+
+**Sequence numbers.** Requests carry `seq` (integer). In Phase 1 the server keeps the last accepted
+`seq` per player and drops anything not greater, which rejects duplicates and replays.
+
+**Payloads.** Plain tables with string keys. Vectors are sent as Roblox `Vector3` and validated for
+finite components and magnitude. Strings are enums, never free text.
+
+**Ownership and cleanup.** Per-player network state (rate buckets, last `seq`) is removed on
+`PlayerRemoving`. A player who leaves mid-action has all their effects ended by the server.
+
+**Reliability.** Gameplay requests use reliable `RemoteEvent`. `UnreliableRemoteEvent` is reserved for
+cosmetic, high-frequency server-to-client updates where a lost packet does not matter.
+
+**Declared now:** `ActionRequest { action: LightAttack | BlockStart | BlockEnd | Dash | Ability, seq }`,
+20/s, burst 10 (PROVISIONAL). Phase 1 adds direction/aim fields and server-to-client remotes when the
+features that need them exist.
+
+## 6. Combat state (built: rules; design: runtime)
+
+One state per character, held by the server (`CombatState.State`):
+
+`Idle, Attacking, Recovering, Blocking, Dodging, Dashing, Casting, Stunned, Dead`
+
+**Not states:** `Moving` and `Airborne` are independent properties read from the Humanoid, so they
+combine freely with any state (an airborne attack, a moving block). Aerial actions are an `Attacking`
+or `Casting` state while airborne, not separate states.
+
+Legal transitions (`CombatState.TRANSITIONS`, PROVISIONAL D-006):
+
+| From | To |
+|---|---|
+| Idle | Attacking, Blocking, Dodging, Dashing, Casting, Stunned, Dead |
+| Attacking | Attacking (next combo hit), Recovering, Stunned, Dead |
+| Recovering | Idle, Attacking (buffered combo), Stunned, Dead |
+| Blocking | Idle, Stunned (guard break), Dead |
+| Dodging | Recovering, Dead (a dodge is not stunnable) |
+| Dashing | Recovering, Stunned, Dead |
+| Casting | Recovering, Stunned, Dead |
+| Stunned | Idle, Stunned (refresh), Dead |
+| Dead | Idle (respawn only) |
+
+Rules for the runtime (Phase 1):
+
+- **Interruptions.** A hit that stuns moves any interruptible state to `Stunned`; it cancels the
+  current action, its pending hits and its effects.
+- **Recovery.** Every action ends in `Recovering` for a short time from config, then `Idle`.
+- **Input buffering.** The server accepts one buffered request during `Recovering` (or the last part
+  of `Attacking` for combos) and starts it when legal. Window lengths are config.
+- **Cancels.** Only the transitions in the table; dash- and ability-cancels are Phase 2 decisions.
+- **Death.** Any state goes to `Dead`: the server ends all owned effects, clears buffers and cooldown
+  timers it no longer needs, and stops accepting requests.
+- **Respawn.** A new character starts in `Idle` with fresh state; nothing from the previous life
+  survives except match-level data.
+
+## 7. Elements and kits (built: data; design: runtime)
+
+An element is data (`Config/Elements`): id, display name, identity, palette, kit (passive, 4 abilities,
+ultimate). Later fields, added when they have real content: ability definitions (cost, cooldown,
+cast time, hit shape), animation, VFX and audio references.
+
+One combat system runs every kit. An ability definition will name shared building blocks (projectile,
+area, dash-strike, self-buff) with parameters; an element adds behavior only through its definitions
+and, if truly unique, one small module of its own. Adding an element must not change the combat core.
+
+Initial elements: Fire, Water (PROVISIONAL D-008). Earth, Lightning, Wind, Ice, Light, Shadow are
+future candidates and must not be implemented before Phase 9.
+
+## 8. Reactions (built: data and lookup; design: runtime)
+
+A reaction (`Config/Reactions`): id, two elements, `maxActive` cap. Later fields: eligible sources and
+targets, environment compatibility, priority, duration, cooldown, effect limits, presentation event.
+
+- **The server decides** whether a reaction happens, where, and who owns it (the player whose ability
+  completed the pair; ties go to the later hit). Clients only present it.
+- **No chains.** A reaction's own effect cannot trigger another reaction.
+- **Caps.** At most `maxActive` instances of a reaction per server; per-player and per-area limits are
+  added with the runtime. A duplicate in the same spot refreshes, never stacks.
+- **Cleanup.** A reaction ends on its duration, its owner leaving or the round ending.
+- **Replication.** One server-to-client event per reaction start and end; clients drive visuals
+  locally.
+
+Phase 1 implements Steam only, after its gameplay effect is specified (TASKS T1.0).
+
+## 9. Controlled physics (design)
+
+Lessons from the previous project, recorded so they are not repeated (its code is not reused): a dash
+driven by an unbounded force launched players across the map when it hit rigs or props, and kept
+momentum after an airborne hit.
+
+- **Dash:** bounded force (scaled by character mass), sweep ahead with a body-sized shape so walls stop
+  it short, other characters never block the sweep, an eased exit into walking speed, and the server
+  caps distance and duration.
+- **Knockback:** server applied, bounded speed and duration, never stacks beyond a cap.
+- **Props:** only designated props are physical. Decorative parts are anchored.
+- **Debris and cosmetic physics:** client-only, never affect gameplay, own collision group, lifetime
+  and count limits.
+- **Cleanup:** every force, constraint and temporary part has an owner that removes it on end, death
+  or leave.
+
+## 10. Camera (design)
+
+One client `CameraController` owns `workspace.CurrentCamera`. Other systems request modes (standard,
+combat framing, lock-on, dash, ability, ultimate) with a priority; the controller blends and always
+restores the previous mode when a request ends, the character dies or respawns, or a request owner
+is destroyed. Shake and FOV punches go through it and respect a **reduced motion** setting (when on:
+no shake, no FOV punch). Works with mouse, touch and gamepad. No cinematic cameras before Phase 6.
+
+## 11. Animation (design)
+
+R15 only (PROVISIONAL D-013). An `Animation` config maps clip keys (idle, walk, run, dash, combo hits,
+block, dodge, abilities, aerial, ultimate) to uploaded asset IDs and timing markers. Clips are
+original. Editable sources live in `art/animations/`; a scripted Blender pipeline (Python, run with
+`blender --background`) is the target so routine exports need no manual Blender work. No ID enters
+config until a human uploaded the clip and it was verified in Studio.
+
+## 12. Interface (design)
+
+One `HudController` built from small reusable components: health bar, element badge, four ability
+slots with cooldowns, resource bar, ultimate meter, hit and reaction feedback. Every state is readable
+without color alone (icons, text, shape). Layout scales for desktop, touch and gamepad.
+
+## 13. Performance (design targets, not measurements)
+
+Target 8-12 players (PROVISIONAL). Budgets below are starting limits, to be measured in Phase 8 with
+the Studio MicroProfiler and Developer Console (STUDIO_TEST_PLAN P1-P3):
+
+| Item | Starting limit |
+|---|---|
+| Active ability effects per player | 4 |
+| Active reactions per server | per-reaction `maxActive` (Steam: 8) |
+| Particle emitters alive per client | 60 |
+| Cosmetic debris parts per client | 100, 5 s lifetime |
+| Unanchored gameplay physics parts | 20 |
+| Client-to-server requests | per contract (ActionRequest 20/s) |
+
+No per-frame loop runs unless something is active; prefer events and timers.
+
+## 14. Input and accessibility (design)
+
+Keyboard and mouse first; controller and touch must remain possible (no input bound only to a mouse
+button without an alternative). All actions go through one input map. Required later: reduced camera
+motion, scalable readable text, ability indicators with shape and icon (not color only), colorblind-safe
+element cues.
+
+## 15. Toolchain reproducibility (built)
+
+Tools are pinned in `rokit.toml` (Rojo 7.7.1, Lune 0.11.1, StyLua 2.6.0, Selene 0.32.0, luau-lsp 1.70.1).
+`lune run check` downloads Roblox type definitions for the pinned luau-lsp version into `.cache/`.
+Selene's `roblox` standard library is generated from Roblox's live API dump and cached per user, so
+lint results can change when Roblox adds APIs; CI regenerates it every run. CI pins actions by commit SHA.

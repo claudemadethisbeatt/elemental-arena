@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Actions are pinned to commit SHAs (tags can move). To bump: resolve the new tag with
+      # `git ls-remote <repo> refs/tags/<tag>` and update both the SHA and the comment.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Installs Rokit itself (pinned here) and then every tool pinned in rokit.toml.
+      # GITHUB_TOKEN only raises GitHub's API rate limit for tool downloads; no other secret is used.
+      - uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+        with:
+          version: v1.2.0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Format, lint, type check, unit tests
+        run: lune run check
+      # Proves the Rojo project builds. The place file is not uploaded or published.
+      - name: Build place
+        run: lune run build

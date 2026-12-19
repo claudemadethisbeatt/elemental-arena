@@ -1,0 +1,74 @@
+--!strict
+--[[
+	The physical input layer: reads the keyboard, mouse and gamepad and reports semantic actions
+	("LightAttack"), never keys. Which input means which action is data (Shared/Config/Input),
+	resolved by Shared/InputMap. A touch button would call the same callback with no physical input.
+
+	Input the UI already used (typing in a text box, clicking a button) is ignored on press. A
+	release is always reported for an action whose press was reported, even if the UI took the
+	release, so a held action cannot get stuck.
+
+	Connections live as long as this script, which is as long as the player is in the server.
+]]
+
+local UserInputService = game:GetService("UserInputService")
+
+local Input = {}
+
+local started = false
+
+-- Device and code strings as Shared/Config/Input names them, or nil for input the game ignores.
+local function describe(input: InputObject): (string?, string?)
+	local inputType = input.UserInputType
+	if inputType == Enum.UserInputType.Keyboard then
+		return "Keyboard", input.KeyCode.Name
+	elseif
+		inputType == Enum.UserInputType.MouseButton1
+		or inputType == Enum.UserInputType.MouseButton2
+		or inputType == Enum.UserInputType.MouseButton3
+	then
+		return "Mouse", inputType.Name
+	elseif string.sub(inputType.Name, 1, 7) == "Gamepad" then
+		return "Gamepad", input.KeyCode.Name
+	end
+	return nil, nil
+end
+
+-- `resolve` is InputMap's resolve: a device and code in, a semantic action or nil out.
+function Input.start(
+	resolve: (device: string, code: string) -> string?,
+	onIntent: (action: string, phase: "press" | "release") -> ()
+)
+	assert(not started, "Input.start was already called")
+	started = true
+
+	-- physical input object -> the semantic action its press reported
+	local held: { [InputObject]: string } = {}
+
+	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if gameProcessed then
+			return
+		end
+		local device, code = describe(input)
+		if device == nil or code == nil then
+			return
+		end
+		local action = resolve(device, code)
+		if action == nil then
+			return
+		end
+		held[input] = action
+		onIntent(action, "press")
+	end)
+
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		local action = held[input]
+		if action == nil then
+			return
+		end
+		held[input] = nil
+		onIntent(action, "release")
+	end)
+end
+
+return Input

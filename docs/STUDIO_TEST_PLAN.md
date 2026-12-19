@@ -2,7 +2,7 @@
 
 Agents cannot run Roblox Studio. Every check here is run by a human, who reports the result (pass,
 fail, notes) in the task or pull request. Results of runs are kept in the "Studio verification log" in
-[TASKS.md](TASKS.md). **S7 has not been run yet.**
+[TASKS.md](TASKS.md). **S7 and S8 have not been run yet.**
 
 | Kind | Who | Examples |
 |---|---|---|
@@ -90,8 +90,10 @@ A production experience is created later (before Phase 10), never by an agent.
 4. Back on the client, run `for i = 1, 50 do game.ReplicatedStorage.Remotes.ActionRequest:FireServer({ action = "Dash", seq = 10 + i }) end`.
    Expected on the server: `Throttled` rises by roughly 40 (the burst is 10) and `Unhandled` by
    roughly 10.
-5. Not observable yet: `Accepted` (needs a Phase 1 handler) and bucket cleanup on leave (code
-   review only until Phase 1 adds per-player state that can be inspected).
+5. Not observable yet: bucket cleanup on leave (code review only).
+6. Branch dependence. The numbers in step 3 and 4 are those of `main` and `go/combat-core`, where no
+   handler exists. From `go/input-system` on, a valid request reaches the `ActionRequest` handler
+   (T1.2), so `Unhandled` stays 0 and `Accepted` counts the valid ones. See S8-3 for those numbers.
 
 ## S7. Combat core: health, death, respawn, leave (T1.1)
 
@@ -230,6 +232,100 @@ run. Use a fresh **Play** session for S7-1, and a 2-player local server for S7-2
 3. S4 (two players, close one) still shows no server errors.
 
 Known: the stock Roblox health bar above a character does not follow `CombatHealth` (D-019).
+
+## S8. Input and request sequencing (T1.2)
+
+Branch `go/input-system` (stacked on `go/combat-core`: it needs T1.1, whose own Studio check S7 may
+not have run yet; a failure here that looks like a fighter problem is an S7 question). `Server/Actions`
+is the `ActionRequest` handler: sequence gate, then the `LightAttack` executor. In Studio only, it
+counts outcomes as attributes on `ReplicatedStorage.Remotes.ActionRequest`: `Executed` (the action
+started), `Refused` (the fighter refused it: dead, wrong state, cooldown), `Stale` (the sequence gate
+dropped it), `NoExecutor` (valid, but nothing implements that action yet). `Accepted` still counts
+what passed the rate limit and the payload check, before the handler. Use a fresh **Play** for each of
+S8-1 to S8-3; paste each script whole.
+
+**S8-1. Real input (Play).**
+
+1. Context **Client**. Paste and run:
+   ```lua
+   local player = game.Players.LocalPlayer
+   local t0 = os.clock()
+   local function watch(c)
+   	c:GetAttributeChangedSignal("CombatState"):Connect(function()
+   		print(string.format("state %-10s at +%.2fs", c:GetAttribute("CombatState"), os.clock() - t0))
+   	end)
+   end
+   watch(player.Character)
+   player.CharacterAdded:Connect(watch)
+   print("watching; click the left mouse button in the 3D view once, then stop touching it")
+   ```
+2. Click the left mouse button once in the 3D view (not on the Command Bar or any panel).
+   Expected: `Attacking` at about +0.00 s after the click, `Recovering` 0.30 s later, `Idle` 0.40 s after
+   that, so 0.70 s in all (each within about 0.2 s).
+3. Click as fast as you can for three seconds. Expected: the state cycles `Attacking`, `Recovering`,
+   `Idle` and starts again only when it is `Idle`; it never goes `Attacking` twice in a row.
+4. Click on the Command Bar and press keys there. Expected: no `Attacking`.
+5. Failure: any red text; a click that never starts an attack; `Attacking` twice in a row; an attack
+   from a click on a panel; a timing off by more than 0.3 s.
+
+**S8-2. Sequence rules (Play, fresh).**
+
+1. Context **Client**. Paste and run. Do not click in the 3D view while it runs (about 4 s):
+   ```lua
+   local r = game.ReplicatedStorage.Remotes.ActionRequest
+   local function counts()
+   	return string.format("Executed=%d Refused=%d Stale=%d NoExecutor=%d", r:GetAttribute("Executed") or 0, r:GetAttribute("Refused") or 0, r:GetAttribute("Stale") or 0, r:GetAttribute("NoExecutor") or 0)
+   end
+   print("start       ", counts())
+   r:FireServer({ action = "LightAttack", seq = 1000 })
+   task.wait(1)
+   print("1 first     ", counts())
+   r:FireServer({ action = "LightAttack", seq = 1000 }) -- duplicate
+   r:FireServer({ action = "LightAttack", seq = 999 }) -- stale
+   r:FireServer({ action = "Dash", seq = 1001 }) -- a new number; no Dash executor until T1.4
+   task.wait(1)
+   print("2 dup+stale ", counts())
+   r:FireServer({ action = "LightAttack", seq = 1002 }) -- starts
+   r:FireServer({ action = "LightAttack", seq = 1003 }) -- fighter is still attacking: refused
+   task.wait(1)
+   print("3 refused   ", counts())
+   ```
+2. Expected, in order:
+
+   | Line | Output |
+   |---|---|
+   | start | `Executed=0 Refused=0 Stale=0 NoExecutor=0` |
+   | 1 first | `Executed=1 Refused=0 Stale=0 NoExecutor=0` |
+   | 2 dup+stale | `Executed=1 Refused=0 Stale=2 NoExecutor=1` |
+   | 3 refused | `Executed=2 Refused=1 Stale=2 NoExecutor=1` |
+
+   If a value is missing on the client, read the attributes on the server instead (Test tab, Current:
+   Server, Explorer, `ReplicatedStorage.Remotes.ActionRequest`, Properties, Attributes).
+3. Failure: any other number, any red text.
+
+**S8-3. A counter far ahead only locks a player out for 30 s (continue in the session of S8-2).**
+
+The server now remembers 1003. Your real client counter is still at 1, as if the client had fallen behind.
+
+1. Click the left mouse button once in the 3D view. Expected: nothing happens, and `Stale` is now 3.
+   Check with the `counts()` script above (paste it again with only `print("after click", counts())`).
+2. Wait 35 seconds counting from the last line of S8-2, without clicking.
+3. Click once. Expected: an attack starts (`Executed` is 3), because 30 s passed without an accepted
+   request and the baseline restarted from your counter. Clicks keep working afterwards.
+4. Failure: the click at step 3 still does nothing; the click at step 1 starts an attack (the gate
+   is not working).
+
+**S8-4. Request pipeline counters on this branch (Play, fresh; replaces S6 steps 3 and 4 here).**
+
+1. Repeat S6 steps 1 and 2 (the five requests). Expected on the server: `Accepted = 2`,
+   `Invalid = 3`, `NoExecutor = 2`, no `Unhandled`, no `Throttled`, no `Stale`.
+2. Repeat S6 step 4 (the 50-request loop). Expected: `Throttled` about 40, `Accepted` about 12,
+   `NoExecutor` about 12. No red text.
+3. Why: both are `Dash` requests, which have no executor until T1.4; every request is new to the
+   sequence gate because the numbers rise (1, 3, 11 to 60).
+
+**S8-5. Not observable in Studio.** Removal of the sequence state when a player leaves (code review:
+`Actions.start` connects `PlayerRemoving`). A gamepad binding (no gamepad binding is shipped).
 
 ## Performance procedures (P1-P3)
 

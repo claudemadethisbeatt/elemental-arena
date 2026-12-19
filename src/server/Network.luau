@@ -4,7 +4,8 @@
 	rate limit -> validate -> handler. A request that fails any step is dropped without a reply,
 	so a misbehaving client learns nothing and cannot make the server do work.
 	Handlers receive only validated payloads; they must still check the payload against the
-	player's authoritative server state (alive, current CombatState, cooldowns).
+	player's authoritative server state (alive, current CombatState, cooldowns). Actions.luau is the
+	handler of ActionRequest.
 	In Studio only, each RemoteEvent counts outcomes in attributes (Accepted, Throttled, Invalid,
 	Unhandled) so docs/STUDIO_TEST_PLAN.md S6 can observe the pipeline. Live servers skip this,
 	because every attribute write would replicate to every client.
@@ -31,6 +32,11 @@ local function count(event: RemoteEvent, outcome: string)
 	if COUNT_OUTCOMES then
 		event:SetAttribute(outcome, (event:GetAttribute(outcome) or 0) :: number + 1)
 	end
+end
+
+-- Handlers record their own outcomes the same way (Studio only), for example Actions.
+function Network.count(name: string, outcome: string)
+	count(Network.event(name), outcome)
 end
 
 -- Register the one handler for a client-to-server remote. Phase 1 combat calls this.

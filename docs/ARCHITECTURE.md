@@ -50,6 +50,11 @@ Rules:
 | `Shared/Net/RateLimiter` | shared | Per-player token bucket | `Net.spec` |
 | `Server/Network` | server | Creates remotes; rate limit, validate, dispatch | Studio S2, S6 |
 | `Server/Combat` | server | One Fighter per living character: death, respawn, leave, replicated attributes | Studio S7 |
+| `Shared/Net/Sequence` | shared | Per-player sequence gate with a bounded lockout (T1.2) | `Sequence.spec` |
+| `Shared/InputMap`, `Shared/Config/Input` | shared | Physical input to semantic action to request; bindings as data (T1.2) | `InputMap.spec` |
+| `Shared/Config/LightAttack` | shared | The single placeholder attack of T1.2; T1.3 replaces it (Temporary) | none (data) |
+| `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
+| `Client/Input`, `Client/Requests` | client | Read devices; number and send requests | Studio S8 |
 | `Server` (init) / `Client` (init) | both | Entry points; set `ServerReady` / `ClientReady` | Studio S2-S3 |
 
 Planned module areas, added only when a task needs them: Movement, Elements (kit runtime),
@@ -101,8 +106,14 @@ Studio only, each RemoteEvent counts outcomes in attributes `Accepted`, `Throttl
 Validators run on the value *after* Roblox deserializes it: metatables are already stripped and
 mixed or non-string table keys may already be converted. They stay defensive anyway.
 
-**Sequence numbers.** Requests carry `seq` (integer). In Phase 1 the server keeps the last accepted
-`seq` per player and drops anything not greater, which rejects duplicates and replays.
+**Sequence numbers (built, T1.2).** Requests carry `seq` (integer). `Shared/Net/Sequence` keeps the last
+accepted `seq` per player and drops anything not greater: duplicates, replays and late requests (a reliable
+`RemoteEvent` does not reorder, but the contract does not depend on that). It never locks a legitimate
+player out for good: after 30 s (Temporary) without an accepted request the next one is accepted whatever
+its number, and the baseline restarts from it, so a client whose counter fell behind recovers. The client's
+counter starts at 1 with its script and lives as long as the player is in the server; the server's state
+lives exactly as long, so a respawn resets neither. The server removes it on `PlayerRemoving`. A request
+the gate accepts is not yet allowed to act: the executor still checks the fighter's state.
 
 **Payloads.** Plain tables with string keys. Vectors are sent as Roblox `Vector3` and validated for
 finite components and magnitude. Strings are enums, never free text.
@@ -177,9 +188,25 @@ Rules for the runtime (Phase 1):
   already has. The stock health bar does not follow CombatHealth.
 - One `task.delay` per fighter, armed for the next state end and cancelled on re-arm or removal. No
   per-frame loop.
-- Not built yet: the `ActionRequest` handler and `seq` check (T1.2), combo windows (T1.3), blocking
-  (T1.5), input buffering. In Studio only, `ServerStorage.CombatDebug` (a BindableFunction) lets a
+- Not built yet: combo windows (T1.3), blocking (T1.5), input buffering. In Studio only, `ServerStorage.CombatDebug` (a BindableFunction) lets a
   human call `damage` and `act` from the server Command Bar (STUDIO_TEST_PLAN S7).
+
+**Built in T1.2 (`Shared/Net/Sequence`, `Shared/InputMap`, `Server/Actions`, `Client/Input`, `Client/Requests`).**
+
+- Layers, each knowing only its neighbours: physical input (`Client/Input`, reads the devices) -> semantic
+  action (`Shared/InputMap`, from `Config/Input`) -> numbered request (`Client/Requests`) -> payload checks
+  and rate limit (`Server/Network`) -> sequence gate and dispatch (`Server/Actions`) -> executor ->
+  `Server/Combat` and the Fighter. No other code names a key.
+- `Server/Actions` is the single handler of `ActionRequest`. A combat task registers one executor per action
+  with `Actions.register`; an executor takes the player, decides against the Fighter and returns whether the
+  action started. A valid request with no executor is dropped. In Studio only, the outcomes `Executed`,
+  `Refused`, `Stale`, `NoExecutor` are counted on the RemoteEvent for S8.
+- Bindings are data (`Config/Input`, Provisional defaults) and `InputMap.new` rejects a configuration
+  with two actions on one input, an unknown device, or a request that is not in the Contract. Keyboard,
+  Mouse and Gamepad are valid devices; touch will call the semantic actions directly. A hold action reports
+  a release for every press it reported.
+- T1.2 registers one executor, `LightAttack`, with a Temporary single attack so the whole path can be seen in
+  Studio; T1.3 replaces it with the combo.
 
 ## 7. Elements and kits (built: data; design: runtime)
 
@@ -267,7 +294,7 @@ No per-frame loop runs unless something is active; prefer events and timers.
 ## 14. Input and accessibility (design)
 
 Keyboard and mouse first; controller and touch must remain possible (no input bound only to a mouse
-button without an alternative). All actions go through one input map. Required later: reduced camera
+button without an alternative). All actions go through one input map (built in T1.2, section 6). Required later: reduced camera
 motion, scalable readable text, ability indicators with shape and icon (not color only), colorblind-safe
 element cues.
 

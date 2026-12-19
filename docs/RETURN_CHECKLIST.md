@@ -11,8 +11,8 @@ Studio scripts are not copied into this file, so there is one copy of each. Ever
 
 S10-8 Parts A to E are done and recorded (developer-reported, cross-read against Studio's log): see
 [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0. Nothing is left to run for it. The cause of the one earlier
-zero-movement result stays undetermined and is watched in the joint playtest. The one open item is the calibration
-decision (Part 3, number 1).
+zero-movement result stays undetermined and is watched in the joint playtest. The calibration decision DC-1 is agreed
+by both developers (provisional) and implemented as a Studio-only change; the regression of Part 2 is next.
 
 ## Part 2. Final combat regression (the shortest defensible set, Recommended)
 
@@ -27,7 +27,7 @@ nothing in production changes. The two-player duel is the joint playtest, not pa
 
 | # | Decision | Needed for | Material |
 |---|---|---|---|
-| 1 | Developer 2's agreement to DC-1, which Developer 1 accepted as provisional on 2026-12-19 (keep the mechanism and automatic ownership, no constant change, the unobstructed-dash window 9 to 15 in S10-1, S10-3 and the S10-6 script); until then nothing is implemented | merge authorization, Developer 2's PT-05a criterion | [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0 |
+| 1 | **Done 2026-12-19:** DC-1, agreed by both developers as provisional (keep the mechanism and automatic ownership, no constant change, the unobstructed-dash window 9 to 15 in S10-1, S10-3 and the S10-6 script), implemented in `DashChecks.luau`; revisit after the joint arena playtest | merge authorization, Developer 2's PT-05a criterion | [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0 |
 | 2 | Merge authorization for the batch, naming #20 | merge | [MERGE_READINESS.md](MERGE_READINESS.md) |
 | 3 | Run S8-R1 to R5 (they stay in the regression, with the R1 and R2 adaptations and reasons in PLAYTEST_AND_INTEGRATION section 1, step 6) | merge | PLAYTEST_AND_INTEGRATION section 1 |
 | 4 | Confirm or change the T1.0 rows | the elemental slice | [ABILITY_ARCHITECTURE.md](ABILITY_ARCHITECTURE.md), section 7 |

@@ -51,9 +51,8 @@ gh run list --branch go/selftest --limit 1 --json headSha,status,conclusion
 
 The last line must show the same `headSha` as the first and `"conclusion":"success"`. Human side, in Studio with Rojo
 connected: the harness line of step 1 (Server context, 3 Players, `destructive = true`), then the scripts named in
-steps 2 to 4 and 6. If DC-1 is agreed, the unobstructed-dash window in steps 1 to 3 is 9 to 15; if it is not, it is
-still 11 to 17 and S10-1 may fail on its known limit (a dash of 10.0 to 10.9), which is reported, not rerun until it
-passes.
+steps 2 to 4 and 6. The unobstructed-dash window in steps 1 to 3 is 9 to 15 (DC-1, agreed). A dash outside it, or one that does not move
+at all, is reported exactly and not rerun until it passes.
 
 Steps 2 to 4 are the scripts of `docs/STUDIO_TEST_PLAN.md` S10-5, S10-6 and S11-5, unchanged; follow them exactly
 and report what they ask for. Step 5:
@@ -133,7 +132,7 @@ batch, not as optional test tooling.
 review and approval, and #19 (the T1.0 decision sheet, docs only). PR #18 (HUD, draft at `c6a8517`): Codex's earlier 2 medium and 2 low findings are resolved; the independent re-review asks for changes (1 medium, 1 low, not yet posted); Developer 2's Studio regression and mobile relocation are developer-reported only ([DEV2_COMPATIBILITY.md](DEV2_COMPATIBILITY.md), sections 2 and 7). It is independent of the stack and does not block it.
 
 **Recommended conditions before asking for the merge authorization:**
-1. The dash investigation is closed (S10-8 Parts A to E, 2026-12-19): no defect in the movement was shown, and the one zero-movement result is unexplained and watched in the playtest. The dash calibration is DC-1 in [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md) section 0: Developer 1 accepted it as provisional for the private playtest on 2026-12-19, subject to Developer 2's agreement. It keeps 14 as the planned distance, records about 12 as the observed one and re-centers the unobstructed-dash window to 9 to 15; the alternative is to raise the plan speed (option A).
+1. The dash investigation is closed (S10-8 Parts A to E, 2026-12-19): no defect in the movement was shown, and the one zero-movement result is unexplained and watched in the playtest. The dash calibration is DC-1 in [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md) section 0: Developer 1 accepted it as provisional for the private playtest on 2026-12-19 and reported that Developer 2 agreed; it is implemented as a Studio-only change. It keeps 14 as the planned distance, records about 12 as the observed one and re-centers the unobstructed-dash window to 9 to 15; the alternative is to raise the plan speed (option A).
 2. S10-5, S10-6 and S11-5 reported (section 1).
 3. S8-R1 to R5 reported (they stay in the regression, with the adaptations of section 1, step 6).
 4. One decision on the open nit: the stale header comment in `src/server/Combat.luau` (comment only).

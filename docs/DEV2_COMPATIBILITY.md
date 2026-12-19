@@ -24,9 +24,10 @@ A dry-run merge of each Developer 2 branch with `main` is clean (GitHub reports 
 ## 2. Items that need a decision or an update from their owner
 
 1. **#16, PT-05a expects "about 14 studs" of dash travel.** Measured travel is 10.0 to 12.6 studs (22 client-owned
-   dashes, S10-8 parts A to E, developer-reported). Whether 14 stays the target or about 12 becomes the accepted figure is the open dash
-   decision ([DASH_INVESTIGATION.md](DASH_INVESTIGATION.md)). Until it is decided the pass criterion in PT-05a is
-   ambiguous. Action: Developer 2 changes the criterion after the decision. Developer 1 does not edit their file. The same
+   dashes, S10-8 parts A to E, developer-reported). DC-1 ([DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0), agreed by both developers
+   as provisional on 2026-12-19, keeps 14 as the planned distance and records about 12 as the delivered one, with an
+   acceptable window of 9 to 15. Action: Developer 2 changes PT-05a to "planned 14, delivered about 12, pass 9 to 15".
+   Developer 1 does not edit their file. The same
    14 appears in `ARENA_LAYOUT.md` (lines 163, 369, 381, 382, 539), `STEAM_AND_ABILITIES_SPEC.md` (209) and
    `art/concepts/steam-reaction-flow.svg` (57); all follow the decision.
 2. **#18, review findings.** The four findings posted on 2026-12-19 (two medium on the stock health bar's restore, two
@@ -92,10 +93,12 @@ cost of publishing grows with every attribute added.
    human runs the single-session A/B check and both developers record a decision; no `DECISIONS.md` entry approves one);
    Config B (duel) stays optional. Mobile notch padding stays deferred. Part count (reconciled, not a defect): the repository's 53 is
    the sum of the layout's folder counts (9+12+8+8+4+3+9, KillPlane included), equals the 53 rows of its part table, and is
-   the builder's expected value (the builder counts every `BasePart` under `Arena`); the 24 colliders agree. The reported
-   54 is on no pushed branch. The likely reading is one part added in Developer 2's unpushed Block 3 work, which the
-   repository cannot confirm. It becomes a defect only if the builder's printed `Parts=` line disagrees with the layout
-   after Block 3 is pushed; until then ask Developer 2 for that line and for the name of the part.
+   the builder's expected value (the builder counts every `BasePart` under `Arena`); the 24 colliders agree. Developer 2
+   then supplied the export check's output (developer-reported, see section 7): `Parts=54 (exp 54) Colliders=24 (exp 24)`,
+   explained as the 53 layout parts plus an `Origin` part. That reconciles the two figures: the 54 includes one part the
+   layout's table does not list. What is still open is documentary: the repository's `ARENA_LAYOUT.md` and the builder's
+   expected value still say 53, and the `Origin` part is in neither; Developer 2 updates their files (Developer 1 does not edit
+   them).
 4. PR #18: earlier findings resolved at `c6a8517`; the re-review's medium and low findings (section 2) go to Developer 2 first.
 5. `TASKS.md` ownership lists `src/` as Developer 1's and has no row for `src/client/Hud/` (Developer 2) or
    `src/client/Feedback/` (Developer 1); both were agreed in PR #18's comments and are recorded only in
@@ -114,7 +117,7 @@ Developer 2's latest commit (docs only) is later than that comment.
 
 | Reported | What the repository holds | Label |
 |---|---|---|
-| Config A: 160 by 160 baseline, 54 parts, 24 colliders | design and offline audit of 24 colliders recorded; the count there is 53 parts | design recorded; 53 in the repository, 54 reported: reconciled in section 5, item 3 (unpushed Block 3 is the likely cause), not a defect |
+| Config A: 160 by 160 baseline, 54 parts, 24 colliders | design and offline audit of 24 colliders recorded; the count there is 53 parts | design recorded; 53 in the repository, 54 in the export check: reconciled as 53 plus an `Origin` part (developer-reported, section 7), not a defect; the layout document still says 53 |
 | Config B stays reversible | toggle design and scripts recorded; every Observed cell blank | design recorded; Studio cycle developer-reported |
 | Modular kit 10 of 10 prefab audits | an offline Lune static check (10 definitions, 33 parts) is recorded and labelled not Studio; the Studio audit's Observed cell is blank | static result recorded; Studio result developer-reported |
 | Eight VFX gallery cells built | builder script recorded as Command Bar text; Observed blank | developer-reported |
@@ -122,7 +125,8 @@ Developer 2's latest commit (docs only) is later than that comment.
 | #18 at `c6a8517`: Studio regression passed, 77 of 77 Lune tests | the code and tests are in the branch; the agent's scratch run confirms 77 passed; the PR comment says the Studio check would still run | tests verified by the agent; Studio regression developer-reported through chat; independent re-review: changes requested (section 2) |
 | Mobile portrait and landscape relocation passed | PR comment only (391 by 758 and 733 by 391, attributed to Block 2); the review had asked for 300 and 320 px | developer-reported; the narrow cases are not covered |
 | VFX stress peak 67 to 68 ms (p95, worst), no leaked parts or emitters | targets only (P3: zero leaks); no measured value; the checklist defines median and worst of three frames, not p95; no pass threshold | developer-reported |
-| Physical traversal, camera, multiplayer pending | recorded as blank Observed cells | consistent |
+| Physical traversal, camera, multiplayer pending | recorded as blank Observed cells | consistent: still pending, and not covered by the export check below |
+| Export check (Script 5A, supplied 2026-12-19): `[B5-EXPORT-READY] PrototypesRemoved=true GrayscaleRemoved=true Parts=54 (exp 54) Colliders=24 (exp 24) ForbiddenScripts=0`; `Confluence_Arena_v1.rbxm` exported outside Git | the script and the `.rbxm` are in no branch (a binary export stays outside Git by AGENTS.md); `ARENA_LAYOUT.md` records 53 parts and 24 colliders | **developer-reported**; the agent ran no Studio and has not opened the export. 54 = 53 plus `Origin`, as reported. It shows the export's counts and that no prototypes, grayscale or scripts remain; it shows nothing about traversal, camera or multiplayer |
 | Animations blocked; arena export blocked | the animation block is in `DEVELOPER2_TASKS.md` on `main`; the arena-export gate is in no Developer 2 branch, only in Developer 1's Team Create document | animations recorded; export gate is Developer 1's rule |
 
 Developer 1 provisionally approved, in chat, the dual-ability harness (both abilities on every player) as a

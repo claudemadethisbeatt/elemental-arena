@@ -20,15 +20,15 @@ stack branch (`git merge-tree`, nothing written, repeated 2026-12-19) reports no
 |---|---|---|---|---|---|---|---|---|---|
 | #7 | `go/input-system` (067108d) | `main` | T1.2: input layers, request numbering, sequence gate | yes | yes | Codex gate passed | S8 conditional pass (developer-reported) | no | S8-R1 to R5 client input checks |
 | #8 | `go/light-combo` (d47da2c) | #7 | T1.3: four-stage light combo, server hit validation | yes | yes | Codex gate passed | S9-1 to S9-4f passed (harness, developer-reported) | no | S9-5 is not observable in Studio (code review only) |
-| #9 | `go/directional-dash` (00cfcd2) | #8 | T1.4: directional dash, force bound, wall sweep | yes | yes | Codex gate passed | S10-2 to S10-4e passed; **S10-1 not passing** (distance and reliability, see below) | no | Dash calibration (DC-1); one zero-movement observation, unexplained and not seen again in 37 dashes; S10-5, S10-6 not run |
+| #9 | `go/directional-dash` (00cfcd2) | #8 | T1.4: directional dash, force bound, wall sweep | yes | yes | Codex gate passed | S10-2 to S10-4e passed; S10-1 judged against the old 11 to 17 window did not pass; DC-1 (agreed) moves the Studio window to 9 to 15 | no | final regression with the new window; one zero-movement observation, unexplained and not seen again in 37 dashes; S10-5, S10-6 not run |
 | #10 | `go/blocking` (483458f) | #9 | T1.5: held directional block | yes | yes | Codex gate passed | S11-1 to S11-4f passed (harness) | no | S11-5 manual, not run |
 | #11 | `go/overnight-docs` (a303fd6) | #10 | combat matrix test, Studio checklist, risks, presentation notes | yes | yes | docs and one spec | none needed | none needed | none |
-| #20 | `go/selftest` (694b53b) | #11 | T1.11 Studio harness and the one production dash fix | yes | yes | Codex rounds 1 to 9 on the harness; later Studio scripts reviewed in further rounds, the last one approving | S10-8 to S10-8e run and reported (developer-reported); S10-1 still fails its distance window (10.0 in the last run); no full `selftest` since the fixes | no | DC-1: the S10-1 window |
+| #20 | `go/selftest` (694b53b) | #11 | T1.11 Studio harness and the one production dash fix | yes | yes | Codex rounds 1 to 9 on the harness; later Studio scripts reviewed in further rounds, the last one approving | S10-8 to S10-8e run and reported (developer-reported); the last S10-1 run failed the old window (10.0); DC-1 changes the window to 9 to 15; no full `selftest` since the fixes | no | the full `selftest` on the final head |
 
 How to read the S10 column: the dash moved the character in every run since the one zero-movement result: 15 of 15
 real-key dashes, 10 of 10 through `CombatDebug`, 12 of 12 in S10-1v. The 22 client-owned dashes listed one by one delivered 10.0 to 12.6 studs (mean 11.6), not
 the nominal 14, so the harness's lower bound of 11 sits inside the spread. Both are documented in
-[DASH_INVESTIGATION.md](DASH_INVESTIGATION.md) (closed 2026-12-19; section 0 holds DC-1, provisional and subject to Developer 2's agreement). They are
+[DASH_INVESTIGATION.md](DASH_INVESTIGATION.md) (closed 2026-12-19; section 0 holds DC-1, provisional, agreed by both developers and implemented as a Studio-only change). They are
 open questions, not a known gameplay defect, and the decision needs both developers.
 
 ### Production code that lives only in a later PR
@@ -66,7 +66,7 @@ The one-line wiring of the HUD into `src/client/init.client.luau` can only be wr
 ## 3. Recommended order and mechanics (not executed)
 
 **Merge hold (Developer 1, 2026-12-19).** No PR merges yet. #7 to #11 and #20 stay open until all of these are true, in
-this order: (1) Developer 2 agrees to DC-1; (2) the approved Studio-only change is made and reviewed by Codex, with
+this order: (1) Developer 2 agrees to DC-1 (done, reported by Developer 1); (2) the approved Studio-only change is made (done) and reviewed by Codex, with
 `lune run check`, `lune run build` and CI green on the exact final head; (3) the final regression
 ([PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 1, including S8-R1 to R5 with their documented R1 and R2
 adaptations; they are not waived) is completed and evaluated. Then the agent returns a concise pass/fail report and the
@@ -117,7 +117,7 @@ No code blocker is known. Every gate left is a human decision or a manual check.
 | Blocker | Kind | Clears when |
 |---|---|---|
 | Merge authorization naming #20 | human decision | a developer authorizes the batch |
-| DC-1 ([DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0): Developer 1 accepted it as provisional | Developer 2's agreement, then the Studio-only threshold change, its Codex review and CI on the final head | Developer 2 answers |
+| DC-1 ([DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0): agreed by both developers, provisional | the Studio-only threshold change is made; its Codex review, `check`, `build` and CI on the final head | the agent |
 | A full `selftest` run on the head to be merged (about 10 min; the last full run was before the fixes) | manual Studio action | a human reports it |
 | S10-5, S10-6, S11-5 (about 20 min; S11-5 needs two windows) and S8-R1 to R5 (reported done without Output) | manual Studio action (S8-R1 to R5 stay in the regression) | a human reports the Output |
 | The two-player session ([PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 1) | manual, two people | both developers play it; it is also the joint playtest |
@@ -138,5 +138,5 @@ No code blocker is known. Every gate left is a human decision or a manual check.
 ## 5. Recommendation
 
 Ready for further Studio testing and for a private playtest once the blockers above are cleared: yes. Ready for a merge
-authorization: after DC-1 is agreed and implemented and the Studio checks are reported; the gap is evidence and decisions,
+authorization: after DC-1 is implemented and the Studio checks are reported; the gap is evidence and decisions,
 not code. Ready for a public release: no (H1, M1, M2).

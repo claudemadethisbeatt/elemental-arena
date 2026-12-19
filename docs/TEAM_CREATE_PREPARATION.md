@@ -66,8 +66,9 @@ both developers name that branch in precondition 1. The harness is not run in th
 
 **What Developer 2 reports** (developer-reported, through chat; not verified in Studio by an agent; the line-by-line check
 against the repository is [DEV2_COMPATIBILITY.md](DEV2_COMPATIBILITY.md) section 7, and the Block 3 arena, kit and VFX work
-is not in a pushed branch): arena Config A (160 by 160 baseline, 24 colliders; Developer 2 says 54 parts, the repository's
-layout says 53; Config B reversible), the modular kit passing 10 of 10 prefab audits, eight VFX gallery cells, the HUD
+is not in a pushed branch): arena Config A (160 by 160 baseline, 24 colliders; Developer 2's export check reports 54 parts,
+explained as the layout's 53 plus an `Origin` part, while the repository's layout still says 53; Config B reversible; the
+export `Confluence_Arena_v1.rbxm` exists outside Git, developer-reported), the modular kit passing 10 of 10 prefab audits, eight VFX gallery cells, the HUD
 (PR #18, draft at `c6a8517`; 77 of 77 Lune tests, confirmed by the agent) passing their Studio regression, a mobile
 relocation check, a VFX stress peak of about 67 to 68 ms and no leaked parts or emitters. Pending on their side: physical
 traversal, camera and multiplayer. Blocked: animations and the arena export. So the first session has no animations, and
@@ -87,11 +88,13 @@ agreement), and sections 1 and 4 above.
 ## 7. Arena and HUD integration order (Proposed)
 
 1. The combat code first (precondition 1); nothing of Developer 2's art or HUD is needed to test combat.
-2. Arena import, a human action by Developer 2 in the session, with `ARENA_LAYOUT.md` section 7 (the builder aborts if a
-   `Baseplate` or a stray `SpawnLocation` is present). Record the builder's line `[Arena Builder Rev 2] Parts=N
-   (expected 53), Colliders=M (expected 24)`. Developer 2 reported 54 parts; the repository records 53
-   ([DEV2_COMPATIBILITY.md](DEV2_COMPATIBILITY.md) section 5, item 3). If N is 54, Developer 2 names the added part
-   and updates the expected counts in their file; that is a documentation update, not a defect.
+2. Arena import, a human action by Developer 2 in the session. Developer 2 reports an export, `Confluence_Arena_v1.rbxm`
+   (outside Git, never committed), with the export check's line `[B5-EXPORT-READY] PrototypesRemoved=true
+   GrayscaleRemoved=true Parts=54 (exp 54) Colliders=24 (exp 24) ForbiddenScripts=0` (developer-reported; the agent ran no
+   Studio and has not opened the file). 54 is the layout's 53 plus an `Origin` part ([DEV2_COMPATIBILITY.md](DEV2_COMPATIBILITY.md)
+   section 5, item 3, and section 7). After the import, record the same line again, so the session has its own evidence.
+   `ARENA_LAYOUT.md` section 7 still applies if the builder is used instead (it aborts on a `Baseplate` or a stray
+   `SpawnLocation`). Physical traversal, the camera and multiplayer are not covered by that line and stay pending.
 3. Developer 2's arena checks A1 to A9 (`ARENA_LAYOUT.md` 9.3). For the dash (A7) the expectation is the planned 14 and
    the observed about 12 (DC-1). Record the distance per floor (flat, ramp, step, water edge). A distance outside 9 to
    15 on the arena is a playtest finding to write down; it does not by itself reopen the dash investigation.

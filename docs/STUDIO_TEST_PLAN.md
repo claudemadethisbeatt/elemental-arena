@@ -911,7 +911,8 @@ depends on the engine's physics, so read the whole section before starting. S6 a
 "valid but nothing implements it" requests on this branch, because `Dash` now has an executor (they move
 to a different action when T1.6 gives `Ability` one).
 
-The numbers are the Temporary values in `Config/Dash`: 14 studs in 0.25 s (the last 0.08 s easing to a
+The numbers are the Temporary values in `Config/Dash`: 14 studs (the planned distance; about 12 are delivered, see
+DC-1 in `DASH_INVESTIGATION.md`) in 0.25 s (the last 0.08 s easing to a
 stop), 0.15 s recovery, 1.2 s cooldown from the start, at least 1.5 studs of room, stops 0.5 stud short of a
 wall. Distances below are the character's root position; allow 3 studs either way for engine and
 replication, and report the numbers you see rather than only pass or fail: they decide the tuning.
@@ -986,7 +987,7 @@ end
 print("S10-1 finished; check Output for red text")
 ```
 
-Expected: five `ok` lines. `along` about 14 (between 11 and 17), `sideways` under 2, `dashing` about 0.25 s, `peak`
+Expected: five `ok` lines. `along` about 12 (planned 14; the window is 9 to 15 since DC-1, which records what the game delivers and is not proof the dash reaches 14), `sideways` under 2, `dashing` about 0.25 s, `peak`
 about 67 (14 studs over 0.21 s) and under 100, `rise` under 1 stud (nothing lifts the character), `residual`
 near 0: nothing is left of the dash. The attribute `CombatDashDirection` is the unit direction while dashing and absent after.
 
@@ -1083,12 +1084,12 @@ local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
 end
 local cases = {
-	{ "no wall in reach", 30, true, 11, 17 },
+	{ "no wall in reach", 30, true, 9, 15 },
 	{ "wall 10 studs away", 10, true, 5, 9.5 },
 	{ "wall 5 studs away", 5, true, 1.2, 4.5 },
 	{ "wall 1.8 studs away (too close)", 1.8, false, 0, 0.5 },
 	{ "wall 1.1 studs away (touching the box)", 1.1, false, 0, 0.5 },
-	{ "wall 1.1 studs behind (dashing away)", -1.1, true, 11, 17 },
+	{ "wall 1.1 studs behind (dashing away)", -1.1, true, 9, 15 },
 }
 for _, case in cases do
 	ca:PivotTo(home)
@@ -1230,7 +1231,7 @@ Expected: `box overlaps the wall true` for the first two cases and `false` for t
 recomputes this from where the character really stands and faces just before the dash, and says
 `INCONCLUSIVE` if that differs from the plan: run again). For the first two, `started=true` (the sweep does not
 see the wall) and `closest to the face` stays well above 0.4 (an ordinary collision stops the character
-near 1.0). The parallel wall (0 degrees) allows about 14 studs; at 5 degrees the wall closes on the
+near 1.0). The parallel wall (0 degrees) allows the planned 14 studs (about 12 are delivered); at 5 degrees the wall closes on the
 character after about half a stud or less (the character's body is a rectangle, so it can be as little as
 0.1), so a very short move is expected there and is not a failure: report the number. The third case
 is refused or shortened. This test cannot make a leaning wall overlap more: the character itself is about 1 stud wide on each
@@ -1337,7 +1338,7 @@ studs, speed afterwards under 5); A's constraint is gone and its speed afterward
 is Provisional.
 
 *History.* The criterion before D-020 said the dash is "not refused and not shortened by the other player"
-(A moves 11 to 17). The first Studio run (`e06b9f8`) failed it (A moved 4.9 with B 6.0 studs ahead, B did not
+(A moves 9 to 15 since DC-1; it was 11 to 17 then). The first Studio run (`e06b9f8`) failed it (A moved 4.9 with B 6.0 studs ahead, B did not
 move or launch); the design was then decided as above and the criterion changed, not the code. Developer 1's
 original report is kept in TASKS T1.11.
 
@@ -1351,7 +1352,7 @@ Wait 2 s between steps so the 1.2 s cooldown is always over, and read the counte
 each step: only their **changes** matter, because the focus click and any attack count too.
 
 1. Press **Play**, click once in the game window to focus it (that click is an attack), then wait 2 s.
-2. Stand still and press **Q** once. Expected: a quick burst of about 14 studs the way the character faces; it
+2. Stand still and press **Q** once. Expected: a quick burst of about 12 studs (the planned 14, see DC-1) the way the character faces; it
    stops cleanly; you can walk right after. `Executed` +1.
 3. Hold **W**, look to one side with the camera, press **Q**. Expected: the dash goes the way the character is
    moving (camera-relative), not necessarily forward.
@@ -1387,8 +1388,8 @@ local function flat(v)
 end
 local function report(d, note)
 	local problems = {}
-	if not d.moved or d.moved < 11 or d.moved > 17 then
-		table.insert(problems, "moved outside 11 to 17")
+	if not d.moved or d.moved < 9 or d.moved > 15 then
+		table.insert(problems, "moved outside 9 to 15")
 	end
 	if not d.exitSpeed or d.exitSpeed >= 5 then
 		table.insert(problems, "speed 0.1 s after the end is 5 or more")
@@ -1460,7 +1461,7 @@ previous one is reported as `INCONCLUSIVE` and the new one is recorded as usual.
 5. Repeat steps 2 and 3 once each while holding **A** or **D** only until you press Q; after Q, let go of **every**
    key and do not touch the keyboard until the dash line is printed.
 
-Expected: every dash line ends `ok`, the `moved` value is 11 to 17, and the speeds are under 5. The
+Expected: every dash line ends `ok`, the `moved` value is 9 to 15, and the speeds are under 5. The
 `[rising]` dashes also print that the exit was observed in the air; if one says `INCONCLUSIVE for the air`,
 press Q earlier and repeat it. An `[apex or falling]` dash may well land before its exit sample: for it the
 check is `moved`, no residual speed and no sliding after landing. The jumps with a dash rise within 1.5 studs

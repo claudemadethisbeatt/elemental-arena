@@ -8,6 +8,12 @@
 	stop), 0.15 s recovery, 1.2 s cooldown from the start, at least 1.5 studs of room, 0.5 stud short of a wall.
 	Distances allow 3 studs either way for the engine and replication, as the plan does; every check puts the
 	numbers it saw in its detail, because they decide the tuning.
+
+	DC-1 (docs/DASH_INVESTIGATION.md section 0; provisional, agreed by both developers): the plan is 14 studs and
+	the dash delivers about 12 (22 client-owned dashes: mean 11.6, range 10.0 to 12.6). An unobstructed dash is
+	therefore judged against 12 plus or minus 3, the window below. That records what the game does; it is not
+	proof that the dash reaches its planned 14, and nothing here explains the two dashes of one earlier run
+	that the server never saw move: zero movement is still a failure.
 ]]
 
 local Players = game:GetService("Players")
@@ -21,6 +27,11 @@ local Fixture = require(script.Parent.Fixture)
 
 -- Temporary: how long a dashed character has to settle on the ground before a measurement.
 local SETTLE_SECONDS = 2
+
+-- Provisional (DC-1, see the header): the distance an unobstructed dash may cover, 12 plus or minus 3 studs.
+local UNOBSTRUCTED_LEAST = 9
+local UNOBSTRUCTED_MOST = 15
+local UNOBSTRUCTED_WINDOW = string.format("%d to %d", UNOBSTRUCTED_LEAST, UNOBSTRUCTED_MOST)
 
 -- Provisional (Developer 1's decision that dashes stop at fighters; the number is an agent default): how far a
 -- fighter in the dash's way may end up from where it stood.
@@ -303,11 +314,12 @@ local function obstructed(ctx: Fixture.Context, wallDistance: number?)
 			"dash_stops_at_fighter",
 			dashed == true and movedA >= 2 and gap >= 0.5,
 			string.format(
-				"dash %s; A moved %.1f of the %.1f studs to B (needs 2 or more, and to stay at least 0.5 studs behind B the whole time: closest %.1f); an unobstructed dash goes 11 to 17",
+				"dash %s; A moved %.1f of the %.1f studs to B (needs 2 or more, and to stay at least 0.5 studs behind B the whole time: closest %.1f); an unobstructed dash goes %s",
 				tostring(dashed),
 				movedA,
 				inPath,
-				gap
+				gap,
+				UNOBSTRUCTED_WINDOW
 			)
 		)
 		ctx.check(
@@ -494,8 +506,8 @@ local tests: { Fixture.Test } = {
 					end
 				end
 				local ok = started == true
-					and along > 11
-					and along < 17
+					and along > UNOBSTRUCTED_LEAST
+					and along < UNOBSTRUCTED_MOST
 					and sideways < 2
 					and dashingFor > 0.15
 					and dashingFor < 0.4
@@ -519,15 +531,16 @@ local tests: { Fixture.Test } = {
 					elseif
 						onset == nil and moved.Magnitude < 1
 					then "CONSTRAINT, NO MOVEMENT SEEN BY THE SERVER"
-					elseif along <= 11 then "TOO SHORT"
-					elseif along >= 17 then "TOO LONG"
+					elseif along <= UNOBSTRUCTED_LEAST then "TOO SHORT"
+					elseif along >= UNOBSTRUCTED_MOST then "TOO LONG"
 					else "DISTANCE OK, ANOTHER CONDITION FAILED"
 				local detail = string.format(
-					"%s [%s]: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f at the end (<5, %s after the dash ended) and %.1f 0.8 s after movement was first seen (<5; the end value if it never was) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing) | observed: constraint %s, movement %s, longest frame %.2f s | %s | ground: spread %.2f (<0.3), %d misses, grounded %s, still %s (%s)",
+					"%s [%s]: started=%s along=%.1f (%s) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f at the end (<5, %s after the dash ended) and %.1f 0.8 s after movement was first seen (<5; the end value if it never was) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing) | observed: constraint %s, movement %s, longest frame %.2f s | %s | ground: spread %.2f (<0.3), %d misses, grounded %s, still %s (%s)",
 					case.label,
 					class,
 					tostring(started),
 					along,
+					UNOBSTRUCTED_WINDOW,
 					sideways,
 					dashingFor,
 					peak,
@@ -718,7 +731,8 @@ local tests: { Fixture.Test } = {
 				"report",
 				true,
 				string.format(
-					"NUMBERS ONLY, not a verdict (S10-1 judges the distance: 11 to 17; the plan's distance is %.0f): %d dashes, along min %.1f mean %.1f max %.1f standard deviation %.1f\n%s",
+					"NUMBERS ONLY, not a verdict (S10-1 judges the distance: %s; the plan's distance is %.0f): %d dashes, along min %.1f mean %.1f max %.1f standard deviation %.1f\n%s",
+					UNOBSTRUCTED_WINDOW,
 					DashConfig.distanceStuds,
 					#alongs,
 					low,
@@ -807,8 +821,8 @@ local tests: { Fixture.Test } = {
 					label = "no wall in reach",
 					distance = 30,
 					starts = true,
-					least = 11,
-					most = 17,
+					least = UNOBSTRUCTED_LEAST,
+					most = UNOBSTRUCTED_MOST,
 				},
 				{
 					id = "wall_10",
@@ -847,8 +861,8 @@ local tests: { Fixture.Test } = {
 					label = "wall 1.1 studs behind (dashing away)",
 					distance = -1.1,
 					starts = true,
-					least = 11,
-					most = 17,
+					least = UNOBSTRUCTED_LEAST,
+					most = UNOBSTRUCTED_MOST,
 				},
 			}
 			for _, case in cases do
@@ -916,7 +930,8 @@ local tests: { Fixture.Test } = {
 			-- { lean in degrees, c: the face's perpendicular distance from the character's centre line at the start }.
 			-- `overlap` is whether the pulled-back box must overlap the wall (the case this test is about);
 			-- `least` and `most` bound how far the dash may go when the plan says so: the parallel wall allows
-			-- about 14 studs, and the 10 degree wall is an ordinary wall the sweep sees (refused or shortened).
+			-- the planned 14 studs (about 12 are delivered, DC-1), and the 10 degree wall is an ordinary wall
+			-- the sweep sees (refused or shortened).
 			local cases: { LeanCase } = {
 				{ lean = 0, c = 1.1, overlap = true, least = 10 },
 				{ lean = 5, c = 1.05, overlap = true },

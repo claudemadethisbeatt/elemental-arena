@@ -963,12 +963,20 @@ for _, case in cases do
 	local function clearance(point)
 		return out:Dot(point - level)
 	end
-	-- Config/Dash (Temporary): the box is 2.4 wide and is cast from 2.4 behind the character.
-	local overlaps = clearance(start - fwd * 2.4) < 1.2 * (math.cos(t) + math.sin(t))
+	-- Config/Dash (Temporary): the box is 2.4 wide and is cast from 2.4 behind the character, along its facing.
+	local function overlapsNow()
+		local position = root.Position
+		local facing = flat(root.CFrame.LookVector).Unit
+		local sideways = facing:Cross(Vector3.yAxis)
+		local halfWidth = 1.2 * (math.abs(out:Dot(sideways)) + math.abs(out:Dot(facing)))
+		return clearance(position - facing * 2.4) < halfWidth, facing
+	end
+	local expected = overlapsNow()
 	task.wait(0.4)
 	local settled = clearance(root.Position)
-	if settled < 0.9 then
-		print(string.format("lean %2d, c %.2f: INCONCLUSIVE, the character was pushed by the wall when it appeared (clearance %.2f): run again", lean, c, settled))
+	local overlaps, facingNow = overlapsNow()
+	if settled < 0.9 or overlaps ~= expected or facingNow:Dot(fwd) < 0.999 then
+		print(string.format("lean %2d, c %.2f: INCONCLUSIVE, the wall moved the character or turned it (clearance %.2f, overlap %s, was %s): run again", lean, c, settled, tostring(overlaps), tostring(expected)))
 	else
 		local lowest, along_ = math.huge, 0
 		local connection = RunService.Heartbeat:Connect(function()
@@ -978,7 +986,16 @@ for _, case in cases do
 		local started = hook:Invoke("dash", a.Name)
 		task.wait(1)
 		connection:Disconnect()
-		local verdict = if lowest <= 0.4 then "FAIL: the character got into the wall" elseif started ~= true then (if overlaps then "ok, but the dash was refused although the box overlaps the wall: report it" else "ok (refused: the sweep saw this wall)") else "ok"
+		local verdict
+		if lowest <= 0.4 then
+			verdict = "FAIL: the character got into the wall"
+		elseif overlaps and (started ~= true or along_ < 0.3) then
+			verdict = "INCONCLUSIVE: the dash did not run although the box overlaps the wall (started " .. tostring(started) .. "), so nothing was exercised: report it"
+		elseif not overlaps then
+			verdict = "ok, an ordinary wall (refused or shortened by the sweep, never through it)"
+		else
+			verdict = "ok"
+		end
 		print(string.format("lean %2d, c %.2f: box overlaps the wall %s, started=%s, moved %.1f forward, closest to the face %.2f %s", lean, c, tostring(overlaps), tostring(started), along_, lowest, verdict))
 	end
 	wall:Destroy()
@@ -987,11 +1004,13 @@ end
 print("S10-3b finished; check Output for red text")
 ```
 
-Expected: `box overlaps the wall true` for the first two cases and `false` for the third (if the script says
-otherwise, the geometry changed: report it). For the first two, `started=true` (the sweep does not see the wall)
-and `closest to the face` stays well above 0.4 (an ordinary collision stops the character near 1.0); report
-`moved` (up to about 14 along a parallel wall, less where the wall leans in). The third is refused or
-shortened. This test cannot make a leaning wall overlap more: the character itself is about 1 stud wide on each
+Expected: `box overlaps the wall true` for the first two cases and `false` for the third (the script
+recomputes this from where the character really stands and faces just before the dash, and says
+`INCONCLUSIVE` if that differs from the plan: run again). For the first two, `started=true` (the sweep does not
+see the wall), `moved` is above 0.3, and `closest to the face` stays well above 0.4 (an ordinary collision stops
+the character near 1.0). The parallel wall (0 degrees) allows about 14 studs; at 5 degrees the wall closes on
+the character after about half a stud, so a short move is expected there: report the number. The third case
+is refused or shortened. This test cannot make a leaning wall overlap more: the character itself is about 1 stud wide on each
 side, which is why only these cases exist.
 
 Failure: `FAIL: the character got into the wall`; red text; a character left inside a wall.
@@ -1144,7 +1163,8 @@ local function report(d, note)
 	if settled >= 5 then
 		table.insert(problems, "still moving at 5 or more")
 	end
-	print(string.format("dash [%s] begun at %.1f up, vertical speed %.0f: moved %.1f by its end, speed 0.1 s after %.1f (in the air then: %s), speed 1.5 s after %.1f%s -> %s", d.kind, d.onsetRise, d.vy, d.moved or -1, d.exitSpeed or -1, tostring(d.airAtExit), settled, note, if #problems == 0 then "ok" else "FAIL: " .. table.concat(problems, "; ")))
+	local verdict = if note ~= "" then "INCONCLUSIVE: the next dash began before this one had settled for 1.5 s; wait for each dash line before pressing Q again" elseif #problems == 0 then "ok" else "FAIL: " .. table.concat(problems, "; ")
+	print(string.format("dash [%s] begun at %.1f up, vertical speed %.0f: moved %.1f by its end, speed 0.1 s after %.1f (in the air then: %s), speed 1.5 s after %.1f%s -> %s", d.kind, d.onsetRise, d.vy, d.moved or -1, d.exitSpeed or -1, tostring(d.airAtExit), settled, note, verdict))
 	if d.kind == "rising" then
 		print("   " .. (if d.airAtExit then "the exit was observed in the air, as this case needs" else "INCONCLUSIVE for the air: it had landed before the exit sample, press Q earlier in the jump"))
 	end
@@ -1196,10 +1216,13 @@ end)
 print("recording; do the steps, then stop Play")
 ```
 
+Wait for each dash's line to print (about 2 s after it) before pressing Q again: a dash that begins sooner is
+reported as `INCONCLUSIVE`.
+
 1. Press **Space** once and wait to land. Note the printed rise (the plain jump).
 2. Wait 2 s. Press **Space**, then **Q** at once while still rising (the dash while rising). Wait to land.
 3. Wait 2 s. Press **Space**, then **Q** at the top of the jump (the dash at the apex). Wait to land.
-4. Wait 2 s. Press **Q** on the ground (the plain dash). Wait.
+4. Wait 2 s. Press **Q** on the ground (the plain dash). Wait for its dash line.
 5. Repeat steps 2 and 3 once each while holding **A** or **D** only until you press Q; after Q, let go of **every**
    key and do not touch the keyboard until the dash line is printed.
 

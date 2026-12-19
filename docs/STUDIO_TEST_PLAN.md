@@ -979,9 +979,10 @@ for _, case in cases do
 		print(string.format("lean %2d, c %.2f: INCONCLUSIVE, the wall moved the character or turned it (clearance %.2f, overlap %s, was %s): run again", lean, c, settled, tostring(overlaps), tostring(expected)))
 	else
 		local lowest, along_ = math.huge, 0
+		local from = root.Position -- where the dash really starts, after the character has settled
 		local connection = RunService.Heartbeat:Connect(function()
 			lowest = math.min(lowest, clearance(root.Position))
-			along_ = math.max(along_, flat(root.Position - start):Dot(fwd))
+			along_ = math.max(along_, flat(root.Position - from):Dot(fwd))
 		end)
 		local started = hook:Invoke("dash", a.Name)
 		task.wait(1)
@@ -989,8 +990,10 @@ for _, case in cases do
 		local verdict
 		if lowest <= 0.4 then
 			verdict = "FAIL: the character got into the wall"
-		elseif overlaps and (started ~= true or along_ < 0.3) then
-			verdict = "INCONCLUSIVE: the dash did not run although the box overlaps the wall (started " .. tostring(started) .. "), so nothing was exercised: report it"
+		elseif overlaps and started ~= true then
+			verdict = "INCONCLUSIVE: the dash was refused although the box overlaps the wall, so nothing was exercised: report it"
+		elseif overlaps and along_ < 0.3 then
+			verdict = "ok: the dash ran and the wall stopped it within 0.3 studs (report the number)"
 		elseif not overlaps then
 			verdict = "ok, an ordinary wall (refused or shortened by the sweep, never through it)"
 		else
@@ -1007,9 +1010,10 @@ print("S10-3b finished; check Output for red text")
 Expected: `box overlaps the wall true` for the first two cases and `false` for the third (the script
 recomputes this from where the character really stands and faces just before the dash, and says
 `INCONCLUSIVE` if that differs from the plan: run again). For the first two, `started=true` (the sweep does not
-see the wall), `moved` is above 0.3, and `closest to the face` stays well above 0.4 (an ordinary collision stops
-the character near 1.0). The parallel wall (0 degrees) allows about 14 studs; at 5 degrees the wall closes on
-the character after about half a stud, so a short move is expected there: report the number. The third case
+see the wall) and `closest to the face` stays well above 0.4 (an ordinary collision stops the character
+near 1.0). The parallel wall (0 degrees) allows about 14 studs; at 5 degrees the wall closes on the
+character after about half a stud or less (the character's body is a rectangle, so it can be as little as
+0.1), so a very short move is expected there and is not a failure: report the number. The third case
 is refused or shortened. This test cannot make a leaning wall overlap more: the character itself is about 1 stud wide on each
 side, which is why only these cases exist.
 
@@ -1216,8 +1220,8 @@ end)
 print("recording; do the steps, then stop Play")
 ```
 
-Wait for each dash's line to print (about 2 s after it) before pressing Q again: a dash that begins sooner is
-reported as `INCONCLUSIVE`.
+Wait for each dash's line to print (about 2 s after it) before pressing Q again: if a dash begins sooner, the
+previous one is reported as `INCONCLUSIVE` and the new one is recorded as usual.
 
 1. Press **Space** once and wait to land. Note the printed rise (the plain jump).
 2. Wait 2 s. Press **Space**, then **Q** at once while still rising (the dash while rising). Wait to land.

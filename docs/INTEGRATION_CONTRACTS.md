@@ -32,7 +32,7 @@ One state per character, exactly one at a time:
 `{ action: string, seq: integer }`, where `action` is one of `LightAttack`, `BlockStart`, `BlockEnd`,
 `Dash`, `Ability` and `seq` is an integer from 0 to 2147483647. It is rate limited to 20 per second with a
 burst of 10 per player (Temporary values). On `main` the server has **no handler**: valid requests are
-dropped. Presentation code must not send it. Verified: validation and rate limit by unit tests and Studio
+dropped (the handlers are in the pull requests listed in section 2). Presentation code must not send it. Verified: validation and rate limit by unit tests and Studio
 S6.
 
 ### Element data (`Shared/Config/Elements`, `Shared/Config/Reactions`)
@@ -66,6 +66,34 @@ health**: the stock Roblox health bar does not follow `CombatHealth`.
 
 A Studio-only server helper, `ServerStorage.CombatDebug`, is for human testers. It does not exist on live
 servers. Presentation code never uses it.
+
+### Dash direction attribute (pull request #9, branch `go/directional-dash`; Studio S10 not run)
+
+`CombatDashDirection` on the character Model: a unit `Vector3` on the ground plane while `CombatState` is
+`Dashing`, otherwise absent (`nil`). Read it with `GetAttributeChangedSignal` together with `CombatState`. It
+is where the server is moving the character, not where the client asked: a wall can shorten the dash, never
+bend it. Dash numbers (distance, duration, recovery) are in `Shared/Config/Dash` and are Temporary.
+
+### Light attack stages (pull request #8, branch `go/light-combo`; Studio S9 not run)
+
+There is **no attribute for the combo stage yet**. A client sees `CombatState` change to `Attacking`
+and back; the stage (1 to 4), the hit moment and a blocked hit are not replicated. They are on the proposed
+list below (presentation events). Stage timings are in `Shared/Config/LightCombo` (all Temporary).
+
+### Block (pull request #10, branch `go/blocking`; Studio S11 not run)
+
+While a block is up, `CombatState` is `Blocking`. It ends by release, by a stun (a guard break), by death or
+after the longest hold (`Shared/Config/Block`, Temporary: 5 s). A blocked hit is not announced separately
+yet; clients see only the health change and, for a guard break, `Stunned`.
+
+### Input bindings (pull request #7, branch `go/input-system`; Studio S8 not run)
+
+`Shared/Config/Input` maps physical inputs to the semantic actions `LightAttack` (left mouse button), `Dash`
+(Q, with the movement direction) and `Block` (F, held: press sends `BlockStart`, release sends `BlockEnd`).
+These bindings are Provisional. Presentation and interface code reads this data (for prompts and for touch
+buttons later) and never names a key. The client sends `ActionRequest` with an increasing `seq`; the
+`Dash` request also carries `dx` and `dz` (each from -1 to 1, together, only on `Dash`; the server treats them
+as intent and may refuse the dash).
 
 ## 3. Proposed
 

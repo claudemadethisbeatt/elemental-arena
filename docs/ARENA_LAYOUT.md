@@ -357,3 +357,178 @@ print(string.format("[Arena Builder Rev 2] Parts=%d (expected 53), Colliders=%d 
 3. **Pending `S10` Dash geometry check (run on `go/directional-dash` or once PR #9 merges):** Dash uphill, downhill, and diagonally across ramp toes, against the `+1.20` st center altar and `+4.00` st step, past `(±28, 0)` pillars, past monument faces, and straight into `±80` walls/corners.
 4. **Pending Out-of-Bounds / `KillPlane` check (once server fall handling exists):** Teleport a test character outside `±84` above `KillPlane` (`Y = -30`) and verify server fall/death recovery.
 5. **Mobile viewport check & screenshot handoff:** Preview floor/landmark readability in Studio Device Emulator (`Phone` landscape), capture a top-down screenshot from `(0, 210, 0)`, and export `Workspace.Arena` (`Save to File...`) **outside Git** for handoff.
+
+---
+
+## 8. Configuration Comparison: A (Full 160 × 160) vs B (Optional 108 × 108 Duel Collar) — Provisional
+
+> **Neither configuration is final.** Both are proposals for the two developers to choose between (D-018, Q-02). Everything in this section is **arithmetic on the coordinates in §4 and Temporary combat numbers**, not a measurement: nothing here was observed in Studio. Observed results go in the table in §9.5 after a human runs the procedure.
+
+**Definition of B.** The same `Workspace.Arena`, plus four temporary invisible walls (inner faces at `abs(X) = 54` and `abs(Z) = 54`) and the four spawn pads moved to `(±38, -0.05, ±38)`. Everything outside the collar (both `+8` platforms, ramps, steps, monuments, water channels) becomes unreachable. B is therefore a **flat duel floor**: it has no elevation. If a duel arena *with* elevation is wanted, the platforms would have to be moved inward, which is a new layout needing its own review (open question U-2).
+
+Combat reference values (all **Temporary**, from the open PRs and `D-019`): walk speed 16 studs/s; dash 14 studs in 0.25 s (PR #9); Ember Burst range 40, Tidal Pulse range 30 (D2-01 proposal, Provisional); Steam radius 8 (Provisional). Spawn pads are 8 × 8, rotated 45°, so a pad reaches 5.66 studs from its centre.
+
+| Measure | A: 160 × 160 deck, 120 × 120 core | B: 108 × 108 collar | How it was derived |
+|---|---|---|---|
+| Open floor | 14,400 sq st (core) / 25,600 (deck) | 11,664 sq st | 120², 160², 108² |
+| Elevation and lanes | 2 platforms (+8), 4 ramps, 2 centre steps, 20-stud lanes | **None** (all outside the collar) | §4 coordinates |
+| Spawn centres, adjacent | 96.0 st | 76.0 st | `2 × 48`, `2 × 38` |
+| Spawn centres, diagonal | 135.8 st | 107.5 st | `sqrt(2) × 96`, `sqrt(2) × 76` |
+| Pad edge to pad edge, adjacent | 84.7 st | 64.7 st (still over the 60 rule, by 4.7) | centre gap minus `2 × 5.66` |
+| Mutual closing time, adjacent / diagonal (both walk, 32 st/s combined) | 3.0 s / 4.2 s | 2.4 s / 3.4 s | distance / 32 |
+| Spawn to centre, one player walking | 4.2 s | 3.4 s | `67.9 / 16`, `53.7 / 16` |
+| Spawn pad centre to nearest wall | 32 st | 16 st | `80 - 48`, `54 - 38` |
+| Pad edge to nearest wall, outward | 26.3 st | 10.3 st (**less than one 14-stud dash**) | minus 5.66 |
+| One dash as share of core width | 11.7 % | 13.0 % | `14 / 120`, `14 / 108` |
+| Ember Burst range as multiple of adjacent spawn gap | 0.42 | 0.53 | `40 / 96`, `40 / 76` |
+| Floor per player, 2 / 8 / 12 | 7,200 / 1,800 / 1,200 (core); 12,800 / 3,200 / 2,133 (deck) | 5,832 / 1,458 / 972 | area / players |
+| Steam: 4 clouds (2 owners × 2) / 8 clouds, share of open floor | 5.6 % / 11.2 % of core | 6.9 % / 13.8 % | `201 × n / area` |
+| Camera against a wall | 32 st from spawn pad to wall: room for a normal boom | 16 st: the camera will meet the wall near every spawn (Roblox pulls the camera in) | analysis only; **not observed** |
+| Environmental collision | 24 simple colliders | the same 24, plus 4 collar walls | §2 |
+| Escape routes | Continuous 20-stud lanes round the core, 3 exits per platform | Four 90° corners and the open floor; no lanes | §3 |
+
+### Suitability (analysis, to be confirmed by play)
+
+| Players | A | B |
+|---|---|---|
+| **2** | Reasonable. The 20-stud outer lane allows long kiting; if that is a problem in play, B is the remedy. | Tighter, faster openings and less kiting. A pad edge is within 10 studs of a wall, so a spawn is easy to pin (needs a spawn-protection decision, D-019). |
+| **8** | Reasonable: 1,800 sq st per player in the core, platforms and lanes offer other places to fight. | Marginal: 1,458 sq st per player and no other place to go. |
+| **12** | Reasonable if platforms are used: 1,200 core / 2,133 deck per player. | Crowded: 972 per player with four pads shared by 12 (random neutral spawning, see §5). |
+
+**Provisional recommendation (a proposal, not a decision):** keep A as the single Phase 1 arena. Offer B only as a reversible Studio toggle (§9.4) for two-player duels if play shows A is too open. Choose between them only after §9.5 has observed values.
+
+---
+
+## 9. Studio Validation Procedure for A and B (Human Execution Required)
+
+**Nothing in this section has been run.** An agent cannot run Studio. Record what you observe in §9.5, and say "not observed" for anything you skip. Work in your own place copy (D2 onboarding "Option A"), saved outside the repository. Never publish it.
+
+### 9.1 Before you start
+
+1. Complete §7 Step 0 (the one-wedge orientation check) and Step 1 (the builder). Confirm the builder prints `Parts=53 (expected 53), Colliders=24 (expected 24)`.
+2. If you have the dash branch (PR #9, `go/directional-dash`) available, run the dash checks in §9.3 on it. Otherwise mark them "not run (dash branch not loaded)".
+
+### 9.2 Read-only measurement script (A)
+
+Paste in the Command Bar in Edit mode. It changes nothing: it prints the pad distances, the pad-to-wall clearances, and the six spawn sightlines at torso (3.0) and eye (4.75) height, counting only parts that can collide or be queried. Copy the output into §9.5.
+
+```lua
+local arena = workspace:FindFirstChild("Arena")
+assert(arena, "No Workspace.Arena. Build it first (section 7).")
+local spawns = arena.Spawns:GetChildren()
+table.sort(spawns, function(a, b) return a.Name < b.Name end)
+
+local PAD_REACH = 5.66 -- an 8 x 8 pad rotated 45 degrees
+local params = RaycastParams.new()
+params.FilterType = Enum.RaycastFilterType.Include
+params.FilterDescendantsInstances = { arena }
+
+local function clear(a: Vector3, b: Vector3, height: number): boolean
+	local from = Vector3.new(a.X, height, a.Z)
+	local to = Vector3.new(b.X, height, b.Z)
+	return workspace:Raycast(from, to - from, params) == nil
+end
+
+for i = 1, #spawns do
+	for j = i + 1, #spawns do
+		local a, b = spawns[i], spawns[j]
+		local d = (Vector3.new(a.Position.X, 0, a.Position.Z) - Vector3.new(b.Position.X, 0, b.Position.Z)).Magnitude
+		print(string.format("%s - %s: centres %.1f st, pad edges %.1f st, torso clear=%s, eye clear=%s",
+			a.Name, b.Name, d, d - 2 * PAD_REACH, tostring(clear(a.Position, b.Position, 3.0)), tostring(clear(a.Position, b.Position, 4.75))))
+	end
+end
+for _, s in spawns do
+	local wall = math.min(80 - math.abs(s.Position.X), 80 - math.abs(s.Position.Z))
+	print(string.format("%s: centre to nearest wall %.1f st, pad edge %.1f st", s.Name, wall, wall - PAD_REACH))
+end
+```
+
+Expected for A, if the layout is built as specified: adjacent centres 96.0, diagonal 135.8, all torso and eye sightlines `true`, wall clearance 32.0 (pad edge 26.3). Any difference is a finding, not a pass.
+
+### 9.3 Walk-through checks, configuration A (`Test > Clients and Servers`, 2 players, then a larger local server if you can)
+
+| ID | Check | What to record |
+|---|---|---|
+| A1 | Every ramp, both centre steps and both platforms can be entered and left, from both sides, without sticking. | pass/fail per route; any snag location |
+| A2 | Ramp toe is at `Y = 0` at `abs(X) = 40`, crest at `Y = 8` at `abs(X) = 24` (this settles the wedge orientation). | pass/fail; if reversed, say so |
+| A3 | Walk from a spawn pad to the centre; time it and compare with 4.2 s. | measured seconds |
+| A4 | Two players start on opposite adjacent pads and walk toward each other; time the meeting. | measured seconds (expect about 3.0) |
+| A5 | Back the camera into a perimeter wall, a monument face, a platform wall and the centre altar. | does the camera pull in cleanly, clip, or get stuck |
+| A6 | Spawn 8 times (`ServerStorage.CombatDebug` kills, or reset) with 2 players, then with as many players as you have. | how often two players share a pad; any overlap or stuck spawn |
+| A7 | **Dash matrix (needs PR #9):** dash uphill, downhill, diagonally across a ramp toe, into the 1.2-stud centre altar, the 4-stud step, a `(±28, 0)` prop corner, a monument face, a perimeter wall and a corner. | per case: distance travelled, stopped short, climbed, or launched |
+| A8 | Look at the floor in the phone emulator (`Test > Device`) at a small landscape size. | whether ramps, platforms, water and monuments can be told apart |
+| A9 | Count the Output window for red text during all of the above. | none / list |
+
+### 9.4 Configuration B toggle (reversible, creates and removes only its own parts)
+
+Run **B-ON** to build the collar and move the four pads; run **B-OFF** to restore. It refuses to run if the arena is missing, and it stores the original pad positions on the pads as attributes so B-OFF is exact.
+
+```lua
+-- B-ON
+local arena = workspace:FindFirstChild("Arena")
+assert(arena and arena:FindFirstChild("Spawns"), "Build Workspace.Arena first.")
+assert(not arena:FindFirstChild("DuelCollar"), "DuelCollar already exists. Run B-OFF first.")
+local collar = Instance.new("Folder")
+collar.Name = "DuelCollar"
+collar.Parent = arena
+local function wall(name, size, pos)
+	local p = Instance.new("Part")
+	p.Name, p.Anchored, p.Size, p.Position = name, true, size, pos
+	p.Transparency, p.CanCollide, p.CastShadow = 1, true, false
+	p.Parent = collar
+end
+wall("Collar_North", Vector3.new(116, 60, 4), Vector3.new(0, 30, -56))
+wall("Collar_South", Vector3.new(116, 60, 4), Vector3.new(0, 30, 56))
+wall("Collar_West", Vector3.new(4, 60, 108), Vector3.new(-56, 30, 0))
+wall("Collar_East", Vector3.new(4, 60, 108), Vector3.new(56, 30, 0))
+for _, s in arena.Spawns:GetChildren() do
+	local sx = if s.Position.X < 0 then -1 else 1
+	local sz = if s.Position.Z < 0 then -1 else 1
+	s:SetAttribute("OriginalCFrame", s.CFrame)
+	local target = Vector3.new(38 * sx, -0.05, 38 * sz)
+	s.CFrame = CFrame.lookAt(target, Vector3.new(0, -0.05, 0))
+end
+print("Duel collar ON (108 x 108).")
+```
+
+```lua
+-- B-OFF
+local arena = workspace:FindFirstChild("Arena")
+assert(arena, "No Workspace.Arena.")
+local collar = arena:FindFirstChild("DuelCollar")
+if collar then
+	collar:Destroy()
+end
+for _, s in arena.Spawns:GetChildren() do
+	local original = s:GetAttribute("OriginalCFrame")
+	if typeof(original) == "CFrame" then
+		s.CFrame = original
+		s:SetAttribute("OriginalCFrame", nil)
+	end
+end
+print("Duel collar OFF (160 x 160 restored).")
+```
+
+With B on, repeat A3 to A6, A8 and A9, and A7 for the cases that still exist (flat dashes, props, collar walls, corners). Expected for B: adjacent pad centres 76.0, diagonal 107.5, pad-centre-to-wall 16.0. Then run B-OFF and confirm the pads return to `(±48, ±48)` by re-running §9.2.
+
+### 9.5 Observed-results table (blank; a human fills it in)
+
+| Check | Config A observed | Config B observed | Notes |
+|---|---|---|---|
+| Pad distances (§9.2 output) | | | |
+| All six sightlines clear (torso, eye) | | | |
+| Walk spawn to centre (A3) | | | |
+| Two-player meeting time (A4) | | | |
+| Camera against walls (A5) | | | |
+| Shared-pad frequency (A6) | | | |
+| Dash matrix (A7, needs PR #9) | | | |
+| Mobile emulator readability (A8) | | | |
+| Output errors (A9) | | | |
+| **Preferred configuration (joint decision of both developers, not an agent)** | | | |
+
+### 9.6 Unresolved decisions for this package
+
+- **U-1** Choose A, B, or both (B as a toggle) for Phase 1 (D-018, Q-02).
+- **U-2** If a duel arena should keep elevation, approve a new layout; B as defined has none.
+- **U-3** Spawn protection and spawn selection (D-019). B's pads are within 10 studs of a wall, which makes spawn pinning easier.
+- **U-4** Out-of-bounds handling for `KillPlane` (Developer 1's server code).

@@ -1,7 +1,8 @@
 # Studio test plan
 
 Agents cannot run Roblox Studio. Every check here is run by a human, who reports the result (pass,
-fail, notes) in the task or pull request. **Nothing in this file has been run yet.**
+fail, notes) in the task or pull request. Results of runs are kept in the "Studio verification log" in
+[TASKS.md](TASKS.md). **S7 has not been run yet.**
 
 | Kind | Who | Examples |
 |---|---|---|
@@ -91,6 +92,83 @@ A production experience is created later (before Phase 10), never by an agent.
    roughly 10.
 5. Not observable yet: `Accepted` (needs a Phase 1 handler) and bucket cleanup on leave (code
    review only until Phase 1 adds per-player state that can be inspected).
+
+## S7. Combat core: health, death, respawn, leave (T1.1)
+
+`Server/Combat` mirrors each fighter to attributes on the character and, in Studio only, creates
+`ServerStorage.CombatDebug`, which the server Command Bar can call. Use one **Play** session for A to F
+and a 2-player local server for G. Switch **Current: Client / Server** on the Test tab as noted.
+
+**A. Start state (Client).** Output has `[Server] ready`, `[Client] ready`, no red text. Run:
+```lua
+local c = game.Players.LocalPlayer.Character
+print(c:GetAttribute("CombatState"), c:GetAttribute("CombatHealth"), c:GetAttribute("CombatMaxHealth"))
+```
+Expected: `Idle 100 100`.
+
+**B. Damage and death (Server).**
+```lua
+local hook = game.ServerStorage.CombatDebug
+local name = game.Players:GetPlayers()[1].Name
+print(hook:Invoke("damage", name, 30))
+```
+Expected `30`; on the client, rerun A: `Idle 70 100`. Then `print(hook:Invoke("damage", name, 500))`:
+expected `70` (only the remaining health), the character dies, and the client shows `Dead 0 100`
+(re-read `game.Players.LocalPlayer.Character`). After Roblox respawns you (about 5 seconds) the new
+character shows `Idle 100 100`.
+
+**C. The dead take no damage (Server, after the respawn).**
+```lua
+print(hook:Invoke("damage", name, 500), hook:Invoke("damage", name, 10))
+```
+Expected `100 0`.
+
+**D. Action timeline, recovery and cooldown.** First, on the Client:
+```lua
+local c = game.Players.LocalPlayer.Character
+c:GetAttributeChangedSignal("CombatState"):Connect(function()
+	print(string.format("%.1f", os.clock()), c:GetAttribute("CombatState"))
+end)
+```
+Then, on the Server, within one run:
+```lua
+local spec = { state = "Attacking", activeSeconds = 2, recoverySeconds = 2, cooldownKey = "Test", cooldownSeconds = 6 }
+print(hook:Invoke("act", name, spec), hook:Invoke("act", name, spec))
+```
+Expected: `true false` (the second is refused: busy). The client prints `Attacking`, then `Recovering`
+about 2 seconds later, then `Idle` about 2 seconds after that. Run the first line again at once while Idle,
+before 6 seconds have passed since the first `act`: `false` (cooldown). After 6 seconds: `true`.
+
+**E. Nothing survives death (Server).**
+```lua
+local long = { state = "Dashing", activeSeconds = 1, recoverySeconds = 1, cooldownKey = "Long", cooldownSeconds = 60 }
+print(hook:Invoke("act", name, long))
+hook:Invoke("damage", name, 500)
+```
+Expected `true`. Wait for the respawn, then `print(hook:Invoke("act", name, long))`: expected `true`
+(the 60-second cooldown did not carry over to the new life).
+
+**F. Death from outside combat (Server).**
+`game.Players:GetPlayers()[1].Character.Humanoid.Health = 0`. Expected: the client shows `Dead 0 100`,
+then after the respawn `Idle 100 100`. Do it twice in a row after respawns; no errors in Output.
+
+**G. Leaving mid-action (2-player local server, Test > Clients and Servers: 2).** On the Server:
+```lua
+local hook = game.ServerStorage.CombatDebug
+local other = game.Players:GetPlayers()[2].Name
+print(hook:Invoke("act", other, { state = "Casting", activeSeconds = 5, recoverySeconds = 1 }))
+```
+Expected `true`. Within 2 seconds close that client's window. Expected: no red text in the server Output,
+now or 6 seconds later; `print(hook:Invoke("damage", other, 10))` prints `no such player`.
+
+**H. The network pipeline is unchanged.** Repeat S6 steps 1 to 3. Expected `Invalid = 3`,
+`Unhandled = 2`, no `Accepted`, no `Throttled`.
+
+**I. Sync boundaries.** After `rojo serve` connects, `ServerScriptService.Server.Combat`,
+`ReplicatedStorage.Shared.Fighter` and `ReplicatedStorage.Shared.Config.Combat` appear and nothing in
+Workspace changes. `ServerStorage.CombatDebug` exists only while a Studio test is running.
+
+Known: the stock Roblox health bar above a character does not follow `CombatHealth` (D-019).
 
 ## Performance procedures (P1-P3)
 

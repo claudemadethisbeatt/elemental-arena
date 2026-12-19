@@ -152,6 +152,16 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 - Status: **Confirmed by Developer 1 in principle** (2026-12-19). The condition "constraints agreed" is
   not met yet.
 
+### D-019 Fighter model and health authority (T1.1)
+
+- Decision: the server's `Fighter` (Shared/Fighter) is the health of record, not `Humanoid.Health`.
+  Clients read `CombatState`, `CombatHealth` and `CombatMaxHealth` attributes on their character.
+  Respawn is Roblox's default, with a new `Fighter` per character. Max health is 100.
+- Rationale: one authoritative value the server controls, testable without Roblox; the Humanoid is kept
+  only for movement, animation and the death and respawn flow Roblox already provides.
+- Status: **Recommended** (agent). The value 100 is **Temporary**: nothing in the design defines health.
+  Respawn time, spawn protection and a custom respawn flow are not decided and stay Roblox defaults.
+
 ---
 
 ## Open questions (need a human decision)

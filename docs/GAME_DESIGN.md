@@ -198,3 +198,27 @@ damage multiplier.
 4. Is the 40 and 30 stud ranges sensible for a 120 x 120 stud arena? They are untested.
 5. Studio checks still needed: projectile feel, Steam cloud readability, slow feel, cooldown pacing.
    See [STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md). None of these were run.
+
+### WP-B revision 2 (Provisional, responses to T1.0 review notes and combat-core integration)
+
+The original WP-B proposal above is preserved verbatim (`commit 8f3e6fe`). Revision 2 refines the
+provisional specification against the merged `Fighter` combat core (`T1.1`, `D-019` `maxHealth = 100`
+Temporary) and closes all eight `T1.0` review gaps and all eleven review questions in
+[DEVELOPER2_REVIEWS.md](DEVELOPER2_REVIEWS.md) without modifying any `src/` code:
+
+- **Full Revision 2 specification:** [STEAM_AND_ABILITIES_SPEC.md](STEAM_AND_ABILITIES_SPEC.md)
+- **Trigger & limit pipeline diagram:** [../art/concepts/steam-reaction-flow.svg](../art/concepts/steam-reaction-flow.svg)
+- **Key Revision 2 refinements (all Provisional until both developers confirm `T1.0` / `Q-01`):**
+  1. **Status-triggered Steam only in Phase 1:** Drops `Ember Patch` and `Wet Patch` ground zones for
+     the first playable slice so `Steam` is the single ground hazard zone.
+  2. **Deterministic effect order:** On hit, snapshot target status and check `ReactionRules.find`
+     *before* status application; on a `Steam` match, consume the opposite status and do *not* apply
+     the incoming hit's status (preventing single-hit alternating Steam chains).
+  3. **Ownership & 4-step limits:** Triggering attacker owns the cloud; evaluated as `1.0 s` dedupe
+     (`<= 4` st) -> `<= 6` st refresh (allowed even at the global `maxActive = 8` cap) -> `2` per-owner
+     cap (evicts owner's oldest) -> `8` global safety cap (`D-009`, refuses new cloud).
+  4. **Combat & lifecycle integration:** Direct hits respect frontal `Blocking` mitigation while
+     omnidirectional `Burning`/`Steam` ticks do not; `14`-stud `Dash` ignores `WalkSpeed` slow;
+     `Tidal Pulse` knockback is deferred until `T1.4` passes Studio `S10`; Steam uses a cylindrical
+     `[-2, +6]` stud height band, persists through owner death (`5.0 s`), and destroys immediately on
+     `PlayerRemoving`.

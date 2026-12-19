@@ -1,0 +1,164 @@
+# Steam Reaction and Phase 1 Ability Specification — WP-B Revision 2 (`D2-01` / `T1.0`)
+
+> **Authority & Status Notice (`AGENTS.md`, `docs/DECISIONS.md`):**
+> - **Confirmed human decisions** cited below (`D-002`, `D-003`, `D-004`, `D-007`, `D-010`) are already established in `docs/DECISIONS.md`.
+> - **Temporary agent implementation defaults** (`D-009` `maxActive = 8`, `D-019` `maxHealth = 100`, and unmerged `T1.2`–`T1.5` combat numbers) are referenced for exact arithmetic compatibility and may change.
+> - **Every new gameplay rule, trigger order, interaction, and balance value in this document is PROVISIONAL.** Nothing here confirms `T1.0` or `Q-01` until both human developers review and approve it. No file in `src/` is modified by this package.
+> - Developer 2's original WP-B proposal remains preserved verbatim in [`GAME_DESIGN.md`](GAME_DESIGN.md) (`commit 8f3e6fe`).
+
+Visual pipeline diagram:
+[`../art/concepts/steam-reaction-flow.svg`](../art/concepts/steam-reaction-flow.svg)
+
+---
+
+## 1. Confirmed Requirements vs Temporary Baselines vs Provisional Proposals
+
+| Tier | Items | Source & Status |
+|---|---|---|
+| **Confirmed Requirements** | Hybrid responsive combat (`D-002`); elemental reactions as central game rules (`D-003`); Phase 1 scope discipline (`D-004`); **Fire + Water = Steam** is the sole Phase 1 reaction (`D-007`); server-authoritative gameplay & intent-only client remotes (`D-010`). | `docs/DECISIONS.md` (**Confirmed**) |
+| **Temporary Implementation Baselines** | `CombatConfig.maxHealth = 100` (`D-019`, on `main`); `Reactions.Steam.maxActive = 8` (`D-009`, on `main`); unmerged light combo `6 + 6 + 7 + 10 = 29` dmg with `0.5 s` finisher stun (`T1.3` PR #8); unmerged dash `14` studs in `0.25 s` on `1.2 s` CD (`T1.4` PR #9); unmerged block `80°` half-angle, `25%` chip damage, `5.0 s` max hold (`T1.5` PR #10). | `src/shared/` & open `go/` PRs (**Temporary**) |
+| **Provisional Design Proposals (This Spec)** | Steam **Scald** mechanic (`B`), status-only Phase 1 reaction trigger, trigger ordering, ownership, 4-step limit checks, `Ember Burst` & `Tidal Pulse` numbers, block/dash/death interactions, and `ActionRequest` ability contract proposal. | `D2-01` Revision 2 (**Provisional** — awaiting D1 + D2 sign-off) |
+
+---
+
+## 2. Evaluation: Status-Triggered Steam vs Overlapping Ground Patches
+
+Original WP-B proposed two trigger paths: hitting an afflicted fighter (`Burning` / `Soaked`) **and** overlapping two lingering ground zones (`Ember Patch` + `Wet Patch`). Both `TASKS.md` (T1.0 Note 5) and `DEVELOPER2_REVIEWS.md` (§3.2 #11) recommended evaluating a status-only trigger for Phase 1.
+
+| Criterion | Status-Triggered Only (`Burning` / `Soaked` on Fighters) | Ground Patches + Statuses (`Ember Patch` + `Wet Patch` + `Steam`) |
+|---|---|---|
+| **Runtime scope (`T1.6` / `T1.7`)** | **1 zone type** (`Steam`) + 2 simple timed statuses on `Fighter`/combat state | **3 concurrent zone types** + continuous circle-circle overlap checks |
+| **Strategic counterplay** | High: requires landing a priming hit on an opponent (or teammate/third party) and following up within `3–4 s` | Lower: misses on empty floor still create zones and accidental reactions |
+| **Visual clutter (8–12 players)** | Clean: only active `Steam` hazards (`<= 8`) occupy arena floor space | Cluttered: up to `24+` overlapping Fire, Water, and Steam floor circles |
+| **Network & VFX budget** | Minimal replication (status attribute/cue on character + Steam start/end) | Doubles zone replication and emitter count |
+
+**Revision 2 Recommendation (Provisional):** **Adopt Status-Triggered Steam ONLY for Phase 1** and defer `Ember Patch` and `Wet Patch` ground zones to Phase 2+. An ability that misses a fighter hits the environment cleanly and expires without leaving a floor patch.
+
+---
+
+## 3. Point-by-Point Resolution of All Eight `T1.0` Review Notes (`docs/TASKS.md`)
+
+1. **Note 1 — Order of effects (`Soaked` vs `Burning` vs `Steam`):**
+   - **Rule:** When an elemental ability hit lands on a living fighter, the server snapshots the victim's active elemental status **before** modifying statuses:
+     1. Apply direct hit damage via `Combat.hurt` (respecting frontal `Blocking` mitigation if blockable; see Section 6.1).
+     2. Run `ReactionRules.find(abilityElement, snapshottedVictimElementStatus)`.
+     3. **If `Steam` matches:** Consume (clear) the victim's opposite elemental status, invoke the Steam limit pipeline at the victim's ground-projected `(X, Y, Z)` position, and **do NOT apply the triggering hit's own elemental status**. *(Rationale: prevents alternating Fire/Water hits from triggering Steam on every single hit without re-priming.)*
+     4. **If no reaction matches (and the victim survived the direct hit):** Apply or refresh the ability's own status (`Burning` for Fire; `Soaked` for Water). Because `Fire + Water` always branches into step 3, `Soaked` never silently deletes `Burning` before Steam can fire.
+2. **Note 2 — `ActionRequest` network contract gap:**
+   - `src/shared/Net/Contract.luau` currently validates `{ action, seq }` on `main` (and `dx, dz` on `Dash` in PR #9).
+   - **Proposed shared interface change (for Developer 1 to implement in a PR reviewed by both developers, never edited uncoordinated here):** When `action == "Ability"`, accept `slot: integer` (`1..4`; Phase 1 executor accepts `1` and refuses `2..4`) and horizontal unit aim intent `dx: number, dz: number` (`[-1, 1]`, finite, normalized server-side; if `dx² + dz² < 1e-4`, fall back to server character horizontal `LookVector`; reject `slot`/`dx`/`dz` on actions that do not use them). Origin is always derived from the authoritative server character root. Add `Ability1` (`Enum.KeyCode.One`) to `Shared/Config/Input` once PR #7 merges.
+3. **Note 3 — Steam ownership & kill credit:**
+   - **Owner:** The **triggering attacker** whose hit completed the `Fire + Water` pair (not the primer, and not the victim).
+   - **Consequences:** Counts toward that attacker's `maxPerOwner = 2` limit, cleans up immediately if that attacker disconnects (`PlayerRemoving`), and awards kill credit to that attacker if a `0.5 s` Steam tick reduces an opponent's `CombatHealth` to `0` (self-kills award no credit).
+4. **Note 4 — Deterministic check order at limits:**
+   - Evaluated in exact 4-step order (Section 4.2 & diagram Panel B): **Step 1 Dedupe (`1.0 s`, `<= 4.0` st) -> Step 2 Spatial Refresh (`<= 6.0` st, allowed even when `activeCount == 8`!) -> Step 3 Per-Owner Cap (`2`, evicts owner's oldest cloud) -> Step 4 Global Hard Cap (`maxActive = 8`, refuses new cloud)**. Because Step 2 precedes Step 4, refreshing an existing cloud at the global limit of `8` always succeeds.
+5. **Note 5 — Patches (`Ember Patch` & `Wet Patch`):**
+   - **Dropped for Phase 1** (Section 2). Only `Burning` and `Soaked` character statuses can prime `Steam` in Phase 1.
+6. **Note 6 — Scope & required runtime systems:**
+   - Clarifies that `Shared/ReactionRules` only maps `(ElementId, ElementId) -> Reaction?`. With ground patches dropped and knockback deferred pending Studio `S10` (see §4 below), `T1.6` + `T1.7` require only three thin additions integrated into Developer 1's single server event timer (`rearm`, zero per-frame loops): (1) pure status timers (`Burning`, `Soaked`), (2) scheduled projectile/swept-box hit resolution calling `Combat.hurt`, and (3) a single `0.5 s` server scheduler ticking all active Steam zones.
+7. **Note 7 — Health baseline & relative numbers:**
+   - Anchored explicitly to `CombatConfig.maxHealth = 100` (`D-019`, Temporary, now merged on `main`) and compared directly against the Temporary `29`-damage 4-hit light combo (`T1.3`); see Section 5.3. All numbers remain **Provisional** pending Studio feel tests.
+8. **Note 8 — Dependencies (`Q-02`, `Q-03`, `WP-A`):**
+   - Works in continuous free-play respawn without needing round structure (`Q-02`). Until `Q-03` (element selection UI) is built, `T1.6` testing can assign alternating elements or a debug/spawn toggle. Ranges (`40` and `30` studs) are calibrated to the `120 × 120` central combat floor (`1/3` and `1/4` of arena width).
+
+---
+
+## 4. Responses to `docs/DEVELOPER2_REVIEWS.md` (§3.2 Systems Audit & §4 Joint Decisions)
+
+Every system point (`§3.2 #1–#11`) and every joint decision (`§4 #1–#11`) has an explicit Provisional recommendation below:
+
+| Review Ref | Topic | Revision 2 Specification / Provisional Recommendation |
+|---|---|---|
+| **§3.2 #1 / §4 #5** | `Config/Reactions` schema vs runtime | Keep `Reactions.luau` pure data. When Developer 1 builds `T1.7`, extend `Reaction` schema (via shared PR) with `radiusStuds = 8`, `durationSeconds = 5.0`, `tickSeconds = 0.5`, `tickDamage = 2`, `slowFraction = 0.20`, `refreshRadiusStuds = 6.0`, `dedupeWindowSeconds = 1.0`, `dedupeRadiusStuds = 4.0`, `maxPerOwner = 2` (all **Provisional** alongside `maxActive = 8` **Temporary**). |
+| **§3.2 #2 / §4 #6** | Blocking vs abilities, statuses & Steam | **Direct hits (`Ember Burst`, `Tidal Pulse`) are blockable** within the defender's front arc (`80°` half-angle Temporary, taking `25%` chip damage: `3.0` for Fire, `2.5` for Water, and `0` hitstun/knockback). **Recommendation:** A blocked elemental ability hit **still primes/triggers status (`Burning` / `Soaked` / `Steam`)** so defenders cannot hold `F` forever to negate elemental play, while **omnidirectional `Burning` ticks and `Steam` cloud ticks are NOT mitigated by directional `Blocking`**. |
+| **§3.2 #3 / §4 #6** | Dash vs projectiles & Steam | Dash (`T1.4`) grants **no hit immunity (`Dodging` is separate from `Dashing` in `CombatState`)**: dashing out of an aimed line avoids the hit spatially, while dashing through the hit volume at arrival time takes the hit. Dash speed/distance (`14` studs) ignores `WalkSpeed` slow, cleanly escaping an `8`-stud Steam zone. |
+| **§3.2 #4 / §4 #7** | Movement ownership & Tidal Pulse knockback | **Defer `Tidal Pulse` 6-stud knockback until after `T1.4` passes Studio `S10`**. For the first `T1.6` build, give `Tidal Pulse` `10` direct damage (up from `8`) and a brief `0.25 s` interrupt stun (or `0` displacement) rather than risking raw impulses against `Server/Movement`. If knockback is added after `S10`, route it exclusively through `Server/Movement` bounded constraints. |
+| **§3.2 #5** | Status & Steam timer architecture | **One pure data/rule module with injected `now`**, driven by one shared server wakeup scheduler (`0.5 s` cadence when ≥ 1 status or Steam cloud is active; sleeps completely when 0 are active). Zero `RunService.Heartbeat` per-cloud loops. |
+| **§3.2 #6 / §4 #8** | Ability request & keybind | `ActionRequest` `{ action = "Ability", slot = 1, dx, dz, seq }` + `Input` binding `KeyCode.One` (shared PR by Developer 1). |
+| **§3.2 #7** | Casting interruptions & combo interaction | Ability uses `Fighter.start` (`Idle -> Casting` only in Phase 1; cannot cancel `Attacking` or `Recovering`, and ends any prior combo window). Cooldown begins at `Fighter.start`. **If stunned or killed before `activeSeconds` (`0.25 s` / `0.35 s`) finishes, the pending projectile/wave is cancelled** while the cooldown stays spent. |
+| **§3.2 #8** | Projectile & wave hit resolution | No per-frame projectile stepping: resolve `Ember Burst` (`40` st @ `80` st/s) via static environment raycast at launch to clamp wall-stop distance `d`, then schedule 1 hit check (or 2 midpoint/endpoint segment checks at `0.25 s` and `0.50 s`) along the segment; resolve `Tidal Pulse` (`30` st @ `60` st/s, `6` st wide) via 2 scheduled swept-box slices (`0–15` st at `0.25 s`, `15–30` st at `0.50 s`). |
+| **§3.2 #9 / §4 #10** | Damage arithmetic vs `100` HP & `29` combo | Full arithmetic justification in Section 5.3 below. |
+| **§3.2 #10 / §4 #9** | Cleanup on owner death & round end | **Changed from Rev 1 ambiguity:** Active Steam clouds **persist for their remaining `5.0 s` timer when their owner dies** (preventing confusing mid-fight disappearances in 8–12 player FFA), **destroy immediately on `PlayerRemoving`**, and clear on match reset once `Q-02` exists. |
+| **§4 #1, #2, #3, #4, #11** | Remaining joint human decisions | Summarized in Section 8 decision checklist (`Q-01` Mechanic B Scald; status-only trigger; reaction-before-status order; attacker ownership + friendly/self-damage ON; `Q-06` HUD ownership). |
+
+---
+
+## 5. Provisional Phase 1 Specifications
+
+### 5.1 Steam Reaction (`Fire + Water = Steam` — Mechanic B: Scald, Provisional)
+
+| Property | Provisional Value | Notes & Rationale |
+|---|---|---|
+| **Trigger** | `Fire` ability hit on `Soaked` fighter, or `Water` ability hit on `Burning` fighter | Checked **before** status application; consumes opposite status; does not apply new status |
+| **Origin & Shape** | Cylinder centered at victim's ground-projected `(X, Y_floor, Z)`: **Radius `8.0` studs (`XZ`)**, height band **`[-2.0, +6.0]` studs** | Cylindrical height check prevents a ground-floor (`Y = 0`) Steam cloud from hitting fighters on `+8.0` stud platforms (`D2-02`) |
+| **Duration** | **`5.0` seconds** | `10` server ticks at `0.5 s` interval |
+| **Tick Effect (`0.5 s` cadence)** | **`2` damage per `0.5 s` (`4` HP/s)** + **`20%` `WalkSpeed` slow (`16.0 -> 12.8` studs/s)** while inside | Max `20` damage over full `5.0 s` (less than one `29`-dmg melee combo; punishes staying inside without one-shotting). WalkSpeed restores immediately on first tick outside, cloud expiry, or death |
+| **Targets Affected** | **Every living fighter inside, including the owner** | Preserves tactical positioning cost so melee brawlers cannot drop Steam on themselves for free one-sided DPS |
+| **Non-Stacking Guarantee** | **Max `1` Steam damage tick (`2` HP) and `1` `20%` slow per fighter per `0.5 s` tick**, even if two clouds (`> 6` st apart, `< 16` st apart) partially overlap | Eliminates multi-cloud burst exploits in 8–12 player matches |
+| **Limits & Order** | 1. **Dedupe:** `1.0 s` within `4.0` studs (same owner)<br>2. **Refresh:** `<= 6.0` studs `XZ` (`abs(dY) <= 6` st) resets timer to `5.0 s` (keeps cloud radius `8.0` st; **allowed at global cap `8`**)<br>3. **Per-owner cap:** `2` clouds (evicts owner's oldest cloud)<br>4. **Global hard cap:** `8` (`D-009` Temporary; refuses creation if 8 other clouds exist) | Deterministic, bounded `O(8)` check on server |
+| **Visual Readability (`D2-04`)** | Dual warm/cool (`#FF6A1A` / `#22D3EE`) `8.0`-stud floor ring + waist-high billowing cloud (`alpha <= 0.45`, height `<= 4.2` st) | Fighter R15 upper torso, head, and block/attack animations MUST remain clearly readable inside and across the cloud |
+
+### 5.2 Initial Abilities (`T1.6` Candidates — Provisional)
+
+Both fit `Fighter.ActionSpec` (`state = "Casting"`, `activeSeconds`, `recoverySeconds`, `cooldownKey = "Ability:1"`, `cooldownSeconds`).
+
+| Parameter | Fire Slot 1: **Ember Burst** (Provisional) | Water Slot 1: **Tidal Pulse** (Provisional) |
+|---|---|---|
+| **Role** | Fast single-target ranged pressure & `Burning` primer | Mid-range wide lane control & `Soaked` primer |
+| **Allowed Start State** | `Idle -> Casting` only (Phase 1 `CombatState` table) | `Idle -> Casting` only (Phase 1 `CombatState` table) |
+| **Cast Time (`activeSeconds`)** | **`0.25 s`** (cancelled if stunned/killed during cast) | **`0.35 s`** (cancelled if stunned/killed during cast) |
+| **Post-Cast `recoverySeconds`** | **`0.20 s`** (`Casting -> Recovering -> Idle`) | **`0.25 s`** (`Casting -> Recovering -> Idle`) |
+| **Cooldown (`cooldownSeconds`)** | **`6.0 s`** (starts at `Fighter.start`) | **`7.0 s`** (starts at `Fighter.start`) |
+| **Geometry & Range** | Narrow bolt (`1.5` st radius), **`40` studs** range @ `80` studs/s (`0.50 s` max travel; stops at first wall or first living fighter hit) | Wide ground wave (`6.0` st width, `5.0` st height), **`30` studs** range @ `60` studs/s (`0.50 s` travel; stops at walls, **pierces fighters** along its lane) |
+| **Direct Hit Damage** | **`12` HP** (`3.0` HP if frontally blocked at `25%`) | **`10` HP** (`2.5` HP if frontally blocked at `25%`) *(reverts to `8` HP if `6`-stud bounded knockback is enabled post-`S10`)* |
+| **Hitstun / Displacement** | `0 s` stun on Ember Burst (ranged poke does not true-combo into full melee at range) | `0 s` displacement prior to `S10` verification; optional `6`-stud bounded push via `Server/Movement` post-`S10` |
+| **Priming Status (if non-reactive)** | **`Burning`:** `2` HP/s (`1` HP per `0.5 s` tick) for **`3.0 s`** (`6` total DoT; refreshes, never stacks; unmitigated by `Blocking`) | **`Soaked`:** `0` damage marker for **`4.0 s`** (refreshes, never stacks) |
+
+### 5.3 Arithmetic & Counterplay Justification (`maxHealth = 100` Baseline)
+
+- **Melee stays primary (`D-002`):** A full 4-stage light combo deals **`29` damage** (`~2.75 s` cycle).
+  - `Ember Burst` deals `12` direct + `6` Burning = **`18` total damage** every `6.0 s` (`3.0` DPS ceiling if every shot lands). It stops on the first fighter hit and has a narrow `1.5`-stud radius, so lateral movement or a `14`-stud dash (`T1.4`) easily evades it at `25–40` studs, and frontal `Blocking` (`T1.5`) cuts direct damage to `3`.
+  - `Tidal Pulse` deals **`10` direct damage** every `7.0 s` (`1.43` DPS ceiling) with a slightly slower `0.35 s` telegraph, compensated by a `6.0`-stud width that can prime multiple fighters in 8–12 player skirmishes.
+  - Triggering **Steam** adds `4` HP/s area denial (`2` HP per `0.5 s`). A fighter who walks out immediately (`~4–8` studs at `12.8` studs/s slowed speed = `0.31–0.63 s`) takes only **`2` to `4` bonus Steam damage**; a fighter who dashes out (`14` studs in `0.25 s`) takes **`0` to `2` damage**; only a fighter trapped or choosing to brawl inside for all `5.0 s` takes the full **`20` damage**.
+
+---
+
+## 6. System Interactions & Multiplayer Edge Cases (2–12 Players)
+
+1. **Simultaneous Fire & Water cross-hit (same server scheduler wakeup):**
+   - Resolved deterministically in ascending target/event order (matching `Shared/Hit` ID ordering). Fighter A (`Burning`) hit by B's Water spawns Steam at A; Fighter B (`Soaked`) hit by A's Fire spawns Steam at B (if `> 6` studs apart, two clouds exist; if `<= 6` studs apart in melee range, the second refreshes the first).
+2. **Piercing `Tidal Pulse` hits multiple `Burning` fighters in one wave:**
+   - All hit targets have `Burning` consumed. Target 1 spawns Steam at `P1`. Any second `Burning` target within `<= 4.0` studs of `P1` hits **Step 1 (Dedupe)**; within `4.0–6.0` studs hits **Step 2 (Refresh)**; beyond `6.0` studs spawns the attacker's second cloud (`maxPerOwner = 2`).
+3. **Lethal direct hit on an already primed fighter:**
+   - Because status is snapshotted **before** `Combat.hurt` transitions a `0`-HP victim to `Dead`, a lethal Fire hit on a `Soaked` fighter **still spawns Steam at that fighter's death position** (valuable area denial in 8–12 player fights), while the `Dead` fighter takes zero subsequent ticks.
+4. **Attacker disconnects (`PlayerRemoving`) while projectile is in flight or Steam is active:**
+   - All pending scheduled projectile/wave callbacks and all active Steam clouds owned by that `Player` are cancelled and removed immediately on `PlayerRemoving`.
+5. **Respawn & new character (`D-019`):**
+   - Every new character starts with a fresh `Fighter` (`Idle`, full `CombatMaxHealth`, empty `cooldownEnds`, zero `Burning`/`Soaked`/slow statuses). Walking into an already-active Steam cloud after respawning applies ticks normally once any future spawn protection expires.
+
+---
+
+## 7. Proposed Playtest Verification Scenarios (Feeds `D2-07` / `T1.10`)
+
+Once `T1.0` is confirmed and `T1.6` + `T1.7` are implemented, verify in a 2-player (and 4+ player) Studio session:
+1. **Reaction ordering drill:** Prime Player B with `Ember Burst` (`Burning` visible), hit Player B with `Tidal Pulse` within `3.0 s`, and confirm Steam spawns, `Burning` clears, and `Soaked` is **not** left on Player B.
+2. **Cap & refresh drill:** Trigger Steam twice at the same spot `2.0 s` apart (confirm duration resets to `5.0 s` without doubling tick damage); trigger 3 distant clouds by one player (confirm cloud #1 despawns when cloud #3 spawns); confirm refresh still works when `8` server clouds are active.
+3. **Escape & elevation drill:** Stand inside Steam and dash (`Q`) outward (confirm clean escape with `<= 2` Steam damage); stand on the `+8.0` stud North Platform directly above a ground-floor Steam cloud (confirm `0` damage and `0` slow on the platform).
+
+---
+
+## 8. Joint Human Decision Checklist (Required to Close `T1.0` / `Q-01`)
+
+Both human developers must confirm or adjust these 11 items (`docs/DEVELOPER2_REVIEWS.md` §4):
+
+1. **Steam mechanic (`Q-01`):** Confirm **Mechanic B (Scald: `4` HP/s + `20%` slow, `8` st radius, `5` s)**? *(Recommended: Yes)*
+2. **Phase 1 trigger:** Confirm **status-triggered only** (`Burning`/`Soaked` on fighters, dropping ground patches in Phase 1)? *(Recommended: Yes)*
+3. **Effect ordering:** Confirm **check reaction first -> consume opposite status -> skip applying new status on reactive hit**? *(Recommended: Yes)*
+4. **Ownership & friendly fire:** Confirm **triggering attacker owns Steam** and **Steam affects all fighters inside including owner**? *(Recommended: Yes)*
+5. **Limit order:** Confirm **Dedupe (`1 s`, `4` st) -> Refresh (`6` st, allowed at global cap `8`) -> Per-owner (`2`, evict oldest) -> Global (`8`, refuse)**? *(Recommended: Yes)*
+6. **Block & dash rules:** Confirm **direct hits are frontally blockable (`25%` dmg) while still applying/triggering statuses**, and **Steam/Burning DoT bypasses directional block**? *(Recommended: Yes)*
+7. **Knockback deferral:** Confirm **deferring `Tidal Pulse` knockback until after `T1.4` passes Studio `S10`** (`10` dmg, `0` knockback initially)? *(Recommended: Yes)*
+8. **Ability contract & keybind:** Confirm **`ActionRequest` `{ action = "Ability", slot = 1, dx, dz, seq }`** and **`KeyCode.One`**? *(Recommended: Yes)*
+9. **Cleanup & match hooks:** Confirm **Steam persists through owner death (`5 s`), destroys on `PlayerRemoving`**, pending `Q-02`/`Q-03`? *(Recommended: Yes)*
+10. **Scale baseline:** Confirm scaling against **`maxHealth = 100`** (`D-019`) and **`29` full light combo**? *(Recommended: Yes)*
+11. **Client HUD ownership (`Q-06`):** Confirm Developer 2 leads `src/client/Hud/`? *(Recommended: Yes)*

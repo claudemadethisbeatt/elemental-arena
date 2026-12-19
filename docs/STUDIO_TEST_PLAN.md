@@ -236,8 +236,9 @@ Known: the stock Roblox health bar above a character does not follow `CombatHeal
 
 ## S8. Input and request sequencing (T1.2)
 
-Branch `go/input-system` (stacked on `go/combat-core`: it needs T1.1, whose own Studio check S7 may
-not have run yet; a failure here that looks like a fighter problem is an S7 question). `Server/Actions`
+Branch `go/input-system` (based on `main`, which has T1.1: its Studio check S7 passed on 2026-12-19,
+developer-reported; a failure here that looks like a fighter problem is worth re-checking with S7-1 on
+this branch). `Server/Actions`
 is the `ActionRequest` handler: sequence gate, then the `LightAttack` executor. In Studio only, it
 counts outcomes as attributes on `ReplicatedStorage.Remotes.ActionRequest`: `Executed` (the action
 started), `Refused` (the fighter refused it: dead, wrong state, cooldown), `Stale` (the sequence gate

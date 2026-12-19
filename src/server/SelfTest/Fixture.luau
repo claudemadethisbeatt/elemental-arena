@@ -141,8 +141,12 @@ function Fixture.settle(): string?
 	local seen: { [Player]: Model } = {}
 	local missingSince: { [Player]: number } = {}
 	local respawned: { [Player]: boolean } = {}
+	local respawnFailure: string? = nil
 	local waitingFor = ""
 	while os.clock() < deadline do
+		if respawnFailure then
+			return respawnFailure
+		end
 		local players = Players:GetPlayers() -- looked up again every time: players come and go
 		local ready = true
 		local changed = false
@@ -161,10 +165,14 @@ function Fixture.settle(): string?
 				missingSince[player] = since
 				if os.clock() - since >= SETTLE_GRACE and not respawned[player] then
 					respawned[player] = true
-					local failure = Fixture.respawn(player)
-					if failure then
-						return "could not respawn " .. player.Name .. ": " .. failure
-					end
+					-- On its own thread: a load that stalls must not stall the poll or outlive its deadline
+					-- unseen (Fixture.respawn counts it as outstanding, and the runner then runs nothing more).
+					task.spawn(function()
+						local failure = Fixture.respawn(player)
+						if failure then
+							respawnFailure = "could not respawn " .. player.Name .. ": " .. failure
+						end
+					end)
 				end
 			else
 				missingSince[player] = nil

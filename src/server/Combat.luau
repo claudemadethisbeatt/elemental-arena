@@ -3,7 +3,9 @@
 	Server combat core: one Fighter (Shared.Fighter) per living character, the lifecycle around it,
 	and the actions that act on fighters. The server decides health, state, cooldowns and hits.
 	Clients only read the result, from attributes on their character: CombatState, CombatHealth,
-	CombatMaxHealth. Nothing here trusts a client.
+	CombatMaxHealth, CombatDashDirection. An attribute is written only when its value changed
+	(Shared.Published), so an operation that changes nothing writes nothing. Nothing here trusts a
+	client.
 
 	Lifecycle. A character appearing creates a fresh Fighter and a fresh combo Memory, so nothing from
 	a previous life survives. Humanoid.Died (a hit, a fall, a kill plane) kills the Fighter. Roblox
@@ -45,6 +47,7 @@ local HitDebug = require(script.Parent.HitDebug)
 local LightCombo = require(ReplicatedStorage.Shared.LightCombo)
 local LightComboConfig = require(ReplicatedStorage.Shared.Config.LightCombo)
 local Movement = require(script.Parent.Movement)
+local Published = require(ReplicatedStorage.Shared.Published)
 
 type Entry = {
 	slot: LightCombo.Slot, -- the Fighter and the combo, with the player's UserId
@@ -53,6 +56,8 @@ type Entry = {
 	connections: { RBXScriptConnection },
 	-- The unit direction of the dash in progress, for presentation to read; nil otherwise.
 	dashDirection: Vector3?,
+	-- What was last written to the character's attributes. A new life starts with nothing written.
+	published: Published.Record,
 }
 
 local Combat = {}
@@ -65,15 +70,22 @@ local started = false
 -- The one timer: armed for the soonest moment anything is due. Owned here, replaced on every arm.
 local timer: thread? = nil
 
+local function write(entry: Entry, name: string, value: any)
+	if Published.changed(entry.published, name, value) then
+		entry.character:SetAttribute(name, value)
+		Published.remember(entry.published, name, value)
+	end
+end
+
 local function publish(entry: Entry)
 	local fighter = entry.slot.fighter
 	if fighter.state ~= "Dashing" then
 		entry.dashDirection = nil -- a direction belongs to its dash only
 	end
-	entry.character:SetAttribute("CombatState", fighter.state)
-	entry.character:SetAttribute("CombatHealth", fighter.health)
-	entry.character:SetAttribute("CombatMaxHealth", fighter.maxHealth)
-	entry.character:SetAttribute("CombatDashDirection", entry.dashDirection)
+	write(entry, "CombatState", fighter.state)
+	write(entry, "CombatHealth", fighter.health)
+	write(entry, "CombatMaxHealth", fighter.maxHealth)
+	write(entry, "CombatDashDirection", entry.dashDirection)
 end
 
 local refresh: () -> ()
@@ -277,6 +289,7 @@ local function adopt(player: Player, character: Model, humanoid: Humanoid)
 		humanoid = humanoid,
 		connections = {},
 		dashDirection = nil,
+		published = Published.new(),
 	}
 	entries[player] = entry
 	table.insert(

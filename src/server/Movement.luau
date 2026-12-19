@@ -148,8 +148,9 @@ local function finish(character: Model, run: Run)
 	end
 end
 
--- Slow the dash to zero and end it at `endsAt` (os.clock time). An absolute time, so a late scheduler
--- never stretches the dash past the Fighter's own deadline.
+-- Slow the dash to zero and end it at `endsAt` (os.clock time). The target is an absolute time, so the
+-- schedule does not drift with when this runs; a callback that runs late can still end the dash late, and
+-- the character's real speed only follows the target within the force bound.
 local function ease(character: Model, run: Run, endsAt: number)
 	run.easing = true
 	local seconds = endsAt - os.clock()
@@ -209,7 +210,9 @@ function Movement.prepare(
 		-- which would leave the limit unbounded. Check what the engine actually holds.
 		local limit, target = velocity.MaxAxesForce, velocity.VectorVelocity
 		assert(
-			isPositiveFinite(limit.X) and isPositiveFinite(limit.Z) and target.Magnitude < math.huge,
+			isPositiveFinite(limit.X)
+				and isPositiveFinite(limit.Z)
+				and isPositiveFinite(target.Magnitude),
 			"the dash's force or speed does not fit a Vector3"
 		)
 		velocity.Parent = root
@@ -242,7 +245,7 @@ function Movement.discard(run: Run)
 end
 
 -- Start the prepared run. `deadline` is the Fighter's own end of the Dashing state (os.clock time): the dash
--- eases out so as to end exactly then. Cannot fail.
+-- eases out aiming to end then. Cannot fail.
 function Movement.begin(character: Model, run: Run, deadline: number)
 	local previous = active[character]
 	if previous then

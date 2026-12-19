@@ -127,6 +127,9 @@ nothing in them was run in Studio.
 | [ABILITY_ARCHITECTURE.md](ABILITY_ARCHITECTURE.md) | Fire, Water and Steam interfaces, the priming problem compared, decision sheet |
 | [TEAM_CREATE_PREPARATION.md](TEAM_CREATE_PREPARATION.md) | Preconditions, risks, checks and rollback for the shared place (human steps) |
 | [RETURN_CHECKLIST.md](RETURN_CHECKLIST.md) | Ordered path back to Studio and on to merge, playtest, integration and the elemental slice |
+| [AUDIT_REMEDIATION.md](AUDIT_REMEDIATION.md) | Developer 1's decisions on audit findings H1, M1, M2, L1, L2 and the proposed tasks, with the public-release security milestone |
+| [COMBAT_PUBLISH_PROPOSAL.md](COMBAT_PUBLISH_PROPOSAL.md) | Proposed changed-only attribute publishing (finding L1) and its acceptance criteria |
+| [CHARACTER_LIFECYCLE_DEBT.md](CHARACTER_LIFECYCLE_DEBT.md) | Character lifecycle technical debt (M2, L2): evidence, Studio procedures (scripted, not run) |
 
 ### Phase 1 planning (proposal for Developer 1 to approve, 2026-12-19)
 

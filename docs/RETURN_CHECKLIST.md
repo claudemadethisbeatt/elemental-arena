@@ -1,60 +1,56 @@
-# Return checklist: the shortest ordered path from here to the combat merge and the elemental slice
+# Return checklist: the shortest ordered path from here to the combat merge and the joint playtest
 
-Status: **Recommended order, not a decision.** Written at the end of the autonomous session of 2026-12-19. Everything
-below that needs Roblox Studio, a second player or a human choice is marked. Nothing here has been run in Studio by an
+Status: **Recommended order, not a decision.** Updated 2026-12-19 after the dash investigation closed. Everything below
+that needs Roblox Studio, a second player or a human choice is marked. Nothing here has been run in Studio by an
 agent, and no result is recorded until a human reports it.
 
 Studio scripts are not copied into this file, so there is one copy of each. Every step names the section of
 [STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md) whose script is to be pasted exactly as it is there.
 
-## Part 1. Studio steps for the dash (one sitting, about 25 minutes, one player)
+## Part 1. The dash investigation is closed
 
-Session setup, once: Test > Clients and Servers: **1 Player**, Rojo connected on `go/selftest` (head `49e5e25` or
-later: `git pull`, then `rojo serve`). Keep the Studio window and the client window in the foreground: Studio
-slows an unfocused window and that delays what the server sees. Send the **Output of both windows** after each step,
-or say "done" and the agent reads Studio's log.
+S10-8 Parts A to E are done and recorded (developer-reported, cross-read against Studio's log): see
+[DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0. Nothing is left to run for it. The cause of the one earlier
+zero-movement result stays undetermined and is watched in the joint playtest. The one open item is the calibration
+decision (Part 3, number 1).
 
-| Step | What | Window and where the script is | Keys and timing | Expected Output | Pass, fail, inconclusive | Cleanup |
-|---|---|---|---|---|---|---|
-| 1 | S10-8b setup: floor and recorders (skip if S10-8b already ran this session and the recorders still print `running`) | Server window: S10-8b steps 1 and 3; Client window: step 2 | none until the countdown ends | `[S10-8 server] recorder v2 running for 900 s`, `[S10-8 client] recorder v2 running for 900 s`, `teleported ..., floors named S10-8 floor: 1` | A missing line is a setup problem: say which, do not continue | the S10-8b cleanup script in the Server window |
-| 2 | **S10-8c**: temporary server-owned physics (question: does the dash distance, or the late server view, depend on the client owning the character) | Server window, S10-8c step 1; then Client window | click the 3D view once in the first 6 s, then hands off; **Q once** at each of four cues, 4 s apart, first cue 8 s after the owner switch; no W, A, S, D | server: `before: owner Player1, ownership automatic true`, `after SetNetworkOwner(nil): owner server, ownership automatic false`, four `cue n of 4` lines, `after SetNetworkOwnershipAuto: owner Player1, ownership automatic true`. Recorders show `owner server` at each constraint. | Nothing is judged for the dash. **Inconclusive** if the owner never showed `server` at creation or ownership is not back at the end. Ownership **not restored** is a fixture failure: run the stuck-ownership line in S10-8c. | none; stops itself. To stop early: `workspace:SetAttribute("S10_8cRun", nil)` |
-| 3 | **S10-8d**: the first real Q after a respawn (question: accepted or refused, moved or not) | Server window: recorder v2, request log, then the Part D script (S10-8d steps 1, 2, 3, 4); Client window: client recorder v2 | click the 3D view **once** during the 8 s countdown, hands off; when the label says **PRESS Q ONCE NOW**, press **Q once**, nothing else; do not press again if nothing happens | `[S10-8d] ...`, `[S10-8 request] ... Executed` (or the stage that stopped it), `[S10-8 server] ...`, client Q line and constraint-arrival line | read with the table in S10-8d. `INCONCLUSIVE` lines (an early key or click, or a second press) mean run it again. Not a pass/fail for reliability. | none (no floor, no ownership change). To stop: guarded stop line in S10-8d |
-| 4 | **S10-8e (optional)**: S10-1's own sequence replayed under the recorders (no key presses). Skip if step 3 already showed movement and you are short of time. | Server window: server recorder, then S10-8e; Client window: client recorder (the recorders are S10-8d steps 1 and 2, pasted fresh) | none, hands off | `[S10-8e]` lines for five aims, each with a `returned true/false` and the recorders' lines | `INCONCLUSIVE (fixture)` (a failed standing gate; it makes no dash and prints no `returned` line) says nothing about the dash. `returned true` with no client movement is the defect to chase. | S10-8b cleanup script in the Server window. Early stop: guarded line in S10-8e |
+## Part 2. Final combat regression (the shortest defensible set, Recommended)
 
-What these steps can and cannot show is in [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 3. The cause of the earlier zero-movement failure stays undetermined if all of them show movement.
+Run it on the head that is to be merged. If a production constant changes (dash option A or C), steps 2 and 3 run again
+after the change; with DC-1 as proposed nothing in production changes.
 
-## Part 2. The other manual combat checks (reported or waived with a reason)
+| Step | What | Who and where | Time | Why it stays |
+|---|---|---|---|---|
+| 1 | `lune run check` and `lune run build`; CI `check` green on that exact commit | agent | 2 min | AGENTS.md; the last run was 217 tests at `694b53b` |
+| 2 | One full `selftest` (STUDIO_TEST_PLAN, SA): Test > Clients and Servers, **3 Players**, `game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true, verbose = true })` | human, Studio | 10 min | covers the server-side checks of S7-1, S9, S10 and S11 in one run, so their manual scripts are not repeated. The last full run was before the fixes of `f40dd99` and later. Expect every check `ok`; S10-1 only after DC-1 is decided (10.0 failed the old window) |
+| 3 | S10-5 real dash input (8 min) and S10-6 a dash in the air (3 min) | human, 1 player | 11 min | the harness cannot press keys: camera-relative direction, spam refusal, the stop before a wall, the air |
+| 4 | S11-5 real block input against the scripted attacker | human, 2 client windows | 8 min | real input for block |
+| 5 | S8-R1 to R5 (client input details) | human, 1 player | 10 min, or a waiver | reported done on 2026-12-19 without Output; re-run them or waive with a written reason |
+| 6 | The two-player duel (PLAYTEST_AND_INTEGRATION, section 1), which is also the joint playtest | both developers | 30 min | T1.10; real latency and feel, which no script measures |
 
-| Check | Where | Time | Needs |
-|---|---|---|---|
-| S8-R1 to R5 (client-side input behaviour) | STUDIO_TEST_PLAN, S8-R | about 10 min | 1 player |
-| S10-5 real dash input | STUDIO_TEST_PLAN, S10-5 | 8 min | 1 player |
-| S10-6 a dash in the air | STUDIO_TEST_PLAN, S10-6 | 4 min | 1 player |
-| S11-5 real block input against a scripted attacker | STUDIO_TEST_PLAN, S11-5 | 8 min | 2 players (two client windows) |
-| Replication look, feel notes, the two-player session | [PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 1 | about 30 min | 2 players |
+About 30 minutes of Studio checks plus the duel (40 if S8-R is re-run). Not repeated, with the reason: S9, S10-2 to
+S10-4e and S11-1 to S11-4 manual scripts (step 2), the whole S10-8 series (closed). S10-1v still runs inside step 2, as a diagnostic, not a gate.
 
 ## Part 3. Decisions only a human can make
 
 | # | Decision | Needed for | Material |
 |---|---|---|---|
-| 1 | Dash distance: keep 14 and correct the shortfall (option A), shorten the intended distance (B), or change the movement implementation (C) | merge authorization, Developer 2's PT-05a criterion | [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 4 |
-| 2 | Whether S10-1's window (11 to 17 studs) changes with decision 1 | harness acceptance | the same |
-| 3 | Merge authorization for the batch, naming #20 | merge | [MERGE_READINESS.md](MERGE_READINESS.md) |
+| 1 | Dash calibration: approve, change or reject the Proposed DC-1 (keep the mechanism and ownership, no constant change, S10-1 window 9 to 15) | merge authorization, Developer 2's PT-05a criterion | [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0 |
+| 2 | Merge authorization for the batch, naming #20 | merge | [MERGE_READINESS.md](MERGE_READINESS.md) |
+| 3 | Waive or run S8-R1 to R5 | merge | step 5 above |
 | 4 | Confirm or change the T1.0 rows | the elemental slice | [ABILITY_ARCHITECTURE.md](ABILITY_ARCHITECTURE.md), section 7 |
 | 5 | Which items of [COMBAT_AUDIT.md](COMBAT_AUDIT.md) become tasks (M2, L1, L2 are cheap; H1 and M1 only matter for a public release) | before any public release | the same |
 
 ## Part 4. The ordered path to each goal
 
-1. **Combat reliability verified.** Part 1 steps 1 to 3 (step 4 optional); read the result with the agent; decision 1;
-   then S10-5, S10-6, S11-5 and S8-R1 to R5 in Part 2. The goal is met when the dash has a known cause or an accepted
-   explanation for every failed result and no manual check is open.
-2. **Human multiplayer playtest.** The two-player session of PLAYTEST_AND_INTEGRATION section 1, in one sitting; a
-   real duel needs two machines. Findings are recorded as T1.10 notes, not decided here.
-3. **Authorize the combat merge.** After 1 and 2 (or an explicit waiver for any item), a developer authorizes the batch
-   (#7, #8, #9, #10, #11, #20, in that order). The mechanics and the unverified points are in MERGE_READINESS section 3.
-4. **Integrate Developer 2's work.** After the combat merge: the HUD wiring line (one line, after #7 is in); PR #18's
-   findings fixed by its owner; Developer 2's documents merged on their schedule; then the Team Create procedure
-   ([TEAM_CREATE_PREPARATION.md](TEAM_CREATE_PREPARATION.md)), done by humans, never an agent.
+1. **Combat reliability verified.** Decision 1, then Part 2 steps 1 to 5. The goal is met when no manual check is open
+   and every failed result has a known cause or an accepted explanation.
+2. **Authorize the combat merge.** After 1 (or an explicit waiver for any item), a developer authorizes the batch (#7,
+   #8, #9, #10, #11, #20, in that order). The mechanics are in MERGE_READINESS section 3.
+3. **Joint playtest in Team Create.** After the merge (or on one branch both agree on): the preconditions and the
+   session plan in [TEAM_CREATE_PREPARATION.md](TEAM_CREATE_PREPARATION.md), done by humans, never an agent. Part 2
+   step 6 is its main exercise.
+4. **Integrate Developer 2's work.** The HUD wiring line (one line, after #7 is in); PR #18 (findings reported fixed at `c6a8517`) re-reviewed; Developer 2's documents merged on their schedule.
 5. **Start the Fire, Water and Steam slice.** After decisions 4 and 5 and the contract PR described in
    ABILITY_ARCHITECTURE section 5 (changed-only publishing first). Nothing elemental is built before then.
 

@@ -3,14 +3,15 @@
 Status: **review record by Developer 1's agent, read-only.** Nothing on any `dev2/` branch was changed, pushed or
 deleted. Every open Developer 2 pull request (#2, #12 to #16, #18) was read at its current head with
 `git show origin/<branch>:<path>` and compared with [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md) on `main`
-and with the code on the combat stack. Nothing here is a human decision. Heads at the time: #2 bea2337, #12 9f8e419,
-#13 c953a04, #14 f39190a, #15 b418d4f, #16 56f8b9a, #18 af20cb9.
+and with the code on the combat stack. Nothing here is a human decision. Heads re-read 2026-12-19 after Developer 2's
+Block 3 report: #2 bea2337, #12 9f8e419, #13 c953a04, #14 f39190a, #15 9d80dac (was b418d4f; docs only, `HUD_SPEC.md`
+sections 7.2 and 7.3), #16 56f8b9a, #18 c6a8517 (draft; was af20cb9).
 
 ## 1. Result in one table
 
 | PR | Content | Touches `src/` | Contract check | Depends on | Verdict |
 |---|---|---|---|---|---|
-| #18 | Health and state HUD (`src/client/Hud/`, `HudModel` and its Lune spec) | yes, client only | reads only `CombatHealth`, `CombatMaxHealth`, `CombatState`; all on `main`; no remote, no `FireServer`, no `OnClientEvent`; rebinds on `CharacterAdded`, cleans up on `CharacterRemoving` | wiring needs #7 | Compatible. Its own findings (below) are theirs to fix. |
+| #18 | Health and state HUD (`src/client/Hud/`, `HudModel` and its Lune spec) | yes, client only | reads only `CombatHealth`, `CombatMaxHealth`, `CombatState`; all on `main`; no remote, no `FireServer`, no `OnClientEvent`; rebinds on `CharacterAdded`, cleans up on `CharacterRemoving` | wiring needs #7 | Compatible. At `c6a8517` the four review findings read as fixed (code read by the agent, no re-review recorded); see 2 and 7. |
 | #15 | HUD specification | no | fallbacks for every unimplemented input; proposals are marked Proposed | proposals need a contract PR | Compatible, with the cooldown-publish hazard in section 3. |
 | #14 | VFX specification | no | reads `CombatDashDirection` (#9, unmerged), proposes `CombatElement`, `CombatStatus`, `CombatStatusEndsAt` | #9 merge, ability contract | Compatible if built against mocks until then. |
 | #16 | Multiplayer playtest protocol | no | uses merged and unmerged names correctly labelled | the dash distance decision | One expectation needs updating, see 2. |
@@ -22,14 +23,22 @@ A dry-run merge of each Developer 2 branch with `main` is clean (GitHub reports 
 
 ## 2. Items that need a decision or an update from their owner
 
-1. **#16, PT-05a expects "about 14 studs" of dash travel.** Measured travel is 10.4 to 12.3 studs (S10-8 parts A and
-   B, developer-reported). Whether 14 stays the target or about 11.5 becomes the accepted figure is the open dash
+1. **#16, PT-05a expects "about 14 studs" of dash travel.** Measured travel is 10.0 to 12.6 studs (22 client-owned
+   dashes, S10-8 parts A to E, developer-reported). Whether 14 stays the target or about 12 becomes the accepted figure is the open dash
    decision ([DASH_INVESTIGATION.md](DASH_INVESTIGATION.md)). Until it is decided the pass criterion in PT-05a is
-   ambiguous. Action: Developer 2 changes the criterion after the decision. Developer 1 does not edit their file.
+   ambiguous. Action: Developer 2 changes the criterion after the decision. Developer 1 does not edit their file. The same
+   14 appears in `ARENA_LAYOUT.md` (lines 163, 369, 381, 382, 539), `STEAM_AND_ABILITIES_SPEC.md` (209) and
+   `art/concepts/steam-reaction-flow.svg` (57); all follow the decision.
 2. **#18, review findings (posted on the PR on 2026-12-19):** two medium findings (the stock health bar's setting is
    read and restored through failure paths that can leave it hidden or restore a wrong value) and two low ones (the
-   width scale). Developer 2's Studio checks passed; mobile layout is not verified. Not a blocker for the combat
-   stack.
+   width scale). At `c6a8517` all four read as resolved in the code (agent read, not a review round). In a scratch
+   checkout of that head the agent's `lune run check` and `lune run build` passed (77 tests, 0 failed). That read found
+   two new low concerns, unverified in Studio: the width scale is exactly 0 for a viewport of 24 px or less (a camera that
+   reports a 1 by 1 viewport in the first frames would hide the HUD until the next size change), and the touch layout is
+   chosen from the last input type at mount. Smaller notes: no Lune test covers `HudController`; retry loops end
+   silently; the first relative require outside `src/shared`. Studio regression and the mobile relocation are
+   developer-reported only (section 7). Not a blocker for the combat stack; a new independent review of `c6a8517` is
+   still needed before a human merges it.
 3. **#15 and #14 propose attributes and a remote that do not exist** (`CombatElement`, `Ability<N>ReadyAt`,
    `Ability<N>Duration`, `CombatStatus`, `CombatStatusEndsAt`, a server-to-client remote `CombatFeedback`). They are
    correctly labelled Proposed with fallbacks. They become real only through the contract pull request in
@@ -72,10 +81,39 @@ cost of publishing grows with every attribute added.
    decisions that fix the slot meaning ([ABILITY_ARCHITECTURE.md](ABILITY_ARCHITECTURE.md)).
 3. Developer 2's physical arena checks (traversal, camera) and two-player tests stay deferred to the joint playtest
    and the Team Create integration ([TEAM_CREATE_PREPARATION.md](TEAM_CREATE_PREPARATION.md)). Config A (160 by 160
-   baseline) is the approved arena baseline; Config B (duel) stays optional. Mobile notch padding stays deferred.
-4. Functional HUD defects (PR #18's findings) still need remediation by their owner before that PR is merged.
+   baseline) is Developer 2's Provisional arena baseline (`ARENA_LAYOUT.md` says neither configuration is approved until a
+   human runs the single-session A/B check and both developers record a decision; no `DECISIONS.md` entry approves one);
+   Config B (duel) stays optional. Mobile notch padding stays deferred. Developer 2 reports 54 parts; the repository's
+   layout records 53 anchored parts (and 24 colliders, which agree).
+4. PR #18's review findings are reported fixed at `c6a8517`; a re-review is pending before a human merges it.
+5. `TASKS.md` ownership lists `src/` as Developer 1's and has no row for `src/client/Hud/` (Developer 2) or
+   `src/client/Feedback/` (Developer 1); both were agreed in PR #18's comments and are recorded only in
+   [PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 4. A human adds the rows.
 
 ## 6. Not done
 
 No Developer 2 branch, document or Studio place was touched. No contract change was made. No physical or
 multiplayer check was performed on Developer 2's art and arena.
+
+## 7. Developer 2's Block 3 report against the repository (read 2026-12-19, all branches read-only)
+
+The report reached Developer 1 through chat. "Block 3" is defined in no Developer 2 branch; its only trace in the
+repository is one PR #18 comment (20:58 UTC) saying the Studio regression check on `c6a8517` would run "alongside Block 3".
+Developer 2's latest commit (docs only) is later than that comment.
+
+| Reported | What the repository holds | Label |
+|---|---|---|
+| Config A: 160 by 160 baseline, 54 parts, 24 colliders | design and offline audit of 24 colliders recorded; the count there is 53 parts | design recorded; 54 conflicts with the repository |
+| Config B stays reversible | toggle design and scripts recorded; every Observed cell blank | design recorded; Studio cycle developer-reported |
+| Modular kit 10 of 10 prefab audits | an offline Lune static check (10 definitions, 33 parts) is recorded and labelled not Studio; the Studio audit's Observed cell is blank | static result recorded; Studio result developer-reported |
+| Eight VFX gallery cells built | builder script recorded as Command Bar text; Observed blank | developer-reported |
+| Grayscale check still unobserved | recorded as Unmeasured | consistent |
+| #18 at `c6a8517`: Studio regression passed, 77 of 77 Lune tests | the code and tests are in the branch; the agent's scratch run confirms 77 passed; the PR comment says the Studio check would still run | tests verified by the agent; Studio regression developer-reported through chat |
+| Mobile portrait and landscape relocation passed | PR comment only (391 by 758 and 733 by 391, attributed to Block 2); the review had asked for 300 and 320 px | developer-reported; the narrow cases are not covered |
+| VFX stress peak 67 to 68 ms (p95, worst), no leaked parts or emitters | targets only (P3: zero leaks); no measured value; the checklist defines median and worst of three frames, not p95; no pass threshold | developer-reported |
+| Physical traversal, camera, multiplayer pending | recorded as blank Observed cells | consistent |
+| Animations blocked; arena export blocked | the animation block is in `DEVELOPER2_TASKS.md` on `main`; the arena-export gate is in no Developer 2 branch, only in Developer 1's Team Create document | animations recorded; export gate is Developer 1's rule |
+
+Developer 1 provisionally approved, in chat, the dual-ability harness (both abilities on every player) as a
+development-only test approach (Provisional, not recorded as Decided; [ABILITY_ARCHITECTURE.md](ABILITY_ARCHITECTURE.md),
+candidate A). A mid-air clash is a candidate, not approved. The remaining T1.0 rows are still open.

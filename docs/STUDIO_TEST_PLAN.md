@@ -2,7 +2,7 @@
 
 Agents cannot run Roblox Studio. Every check here is run by a human, who reports the result (pass,
 fail, notes) in the task or pull request. Results of runs are kept in the "Studio verification log" in
-[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`). **S8 conditionally passed on 2026-12-19** (developer-reported, `go/input-system` at `c8ddbb8`; S8-R1 to R5 and S4 reported completed without Output; see the verification log). S9 to S11 have not been run yet. The automated self-test (SA) has not been run yet.
+[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`). **S8 conditionally passed on 2026-12-19** (developer-reported, `go/input-system` at `c8ddbb8`; S8-R1 to R5 and S4 reported completed without Output; see the verification log). S9 to S11 and the automated self-test (SA) have run through the harness (first full run 141 passed, 7 failed, 27 inconclusive; later runs targeted, see the verification log); their manual real-input checks S10-5, S10-6 and S11-5 have not been run.
 
 | Kind | Who | Examples |
 |---|---|---|
@@ -1916,6 +1916,44 @@ teleport" means after the ownership switch: the script sets that mark to the swi
 recorder prints `owner server` at each constraint's creation when the switch worked; on the client,
 `ReceiveAge` is above 0 while the server owns the character.
 
+0. **Preparation, before the script (about 2 min).** In the **Server window** run the read-only state check below. It prints five `[S10-8c check]` lines (three if there is no character) and changes nothing.
+
+```lua
+-- S10-8c state check (Server context). Read-only: it prints and changes nothing.
+local Players = game:GetService("Players")
+local player = Players:GetPlayers()[1]
+local character = player and player.Character
+local root = character and character:FindFirstChild("HumanoidRootPart")
+local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+local floors = 0
+for _, child in workspace:GetChildren() do
+	if child.Name == "S10-8 floor" then floors += 1 end
+end
+local function attribute(name)
+	local value = workspace:GetAttribute(name)
+	return if value == nil then "none" else tostring(value)
+end
+print(string.format("[S10-8c check] players %d, first player %s, character %s, health %s",
+	#Players:GetPlayers(), if player then player.Name else "none", tostring(character ~= nil),
+	if humanoid then string.format("%.0f", humanoid.Health) else "n/a"))
+print(string.format("[S10-8c check] parts named S10-8 floor: %d", floors))
+if root and humanoid then
+	local flat = Vector3.new(root.Position.X - 2000, 0, root.Position.Z - 2000).Magnitude
+	local owner = root:GetNetworkOwner()
+	local ok, automatic = pcall(function() return root:GetNetworkOwnershipAuto() end)
+	print(string.format("[S10-8c check] position (%.1f, %.1f, %.1f), %.1f studs from the floor centre, floor material %s, speed %.1f",
+		root.Position.X, root.Position.Y, root.Position.Z, flat, humanoid.FloorMaterial.Name, root.AssemblyLinearVelocity.Magnitude))
+	print(string.format("[S10-8c check] network owner %s, ownership automatic %s, combat state %s",
+		if owner then owner.Name else "server", tostring(ok and automatic), tostring(character:GetAttribute("CombatState"))))
+end
+print(string.format("[S10-8c check] claims: S10_8cRun %s, S10_8dRun %s, S10_8eRun %s | marks: S10_8Run %s, S10_8TeleportAt %s",
+	attribute("S10_8cRun"), attribute("S10_8dRun"), attribute("S10_8eRun"), attribute("S10_8Run"), attribute("S10_8TeleportAt")))
+```
+
+   Good state: `players 1`, `character true` with health above 0; `parts named S10-8 floor: 1`; a position within about 80 studs of the floor centre (the S10-8c script moves the character back to the middle itself) with a floor material other than `Air` and speed below 1; `network owner Player1, ownership automatic true`; and `S10_8cRun none, S10_8dRun none, S10_8eRun none`. The marks `S10_8Run` and `S10_8TeleportAt` may still hold values from S10-8b: that is fine, S10-8c replaces `S10_8TeleportAt` at the owner switch. The check cannot tell whether a recorder is running (a recorder that timed out leaves its attribute behind): only a recorder's own `running for 900 s` line shows that it started.
+   Then paste the **server recorder v2** (S10-8b step 1) in the Server window and the **client recorder v2** (S10-8b step 2) in the Client window, and wait for both `recorder v2 running for 900 s` lines. Press nothing and click nothing until the script of step 1 below is pasted (a Q press now would be logged against S10-8b's old teleport mark).
+   If the check shows no player, no character, no floor or more than one, an owner other than Player1, or a claim that is not `none`, do not continue: do the clean restart described after the run.
+
 1. **Server window**, Command Bar: paste and run.
 
 ```lua
@@ -1985,6 +2023,7 @@ local function clearMark()
 		workspace:SetAttribute("S10_8TeleportAt", nil)
 	end
 end
+local claimed = false -- only a run that holds the claim may restore ownership
 local function check()
 	if not current() then error("stopped by a newer run or by the stop command", 0) end
 	if player.Character ~= character or root.Parent == nil or humanoid.Health <= 0 then
@@ -2008,6 +2047,7 @@ local ok, err = pcall(function()
 		error("another run claimed it first", 0)
 	end
 	workspace:SetAttribute("S10_8cRun", run)
+	claimed = true
 	local oldGui = playerGui:FindFirstChild("S10-8c cue")
 	if oldGui then oldGui:Destroy() end
 	local gui = Instance.new("ScreenGui")
@@ -2044,11 +2084,16 @@ local ok, err = pcall(function()
 	end
 	pause(CUE_GAP)
 end)
-if not ok then print("[S10-8c] stopped early:", err) end
+if not ok then
+	print("[S10-8c] stopped early:", err)
+	say("S10-8c stopped: do not press Q. Restoring ownership...")
+end
 
 -- Restore, whatever happened above, unless another run holds the claim (it restores at its own end).
 -- This wait is bounded and deliberately not cancelled by the stop command: restoring must finish.
-if superseded() then
+if not claimed then
+	print("[S10-8c] nothing was changed: this run never held the claim")
+elseif superseded() then
 	clearMark()
 	print("[S10-8c] another run holds the claim; it restores ownership at its own end")
 else
@@ -2079,7 +2124,12 @@ end
    `after SetNetworkOwnershipAuto: owner Player1, ownership automatic true`.
 
 2. **Client window**, straight after pasting: the label appears. Within the first 6 s click the 3D view
-   **once** (a light attack), then hands off the mouse; do not press W, A, S or D.
+   **once** (a light attack), then hands off the mouse and **stay in the Client window**; do not press W, A, S or
+   D. Read these steps before pasting, not after. Leaving the window and coming back needs another click, and a
+   click on the 3D view is a second light attack: in the 2026-12-19 run it landed 0.36 s before cue 1, so the
+   first press found the fighter Attacking. If you did leave, re-focus by clicking the window's title bar, not the
+   3D view (untested: if no `Q pressed` line appears for a cue, the window did not have keyboard focus). A Q whose
+   client line shows a combat state other than `Idle` is not a valid sample.
 3. Press **Q once** at each of the four cues ("PRESS Q ONCE NOW"), not at any other time. The first cue comes
    8 s after the switch, then every 4 s. After the label says "finished" you are done.
 
@@ -2089,10 +2139,53 @@ while Player1 does own the character, clear the claim: `workspace:SetAttribute("
 `game.Players:GetPlayers()[1].Character.HumanoidRootPart:SetNetworkOwnershipAuto()`; respawning the character
 (the S10-8b cleanup script) also resets it.
 
+**Clean restart (when the state check is bad, a window is gone, or the session is more than about an hour old).**
+
+1. Press Stop (Test > Stop) so both windows close and Studio is back in Edit mode.
+2. Rojo must be serving this checkout (its terminal shows `Rojo server listening`, port 34872) and the Rojo plugin must show connected in the Edit window; reconnect it there if not.
+3. Test > Clients and Servers: **1 Player**, **Start**. Wait until both windows have loaded and the Server Output shows no red lines.
+4. Server window: S10-8b step 1 (server recorder v2). Client window: S10-8b step 2 (client recorder v2). Wait for both `running for 900 s` lines.
+5. Server window: S10-8b step 3 (scheduled teleport). Do not click and do not press Q. Wait for `[S10-8] teleported at ... floors named S10-8 floor: 1` (about 25 s), then 5 s more. Ignore the "GO" label: it belongs to S10-8b.
+6. Run the state check again; it must show the good state. Then continue with step 1 of the run.
+
 What to read: the server lines should say `owner server` for each dash made while the server owned the
 character; the client lines should show `ReceiveAge` above 0.00 (expected, but not proof of ownership: the server recorder's `owner` at each constraint's creation is the record); compare `moved ... by its end` and `1 s later`
 on both sides with the client-owned runs (about 11 studs, server movement seen 0.3 to 0.4 s late). Nothing is
 judged here.
+
+**S10-8c result (run 2026-12-19; developer-reported and cross-read against Studio's own Output log of both windows; the agent ran nothing in Studio).**
+
+Ownership: before, `owner Player1, ownership automatic true`; after `SetNetworkOwner(nil)`, `owner server,
+ownership automatic false`; about 26 s later, after `SetNetworkOwnershipAuto()`, `owner Player1, ownership
+automatic true`. Restoration: pass. Four Q presses; three made a dash and one did not (cue 1, below).
+
+| Cue | Q, s after the owner switch | Constraint made, s | Life, s | Server saw movement after the constraint, s | Server moved: end / 1 s later | Client constraint arrived, s | Client ReceiveAge | Client saw movement after arrival, s | Client moved: end / 1 s later |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 9.220 (client CombatState Attacking) | none | | | | | | | |
+| 2 | 12.705 | 12.767 | 0.223 | 0.048 | 12.9 / 12.9 | 12.896 | 0.14 | 0.378 | 0.2 / 12.9 |
+| 3 | 16.768 | 16.809 | 0.257 | 0.003 | 13.0 / 13.0 | 16.842 | 0.12 | 0.376 | 0.1 / 13.0 |
+| 4 | 20.752 | 20.794 | 0.241 | 0.001 | 12.6 / 12.6 | 20.829 | 0.11 | 0.321 | 0.3 / 12.6 |
+
+- All three dashes: owner `server` at creation; client constraint enabled at arrival (+0.000 s); target and client
+  peak 67; humanoid Running on Plastic; floor present on the client; root unanchored; client and server final
+  distances equal. Zero-movement failures: 0. Distances 12.6 to 13.0 (mean 12.83), inside the Temporary 11 to 17
+  window; nothing is judged against a threshold here.
+- The late view reversed: the server saw the movement 0.001 to 0.048 s after the constraint (client-owned runs:
+  0.13 to 0.93 s), and the client saw it 0.32 to 0.38 s after arrival, with ReceiveAge 0.11 to 0.14 and 0.1 to 0.3
+  studs moved by the constraint's end. Three samples support the replication-delay explanation; they do not prove it.
+- The distances are above the client-owned fixture-floor runs and above the 12.3 figure of the single-axis model
+  (DASH_INVESTIGATION.md, section 2.3). The aim was not recorded in this run. The calibration is unchanged.
+- Not established: the cause of the S10-1 zero-movement failure (undetermined), behavior at real latency, behavior
+  with a second player.
+
+Cue 1: the client recorder logged combat state `Attacking` at the press and the server made no constraint. The
+request log was not running in this run, so the server's decision on that press was not recorded. Studio's client
+log shows the Client window became active at 21:32:08.58 (log clock, UTC), 0.36 s before that Q, after an earlier
+activation at 21:32:02.64 and a deactivation at 21:32:03.83. The first light-attack stage is Attacking for 0.25 s
+(0.10 startup plus 0.15 active, `LightCombo`), so the likely cause is the click that re-focused the window just
+before the cue: it was a light attack. This is inferred from window-activation times; clicks are not logged. The
+press is excluded from every physics figure above, and nothing else about combat gating is concluded from it. The
+focus instructions in step 2 above were changed for this; the S10-8c script is unchanged.
 
 **S10-8d. First dash after a respawn (S10-8 part D, scripted, about 3 min).**
 
@@ -2380,7 +2473,7 @@ else
 end
 ```
 
-5. **Client window**: after pasting, click the 3D view **once** during the 8 s countdown, then hands off. When the label
+5. **Client window**: after pasting, click the 3D view **once** during the 8 s countdown, then hands off and stay in the Client window (a second click on the 3D view is a second light attack). When the label
    says **PRESS Q ONCE NOW**, press **Q once** and nothing else (no W, A, S, D, no click). If it makes no dash, do
    not press again: the second press would hide the first one's result. A key or click before the cue makes the run
    inconclusive (it is printed that way), not wrong: run it again.
@@ -2406,7 +2499,23 @@ window (only while it runs; the guard stops it leaving a claim behind after it f
 notices at once, but keeps the claim (new runs are refused) until an outstanding respawn call has returned, a few
 seconds, and then clears it itself. A claim left by a script that died: `workspace:SetAttribute("S10_8dRun", nil)`.
 
-**S10-8e (optional). S10-1's own sequence under the recorders (S10-8 part E, scripted, about 2 min, no key presses).**
+**S10-8d result (run 2026-12-19; developer-reported and cross-read against Studio's own Output log of both windows; the agent ran nothing in Studio).**
+
+Recorders and request log pasted fresh; one run, no repeat needed. The click during the countdown printed
+`[S10-8 request] Executed (no mark), CombatState now Attacking` before the counting began (expected, harmless).
+
+| Side | What was seen |
+|---|---|
+| Server, new character | seen +1.254 s, CombatState `Idle` published +1.254 s, standing (server view) +2.104 s after the respawn call; health 100 |
+| Server, the press | request `Executed` 1.063 s after the cue (CombatState `Dashing`, humanoid Running); constraint made +3.167 s after the respawn call, lived 0.251 s, owner `Player1`, movement seen 0.334 s after the constraint, peak 67; 0.5 studs moved when the constraint ended, 11.4 studs 1 s later; cleaned up: true; 0 further requests |
+| Client | Q at +3.137 s, game-processed false, combat state `Idle`, humanoid Running; constraint arrived +3.200 s, lived 0.251 s, enabled +0.000 s, target and peak 67, Running on Plastic, ReceiveAge 0.00, unanchored; movement 0.002 s after arrival; 11.4 studs at the end and 1 s later |
+
+The first real Q on a fresh character was accepted and moved the character 11.4 studs; client and server agree on the
+distance. The server saw the movement late (0.334 s, and 0.5 studs when the constraint ended), as with every
+client-owned run. 11.4 is at the lower end of the Temporary 11 to 17 window; nothing is judged against it here. One
+dash: this says nothing about the long-move path (S10-8e).
+
+**S10-8e (run 2026-12-19; result below). S10-1's own sequence under the recorders (S10-8 part E, scripted, about 2 min, no key presses).**
 
 Why: the one run that made a dash that did not move was S10-1, which starts every dash from the server with
 `CombatDebug` right after a long move, not from a real **Q** press. S10-8b made the same long move and pressed **Q**
@@ -2416,7 +2525,10 @@ move is seen from the client: whether the constraint arrived, in which humanoid 
 It changes no game code. If all five dashes move, the zero-movement failure is not reproduced by this path either, and
 the cause is still unexplained: it stays an open, unreproduced observation.
 
-Setup: the server recorder v2 and the client recorder v2 (S10-8d steps 1 and 2), pasted fresh. The request log is
+Setup: a **fresh Play session**, because only a new one loads the S10-1 failure labels of commit `b9d7220`.
+Stop (Test > Stop), check that Rojo is serving this checkout and the plugin is connected, then Test > Clients and
+Servers: **1 Player**, Start. Then the server recorder v2 and the client recorder v2 (S10-8d steps 1 and 2), pasted
+fresh; the S10-8b teleport is not needed, the script makes its own floor. The request log is
 not needed: `CombatDebug` calls the dash directly and does not go through the request pipeline. Then in the
 **Server window**:
 
@@ -2563,6 +2675,50 @@ Cleanup: in the Server window, the S10-8b cleanup script removes the floor and r
 `if workspace:GetAttribute("S10_8eRun") ~= nil then workspace:SetAttribute("S10_8eRun", "stop") end` (it notices at
 once, keeps the claim until an outstanding respawn call has returned, then clears it; the guard stops a late stop
 leaving a claim behind). A claim left by a script that died: `workspace:SetAttribute("S10_8eRun", nil)`.
+
+**E2. The real harness S10-1 under the same recorders (the original execution path).** The script above copies the
+harness's sequence; this runs the harness's own code. After `[S10-8e] finished`, first remove E1's floor in the Server
+window (the harness builds its own floor in the same place, and in the 2026-12-19 run E1's was still there). Do not use
+the S10-8b cleanup script for this: it also stops the server recorder and respawns the character.
+
+```lua
+for _, child in workspace:GetChildren() do
+	if child.Name == "S10-8 floor" then child:Destroy() end
+end
+```
+
+Then, with both recorders still running (they last 900 s), in the Server window:
+
+```lua
+print(game.ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S10-1" }, verbose = true }))
+```
+
+The id prefix `S10-1` selects S10-1 only (five dashes, about 20 s) and then the RESTORE test: prefixes match at an id
+boundary (`Report.matches`), so S10-1v (twelve dashes) needs `only = { "S10-1v" }`. The harness
+prints its own labelled line per case (`OK`, `REFUSED`, `ACCEPTED, NO CONSTRAINT SEEN`, `CONSTRAINT, NO MOVEMENT SEEN BY
+THE SERVER`, `TOO SHORT`, ...) and the recorders print one line per dash on each side. The harness's floor is an
+unnamed part, so the client recorder's `floor present here` reads `false` in E2: ignore that flag; humanoid state,
+`ReceiveAge`, anchored and the movement figures stay valid. Send the `[selftest]` lines and the recorder lines of both
+windows. Do not press anything while it runs.
+
+**S10-8e result (run 2026-12-19; developer-reported and cross-read against the Output in Studio's own log; the agent ran nothing in Studio).**
+
+Run mode: the output is in the log of Studio's main window (a `PlayClient` and a `PlayServer` data model in that one
+process), not in the two-window Clients and Servers pair of S10-8b to S10-8d. **Neither recorder was pasted, so Part E
+has no client-side measurement: every figure below is the server's view.**
+
+| Part | What was run | Result |
+|---|---|---|
+| E1 | the replay script, five aims through `CombatDebug` | every call returned `true` within 0.001 s; the standing gate passed 0.72 to 0.82 s after each `PivotTo`; the server saw the character move **11.4, 12.5, 12.4, 11.4, 11.4 studs** (mean 11.8) in the 3 s after each call; no case inconclusive |
+| E2 | the harness's own S10-1 (`only = { "S10-1" }`, the `b9d7220` failure labels present) | 6 of 7 checks passed. Aim -Z **`TOO SHORT`**, 10.0 studs (window 11 to 17; sideways 0.0, Dashing 0.26 s, peak 67); aim +X 11.1, non-unit aim 12.6, small aim 11.3, no aim 11.6, all `OK`; no project or other error line; RESTORE 3 of 3. Summary: `SELFTEST FAIL: 9 passed, 1 failed, 0 skipped, 0 inconclusive (10 checks in 2 tests) [only: S10-1]` |
+
+Limits of Part E, recorded with the result:
+1. No recorder ran, so nothing says what the client saw (constraint arrival, humanoid state, floor, anchored); H1.2 and H1.6 stay untested.
+2. S10-1v did not run: the handover said the prefix would select it, which was wrong (the rule is in `Report.matches`).
+3. E1's floor was still in place during E2 (same place and size as the harness's own), so E2 was not a clean fixture; no effect was seen and none can be excluded.
+4. This is not a clean self-test: the verdict is `FAIL`. The one failure is a distance below the Temporary window, not a movement failure.
+5. Ten of ten dashes moved, but the original zero-movement failure is neither reproduced nor explained, and nothing here
+   says it is fixed (DASH_INVESTIGATION.md, section 0).
 
 **S10-7. Not observable in Studio.** That a dash cannot be used to leave the map or cross a wall by an
 exploiting client (the sweep and the end check are server-side; a general anti-exploit review is later work),

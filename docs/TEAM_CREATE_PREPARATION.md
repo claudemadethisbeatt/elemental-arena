@@ -13,7 +13,7 @@ Roblox is a human action. No experience, universe or place ID is written in the 
 | 1 | The code to be tested is on `main`, or on one named branch both developers agreed on | `git log -1` on the branch; the combat stack merge is authorized and done, or the developers choose a branch for the session on purpose | Developer 1 |
 | 2 | `lune run check` and `lune run build` pass on that commit | run both | Developer 1 |
 | 3 | A backup copy of the development place exists outside the repository | a `.rbxl` file in a private folder, never committed (the ignore rule covers it) | Developer 1 |
-| 4 | Developer 2's art and arena work is in a state they want shared | Developer 2 says so; their PRs #2 and #12 to #16 are documents and art only, and #18 adds client HUD code and a test (checked at their heads) | Developer 2 |
+| 4 | Developer 2's art and arena work is in a state they want shared | Developer 2 says so; their PRs #2 and #12 to #16 are documents and art only, and #18 adds client HUD code and a test (checked at their heads: #15 `9d80dac`, #18 `c6a8517`) | Developer 2 |
 | 5 | The place is private to the two developers | Studio's Team Create permission panel | Developer 1 |
 | 6 | Both have `rokit install` done on the same pinned versions | `rojo --version` equal on both | both |
 | 7 | One person is named as the only one who runs Rojo for the session | agree out loud | both |
@@ -59,6 +59,30 @@ verification.
    human action; availability is not verified here). The backup from precondition 3 is the second line.
 3. The repository is not touched by any of this. Code is never fixed in Studio; fix it in git and sync again.
 
-## 6. Not done
+## 6. Joint playtest plan (2026-12-19, Proposed)
+
+**Code under test.** After the batch merge, `main`. Until then `go/selftest` (it holds every combat commit), and only if
+both developers name that branch in precondition 1. The harness is not run in the shared place (section 2).
+
+**What Developer 2 reports** (developer-reported, through chat; not verified in Studio by an agent; the line-by-line check
+against the repository is [DEV2_COMPATIBILITY.md](DEV2_COMPATIBILITY.md) section 7, and the Block 3 arena, kit and VFX work
+is not in a pushed branch): arena Config A (160 by 160 baseline, 24 colliders; Developer 2 says 54 parts, the repository's
+layout says 53; Config B reversible), the modular kit passing 10 of 10 prefab audits, eight VFX gallery cells, the HUD
+(PR #18, draft at `c6a8517`; 77 of 77 Lune tests, confirmed by the agent) passing their Studio regression, a mobile
+relocation check, a VFX stress peak of about 67 to 68 ms and no leaked parts or emitters. Pending on their side: physical
+traversal, camera and multiplayer. Blocked: animations and the arena export. So the first session has no animations, and
+the arena enters the shared place only by a human with the export procedure.
+
+**Before the session:** the decision DC-1, the regression of RETURN_CHECKLIST Part 2 steps 1 to 5 reported or waived, the
+merge authorization (or the branch agreement), and sections 1 and 4 above.
+
+| Minutes | What |
+|---|---|
+| 0 to 10 | Preconditions (section 1) and the first-session checks (section 4). |
+| 10 to 40 | The two-player gameplay session, [PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md) section 1: light combo, dash, block, hit registration, the HUD if it is wired. Notes go to T1.10. |
+| 40 to 50 | What only two people can judge: how the dash distance feels (DC-1), the input delay on the real connection (derived at about one round trip, never measured), the arena floors. **Watch for the one unexplained failure:** an accepted dash that does not move the character. Write down the time, the floor, whether the other player saw it move, and the Output lines of both windows. |
+| 50 to 60 | Findings and decisions in T1.10 notes. No script is edited in Studio. |
+
+## 7. Not done
 
 No Roblox action of any kind was taken by an agent. This file records a plan only.

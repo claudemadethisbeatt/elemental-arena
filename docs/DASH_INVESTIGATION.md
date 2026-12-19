@@ -12,6 +12,30 @@ Status vocabulary used for every hypothesis: **Supported** (evidence agrees and 
 **Contradicted** (evidence disagrees), **Untested** (no measurement bears on it), **Partly** (some evidence,
 confounded or too small). One run is never called proof.
 
+## 0. Closing summary (Parts A to E, 2026-12-19)
+
+The exploratory physics investigation is **closed** on Developer 1's instruction of 2026-12-19. It reopens only if a
+material gameplay defect reproduces. Everything under "Proposed" is the agent's recommendation, not a decision.
+
+**Confirmed** (observed repeatedly; client and server agree where both were recorded)
+- An accepted dash moves the character: 15 of 15 real-key dashes (Part A 6, S10-8b 5, S10-8c 3, S10-8d 1), 10 of 10 through `CombatDebug` (E1 5, E2 5), and 12 of 12 in S10-1v.
+- The delivered distance is below the nominal 14. The 22 client-owned dashes listed one by one (Part A, S10-8b, S10-8d, E1, E2): mean 11.6, range 10.0 to 12.6, three below 11 (10.0, 10.4, 10.9). The model's 12.3 at best fits the spawn-ground figure (12.1).
+- The server sees client-owned movement late (0.03 to 0.93 s) and had seen 0 to 1.6 studs when the constraint ended; under server ownership (S10-8c) it saw movement within 0.05 s.
+- The first real Q after a respawn works (S10-8d, one dash).
+- S10-1 as written cannot be a stable gate: its lower bound of 11 sits inside the spread. Each of its last three runs had a case under 11 (10.7, 10.4, 10.0).
+
+**Not established**
+- The cause of the original zero movement (two of five dashes in one S10-1 run). 37 dashes since all moved (S10-1v 12, real Q 15, E1 and E2 10), so it is not a standing property of the current code, but the condition that produced it is unknown and nothing shows it is gone. Not fixed, not explained. What the client saw in those two dashes was never recorded.
+- Part E gave no client-side data (no recorders): H1.2 and H1.6 are untested.
+- The distance on the arena's real floor materials, under real latency, and how it feels: the joint playtest.
+- Server ownership gives about 1.2 studs more and an immediate server view, but it adds an ownership lifecycle to every player's character and was measured in three dashes.
+
+**Proposed decision DC-1 (needs both developers)**
+1. Keep the mechanism and automatic network ownership. No evidence shows a defect in the implementation (option C), and S10-8c's gain does not reach 14.
+2. Change no dash constant before the joint playtest. `Dash.distance` stays 14 as the **planned** distance (the wall sweep uses it); the **delivered** distance is about 12.
+3. Re-center the Temporary S10-1 window, do not widen it: 9 to 15 (12 plus or minus 3) instead of 11 to 17 (14 plus or minus 3). The width stays 6 studs; the lower bound drops by 2 and the upper bound drops by 2. All 25 listed dashes (22 client-owned, 3 server-owned) pass; zero movement and any distance over 15 still fail; every other S10-1 criterion is unchanged. This is a threshold change in `src/server/SelfTest/DashChecks.luau` (Studio only). It is **not made**; it follows approval. If approved, the wording "about 14" in S10-5 and `OVERNIGHT_STUDIO_CHECKLIST.md` and PT-05a becomes "planned 14, delivered about 12".
+4. If the playtest says 12 feels short, option A is the next step (raise the plan speed toward 75.7 studs/s by the model in section 2.3). It changes production constants, so it needs S10-2 to S10-5, a new full harness run and a Codex review first.
+
 ## 1. Evidence ledger (nothing removed, nothing reinterpreted)
 
 | Run | Where | Trigger | Dashes | What was measured | Result |
@@ -22,6 +46,10 @@ confounded or too small). One run is never called proof.
 | S10-8 part A | spawn ground | real Q key | 6 clean | client and server side by side | along 12.3, 11.9, 12.3, 12.2, 12.2, 11.7 (mean 12.1), client = server. The constraint reached the client 31 to 33 ms after the server made it; the client moved 1 ms later; the server first saw movement 0.414 to 0.932 s after the constraint was made. At the end of the constraint the server had seen 0 to 1.6 studs. |
 | S10-8 part B, first attempt | fixture floor | real Q key | settled only | client and server | Valid for settled ground, inconclusive for the first dash after a teleport (the first dash came 19.3 s after the last teleport; the teleport script had run twice). |
 | S10-8b | fixture floor, 0.58 to 20.6 s after a teleport | real Q key | 5 accepted | client and server, scheduled teleport | The character moved in all five. Server distances 11.3, 10.4, 11.1, 11.3, 10.9 (mean 11.0). Client movement began 1 to 2 ms after the constraint arrived; the server saw movement 133 to 399 ms after the constraint was made. Floor present on the client, Plastic, Running, unanchored every time; the server reported Player1 as owner every time. |
+| S10-8c | fixture floor, server-owned (`SetNetworkOwner(nil)`, restored afterwards) | real Q key | 3 accepted (4 presses) | client and server | The character moved in all three. Server distances 12.9, 13.0, 12.6 (mean 12.83); the server saw movement 0.001 to 0.048 s after the constraint; the client saw it 0.32 to 0.38 s after arrival (ReceiveAge 0.11 to 0.14). Owner `server` at creation every time; ownership restored (`Player1`, automatic). The press at cue 1 found the client's CombatState `Attacking` (a re-focus click, inferred from window-activation times) and made no constraint; excluded. |
+| S10-8d | spawn ground, first dash after a respawn | real Q key | 1 accepted | client and server, request log | Moved. Server distance 11.4; server saw movement 0.334 s after the constraint (0.5 studs when the constraint ended); client movement 0.002 s after arrival, ReceiveAge 0.00; request `Executed`, 0 further requests; owner `Player1`. |
+| S10-8e E1 | fixture floor named `S10-8 floor`, 0.7 to 0.8 s after a `PivotTo` | `CombatDebug dash`, S10-1's five aims | 5 | server view only (no recorders, one window) | All returned true and moved: 11.4, 12.5, 12.4, 11.4, 11.4 (mean 11.8). |
+| S10-8e E2 | harness floor, E1's floor still present | harness S10-1 (`only = { "S10-1" }`) | 5 | server view only | -Z 10.0 `TOO SHORT`; +X 11.1; non-unit 12.6; small aim 11.3; no aim 11.6; 6 of 7 checks, `SELFTEST FAIL: 9 passed, 1 failed`. S10-1v did not run (the filter does not select it). |
 
 Four further Q presses in S10-8b made no constraint (0.951 s Recovering, 1.920 s and 2.052 s Dashing, 2.184 s
 Recovering, as the client saw the state). The server's reason was not recorded.
@@ -37,16 +65,17 @@ and is worth recording per dash next time.
 
 | Hypothesis | Status | Evidence |
 |---|---|---|
-| H1.1 A dash started by a real Q press moves the character. | Supported for 11 of 11 | Part A 6/6, S10-8b 5/5, client and server agree. Two runs, one machine, one player: not a proof. |
+| H1.1 A dash started by a real Q press moves the character. | Supported for 15 of 15 | Part A 6/6, S10-8b 5/5 and S10-8d 1/1 (client-owned), S10-8c 3/3 (server-owned); client and server agree. Four runs, one machine, one player: not a proof. |
 | H1.2 The two S10-1 zero-movement dashes did not move on the client either. | Untested | S10-1 had no client recorder. The server saw nothing within its 1.6 s window; that cannot tell "did not move" from "moved and was not seen". |
-| H1.3 The server saw the movement too late for S10-1's 1.6 s window. | Weakened, not excluded | The server's observed delay was 0.41 to 0.93 s in part A (real Q, spawn ground) and 0.13 to 0.40 s in S10-8b (real Q 0.58 s after a server `PivotTo`); with the 0.25 s of dash both are inside 1.6 s. What was not measured is the delay for a dash started by `CombatDebug`, as S10-1 does. |
-| H1.4 A teleport shortly before the dash causes the zero movement (streaming pause). | Not reproduced | S10-8b: first dash 0.58 s after a long move moved. One run, other trigger path. Neither confirmed nor disproved. |
-| H1.5 The server-invoked path (`CombatDebug`) behaves differently from a real Q press. | Untested | S10-8e replays exactly that path under the client recorder. |
-| H1.6 S10-1's standing gate passed on server-side state that was stale after the server `PivotTo` of a client-owned character. | Untested | The gate reads the server's replicated view of the Humanoid, which the client owns. S10-8e's client recorder reports the client's humanoid state and floor at the moment the constraint arrives. |
-| H1.7 The first dash after a respawn differs from later ones. | Untested | S10-8d. |
+| H1.3 The server saw the movement too late for S10-1's 1.6 s window. | Weakened, not excluded | The server's observed delay was 0.41 to 0.93 s in part A (real Q, spawn ground) and 0.13 to 0.40 s in S10-8b (real Q 0.58 s after a server `PivotTo`); with the 0.25 s of dash both are inside 1.6 s. For a dash started by `CombatDebug`, as S10-1 does, S10-1v saw the movement 0.03 to 0.36 s after the request; the E1 and E2 figures were not recorded. |
+| H1.4 A teleport shortly before the dash causes the zero movement (streaming pause). | Not reproduced | The first dash after a long move moved in S10-8b (real Q, 0.58 s after the `PivotTo`) and in E1 (`CombatDebug`, 0.82 s after it); E2's first case is the same sequence. Neither confirmed nor disproved. |
+| H1.5 The server-invoked path (`CombatDebug`) behaves differently from a real Q press. | Not supported (10 dashes) | E1 5 of 5 and E2 5 of 5 moved through `CombatDebug`, as the server saw it. No client recorder ran, so the client's view of those dashes is unknown. |
+| H1.6 S10-1's standing gate passed on server-side state that was stale after the server `PivotTo` of a client-owned character. | Untested | The gate reads the server's replicated view of the Humanoid, which the client owns. Part E ran without the client recorder; the gate passed 0.72 to 0.82 s after each `PivotTo` and every dash moved, which says nothing about whether the gate's state was stale. |
+| H1.7 The first dash after a respawn differs from later ones. | Not supported (1 sample) | S10-8d: the first Q on a fresh character was accepted and moved 11.4 studs; client and server agree. One dash. |
 
-Cause of the S10-1 zero-movement failure: **undetermined**. It is not reproduced by any run since. Do not call it
-fixed.
+Cause of the S10-1 zero-movement failure: **undetermined**. It is not reproduced by any run since: 37 dashes moved
+(S10-1v 12, real Q 15, E1 and E2 10). That makes it condition-dependent, not a standing property of the code, but the
+condition is unknown. Do not call it fixed.
 
 ### 2.2 Replication and observation delay
 
@@ -55,7 +84,7 @@ fixed.
 | H2.1 The constraint reaches the owner within about 32 ms of its creation. | Supported for part A | 6 of 6 (31 to 33 ms, server creation to client arrival). Not recorded the same way for S10-8b. |
 | H2.2 Client movement starts within about 2 ms of arrival. | Supported for part A | 6 of 6. |
 | H2.3 The server sees client-owned movement late (0.03 to 0.93 s). | Supported | S10-1v 0.03 to 0.36 s, S10-8b 0.13 to 0.40 s, part A 0.41 to 0.93 s. The spread itself is unexplained. |
-| H2.4 The lateness is a client-ownership effect and disappears under server-owned physics. | Untested | S10-8c. |
+| H2.4 The lateness is a client-ownership effect and disappears under server-owned physics. | Supported (3 samples) | S10-8c: the server saw movement 0.001 to 0.048 s after the constraint under server ownership (0.13 to 0.93 s under client ownership); the delay moved to the client (0.32 to 0.38 s after arrival, ReceiveAge 0.11 to 0.14). It says nothing yet about the S10-1 zero movement. |
 | H2.5 The server's end-of-dash check runs before the movement is visible to it. | Supported | S10-1v: 0.5 to 1.2 studs seen at the end; part A: 0 to 1.6 studs seen against 11.7 to 12.3 final. The documented shortcut "one check at the end, the owner may still be simulating" (ARCHITECTURE) is now measured: for client-owned characters in Studio the overshoot correction sees an early position. |
 
 ### 2.3 Distance calibration (nominal 14 studs)
@@ -72,13 +101,16 @@ almost exactly. Friction and the Humanoid's own braking push the real figure low
 | Part A | spawn | 12.1 | 11.7 to 12.3 | 0.2 |
 | S10-1v | fixture, Plastic | 11.4 | 10.5 to 11.8 | 0.9 |
 | S10-8b | fixture, Plastic | 11.0 | 10.4 to 11.3 | 1.3 |
+| S10-8c (server-owned) | fixture, Plastic | 12.8 | 12.6 to 13.0 | 0.5 above the model |
+| S10-8e E1 (`CombatDebug`) | fixture, Plastic | 11.8 | 11.4 to 12.5 | 0.5 |
+| S10-8e E2 (harness S10-1) | harness floor, Plastic | 11.3 | 10.0 to 12.6 | 1.0 |
 
 | Hypothesis | Status | Notes |
 |---|---|---|
 | H3.1 The force ramp explains most of the shortfall on the spawn ground. | Supported (model fit) | 12.1 observed against 12.3 modelled. The ramp itself was not measured. |
-| H3.2 The fixture floor loses a further 0.7 to 1.3 studs (friction, material, ground controller). | Partly | Both fixture-floor runs are lower than the spawn run, but they also differ in timing (and S10-1v in trigger: `CombatDebug`, not a real Q). Isolating it needs the same trigger and timing on both floors. |
+| H3.2 The fixture floor loses a further 0.7 to 1.3 studs (friction, material, ground controller). | Partly | The fixture-floor runs (S10-8b, S10-1v, E1, E2) are lower than the spawn run on average, but they also differ in timing (and S10-1v in trigger: `CombatDebug`, not a real Q). Isolating it needs the same trigger and timing on both floors. S10-8c (server-owned, same fixture floor) gave 12.6 to 13.0, which weakens a floor-material explanation for the lower client-owned fixture figures; three samples. |
 | H3.3 The Humanoid's ground controller brakes the character against the constraint. | Untested | Not measured. |
-| H3.4 Server-owned physics changes the distance. | Untested | S10-8c measures it on four dashes. |
+| H3.4 Server-owned physics changes the distance. | Partly (3 samples) | S10-8c: 12.6 to 13.0 (mean 12.83) on the fixture floor, against 10.0 to 12.6 client-owned on the same floor (S10-8b, S10-1v, S10-8d, E1, E2). Above the 12.3 model figure; the aim was not recorded. Three dashes in one session: a direction, not a measurement. |
 | H3.5 The spread (10.4 to 12.3) follows the constraint's life (0.250 to 0.267 s). | Untested | Too few per-dash records; see section 1. |
 | H3.6 The earlier 17.0 came from residual velocity or a character not yet settled. | Untested | One sample, never repeated in the more than 20 dashes recorded since. |
 
@@ -88,7 +120,8 @@ almost exactly. Friction and the Humanoid's own braking push the real figure low
 |---|---|---|
 | H4.1 A press while Dashing or Recovering is refused by `Fighter.canStart`. | Supported by unit tests, consistent with S10-8b | The four extra presses were in those states as the client saw them. The server's counters (`Refused`) were not read in that run. |
 | H4.2 A press 0.55 s after a teleport is accepted. | One observation | S10-8b. |
-| H4.3 The first press after a respawn is accepted. | Untested | S10-8d, with the request log naming the server's decision. |
+| H4.3 The first press after a respawn is accepted. | One observation | S10-8d: request `Executed`, CombatState `Dashing`, constraint made. |
+| H4.4 A press while the fighter is Attacking makes no dash. | One observation, consistent | S10-8c cue 1: client CombatState `Attacking` at the press, no constraint. The server's decision was not recorded (the request log was not running). |
 
 The request log (STUDIO_TEST_PLAN S10-8d step 3) is new evidence: it prints each `Executed`, `Refused`, `Stale`,
 `Throttled`, `Invalid`, `Unhandled` and `NoExecutor` outcome with the combat state, so a press that reached the server
@@ -124,14 +157,13 @@ the movement code is not the place to hide it.
 
 | Experiment | Can establish | Cannot establish |
 |---|---|---|
-| S10-8c, server-owned physics (scripted) | Whether the late server view and the distance depend on client ownership; whether the dash works at all with the server as owner. | The cause of the S10-1 zero movement; anything about client streaming; real latency. Server-owned physics changes who simulates, so a distance difference is information, not a recommendation. |
-| S10-8d, first dash after a respawn | Whether the first Q on a fresh character is accepted, refused (and by which stage) or accepted without movement. | A statistical rate: it is one dash per run. |
-| S10-8e, S10-1's sequence under the client recorder | Whether the server-invoked path reproduces the zero movement, and if it does, what the client saw (constraint arrival, humanoid state, floor presence, anchored). | Anything about the real input path (that is S10-8b and S10-8d). |
+| S10-8c, server-owned physics (scripted; run 2026-12-19, section 1) | Whether the late server view and the distance depend on client ownership; whether the dash works at all with the server as owner. | The cause of the S10-1 zero movement; anything about client streaming; real latency. Server-owned physics changes who simulates, so a distance difference is information, not a recommendation. |
+| S10-8d, first dash after a respawn (run 2026-12-19, section 1) | Whether the first Q on a fresh character is accepted, refused (and by which stage) or accepted without movement. | A statistical rate: it is one dash per run. |
+| S10-8e, S10-1's sequence (run 2026-12-19 without the recorders, section 0 and STUDIO_TEST_PLAN) | Whether the server-invoked path reproduces the zero movement: it did not (10 of 10 moved, server view). | What the client saw; the real input path; the cause of the original failure. |
 
-If S10-8e reproduces the failure, the client recorder says which of "no constraint-arrival line (absence is not proof
-that it never arrived)", "arrived on a character in a non-ground state", "arrived while the floor was not yet present", or "moved on the client and was not
-seen by the server" it is. If it does not, the failure stays an unexplained single observation; two clean replays
-should not be read as disproving it.
+S10-8e did not reproduce the failure and ran without the client recorder, so it cannot say what the client saw. Two
+replays in which every dash moved do not disprove the single earlier observation; the failure stays an unexplained observation to watch
+for in the joint playtest.
 
 ## 4. Calibration options (not selected; the choice is the developers')
 
@@ -176,10 +208,8 @@ Candidate improvements, not done (they change the fixture, not the production co
 
 ## 6. Decisions a human has to make
 
-1. Dash distance: keep 14 and calibrate (A) or accept about 12 (B)? Needs the surface profile of the floors the arena
-   will use.
-2. Whether S10-8e is worth running, or whether the zero-movement observation should stay open and be watched in the
-   joint playtest.
-3. Whether any combat merge waits for the zero-movement question. The evidence so far does not require it for a
-   restricted internal playtest; the independent audit (docs/COMBAT_AUDIT.md) lists the security conditions for
-   anything public.
+1. Dash calibration: approve, change or reject the Proposed DC-1 (section 0).
+2. Whether the unexplained zero-movement observation is only watched in the joint playtest (recommended; nothing here
+   reopens it).
+3. Whether any combat merge waits for the zero-movement question. The evidence does not require it for a restricted
+   internal playtest; the independent audit (docs/COMBAT_AUDIT.md) lists the security conditions for anything public.

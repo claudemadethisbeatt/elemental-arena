@@ -20,7 +20,7 @@ on its own; a live server never loads it) and **Studio only** (it refuses to run
 only the characters of the players in the test server, temporary Parts in the Workspace and the hook itself;
 nothing is saved, published or sent. Players a test does not use are parked far away, anchored, and put back
 when it ends. The scripts in S7 to S11 stay valid as the fallback, and are the way to look closer at anything
-the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: written; Codex reviewed it three times and asked for changes each time (round 1: 10 high, 9 medium; round 2: 6 high, 5 medium, 2 low; round 3: 3 high, 3 medium, 1 low; round 4: 1 high, 1 medium); the fixes of all four rounds are submitted and wait for the next review round (TASKS T1.11), so the review gate is **not passed yet**; **not yet run in Studio**.
+the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: written; Codex reviewed it in five rounds (static reading, it ran the unit tests only): four asked for changes (round 1: 10 high, 9 medium; round 2: 6 high, 5 medium, 2 low; round 3: 3 high, 3 medium, 1 low; round 4: 1 high, 1 medium), and round 5 approved after confirming the last two fixes (TASKS T1.11). Every finding was fixed. **Not yet run in Studio**: its first run is part of the combined verification, and its own defects, if any, will show there.
 
 **Setup.** Rojo connected (S1) and a flat place with 20 studs free around the spawn (an empty baseplate is
 ideal; the dash checks measure distances). Test > Clients and Servers: **3 Players**, Start. Three players

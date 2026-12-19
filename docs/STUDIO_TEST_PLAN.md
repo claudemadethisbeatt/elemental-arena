@@ -252,8 +252,9 @@ a focus-loss step 5; its failure criterion counts only eligible clicks. The chan
 compile-checked only. Record the commit and the script revision a result was produced with.
 
 Result (developer-reported 2026-12-19, `c8ddbb8`, original S8-1 script): **conditional pass**. S8-1 timings,
-S8-1b respawn, S8-2, S8-3, S8-4, S8-5 and the S7-1 and S7-2 regressions matched; the Command Bar and panel
-input, unbound keys, focus loss, clicks while dead and clicks after the S8-3 recovery were not confirmed.
+S8-1b respawn, S8-2, S8-3, S8-4, S8-M and the S7-1 and S7-2 regressions matched; the exact click count,
+Command Bar and panel input, unbound keys, focus loss, clicks while dead, clicks after the S8-3 recovery and
+multiplayer movement replication were not confirmed.
 The evidence and the deviations are in the "Studio verification log" in [TASKS.md](TASKS.md). Only the
 open checks remain, in S8-R after S8-5. The revised S8-1 script has not been run in Studio.
 
@@ -304,6 +305,23 @@ open checks remain, in S8-R after S8-5. The revised S8-1 script has not been run
    never starts an attack (clicks during recovery or cooldown are meant to be ignored); `Attacking` twice
    in a row; an attack from a click on a panel, the window switch or the release in step 5; a timing off
    by more than 0.3 s.
+
+**S8-1b. Death and respawn (supplemental, first run 2026-12-19; continue the S8-1 session).** Keep the S8-1
+watcher running. Context **Server**, paste and run (standalone: do not paste it together with the client
+watcher, which fails in Server context because `LocalPlayer` is nil there):
+```lua
+local player = game.Players:GetPlayers()[1]
+local before = player.Character
+print("killing", player.Name)
+before.Humanoid.Health = 0
+task.wait(0.3)
+print("server sees", before:GetAttribute("CombatState"), before:GetAttribute("CombatHealth"))
+repeat task.wait(0.25) until player.Character ~= before and player.Character and player.Character:GetAttribute("CombatState") == "Idle"
+print("respawned", player.Character:GetAttribute("CombatState"), player.Character:GetAttribute("CombatHealth"))
+```
+Expected: `server sees Dead 0`, a client `state Dead` line, `respawned Idle 100`, no `Attacking` while dead, and,
+after switching back to Client and clicking once, one normal cycle on the new character. Clicks while dead
+are checked precisely in S8-R3.
 
 **S8-2. Sequence rules (Play, fresh).**
 
@@ -364,18 +382,47 @@ The server now remembers 1003. Your real client counter is still at 1, as if the
 3. Why: both are `Dash` requests, which have no executor until T1.4; every request is new to the
    sequence gate because the numbers rise (1, 3, 11 to 60).
 
+**S8-M. Two players (supplemental, first run 2026-12-19; not the plan's S8-5).** Test > Clients and Servers:
+2 players, Start. Context **Server** (the server window), paste and run:
+```lua
+local t0
+local function watch(p)
+	local function hook(c)
+		c:GetAttributeChangedSignal("CombatState"):Connect(function()
+			t0 = t0 or os.clock()
+			print(string.format("%-8s %-10s +%.2fs", p.Name, tostring(c:GetAttribute("CombatState")), os.clock() - t0))
+		end)
+	end
+	if p.Character then
+		hook(p.Character)
+	end
+	p.CharacterAdded:Connect(hook)
+end
+for _, p in game.Players:GetPlayers() do
+	watch(p)
+end
+game.Players.PlayerAdded:Connect(watch)
+print("watching all players; click once in one client window, wait 2 s, then once in the other")
+```
+Click once in one client window's 3D view (if nothing prints, the first click only focused the window), wait
+2 s, then once in the other; then click in both within about 0.3 s of each other. Expected: only the clicking
+player's name prints `Attacking`, `Recovering` (about 0.30 s later) and `Idle` (about 0.40 s after that);
+overlapping clicks give two independent cycles; the S8-R reader (Server context) shows `Executed` equal to the
+attacks seen, `Stale 0`. Then run S7-2 in the same session. A refused extra click raises `Refused` only.
+
 **S8-5. Not observable in Studio.** Removal of the sequence state when a player leaves (code review:
 `Actions.start` connects `PlayerRemoving`). A gamepad binding (no gamepad binding is shipped).
 
 **S8-R. Remaining checks after the first S8 run (about 10 minutes).** They cover what the first run did
 not confirm: exact click counts, panel and key input, clicks while dead, focus loss and clicks after the
-lockout. Nothing here repeats S8-2 to S8-5. Not run yet.
+lockout. R5 repeats the first part of S8-2 only to reach a known baseline. Not run yet.
 
 Use one fresh **Play** for R1 to R4. Paste each script whole, and do not retype them.
 
 1. Context **Client**: paste and run the S8-1 watcher script (the current revision above).
-2. Context **Client**: paste and run the click counter. It prints every left click that reaches the game
-   (clicks on Studio's own panels never reach it, which is expected):
+2. Context **Client**: paste and run the click counter. It prints every left click that reaches the game,
+   including clicks the game's own UI already used (`gameProcessed=true`); clicks on Studio's own panels
+   never reach the game, which is expected:
    ```lua
    local UserInputService = game:GetService("UserInputService")
    local clicks = 0
@@ -387,7 +434,8 @@ Use one fresh **Play** for R1 to R4. Paste each script whole, and do not retype 
    end)
    print("counting left clicks in the game view")
    ```
-3. Context **Server**: this reader prints the counters. Run it whenever a step says "reader":
+3. Context **Server**: this reader prints the counters. Run it whenever a step says "reader", about 2 s after
+   the last click so the requests have arrived:
    ```lua
    local r = game.ReplicatedStorage.Remotes.ActionRequest
    for _, k in { "Accepted", "Invalid", "Throttled", "Unhandled", "Executed", "Refused", "Stale", "NoExecutor" } do
@@ -395,15 +443,20 @@ Use one fresh **Play** for R1 to R4. Paste each script whole, and do not retype 
    end
    ```
 
+Only a `click` line with `gameProcessed=false` sends a request. Use the number of such lines, not the number
+of clicks you meant to make, and write down the reader's values after each step; every "higher" below is
+relative to the previous reader.
+
 **R1. Panels and keys.** Click the Command Bar, the Explorer and Properties panels, and type in the Command
-Bar. In the 3D view press Q, E, F, 1, 2, 3, 4 and Shift, and right-click and middle-click. Run the reader.
-Expected: no `click` line and no `state` line at all, and every counter 0 (nothing was sent).
+Bar. In the 3D view press Q, E, F, 1, 2, 3, 4 and Shift, and right-click and middle-click (do not left-click
+in the 3D view). Run the reader. Expected: no `state` line; no `click` line with `gameProcessed=false`; every
+counter 0 (nothing was sent).
 
 **R2. Exact click count.** Click the left mouse button 8 times in the 3D view as fast as you can (about 3 s).
-Run the reader. Expected: 8 `click` lines with `gameProcessed=false`; fewer `Attacking` lines than clicks,
-at least 0.65 s apart; `Executed` equals the number of `Attacking` lines; `Executed + Refused` equals 8;
-`Stale` 0. (Each click sends one request, and 8 is inside the rate limit's burst of 10.) Write down
-`Executed` and `Refused`.
+Wait 2 s and run the reader. Expected: 8 `click` lines with `gameProcessed=false` (if there are not 8, use the
+number you got); fewer `Attacking` lines than clicks, at least 0.65 s apart; `Executed` equals the number of
+`Attacking` lines; `Executed + Refused` equals the number of `click` lines; `Accepted` equals that number;
+`Stale` 0. (Each such click sends one request, and 8 is inside the rate limit's burst of 10.)
 
 **R3. Clicks while dead.** Context **Server**:
 ```lua
@@ -411,21 +464,21 @@ local player = game.Players:GetPlayers()[1]
 player.Character.Humanoid.Health = 0
 print("killed", player.Name)
 ```
-Immediately click 3 times in the 3D view (the respawn takes a few seconds; if an attack starts, the
-character had already respawned, so repeat R3). After the respawn, run the reader.
-Expected: 3 more `click` lines, no `Attacking` line between `Dead` and the respawn, `Executed` unchanged
-from R2, and `Refused` 3 higher than after R2 (the client sends every unprocessed press, and the server's
-fighter refuses it while dead).
+Immediately click 3 times in the 3D view (the respawn takes a few seconds). If an attack starts, the
+character had already respawned: take a fresh reader value and repeat R3. After the respawn, run the
+reader. Expected: 3 more `click` lines with `gameProcessed=false`, no `Attacking` line between `Dead` and the
+respawn, `Executed` unchanged from R2, and `Refused` and `Accepted` each 3 higher than after R2 (the client
+sends every unprocessed press, and the server's fighter refuses it while dead).
 
 **R4. Focus loss.** Do step 5 of S8-1 (hold the button, Alt+Tab away, release, return, wait 2 s, click once).
 Run the reader. Expected: a `click` line for the held press and one for the click after returning, none
-from the window switch or the release; exactly two new attacks (`Executed` 2 higher than after R3), no
-other change.
+from the window switch or the release; `Executed` and `Accepted` each 2 higher than after R3; `Refused`
+unchanged; every other counter unchanged.
 
-**R5. Clicks after the lockout (fresh Play, context Client).** Paste and run the S8-2 script and do not
-click. Wait 35 s after its last line. Then click once, wait 1 s, click again, wait 1 s, click a third time.
-Run the reader. Expected: `Executed 5`, `Refused 1`, `Stale 2`, `NoExecutor 1` (the S8-2 end state `2/1/2/1`
-plus three executed clicks).
+**R5. Clicks after the lockout (fresh Play).** Context **Client**: paste and run the S8-2 script and do not
+click. Wait 35 s after its last line. Then click once, wait 1 s, click again, wait 1 s, click a third time,
+and wait 2 s. Switch to Context **Server** and run the reader. Expected: `Executed 5`, `Refused 1`, `Stale 2`,
+`NoExecutor 1` (the S8-2 end state `2/1/2/1` plus three executed clicks).
 
 Report each step's printed lines, the number of clicks you made, and any red text. Pass criteria are the
 "Expected" lines; a number that differs is a failure to be reported, not rounded.

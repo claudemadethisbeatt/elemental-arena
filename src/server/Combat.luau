@@ -216,17 +216,16 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 		if victim then
 			local damage, stun = stage.damage, stage.stunSeconds
 			local victimRoot = rootOf(victim)
-			if
-				victimRoot
-				and BlockRules.blocks(
+			if victimRoot then
+				damage, stun = BlockRules.resolve(
 					victim.slot.fighter.state,
 					toVec(victimRoot.Position),
 					toVec(victimRoot.CFrame.LookVector),
 					toVec(origin),
-					BlockConfig
+					BlockConfig,
+					damage,
+					stun
 				)
-			then
-				damage, stun = BlockRules.mitigate(BlockConfig, damage, stun)
 			end
 			hurt(victim, damage, stun, event.at)
 		end
@@ -415,10 +414,7 @@ function Combat.blockStart(player: Player): boolean
 	end
 	local now = os.clock()
 	sync(now)
-	local raised = Fighter.start(entry.slot.fighter, BlockRules.spec(BlockConfig), now)
-	if raised then
-		LightCombo.interrupt(entry.slot.combo)
-	end
+	local raised = BlockRules.raise(entry.slot.fighter, entry.slot.combo, BlockConfig, now)
 	settle()
 	return raised
 end

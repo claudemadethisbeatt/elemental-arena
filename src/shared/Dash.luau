@@ -162,9 +162,10 @@ end
 -- Where to put a character back if it ended a dash somewhere the dash could not have taken it, or nil if it
 -- is fine: (x, z) is the dash's unit direction. More than the tolerance beyond the planned distance, behind
 -- the start, or to either side of the line all count. The correction is a point on the planned line, which
--- the sweep found clear, never one along the displacement it is correcting (that could lie in a wall). It
--- looks once: a character that is moved after the server looked is not seen (a general anti-exploit pass is
--- later work), and a clean dash stays inside the tolerance.
+-- the sweep found clear when the sweep saw the wall (it does not see one that overlaps the start box, see
+-- Server/Movement), never one along the displacement it is correcting (that could lie in a wall). It looks
+-- once: a character that is moved after the server looked is not seen (a general anti-exploit pass is later
+-- work), and a legitimate collision that displaces the character beyond the tolerance is corrected too.
 function Dash.overshoot(
 	start: Vec,
 	finish: Vec,

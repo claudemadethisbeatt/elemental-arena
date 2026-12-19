@@ -316,8 +316,16 @@ Rules for the runtime (Phase 1):
 - **Not built:** guard meter, parry, perfect block, movement penalty while blocking, blocking projectiles or
   areas. None is specified yet; each would need its own design before it is added to `Config/Block`,
   `Shared/Block` and the hook in `resolveHit`.
-- **Spec check.** `Fighter` refuses a `Blocking` spec with a recovery (the table sends `Blocking` to `Idle`,
-  never to `Recovering`), so a bad config is a startup error rather than an illegal transition at runtime.
+- **Spec check.** `Fighter` refuses a `Blocking` spec with a recovery when an action starts (the table sends
+  `Blocking` to `Idle`, never to `Recovering`), so a hand-built spec like that is a programmer error at its
+  first use rather than an illegal transition. `Block.spec` always has no recovery, and `Block.check` validates
+  the configuration at startup.
+- **Where the rules run.** `Combat.blockStart` calls `Block.raise` (start the Fighter action, then end the combo)
+  and `resolveHit` calls `Block.resolve` (whether the block stops this hit and what is left of it), so
+  `tests/Block.spec` exercises the same code that the server runs. What remains in `Server/Combat` is the
+  Roblox part: reading positions, writing `Humanoid.Health`, stopping the dash movement. Two hits at one
+  instant resolve through that adapter, which the tests mirror but cannot run; Studio S11-3 covers a stunning
+  blow from behind, not two attackers landing together.
 - **Presentation.** The replicated `CombatState` attribute (`Blocking`) is all a client needs.
   -- shortcut: no animation, sound or hit feedback yet.
 - -- shortcut: the defender's facing is its character's orientation, which its owner turns like any other

@@ -368,32 +368,98 @@ suite["a block is judged at the instant the hit lands, not at the end of the ste
 	TestKit.equal(blockedAtHit(0.09, 5), false, "ended just before the hit")
 end
 
--- Two hits at one instant resolve in attacker-id order, so the order is part of the result: a stunning blow
--- from behind breaks the guard for whatever is resolved after it. (Server/Combat resolves in id order.)
-suite["two hits at one instant: a guard break affects only the hits resolved after it"] = function()
-	local function run(order: { string }): (string, number)
-		local f = Fighter.new(100)
-		Fighter.start(f, SPEC, 0)
-		for _, kind in order do
-			local front = kind == "front"
-			local attacker = if front then { x = 10, y = 3, z = 6 } else { x = 10, y = 3, z = 14 }
-			local damage, stun = if front then 6 else 10, if front then 0 else 0.5
-			if Block.blocks(f.state, ORIGIN, FACING, attacker, C) then
-				damage, stun = Block.mitigate(C, damage, stun)
-			end
-			local _, died = Fighter.damage(f, damage)
-			if not died and stun > 0 then
-				Fighter.stun(f, stun, 0.1)
-			end
+-- Two attackers finish their combos at the same instant, one from in front of a blocking defender and one
+-- from behind. advanceAll resolves the hits of an instant in attacker-id order, so which one goes first
+-- decides whether the stunning blow from behind breaks the guard before the frontal one is judged. The
+-- defender's side is handled as Server/Combat does it (Block.resolve, then damage, then a stun that did not
+-- kill); only the Roblox parts of that function are missing here.
+local function sameInstant(frontId: number, rearId: number): (string, number, number)
+	local defender: LightCombo.Slot =
+		{ id = 2, fighter = Fighter.new(100), combo = LightCombo.new() }
+	local front: LightCombo.Slot =
+		{ id = frontId, fighter = Fighter.new(100), combo = LightCombo.new() }
+	local rear: LightCombo.Slot =
+		{ id = rearId, fighter = Fighter.new(100), combo = LightCombo.new() }
+	local positions = {
+		[frontId] = { x = 10, y = 3, z = 6 },
+		[rearId] = { x = 10, y = 3, z = 14 },
+	}
+	Fighter.start(defender.fighter, SPEC, 0)
+	local finishers = 0
+	local finisherAt: number? = nil
+	local function resolve(slot: LightCombo.Slot, event: LightCombo.Event)
+		local stage = LightComboData.stages[event.stage]
+		local damage, stun = Block.resolve(
+			defender.fighter.state,
+			ORIGIN,
+			FACING,
+			positions[slot.id],
+			C,
+			stage.damage,
+			stage.stunSeconds
+		)
+		local _, died = Fighter.damage(defender.fighter, damage)
+		if not died and stun > 0 then
+			Fighter.stun(defender.fighter, stun, event.at)
 		end
-		return f.state, f.health
+		if event.stage == #LightComboData.stages then
+			finishers += 1
+			TestKit.truthy(
+				finisherAt == nil or finisherAt == event.at,
+				"both finishers land together"
+			)
+			finisherAt = event.at
+		end
 	end
-	local state, health = run({ "front", "rear" })
-	TestKit.equal(state, "Stunned", "front first")
-	near(health, 100 - 1.5 - 10, "the front hit was blocked, the finisher broke the guard")
-	state, health = run({ "rear", "front" })
+	local slots = if frontId < rearId then { front, defender, rear } else { rear, defender, front }
+	for step = 0, 300 do
+		local now = step * 0.01
+		LightCombo.advanceAll(slots, LightComboData, now, resolve)
+		if finishers == 2 then
+			break -- read the defender now: a stun is short
+		end
+		LightCombo.request(front.fighter, front.combo, LightComboData, now)
+		LightCombo.request(rear.fighter, rear.combo, LightComboData, now)
+	end
+	TestKit.equal(finishers, 2, "both combos reached their finisher")
+	return defender.fighter.state, defender.fighter.health, finisherAt :: number
+end
+
+suite["two hits at one instant: a guard break affects only the hits resolved after it"] = function()
+	local blockedAll = 0
+	for _, stage in LightComboData.stages do
+		blockedAll += stage.damage * C.damageMultiplier
+	end
+	local openAll = 0
+	for _, stage in LightComboData.stages do
+		openAll += stage.damage
+	end
+	local lastDamage = LightComboData.stages[#LightComboData.stages].damage
+	-- The frontal attacker has the lower id: its finisher is judged first, against the intact guard.
+	local state, health = sameInstant(1, 3)
+	TestKit.equal(state, "Stunned", "front first: the finisher from behind stunned it")
+	near(health, 100 - blockedAll - openAll, "front first: everything frontal was blocked")
+	-- The rear attacker has the lower id: its finisher breaks the guard, then the frontal one lands in full.
+	state, health = sameInstant(3, 1)
 	TestKit.equal(state, "Stunned", "rear first")
-	near(health, 100 - 10 - 6, "the front hit landed on a broken guard at full damage")
+	near(
+		health,
+		100 - (blockedAll - lastDamage * C.damageMultiplier + lastDamage) - openAll,
+		"rear first: the frontal finisher met a broken guard"
+	)
+end
+
+suite["Block.resolve changes a hit only when the block stops it"] = function()
+	local front, rear = { x = 10, y = 3, z = 6 }, { x = 10, y = 3, z = 14 }
+	local damage, stun = Block.resolve("Blocking", ORIGIN, FACING, front, C, 10, 0.5)
+	near(damage, 2.5, "blocked damage")
+	near(stun, 0, "blocked stun")
+	damage, stun = Block.resolve("Blocking", ORIGIN, FACING, rear, C, 10, 0.5)
+	near(damage, 10, "from behind: full damage")
+	near(stun, 0.5, "from behind: full stun")
+	damage, stun = Block.resolve("Idle", ORIGIN, FACING, front, C, 10, 0.5)
+	near(damage, 10, "not blocking: full damage")
+	near(stun, 0.5, "not blocking: full stun")
 end
 
 suite["a blocked hit that is still lethal kills, and one that is not leaves a fraction"] = function()
@@ -408,8 +474,8 @@ suite["a blocked hit that is still lethal kills, and one that is not leaves a fr
 	local g = Fighter.new(100)
 	Fighter.start(g, SPEC, 0)
 	g.health = 1.6
-	_, died = Fighter.damage(g, damage)
-	TestKit.falsy(died, "1.5 of damage does not kill 1.6")
+	local _, secondDied = Fighter.damage(g, damage)
+	TestKit.falsy(secondDied, "1.5 of damage does not kill 1.6")
 	near(g.health, 0.1, "a fraction of health is kept")
 	TestKit.equal(g.state, "Blocking", "and the block stays up")
 end
@@ -420,14 +486,28 @@ suite["raising a block between two swings ends the combo"] = function()
 	LightCombo.request(f, memory, LightComboData, 0) -- stage 1; its swing ends at 0.25, recovery to 0.55
 	Fighter.update(f, 0.6)
 	TestKit.equal(f.state, "Idle")
-	-- What Combat.blockStart does: start the block, then forget the combo.
-	TestKit.truthy(Fighter.start(f, SPEC, 0.6), "raised")
-	LightCombo.interrupt(memory)
+	TestKit.truthy(Block.raise(f, memory, C, 0.6), "raised")
 	Fighter.release(f, 0.65)
 	-- 0.72 is inside the 0.5 s window after the swing ended (0.25 + 0.5), where stage 2 would have started.
 	local outcome = LightCombo.request(f, memory, LightComboData, 0.72)
 	TestKit.equal(outcome, "started")
 	TestKit.equal(memory.stage, 1, "stage 1 again, not stage 2")
+	-- The control: the same timing without a block continues the combo.
+	local g = Fighter.new(100)
+	local kept = LightCombo.new()
+	LightCombo.request(g, kept, LightComboData, 0)
+	Fighter.update(g, 0.6)
+	LightCombo.request(g, kept, LightComboData, 0.72)
+	TestKit.equal(kept.stage, 2, "without a block it would have been stage 2")
+end
+
+suite["a block that cannot be raised leaves the combo alone"] = function()
+	local f = Fighter.new(100)
+	local memory = LightCombo.new()
+	LightCombo.request(f, memory, LightComboData, 0)
+	Fighter.update(f, 0.1) -- still swinging: a block is refused
+	TestKit.falsy(Block.raise(f, memory, C, 0.1), "refused while attacking")
+	TestKit.equal(memory.stage, 1, "the combo is still on stage 1")
 end
 
 suite["a release that arrives before its press never raises the block"] = function()

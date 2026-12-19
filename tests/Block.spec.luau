@@ -411,7 +411,8 @@ local function sameInstant(frontId: number, rearId: number): (string, number, nu
 			finisherAt = event.at
 		end
 	end
-	local slots = if frontId < rearId then { front, defender, rear } else { rear, defender, front }
+	-- A fixed list order, so that only advanceAll's sorting by id decides who is resolved first.
+	local slots = { front, defender, rear }
 	for step = 0, 300 do
 		local now = step * 0.01
 		LightCombo.advanceAll(slots, LightComboData, now, resolve)

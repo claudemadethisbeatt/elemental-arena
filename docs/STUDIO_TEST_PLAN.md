@@ -1462,10 +1462,11 @@ run("not blocked, back turned", 180)
 -- be stage 1 (6). The control must give 7, or the pacing did not reach the window and the test is void.
 local function third(withBlock)
 	local ca, cb = setup(0)
-	local accepted, t0 = 0, os.clock()
+	local accepted, t0, firstAt = 0, os.clock(), nil
 	while accepted < 2 and os.clock() - t0 < 4 do
 		if hook:Invoke("light", a.Name) == true then
 			accepted += 1
+			firstAt = firstAt or os.clock()
 		end
 		task.wait(0.03)
 	end
@@ -1488,11 +1489,14 @@ local function third(withBlock)
 	local before = cb:GetAttribute("CombatHealth")
 	local started = hook:Invoke("light", a.Name)
 	local late = os.clock() - idleAt
+	-- The combo's window closes 1.0 s after the first attack at the earliest (stage 2 ends at 0.5 s, then 0.5 s
+	-- of window), however late this script observed the Idle: a request past 0.95 s proves nothing.
+	local sinceFirst = os.clock() - (firstAt or t0)
 	task.wait(0.6)
 	local lost = before - cb:GetAttribute("CombatHealth")
 	ca.HumanoidRootPart.Anchored = false
 	cb.HumanoidRootPart.Anchored = false
-	local valid = accepted == 2 and sawSecondHit and sawIdle and raised == true and lowered == true and started == true and late < 0.15
+	local valid = accepted == 2 and sawSecondHit and sawIdle and raised == true and lowered == true and started == true and late < 0.15 and sinceFirst < 0.95
 	return lost, valid, late
 end
 local control, controlValid, controlLate = third(false)
@@ -1566,9 +1570,10 @@ that player first): no red text in the server Output.
 
 Switching between client windows (or to the Studio window) takes focus away from a window, and the client
 then releases everything held, including the block: so **a held F cannot be tested while you also click
-in another window**. The attacker here is therefore driven by the server script, and you only touch window 1.
+in another window**. The attacker here is therefore driven by the server script, and you only touch the defender's window (the script prints which player that is).
 
-1. Start a 2-player local server (Test > Clients and Servers: 2 Players, Start). Do not touch window 2.
+1. Start a 2-player local server (Test > Clients and Servers: 2 Players, Start). Never touch the attacker's window
+   (the other one).
 2. In the **Server** context, paste and run:
 
 ```lua
@@ -1609,16 +1614,33 @@ local function waitFor(state, seconds)
 	until ca:GetAttribute("CombatState") == state or os.clock() > limit
 	return ca:GetAttribute("CombatState") == state
 end
+-- Wait for the block to be up. Returns the last moment it was seen NOT up: the block was raised after
+-- that, so a time measured from it can only be too long, never too short, and a block that expired by
+-- itself (5 s) cannot look shorter than it was.
+local function waitForBlock(seconds)
+	local limit = os.clock() + seconds
+	local lastDown = os.clock()
+	repeat
+		task.wait(0.05)
+		if ca:GetAttribute("CombatState") ~= "Blocking" then
+			lastDown = os.clock()
+		end
+	until ca:GetAttribute("CombatState") == "Blocking" or os.clock() > limit
+	if ca:GetAttribute("CombatState") == "Blocking" then
+		return lastDown
+	end
+	return nil
+end
 -- 1. While you hold F facing the attacker: three blocked hits, and the hold must end by your release.
-if waitFor("Blocking", 60) then
-	local raisedAt = os.clock()
+local raisedAfter = waitForBlock(60)
+if raisedAfter then
 	task.wait(0.3)
 	local before = ca:GetAttribute("CombatHealth")
 	attack("1 holding F, facing the attacker")
 	print("   lost", before - ca:GetAttribute("CombatHealth"), "(expect 4.75: 1.5, 1.5 and 1.75)")
 	if waitFor("Idle", 10) then
-		local held = os.clock() - raisedAt
-		print(string.format("   you held F for %.1f s %s", held, held < 4.9 and "ok (released by hand)" or "FAIL: that is the 5 s limit, so the block expired by itself and your release was not seen (or you held it that long: repeat and let go at about 4 s)"))
+		local held = os.clock() - raisedAfter
+		print(string.format("   you held F for at most %.1f s %s", held, held < 4.9 and "ok (released by hand)" or "FAIL: that is the 5 s limit, so the block expired by itself and your release was not seen (or you held it that long: repeat and let go at about 4 s)"))
 	else
 		print("   FAIL: the block was still up 10 s after the attack: your release was not seen")
 	end
@@ -1634,10 +1656,10 @@ attack("2 not blocking")
 print("   lost", before - ca:GetAttribute("CombatHealth"), "(expect 19: 6, 6 and 7)")
 -- 3. Focus loss: hold F, then alt-tab to Studio while holding it.
 print("3 press and hold F, then alt-tab to the Studio window while still holding it")
-if waitFor("Blocking", 60) then
-	local raisedAt = os.clock()
+local raisedAfterFocus = waitForBlock(60)
+if raisedAfterFocus then
 	local lowered = waitFor("Idle", 10)
-	local lasted = os.clock() - raisedAt
+	local lasted = os.clock() - raisedAfterFocus
 	print(string.format("3 the block lasted %.1f s %s", lasted, (lowered and lasted < 3) and "ok (the client released it when the window lost focus)" or "FAIL: expected under 3 s; 5 s means the focus loss did not release it"))
 else
 	print("3 you did not press F within 60 s: not tested")
@@ -1652,7 +1674,7 @@ print("S11-5 finished; check Output for red text")
    until the script prints step 3's instruction (about 8 s later). Then press and hold **F** and, while still
    holding it, alt-tab to Studio. The Output is not visible while the game window has focus, so read the printed
    results afterwards.
-4. Then, in window 1, **mash F** (about 8 presses a second for 3 s) and read the server Output and the
+4. Then, in the defender's window, **mash F** (about 8 presses a second for 3 s) and read the server Output and the
    `ReplicatedStorage.Remotes.ActionRequest` attributes. Expected: the block raises at most once per 0.6 s and
    never gets stuck up, `Throttled` stays 0 or small, no red text.
 5. Report how it feels: the arc too wide or narrow (report what blocks and what does not), a release that lags,

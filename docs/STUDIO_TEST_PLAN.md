@@ -1349,7 +1349,11 @@ B flying or displaced (any of the limits above exceeded: report the numbers).
 
 Wait 2 s between steps so the 1.2 s cooldown is always over, and read the counters (Server context,
 `ReplicatedStorage.Remotes.ActionRequest` > Attributes: `Executed`, `Refused`, `Throttled`) before and after
-each step: only their **changes** matter, because the focus click and any attack count too.
+each step: only their **changes** matter, because the focus click and any attack count too. A counter exists only
+after its first increment (`Network.count` creates it): a missing one is **0**, and an empty attribute list means no
+request has reached the server yet. The Command Bar reader (Server context) prints every counter with `or 0`:
+`local r = game.ReplicatedStorage.Remotes.ActionRequest; print("Executed", r:GetAttribute("Executed") or 0, "Refused", r:GetAttribute("Refused") or 0, "Throttled", r:GetAttribute("Throttled") or 0, "Accepted", r:GetAttribute("Accepted") or 0)`.
+Click once in the game view and wait 2 s before the first read, so the baseline is not empty.
 
 1. Press **Play**, click once in the game window to focus it (that click is an attack), then wait 2 s.
 2. Stand still and press **Q** once. Expected: a quick burst of about 12 studs (the planned 14, see DC-1) the way the character faces; it
@@ -3174,7 +3178,7 @@ print("S11-5 finished; check Output for red text")
    holding it, alt-tab to Studio. The Output is not visible while the game window has focus, so read the printed
    results afterwards.
 4. Then, in the defender's window, **mash F** (about 8 presses a second for 3 s) and read the server Output and the
-   `ReplicatedStorage.Remotes.ActionRequest` attributes. Expected: the block raises at most once per 0.6 s and
+   `ReplicatedStorage.Remotes.ActionRequest` attributes (a counter that never fired is absent: read it as 0, as in S10-5). Expected: the block raises at most once per 0.6 s and
    never gets stuck up, `Throttled` stays 0 or small, no red text.
 5. Report how it feels: the arc too wide or narrow (report what blocks and what does not), a release that lags,
    any block that stays up.

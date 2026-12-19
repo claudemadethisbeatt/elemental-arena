@@ -126,6 +126,7 @@ nothing in them was run in Studio.
 | [MERGE_READINESS.md](MERGE_READINESS.md) | Per-PR evidence matrix, production code that exists only in a later PR, merge mechanics and blockers |
 | [DEV2_COMPATIBILITY.md](DEV2_COMPATIBILITY.md) | Developer 2's PRs checked against the contracts and the code |
 | [ABILITY_ARCHITECTURE.md](ABILITY_ARCHITECTURE.md) | Fire, Water and Steam interfaces, the priming problem compared, decision sheet |
+| [ELEMENTAL_SLICE_PLAN.md](ELEMENTAL_SLICE_PLAN.md) | The order of work for abilities, Steam, HUD, VFX, animation and arena; the minimum decisions M1 to M7 (Proposed) |
 | [TEAM_CREATE_PREPARATION.md](TEAM_CREATE_PREPARATION.md) | Preconditions, risks, checks and rollback for the shared place (human steps) |
 | [RETURN_CHECKLIST.md](RETURN_CHECKLIST.md) | Ordered path back to Studio and on to merge, playtest, integration and the elemental slice |
 | [AUDIT_REMEDIATION.md](AUDIT_REMEDIATION.md) | Developer 1's decisions on audit findings H1, M1, M2, L1, L2 and the proposed tasks, with the public-release security milestone |

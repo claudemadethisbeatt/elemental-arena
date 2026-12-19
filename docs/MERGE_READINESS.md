@@ -23,7 +23,7 @@ stack branch (`git merge-tree`, nothing written, repeated 2026-12-19) reports no
 | #9 | `go/directional-dash` (00cfcd2) | #8 | T1.4: directional dash, force bound, wall sweep | yes | yes | Codex gate passed | S10-2 to S10-4e passed; S10-1 judged against the old 11 to 17 window did not pass; DC-1 (agreed) moves the Studio window to 9 to 15 | no | final regression with the new window; one zero-movement observation, unexplained and not seen again in 37 dashes; S10-5, S10-6 not run |
 | #10 | `go/blocking` (483458f) | #9 | T1.5: held directional block | yes | yes | Codex gate passed | S11-1 to S11-4f passed (harness) | no | S11-5 manual, not run |
 | #11 | `go/overnight-docs` (a303fd6) | #10 | combat matrix test, Studio checklist, risks, presentation notes | yes | yes | docs and one spec | none needed | none needed | none |
-| #20 | `go/selftest` (694b53b) | #11 | T1.11 Studio harness and the one production dash fix | yes | yes | Codex rounds 1 to 9 on the harness; later Studio scripts reviewed in further rounds, the last one approving | S10-8 to S10-8e run and reported (developer-reported); the last S10-1 run failed the old window (10.0); DC-1 changes the window to 9 to 15; no full `selftest` since the fixes | no | the full `selftest` on the final head |
+| #20 | `go/selftest` (694b53b) | #11 | T1.11 Studio harness and the one production dash fix | yes | yes | Codex rounds 1 to 9 on the harness; later Studio scripts reviewed in further rounds, the last one approving | S10-8 to S10-8e run and reported (developer-reported); the full `selftest` on `7c19570`: INCOMPLETE, 185 passed, 0 failed, 2 inconclusive (S9-4f); the S9-4f rerun PASSED separately; S10-1 7 of 7 and S10-1v 4 of 4 under DC-1's 9 to 15 window (developer-reported 2026-12-19) | no | S11-5 (the recommended gate); the rest in the joint playtest |
 
 How to read the S10 column: the dash moved the character in every run since the one zero-movement result: 15 of 15
 real-key dashes, 10 of 10 through `CombatDebug`, 12 of 12 in S10-1v. The 22 client-owned dashes listed one by one delivered 10.0 to 12.6 studs (mean 11.6), not
@@ -87,7 +87,7 @@ gh pr view N --json state,mergeCommit
 ```
 
 - Before the first merge, compare #20's `headRefOid` with the head the regression ran on (the heads of #7 to #11 are its
-  ancestors); a different SHA means the regression is stale and runs again. `gh pr edit N --base main` is skipped for #7 (its base is already `main`); for the others it runs
+  ancestors); a different SHA is acceptable only if `git diff <regression head> <#20 head> -- src tests` is empty (a docs-only difference); any code difference means the regression is stale and runs again. The regression head is `7c19570`. `gh pr edit N --base main` is skipped for #7 (its base is already `main`); for the others it runs
   only after the previous PR shows `"state":"MERGED"`.
 - `gh pr checks N --watch` must end with `check` passing. After it, the merge uses a merge commit, never squash or
   rebase: the later branches contain these commits.
@@ -135,8 +135,20 @@ No code blocker is known. Every gate left is a human decision or a manual check.
 | Input delay of one round trip (derived, not measured) | judged by feel on the real connection | measured under real latency |
 | Publishing, monetization, any Roblox experience action | none | human decisions only |
 
-## 5. Recommendation
+## 5. Recommendation (updated 2026-12-19, after the full run)
 
-Ready for further Studio testing and for a private playtest once the blockers above are cleared: yes. Ready for a merge
-authorization: after DC-1 is implemented and the Studio checks are reported; the gap is evidence and decisions,
-not code. Ready for a public release: no (H1, M1, M2).
+**The stack, #7 to #11 and #20.** Automated: green (217 tests, build, CI `check` on the head). Independently reviewed: yes
+(Codex gates, DC-1 focused review). Studio: the full harness on `7c19570` was INCOMPLETE with 0 failures and its two
+inconclusive checks passed in a separate rerun (developer-reported); no zero-movement dash was reproduced and none is
+explained. Human playtested: no. Known open items stay open and are listed in
+[PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md) section 1a.
+
+- **Ready for a merge authorization once S11-5 steps 1 to 3 pass** (the one real-key path with no real-key evidence), or
+  now if Developer 1 accepts that risk and moves S11-5 into the joint playtest. The other manual checks are consolidated
+  into the playtest (Recommended; the S8-R move needs Developer 1's yes).
+- Merge order and commands: section 3. Nothing is merged; each PR needs a named authorization.
+- Merging puts on `main`: the combo, the dash with its bounded force, the block, the input pipeline and a Studio-only
+  harness. It does not put the 14-stud dash on `main` as a fact: the plan is 14 and about 12 is delivered (DC-1).
+- **Not ready:** #18 (Developer 2's remediation, Studio checks and a focused re-review are outstanding), #19 (a decision sheet,
+  docs only, ready when both developers have read it), a public release (H1, M1, M2 remain).
+

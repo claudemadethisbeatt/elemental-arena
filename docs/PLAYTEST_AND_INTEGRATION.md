@@ -108,7 +108,59 @@ by number.
 |---|---|---|
 | 1 full harness, 3 players, `destructive = true`, `verbose = true` | **INCOMPLETE** (not a pass) | `185 passed, 0 failed, 0 skipped, 2 inconclusive (187 checks in 21 tests)`. Both inconclusive checks are S9-4f's (`leaves_before_hit`, `hit_follows_removal_order`): the attacker was removed 0.018 s before the hit moment, inside the 0.05 s band where the order cannot be told; target health stayed 100; removal and both log checks passed. DC-1 window active: S10-1 7 of 7 (distances 10.1, 11.2, 12.2, 11.4, 11.3); S10-1v 4 of 4, 12 samples, min 11.3, mean 11.4, max 11.6, standard deviation 0.1; S10-3 and the other dash groups passed; no zero-movement dash seen; RESTORE 3 of 3 |
 | 1 supplement: `only = { "S9-4f" }`, fresh 2-player server | **PASS** (separate run) | `SELFTEST PASS: 8 passed, 0 failed, 0 skipped, 0 inconclusive (8 checks in 2 tests) [only: S9-4f]`; S9-4f 5 of 5, attacker removed 0.071 s before the hit moment, health 100, no errors, RESTORE 3 of 3. It is supplementary evidence for the two inconclusive checks; it does not turn the full run into a PASS, and no timing tolerance or criterion was changed |
-| 2 to 7 | not yet reported | |
+| 2 S10-5 | **started, no result** | The counters read as missing (`Executed`, `Refused`, `Throttled` nil, an empty attribute list) before any request had been counted. The source shows why a counter is absent until its first increment (`Network.count`); the instruction did not say so. Nothing from S10-5 is recorded as observed. |
+| 3 to 7 | not run | |
+
+### 1a. Record of 2026-12-19 and the integration gate (Recommended; Developer 1 decides)
+
+Priorities changed on 2026-12-19: Developer 1 wants the playable slice, automated verification and one consolidated
+joint playtest, not repeated manual regression. This section records what is true and sorts the remaining checks. Every
+Studio result is developer-reported; the agent ran no Studio check.
+
+**Completed.**
+
+| What | Result | Who |
+|---|---|---|
+| `lune run check` (217 tests), `lune run build`, CI `check` on `7c19570` and on `da24285` | pass | agent, read from the tool and from `gh` |
+| Codex focused review of DC-1 | one low finding (a header comment), fixed; production dash files unchanged | Codex, read-only |
+| S10-8 Parts A to E | closed; see [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md) | developer-reported |
+| Full three-player destructive self-test on `7c19570` | INCOMPLETE: 185 passed, 0 failed, 2 inconclusive (both S9-4f) | developer-reported |
+| S9-4f targeted rerun, fresh 2-player server | PASS, recorded separately (8 passed) | developer-reported |
+
+**Observations.** The dash delivered 10.1, 11.2, 12.2, 11.4 and 11.3 studs in S10-1 and 11.3 to 11.6 (mean 11.4, standard
+deviation 0.1, 12 samples) in S10-1v, against a planned 14; DC-1 judges 9 to 15 and does not claim the plan is met. No
+zero-movement dash was seen in this run, which does not explain or fix the earlier one. S9-4f's first margin was 0.018 s
+(too close to call) and its rerun's 0.071 s (removal first, health 100).
+
+**Unresolved.** S10-5 (no result), S10-6, S11-5, the replication look, S8-R1 to R5 (reported done earlier without Output,
+so nothing from them is recorded), the cause of the one zero-movement observation, arena traversal and multiplayer,
+the dash's planned 14 against the delivered 11 to 12 (DC-1 is provisional), PR #18's remediation (Developer 2).
+
+**Procedural deviations, stated plainly.**
+1. The S10-5 instructions sent the developer to counters that do not exist until they first fire, without saying so. The
+   plan text was corrected (STUDIO_TEST_PLAN S10-5, S11-5 step 4); no result was lost, none was recorded.
+2. Developer 2's DC-1 approval reached the record through Developer 1 in chat; Developer 2 left no GitHub comment.
+3. The full run stays INCOMPLETE. The S9-4f rerun is supplementary evidence for the two checks it covers, not a second
+   full harness run, and no tolerance, criterion or production code was changed to reach it.
+4. The regression ran on `7c19570`; later commits are docs only (`git diff 7c19570 HEAD -- src tests` is empty).
+5. Developer 2's arena export check (`Parts=54`, 53 layout parts plus `Origin`) is developer-reported; the file was not opened.
+6. A Windows crash interrupted the agent session earlier in the day; the repository was verified intact afterwards.
+
+**Which remaining checks block integration (Recommended).** A check blocks only if it exercises a path nothing else
+exercises and a failure there would break the work built on top. Nothing is dropped: a consolidated check keeps its script
+and its criteria, and is recorded as **not verified at merge** until a human reports it.
+
+| Check | Recommendation | Reason |
+|---|---|---|
+| Automated tests, build, CI, Codex gates, full harness plus the S9-4f supplement | done | the server rules the stack adds |
+| S11-5 steps 1 to 3 (a real held `F`, release, release on focus loss; 2 players, one script) | **gate before merge authorization** (about 8 min) | the only real-key path with no real-key evidence: the harness calls `blockStart` through `CombatDebug`, so a broken `F` binding or a lost release would not show. Real `Q` and real clicks already went through the same client pipeline in S8 and 15 real-key dashes in S10-8 |
+| S10-5 (real `Q` steps, counters), S10-6 (dash in the air), replication look, feel notes | consolidate into the joint private playtest | each is covered by the harness (S10-2 to S10-4e) or by S10-8's real-key dashes for the rule, and what is left is feel and what a second client sees, which only the playtest judges |
+| S8-R1 to R5 (panels and keys send nothing, exact click counts, dead clicks, focus loss, clicks after the lockout) | consolidate into the joint playtest, **if Developer 1 confirms** | Developer 1 decided on 2026-12-19 to keep them in the regression with the R1 and R2 adaptations; moving them is a change to that decision and needs a yes. Until then they stay where they are |
+| The zero-movement observation | watched in the playtest | still unexplained; DC-1 does not resolve it |
+
+A playtest that finds a failure in a consolidated check reverts to its own fix; merging with unverified checks is
+reversible (`git revert -m 1`, MERGE_READINESS section 3) and `main` is not public. If Developer 1 prefers no gate at all,
+S11-5 moves to the playtest too, with the stated risk.
 
 ---
 

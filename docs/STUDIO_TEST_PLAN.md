@@ -246,6 +246,11 @@ dropped it), `NoExecutor` (valid, but nothing implements that action yet). `Acce
 what passed the rate limit and the payload check, before the handler. Use a fresh **Play** for S8-1, S8-2
 and S8-4; S8-3 continues the session of S8-2 without restarting. Paste each script whole.
 
+Revision note: the procedure was first issued for `c8ddbb8`. After that commit only this document changed
+(source identical): S8-1 now waits for the character, starts its clock at the first `Attacking`, and has
+a focus-loss step 5; its failure criterion counts only eligible clicks. The changed S8-1 script has been
+compile-checked only. Record the commit and the script revision a result was produced with.
+
 **S8-1. Real input (Play).**
 
 1. Context **Client**. Paste and run:
@@ -255,16 +260,19 @@ and S8-4; S8-3 continues the session of S8-2 without restarting. Paste each scri
    local function watch(c)
    	c:GetAttributeChangedSignal("CombatState"):Connect(function()
    		local state = c:GetAttribute("CombatState")
-   		t0 = t0 or os.clock() -- the clock starts at the first Attacking
+   		if state == "Attacking" then
+   			t0 = t0 or os.clock() -- the clock starts at the first Attacking
+   		end
+   		local at = if t0 then string.format("+%.2fs", os.clock() - t0) else "before the first Attacking"
    		local gap = ""
    		if state == "Attacking" then
    			gap = lastStart and string.format("  (%.2fs after the previous Attacking)", os.clock() - lastStart) or ""
    			lastStart = os.clock()
    		end
-   		print(string.format("state %-10s at +%.2fs%s", state, os.clock() - t0, gap))
+   		print(string.format("state %-10s at %s%s", state, at, gap))
    	end)
    end
-   watch(player.Character)
+   watch(player.Character or player.CharacterAdded:Wait())
    player.CharacterAdded:Connect(watch)
    print("watching; click the left mouse button in the 3D view once, then stop touching it")
    ```
@@ -276,8 +284,19 @@ and S8-4; S8-3 continues the session of S8-2 without restarting. Paste each scri
    row without `Recovering` between. `Idle` may be skipped in this output: a click that lands right at the
    end of the cooldown starts the next attack before `Idle` is published.
 4. Click on the Command Bar and press keys there. Expected: no `Attacking`.
-5. Failure: any red text; a click that never starts an attack; `Attacking` twice in a row; an attack
-   from a click on a panel; a timing off by more than 0.3 s.
+5. Focus loss. Hold the left mouse button down in the 3D view (one attack cycle starts), switch to
+   another window with Alt+Tab while still holding, and release the button there. Return to Studio, wait
+   2 s, and click once in the 3D view. Expected: one cycle for the held press, no `Attacking` line from
+   the window switch or the release, and the click after returning starts a normal cycle (`Attacking`,
+   `Recovering` about 0.30 s later, `Idle` about 0.40 s after that). `LightAttack` sends only on press, so
+   this shows that nothing sticks; it does not show a release being delivered. The release flush in
+   `Client/Input` exists for hold actions (T1.5) and has no automated test (it needs
+   `UserInputService`), so it is covered by code review and, here, only as far as press-only input
+   allows.
+6. Failure: any red text; an eligible click (the fighter is `Idle` and the 0.70 s cooldown is over) that
+   never starts an attack (clicks during recovery or cooldown are meant to be ignored); `Attacking` twice
+   in a row; an attack from a click on a panel, the window switch or the release in step 5; a timing off
+   by more than 0.3 s.
 
 **S8-2. Sequence rules (Play, fresh).**
 

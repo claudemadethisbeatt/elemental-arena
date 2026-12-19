@@ -11,7 +11,8 @@ something matters, it must be written in this repository.
 elemental interaction: abilities of different elements react with each other (Fire + Water = Steam).
 
 - Repository: <https://github.com/claudemadethisbeatt/elemental-arena> (public). Default branch: `main`.
-- Current phase: **0, Foundation**. Next: **1, Playable vertical slice**. See
+- Current phase: **1, Playable vertical slice** (authorized by Developer 1 on 2026-12-19). Phase 0 is
+  closed with documented exceptions (TASKS, "Phase 0 closure"). See
   [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md). Current tasks: [docs/TASKS.md](docs/TASKS.md).
 - Do not start work from a later phase than the current one without human approval.
 - Project Convergence (`anime-action-rpg`) is a separate, shelved project. Never modify its
@@ -139,6 +140,9 @@ Everything else in the place (Workspace, Lighting, StarterGui, ServerStorage, So
 - `main` holds reviewed code only. **Never push to `main`, never force-push, never rewrite shared
   history, never merge your own pull request.**
 - Branches: `go/<feature>` for Developer 1, `dev2/<feature>` for Developer 2 (DECISIONS D-016).
+- GitHub enforces on `main`: changes arrive by pull request and the `check` CI job must pass, for
+  administrators too (DECISIONS D-017). No reviewer approval is required by GitHub; the review rules
+  below still apply.
 - One task per branch. Small commits with clear messages saying why.
 - Before editing a file another developer owns (TASKS "Ownership"), coordinate in the task or PR.
   Shared interfaces (`src/shared/Net/Contract.luau`, `src/shared/CombatState.luau`, `Config` schemas)

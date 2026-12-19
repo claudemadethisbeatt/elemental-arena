@@ -27,13 +27,14 @@ human developer. Assignments are provisional until both developers confirm them 
 | T0.5 | Two-player local server test S4 | H | T0.4 | S4 result reported | done 2026-12-18 (developer-reported, see Studio verification log) | — |
 | T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | todo. Not verified on Developer 2's machine. Their branch `dev2/steam-design` passes `lune run check` (30 tests) and `lune run build` in an isolated copy on Developer 1's machine (2026-12-19); that says nothing about their own toolchain, and no CI ran on it (no PR) | — |
 | T0.7 | Confirm Developer 2's branch prefix and preferred responsibilities (Q-05, Q-06) | H | — | Prefix recorded in AGENTS.md; ownership table updated | doing: Q-05 decided (D-016); Q-06 proposed by Developer 1, awaiting Developer 2 (DECISIONS Q-06); ownership table not updated yet | — |
-| T0.8 | Decide whether to enable branch protection on `main` (Q-07) | H | — | Decision recorded in DECISIONS.md | decided 2026-12-19 (D-017); not applied, a human must enable it or tell an agent to | — |
+| T0.8 | Decide whether to enable branch protection on `main` (Q-07) | H | — | Decision recorded in DECISIONS.md | done 2026-12-19 (D-017 applied: PR and passing `check` required, 0 reviewers, admins included) | — |
 | T0.9 | Human sign-off of Phase 0 | H | T0.1-T0.6 | Recorded here with date | done 2026-12-19 on Developer 1's instruction at merge, with exceptions listed in Phase 0 closure | — |
 
 ## Studio verification log
 
-Every entry is what the developer reported from Roblox Studio on 2026-12-18 (Studio 0.751.0.7511598, Rojo
-plugin and server 7.7.1). Agents cannot run Studio; "reported" means a human saw it. Nothing not listed
+Every entry from S0 to S6 is what the developer reported from Roblox Studio on 2026-12-18 (Studio
+0.751.0.7511598, Rojo plugin and server 7.7.1). The S7 entry is what the developer reported on 2026-12-19
+(Studio and plugin versions not reported). Agents cannot run Studio; "reported" means a human saw it. Nothing not listed
 here has been run. Studio's own local log was read as corroboration where noted.
 
 | Check | Result | Reported evidence | Not reported |
@@ -45,7 +46,7 @@ here has been run. Studio's own local log was read as corroboration where noted.
 | R15 (part of S4 step 3) | Passed | `Humanoid.RigType` printed `Enum.HumanoidRigType.R15` in a single-player Play session (player count 1, as expected) | — |
 | S4 two-player test | Passed | Studio Clients and Servers, 2 players: server initialized; both clients printed `[Client] ready`; both clients printed `2 Enum.HumanoidRigType.R15`; walking and jumping replicated between clients; closing one client produced no server errors | — |
 | S6 network pipeline | Passed | Command Bar script from STUDIO_TEST_PLAN S6 in one Play session. Printed `start Accepted=0 Invalid=0 Throttled=0 Unhandled=0`; `after part 1 Accepted=0 Invalid=3 Throttled=0 Unhandled=2`; `after part 2 Accepted=0 Invalid=3 Throttled=40 Unhandled=12`. All 55 requests accounted for (3 malformed rejected; 2 valid unhandled; the burst of 10 passed and 40 of 50 rapid requests throttled); no red script errors | Not testable in Phase 0: `Accepted` (needs a Phase 1 handler) and rate-limiter bucket cleanup on player leave (code review only until Phase 1 adds inspectable per-player state) |
-| S7 combat core (T1.1) | **Not run yet** | — | Everything: S7-1, S7-2, S7-3 in STUDIO_TEST_PLAN |
+| S7 combat core (T1.1) | Passed (developer-reported 2026-12-19, on `go/combat-core` at `3621461`) | **S7-1** (one Play session): start `Idle 100 100`; damage 30 left 70 health; lethal damage gave `Dead 0 100`; damage to a dead player was 0; respawn `Idle 100 100`; overlapping actions `true false`; `Attacking` at +0.0 s, `Recovering` at +2.1 s, `Idle` at +4.0 s; action during cooldown refused (`false`); action after the cooldown `true`; cooldown not carried into a new life (`true`); two external death and respawn cycles passed; the client saw the attribute changes; no script errors. **S7-2** (2 players): `G starting a 40 s action for Player2 true`; Player2's window was closed about 6 s in; `G after leave no such player`; `G finished` printed at 42 s; no server script errors. **S7-3**: `start Accepted=0 Invalid=0 Throttled=0 Unhandled=0`, `after part 1 Accepted=0 Invalid=3 Throttled=0 Unhandled=2`, `after part 2 Accepted=0 Invalid=3 Throttled=40 Unhandled=12`; sync boundaries passed; two-player regression passed | The report summarizes S7-1 and does not quote every Output line. Not testable in Studio: the cancellation of a leaving player's timer (a leaked timer is silent by design, so S7-2 shows only that leaving mid-action raises no error; the cancellation itself is checked by code review). `Accepted` and rate-limiter bucket cleanup on leave are still not observable until T1.2 registers a handler. S7-3 item 1 holds only before T1.2 (from `go/input-system` on, use S8-4). The stock Roblox health bar does not follow `CombatHealth` (D-019). Respawn time and spawn protection are not decided |
 | S8 input and sequencing (T1.2) | **Not run yet** | — | Everything: S8-1 to S8-4 in STUDIO_TEST_PLAN |
 | S9 light combo (T1.3) | **Not run yet** | — | Everything: S9-1 to S9-4 in STUDIO_TEST_PLAN |
 
@@ -71,7 +72,6 @@ passing on every commit of the PR, the Codex review (4 rounds, approve), and the
 **Closed with these exceptions, carried into Phase 1** (nothing here blocks T1.1 to T1.5):
 - **T0.6 not verified.** Developer 2 has not reported running `rokit install` and `lune run check` on their machine.
 - **T0.7 half done.** Q-05 is decided (D-016). Q-06 is a proposal until Developer 2 agrees; then update the ownership table.
-- **T0.8 not applied.** Branch protection is decided (D-017) but the setting is off. A human must enable it or tell an agent to.
 - Studio check S1 was reported in aggregate, not item by item. S5 waits for the arena blockout.
 - Keep a private note of the experience and place IDs; do not put them in the repo until code needs them.
 
@@ -99,9 +99,9 @@ awaiting human approval (Q-08).
 | ID | Task | Owner | Depends on | Acceptance (summary) | Status |
 |---|---|---|---|---|---|
 | T1.0 | Specify Steam's gameplay effect; pick the one Fire and one Water ability for Phase 1, with numbers (damage, cooldown, range, duration) | H (D2 drafts) | — | Spec in GAME_DESIGN.md, marked Confirmed by both developers | doing: Developer 2 pushed a Provisional WP-B draft on `dev2/steam-design` (commit `8f3e6fe`, no PR yet). Developer 1's agent reviewed it: see T1.0 review notes; not yet reviewed by Developer 1 or confirmed |
-| T1.1 | Server `Combat` core: per-player CombatState, death/respawn reset, cleanup on leave | D1 | T0.9 | Lune tests for rules; Studio S4 still passes | in review: implemented on `go/combat-core` (PR open); Codex review passed after 3 rounds; Studio S7 not run yet |
-| T1.2 | Client input map and `ActionRequest` sending with `seq`; server `seq` replay check | D1 | T1.1 | Lune tests for seq rule; malformed requests dropped | implemented on `go/input-system` (stacked on `go/combat-core`); depends on T1.1 runtime behavior, which is not Studio-verified; Studio S8 not run; Codex round 1 approve with changes, all 7 findings fixed (none substantial, no second round) |
-| T1.3 | Light-attack combo with server hit validation | D1 | T1.2 | Phase 1 criterion 3; Studio test written | implemented on `go/light-combo` (stacked on `go/input-system`); depends on T1.1 and T1.2 runtime behavior, not Studio-verified; Studio S9 not run; Codex (read-only, ran unit tests only): round 1 request changes (12 findings), round 2 request changes (6), round 3 approve with changes (2 minor); all fixed, no round 4 (the last two were a restored test assertion and a doc script line) |
+| T1.1 | Server `Combat` core: per-player CombatState, death/respawn reset, cleanup on leave | D1 | T0.9 | Lune tests for rules; Studio S4 still passes | done on merge of PR #5 (`go/combat-core`): Codex review passed after 3 rounds; Studio S7 passed (developer-reported 2026-12-19, on `3621461`; see the Studio verification log) |
+| T1.2 | Client input map and `ActionRequest` sending with `seq`; server `seq` replay check | D1 | T1.1 | Lune tests for seq rule; malformed requests dropped | implemented on `go/input-system` (PR #7, based on `main` now that T1.1 is merged and Studio-verified); Studio S8 not run; Codex round 1 approve with changes, all 7 findings fixed (none substantial, no second round) |
+| T1.3 | Light-attack combo with server hit validation | D1 | T1.2 | Phase 1 criterion 3; Studio test written | implemented on `go/light-combo` (stacked on `go/input-system`); depends on T1.2 runtime behavior, not Studio-verified (T1.1 passed S7); Studio S9 not run; Codex (read-only, ran unit tests only): round 1 request changes (12 findings), round 2 request changes (6), round 3 approve with changes (2 minor); all fixed, no round 4 (the last two were a restored test assertion and a doc script line) |
 | T1.4 | Directional dash with bounded force and wall sweep (ARCHITECTURE §9) | D1 | T1.2 | Criterion 4; Studio test written | todo |
 | T1.5 | Block | D1 | T1.3 | Criterion 5 | todo |
 | T1.6 | One Fire and one Water ability from data | D1 | T1.0, T1.1 | Criteria 6-7 | todo |
@@ -112,11 +112,12 @@ awaiting human approval (Q-08).
 
 ### Phase 1 planning (proposal for Developer 1 to approve, 2026-12-19)
 
-Phase 1 has not started. "Current phase" in `AGENTS.md` and `README.md` still says Phase 0, and an agent
-changes it only after Developer 1 says Phase 1 may start.
+Developer 1 authorized Phase 1 on 2026-12-19; `AGENTS.md` and `README.md` now say so. Developer 1 also
+decided that T1.1 to T1.5 do not wait for the Steam design: unresolved design decisions stay isolated
+in `Config` data and are not built into those systems.
 
 **Start gate**
-1. Developer 1 says Phase 1 may start.
+1. Done: Developer 1 said Phase 1 may start (2026-12-19).
 2. Q-01 is decided and T1.0 is Confirmed by both developers. It blocks T1.6 and T1.7 only, not T1.1 to T1.5 (see the T1.0 review notes).
 3. Q-02 (match structure) and Q-03 (element selection) are decided before T1.6, T1.8 and T1.10. They do not block T1.1 to T1.5.
 

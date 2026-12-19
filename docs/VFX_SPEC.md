@@ -241,6 +241,77 @@ else
 end
 ```
 
+```lua
+-- Toggle reversible Peak Budget Stress Scene ON/OFF (exact 72 cosmetic parts + 44 enabled emitters:
+-- 8 overlapping 6-bar Steam zones [48 parts, 16 emitters] + transient peak burst [24 parts, 28 emitters]):
+local proto = workspace:FindFirstChild("Prototypes")
+local gallery = proto and proto:FindFirstChild("D2_04_VFXGallery")
+assert(gallery, "Build Workspace.Prototypes.D2_04_VFXGallery first (Section 6.1).")
+
+local existing = proto:FindFirstChild("D2_04_StressScene")
+if existing then
+	existing:Destroy()
+	print("[D2-04 Stress Scene] OFF (destroyed D2_04_StressScene; 0 leaked parts/emitters)")
+else
+	local stress = Instance.new("Folder")
+	stress.Name = "D2_04_StressScene"
+	stress.Parent = proto
+
+	local steamTemplate = gallery:FindFirstChild("07_SteamPerimeterZone")
+	assert(steamTemplate, "Missing 07_SteamPerimeterZone in D2_04_VFXGallery")
+
+	-- 1) 8 overlapping Steam zones in a 2x4 cluster around (0, 0, -210): 48 bars + 16 emitters
+	for idx = 0, 7 do
+		local col = (idx % 4) - 1.5
+		local row = math.floor(idx / 4) - 0.5
+		local offset = Vector3.new(col * 10, 0, -210 + row * 10)
+		local zone = Instance.new("Model")
+		zone.Name = string.format("SteamZone_%02d", idx + 1)
+		zone.Parent = stress
+		for _, child in steamTemplate:GetChildren() do
+			if child:IsA("BasePart") and string.find(child.Name, "^SteamRim_") then
+				local c = child:Clone()
+				c.CFrame = (c.CFrame - steamTemplate:GetPivot().Position) + offset + Vector3.new(0, 1.12, 0)
+				c.Parent = zone
+			end
+		end
+	end
+
+	-- 2) Transient burst allocation: 24 cosmetic parts carrying 28 enabled emitters (total = 72 parts, 44 emitters)
+	for b = 1, 24 do
+		local p = Instance.new("Part")
+		p.Name = string.format("TransientBurst_%02d", b)
+		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow = true, false, false, false, false
+		p.Material = Enum.Material.Neon
+		p.Color = if b % 2 == 0 then Color3.fromHex("#FF6A1A") else Color3.fromHex("#1E6FD9")
+		p.Size = Vector3.new(1.2, 0.4, 1.2)
+		p.CFrame = CFrame.new(-24 + (b - 1) * 2, 2.5, -192)
+		p.Parent = stress
+		local emCount = if b <= 4 then 2 else 1 -- 4*2 + 20*1 = 28 emitters
+		for e = 1, emCount do
+			local em = Instance.new("ParticleEmitter")
+			em.Name = "BurstEmitter_" .. e
+			em.Rate = 10
+			em.Lifetime = NumberRange.new(0.35, 0.55)
+			em.Speed = NumberRange.new(2, 4)
+			em.Size = NumberSequence.new(0.8, 0.2)
+			em.Transparency = NumberSequence.new(0.25, 1.0)
+			em.Parent = p
+		end
+	end
+
+	local parts, emitters = 0, 0
+	for _, d in stress:GetDescendants() do
+		if d:IsA("BasePart") then
+			parts += 1
+		elseif d:IsA("ParticleEmitter") and d.Enabled then
+			emitters += 1
+		end
+	end
+	print(string.format("[D2-04 Stress Scene] ON — Parts=%d/100 (target 72, 28%% reserve), EnabledEmitters=%d/60 (target 44, 26.7%% reserve)", parts, emitters))
+end
+```
+
 ### 6.3 Required Human Readability Checks (Not Yet Run)
 
 1. **Live grayscale shape test:** Toggle `D2_04_GrayscaleTest` ON (`Saturation = -1`), position the camera `18` studs from `Workspace.Prototypes.D2_04_VFXGallery` at `~20°` pitch, and verify all 8 silhouettes (3-slat arc, 6-ray star, upright 6-bar hollow hex, forward `+Z` chevron, 4 jagged Fire wedges, 3-part curved Water crescent, ground-flat 6-bar long/short Steam ring, and 8-point Fire star vs 5-part Water ring) remain distinguishable without color. Run the snippet a second time to remove `D2_04_GrayscaleTest`.
@@ -285,3 +356,18 @@ end
 3. **Post-Fight Return-to-Baseline (`After 2 Minutes` + Ceasefire):**
    - Stop all actions/spawns, wait `6.0 s` (past the `5.0 s` Steam duration + `0.5 s` watchdog), and re-run the counter and `F9 > Memory` (`P3`).
    - **Pass condition for `P3`:** Active transient instances and enabled non-pooled emitters must return **exactly to baseline (`0` leaked parts, `0` leaked connections/emitters)**, and pooled containers must remain flat at their fixed pool size (`<= 8` Steam slots).
+
+### 7.3 Consolidated Studio Grayscale & `P1–P3` Profiling Checklist — Expected Budgets vs Observed Measurements
+
+> **Status: Unmeasured in Studio.** Every value in the **Design Budget / Expected** column is an analytical target (with `26.7%` emitter reserve and `28.0%` part reserve over the `60`-emitter / `100`-part ceilings). Leave **Measured / Observed in Studio** blank until a human records actual Studio numbers; do not claim budget sufficiency beforehand.
+
+| Check ID | Studio Validation / Profiling Step | Design Budget Target / Expected Output | Measured / Observed in Studio *(Blank — Human Fills In)* | Notes / Hardware Tier |
+| :--- | :--- | :--- | :--- | :--- |
+| **VFX-G1** | §6.1 `D2_04_VFXGallery` Build | Builds `8` prototype cells (`0` scripts/remotes, `CanCollide/CanQuery/CanTouch = false` on all effect parts) | | |
+| **VFX-G2** | §6.2 Grayscale Silhouette Test (`Saturation = -1`, `18` st, `20°` pitch) | All `8` effect silhouettes distinguishable by geometry/motion alone without color (`ART_DIRECTION.md` §1, §5) | | |
+| **VFX-G3** | 8-Steam-Zone Upper-Torso/Head Occlusion Check | `R15SilhouetteRef` upper torso & head (`3.5–5.5` st) stay clearly legible across overlapping mist (`>= 0.55` transparency) | | |
+| **VFX-G4** | Phone Landscape Emulator & Slate/Basalt Contrast | Perimeter rings, casting telegraphs, and hit/block bursts stay legible at mobile viewport size | | |
+| **VFX-P0** | Baseline Counter & MicroProfiler (`T = 0`, Stress Scene OFF) | Record baseline `Frame time (ms)`, `GraphicsParts`, `GraphicsParticles`; `D2_04_StressScene` absent (`0` stress parts/emitters) | | |
+| **VFX-P1** | Peak Budget Stress Scene (`D2_04_StressScene` ON, `2 min`, `P1`) | `Parts = 72 / 100` (`28.0%` reserve), `EnabledEmitters = 44 / 60` (`26.7%` reserve); record median & worst `3`-frame MicroProfiler `ms` | | |
+| **VFX-P2** | Network Presentation Rate (`F9 > Network`, `P2`) | `N/A` in static Studio stress harness; verify once Developer 1 wires combat presentation events | | |
+| **VFX-P3** | Ceasefire / Teardown Return-to-Baseline (`D2_04_StressScene` OFF + `6.0 s`, `P3`) | `0` leaked `BasePart`s, `0` leaked enabled `ParticleEmitter`s, `GraphicsParticles` returns to `VFX-P0` baseline | | |

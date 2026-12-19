@@ -1547,11 +1547,14 @@ local function watchCharacter(character)
 	table.insert(connections, root.ChildAdded:Connect(function(child)
 		if child.Name ~= "DashVelocity" then return end
 		local arrived, start = now(), root.Position
-		local state, age = humanoid:GetState().Name, root.ReceiveAge
-		local enabledAt, target, peak, movedAt = nil, 0, 0, nil
+		local state, age, anchored = humanoid:GetState().Name, root.ReceiveAge, root.Anchored
+		local enabledAt = if child.Enabled then arrived else nil
+		local target, peak, movedAt = child.VectorVelocity.Magnitude, 0, nil
+		local enabledWatch = child:GetPropertyChangedSignal("Enabled"):Connect(function()
+			if enabledAt == nil and child.Enabled then enabledAt = now() end
+		end)
 		local beat = RunService.Heartbeat:Connect(function()
 			if child.Parent ~= nil then
-				if enabledAt == nil and child.Enabled then enabledAt = now() end
 				target = math.max(target, child.VectorVelocity.Magnitude)
 			end
 			local speed = flat(root.AssemblyLinearVelocity).Magnitude
@@ -1560,14 +1563,15 @@ local function watchCharacter(character)
 		end)
 		while child.Parent ~= nil do child.AncestryChanged:Wait() end
 		local gone = now()
+		enabledWatch:Disconnect()
 		local atEnd = flat(root.Position - start).Magnitude
 		task.wait(1)
 		beat:Disconnect()
 		print(string.format(
-			"[S10-8 client] constraint here %.3f to %.3f (%.3f s), enabled %s, target peak %.0f, humanoid %s, ReceiveAge %.2f, anchored %s, movement %s, peak %.0f, moved %.1f by its end, %.1f 1 s later",
+			"[S10-8 client] constraint here %.3f to %.3f (%.3f s), enabled %s, target peak %.0f, humanoid %s, ReceiveAge %.2f, anchored at arrival %s, movement %s, peak %.0f, moved %.1f by its end, %.1f 1 s later",
 			arrived, gone, gone - arrived,
-			if enabledAt then string.format("%+.3f s", enabledAt - arrived) else "never", target, state, age,
-			tostring(root.Anchored), if movedAt then string.format("%+.3f s", movedAt - arrived) else "never",
+			if enabledAt then string.format("%+.3f s", enabledAt - arrived) else "never seen enabled", target, state, age,
+			tostring(anchored), if movedAt then string.format("%+.3f s", movedAt - arrived) else "never",
 			peak, atEnd, flat(root.Position - start).Magnitude))
 	end))
 end
@@ -1589,7 +1593,7 @@ end)
 ```lua
 local p = game.Players:GetPlayers()[1]
 local floor = Instance.new("Part")
-floor.Name, floor.Anchored, floor.Size = "S10-8 floor", true, Vector3.new(120, 4, 120)
+floor.Name, floor.Anchored, floor.Size = "S10-8 floor", true, Vector3.new(320, 4, 320)
 floor.CFrame = CFrame.new(2000, 300, 2000)
 floor.Parent = workspace
 p.Character:PivotTo(CFrame.new(2000, 305.2, 2000))

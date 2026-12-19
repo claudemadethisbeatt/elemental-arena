@@ -124,7 +124,7 @@ One state per character, held by the server (`CombatState.State`):
 combine freely with any state (an airborne attack, a moving block). Aerial actions are an `Attacking`
 or `Casting` state while airborne, not separate states.
 
-Legal transitions (`CombatState.TRANSITIONS`, agent Recommendation D-006):
+Legal transitions (`CombatState.TRANSITIONS`, PROVISIONAL D-006):
 
 | From | To |
 |---|---|

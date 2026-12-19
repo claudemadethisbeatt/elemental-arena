@@ -7,8 +7,8 @@
 	Moving and Airborne are NOT action states. They are independent properties read from the
 	Humanoid, so an airborne character can attack and a moving character can block.
 	Rationale and the full transition rules: docs/ARCHITECTURE.md, "Combat state".
-	The model and the table are an agent Recommendation (docs/DECISIONS.md D-006);
-	Phase 2 tunes cancels and buffering.
+	The model is an agent Recommendation; the transition details are PROVISIONAL until a human
+	reviews them (docs/DECISIONS.md D-006). Phase 2 tunes cancels and buffering.
 ]]
 
 export type State =

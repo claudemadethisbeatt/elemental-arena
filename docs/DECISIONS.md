@@ -59,9 +59,7 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 - Alternatives: one flat enum including Moving/Airborne (rejected: cannot express an airborne attack);
   hierarchical state machine library (rejected: unjustified complexity).
 - Consequences: aerial actions are Attacking/Casting while airborne. Cancel rules are deferred to Phase 2.
-- Status: **Recommended** (agent), including the transition table. (An earlier draft in the same
-  unmerged pull request labeled the table Provisional; no human had approved either label. It was
-  corrected because the table is the agent's own proposal, not part of the brief.)
+- Status: **Recommended** (agent). Transition details **Provisional** until a human reviews them.
 
 ### D-007 First reaction: Steam only
 

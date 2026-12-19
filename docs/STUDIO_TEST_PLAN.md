@@ -908,6 +908,66 @@ Failure: any `FAIL`; the character inside or past a wall; a dash toward the 1.8 
 anything; the follow-up dash refused; the dash away from the wall behind refused. If `moved` is a stud or two outside its window on the short cases, report the
 number: the sweep box and the skin are Temporary.
 
+**S10-3b. Walls at a shallow angle (an observation, about 10 s).**
+
+A wall that only grazes the sweep box at the start is not seen by the sweep (the engine's `Blockcast` ignores a
+part its box already overlaps), so a dash along or slightly into such a wall is not shortened in advance. What
+must still hold is that the character **never ends up on the other side of the wall**. The script puts a
+long wall 1.1 studs to the right of the character, parallel to its dash (0 degrees), then leaning into the
+dash line by 5 and by 10 degrees, dashes forward, and prints how far the character went and which side of the
+wall's face it is on afterwards:
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a = game.Players:GetPlayers()[1]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	return player.Character
+end
+local ca = fresh(a)
+task.wait(2)
+local root = ca.HumanoidRootPart
+local home = ca:GetPivot()
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+for _, lean in { 0, 5, 10 } do
+	ca:PivotTo(home)
+	task.wait(0.6)
+	local start = root.Position
+	local base = CFrame.lookAt(start, start + flat(root.CFrame.LookVector))
+	local wall = Instance.new("Part")
+	wall.Anchored = true
+	wall.Size = Vector3.new(1, 12, 40)
+	wall.CFrame = base * CFrame.new(1.6, 0, -10) * CFrame.Angles(0, math.rad(lean), 0)
+	wall.Parent = workspace
+	local normal = wall.CFrame:VectorToWorldSpace(Vector3.new(-1, 0, 0)) -- out of the face that looks at us
+	local face = wall.CFrame:PointToWorldSpace(Vector3.new(-0.5, 0, 0))
+	local before = normal:Dot(start - face)
+	local started = hook:Invoke("dash", a.Name)
+	task.wait(0.8)
+	local after = normal:Dot(root.Position - face)
+	local moved = flat(root.Position - start):Dot(flat(root.CFrame.LookVector))
+	print(string.format("lean %2d degrees: started=%s moved %.1f, distance from the wall's face before %.2f after %.2f %s", lean, tostring(started), moved, before, after, (after > 0.2) and "ok" or "FAIL: crossed the wall"))
+	wall:Destroy()
+	task.wait(1)
+end
+print("S10-3b finished; check Output for red text")
+```
+
+Expected: `started=true` in all three; `after` stays positive (above 0.2): the character is never on the
+far side of the face. `moved` is up to about 14 along the parallel wall; for the leaning walls it may be
+shorter, because the character meets the wall and is stopped or slid along it by the engine. Report the numbers
+for 5 and 10 degrees: they say how much the missing overlap check matters.
+
+Failure: `FAIL: crossed the wall`; red text; a character left inside the wall.
+
 **S10-4. Interruptions, and other players.**
 
 Run (about 20 s). Part d needs two players (Test > Clients and Servers: 2 Players); with one, parts a to c run
@@ -1028,66 +1088,70 @@ each step: only their **changes** matter, because the focus click and any attack
 Failure: a dash that goes much farther than 14 studs, flings the character, lifts it or leaves it moving after
 the end; a dash through a wall; a queued dash after an attack; rubber-banding at every dash.
 
-**S10-6. A dash in the air (one player, about 8 s).**
+**S10-6. A dash in the air (a recorder, then real keys in one client window, about 2 min).**
+
+A character is simulated by its own client, so a jump started from the server is unreliable. This script
+only **records**; you do the jumping and dashing with the keyboard. Run it in the Server context, click into the
+game window, and follow the steps. Each landing prints one line and each dash prints one line.
 
 ```lua
-local hook = game.ServerStorage.CombatDebug
-local a = game.Players:GetPlayers()[1]
-local function fresh(player)
-	local old = player.Character
-	player:LoadCharacter()
-	repeat
-		task.wait()
-	until player.Character
-		and player.Character ~= old
-		and player.Character:GetAttribute("CombatHealth")
-	return player.Character
-end
-local ca = fresh(a)
-task.wait(2)
-local root, humanoid = ca.HumanoidRootPart, ca.Humanoid
+local player = game.Players:GetPlayers()[1]
+local character = player.Character
+local root, humanoid = character.HumanoidRootPart, character.Humanoid
+local ground = root.Position.Y
 local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
 end
-local ground = root.Position.Y
--- A plain jump, for comparison.
-humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-local plain = 0
-local t0 = os.clock()
-while os.clock() - t0 < 1 do
-	task.wait()
-	plain = math.max(plain, root.Position.Y - ground)
-end
-task.wait(1)
--- The same jump with a dash just after take-off.
-local start = root.Position
-humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
-task.wait(0.05)
-local dashed = hook:Invoke("dash", a.Name, { dx = 0, dz = -1 })
-task.wait(0.35)
-local airSpeed = flat(root.AssemblyLinearVelocity).Magnitude
-local stillInAir = humanoid.FloorMaterial == Enum.Material.Air
-local peak = 0
-t0 = os.clock()
-while os.clock() - t0 < 1 do
-	task.wait()
-	peak = math.max(peak, root.Position.Y - ground)
-end
-task.wait(0.5)
-print(string.format("plain jump rose %.1f; jump with a dash rose %.1f (expect within 1.5 of each other)", plain, peak))
-print("dash started", dashed, "(expect true)")
-print(string.format("0.1 s after the dash ended: horizontal speed %.1f, still in the air %s (expect under 5, true)", airSpeed, tostring(stillInAir)))
-print(string.format("moved %.1f studs (expect 11 to 17)", flat(root.Position - start).Magnitude))
-print(string.format("speed after landing %.1f (expect under 5)", flat(root.AssemblyLinearVelocity).Magnitude))
-print("S10-6 finished; check Output for red text")
+local peak, dashedInJump = 0, false
+local dash, last = nil, "Idle"
+local connection
+connection = game:GetService("RunService").Heartbeat:Connect(function()
+	if not character.Parent then
+		connection:Disconnect()
+		return
+	end
+	local rise = root.Position.Y - ground
+	local state = character:GetAttribute("CombatState")
+	if rise > 0.3 then
+		peak = math.max(peak, rise)
+	elseif peak > 1 then
+		print(string.format("landed: the jump rose %.1f studs%s", peak, dashedInJump and " (a dash happened during it)" or ""))
+		peak, dashedInJump = 0, false
+	end
+	if state == "Dashing" and last ~= "Dashing" then
+		dash = { t = os.clock(), start = root.Position, airborne = humanoid.FloorMaterial == Enum.Material.Air, rise = 0, speed = nil, air = nil }
+		dashedInJump = dash.airborne
+	end
+	if dash then
+		local t = os.clock() - dash.t
+		dash.rise = math.max(dash.rise, rise)
+		if t >= 0.35 and not dash.speed then
+			dash.speed = flat(root.AssemblyLinearVelocity).Magnitude
+			dash.air = humanoid.FloorMaterial == Enum.Material.Air
+		end
+		if t >= 1.5 then
+			print(string.format("dash: started in the air %s, moved %.1f, 0.1 s after it ended speed %.1f (still in the air %s), speed now %.1f", tostring(dash.airborne), flat(root.Position - dash.start).Magnitude, dash.speed or -1, tostring(dash.air), flat(root.AssemblyLinearVelocity).Magnitude))
+			dash = nil
+		end
+	end
+	last = state
+end)
+print("recording; do the steps, then run connection:Disconnect() or stop Play")
 ```
 
-Expected: the values in each line's parentheses. If the plain jump rose 0 the Humanoid did not jump
-(report it; this test then says nothing). If `still in the air` is false the character landed before the
-sample: run it again.
+1. Press **Space** once and wait to land. Note the printed rise (the plain jump).
+2. Wait 2 s. Press **Space** and press **Q** right after take-off (the dash while rising). Wait to land.
+3. Wait 2 s. Press **Space** and press **Q** at the top of the jump (the dash at the apex). Wait to land.
+4. Wait 2 s. Press **Q** on the ground (the plain dash). Wait.
+5. Repeat step 2 and 3 once each, in a different direction (hold **A** or **D**).
 
-Failure: the dash cancels or flattens the jump; the character keeps sliding in the air or after landing
-(`horizontal speed` of 5 or more); a dash that goes far past 17 studs; red text.
+Expected: every dash prints `moved` 11 to 17; for the dashes started in the air, `0.1 s after it ended speed` under 5
+and `still in the air true` (if it says false, the character had landed already: repeat with an earlier Q);
+`speed now` under 5 for all of them; the jumps with a dash rise within 1.5 studs of the plain jump.
+
+Failure: the dash flattens or cancels the jump (a much lower rise); the character keeps sliding in the air
+or after landing (a speed of 5 or more); a dash far past 17 studs; red text. If the jump never prints (no
+rise above 1), the jumps did not happen: report it and repeat.
 
 **S10-7. Not observable in Studio.** That a dash cannot be used to leave the map or cross a wall by an
 exploiting client (the sweep and the end check are server-side; a general anti-exploit review is later work),

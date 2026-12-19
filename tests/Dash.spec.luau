@@ -85,6 +85,8 @@ suite["limits the engine cannot execute and numbers that do not add up are rejec
 	-- A duration so short that the speed is infinite.
 	rejects("a duration of 1e-320", { durationSeconds = 1e-320, exitSeconds = 0 })
 	rejects("a ramp so short that the force is infinite", { forceRampSeconds = 1e-320 })
+	-- Finite as a Luau number, but past what a Vector3 holds once multiplied by a character's mass.
+	rejects("a ramp so short that the force overflows a Vector3", { forceRampSeconds = 1e-40 })
 	-- Both ends of the exit are legal and give finite speeds.
 	for _, exit in { 0, C.durationSeconds } do
 		local copy: any = table.clone(C)

@@ -31,6 +31,10 @@ local MIN_FACING = 1e-6
 -- the cast.
 local MAX_SHAPE_STUDS = 512
 local MAX_REACH_STUDS = 1024
+-- Vector3 components are single-precision numbers. The force limit is mass * this, and no character weighs
+-- more than a few thousand, so a larger number here could overflow to infinity when it becomes a Vector3,
+-- which would make the limit unbounded.
+local MAX_FORCE_PER_MASS = 1e30
 
 local function isFinite(value: number): boolean
 	return value == value and value ~= math.huge and value ~= -math.huge
@@ -108,8 +112,8 @@ function Dash.check(config: Config)
 	-- What the numbers above add up to must still be numbers: a tiny duration makes an infinite speed.
 	local speed = config.distanceStuds / (config.durationSeconds - config.exitSeconds / 2)
 	assert(
-		isFinite(speed) and isFinite(speed / config.forceRampSeconds),
-		"the dash's speed or force is not a finite number"
+		isFinite(speed) and speed / config.forceRampSeconds <= MAX_FORCE_PER_MASS,
+		"the dash's speed or force is not a usable number"
 	)
 end
 
@@ -158,8 +162,9 @@ end
 -- Where to put a character back if it ended a dash somewhere the dash could not have taken it, or nil if it
 -- is fine: (x, z) is the dash's unit direction. More than the tolerance beyond the planned distance, behind
 -- the start, or to either side of the line all count. The correction is a point on the planned line, which
--- the sweep found clear, never one along the displacement it is correcting (that could lie in a wall). The
--- server's view lags the client's, so this can only miss a cheat for a moment, never punish a clean dash.
+-- the sweep found clear, never one along the displacement it is correcting (that could lie in a wall). It
+-- looks once: a character that is moved after the server looked is not seen (a general anti-exploit pass is
+-- later work), and a clean dash stays inside the tolerance.
 function Dash.overshoot(
 	start: Vec,
 	finish: Vec,

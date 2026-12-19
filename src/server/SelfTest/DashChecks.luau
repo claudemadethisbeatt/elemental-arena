@@ -33,6 +33,10 @@ local FLOOR_CENTRE = Vector3.new(2000, 300, 2000)
 local FLOOR_SIZE = 120
 local FLOOR_THICKNESS = 4
 local OBSERVE_SECONDS = 1.6
+-- Provisional (agent defaults): how long S10-1 waits for the character to stand, and how long it must keep
+-- standing, before a dash.
+local STAND_TIMEOUT = 8
+local STAND_HOLD = 0.4
 
 -- Config/Dash durationSeconds (Temporary).
 local DASH_WINDOW = 0.25
@@ -46,6 +50,32 @@ local function standing(ctx: Fixture.Context, player: Player): (Model, BasePart,
 	local character = ctx.fresh(player, false)
 	task.wait(SETTLE_SECONDS)
 	return character, ctx.root(character), character:GetPivot()
+end
+
+-- Wait (at most STAND_TIMEOUT s) until the character is on the ground, in a ground state of the Humanoid and
+-- not moving, for STAND_HOLD s in a row. False if that never happened.
+local function waitUntilStanding(ctx: Fixture.Context, humanoid: Humanoid?, root: BasePart): boolean
+	if humanoid == nil then
+		return false
+	end
+	local since: number? = nil
+	return ctx.waitUntil(function()
+		local state = humanoid:GetState()
+		local ok = humanoid.FloorMaterial ~= Enum.Material.Air
+			and root.AssemblyLinearVelocity.Magnitude < 1
+			and (
+				state == Enum.HumanoidStateType.Running
+				or state == Enum.HumanoidStateType.RunningNoPhysics
+				or state == Enum.HumanoidStateType.Landed
+			)
+		if not ok then
+			since = nil
+			return false
+		end
+		local from = since or os.clock()
+		since = from
+		return os.clock() - from >= STAND_HOLD
+	end, STAND_TIMEOUT)
 end
 
 type Sample = {
@@ -356,7 +386,11 @@ local tests: { Fixture.Test } = {
 			}
 			for _, case in cases do
 				character:PivotTo(home)
-				task.wait(0.6)
+				-- Until it really stands: the first two cases of the previous run began while the character,
+				-- just moved 2000 studs onto a floor its client may not have had yet, was still landing
+				-- (state FallingDown, not grounded). Wait for the condition, not for a time; if it never
+				-- comes the case says so and is inconclusive.
+				local ready = waitUntilStanding(ctx, humanoid, root)
 				local start = root.Position
 				local expected = case.expected or flat(root.CFrame.LookVector).Unit
 				-- What the character stands on, before it moves: a dash measured over uneven ground, in the
@@ -364,6 +398,10 @@ local tests: { Fixture.Test } = {
 				local spread, misses, ground = groundProfile(root, expected)
 				local grounded = humanoid ~= nil and humanoid.FloorMaterial ~= Enum.Material.Air
 				local still = root.AssemblyLinearVelocity.Magnitude < 1
+				local standingState = if humanoid then humanoid:GetState().Name else "none"
+				ground ..= ", humanoid " .. standingState .. (if ready
+					then ""
+					else " (never stood still)")
 				local started = ctx.invoke("dash", a.Name, case.aim)
 				local t0 = os.clock()
 				local peak, rise = 0, 0
@@ -456,7 +494,7 @@ local tests: { Fixture.Test } = {
 					and samples > 0
 					and badSamples == 0
 				local detail = string.format(
-					"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f at the end (<5, %.1f s after the dash ended) and %.1f 0.8 s after movement was first seen (<5) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing) | observed: movement seen %.2f s after the request, longest frame %.2f s | %s | ground: spread %.2f (<0.3), %d misses, grounded %s, still %s (%s)",
+					"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f at the end (<5, %s after the dash ended) and %.1f 0.8 s after movement was first seen (<5; the end value if it never was) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing) | observed: movement %s, longest frame %.2f s | %s | ground: spread %.2f (<0.3), %d misses, grounded %s, still %s (%s)",
 					case.label,
 					tostring(started),
 					along,
@@ -465,13 +503,17 @@ local tests: { Fixture.Test } = {
 					peak,
 					rise,
 					residual,
-					if dashTo then os.clock() - dashTo else -1,
+					if dashTo
+						then string.format("%.1f s", os.clock() - dashTo)
+						else "the dash end was not seen",
 					earlyResidual,
 					tostring(root:FindFirstChild("DashVelocity") == nil),
 					tostring(published),
 					badSamples,
 					samples,
-					if onset then onset - t0 else -1,
+					if onset
+						then string.format("seen %.2f s after the request", onset - t0)
+						else "never seen",
 					maxGap,
 					describeTrace(trace),
 					spread,

@@ -10,6 +10,7 @@ Network.start()
 Combat.start()
 
 Actions.register("LightAttack", Combat.lightAttack)
+Actions.register("Dash", Combat.dash)
 Actions.start()
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S2): proves the server booted without errors.

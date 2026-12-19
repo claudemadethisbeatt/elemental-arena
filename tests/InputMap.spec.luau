@@ -41,6 +41,14 @@ suite["every shipped semantic action sends a real Contract action"] = function()
 	TestKit.equal(map.requestFor("LightAttack", "press"), "LightAttack")
 end
 
+suite["the shipped bindings: left click attacks, Q dashes, each on press only"] = function()
+	local map = InputMap.new(InputConfig)
+	TestKit.equal(map.resolve("Mouse", "MouseButton1"), "LightAttack")
+	TestKit.equal(map.resolve("Keyboard", "Q"), "Dash")
+	TestKit.equal(map.requestFor("Dash", "press"), "Dash")
+	TestKit.equal(map.requestFor("Dash", "release"), nil, "a dash is one press, nothing to release")
+end
+
 suite["an unbound or unknown physical input resolves to nothing"] = function()
 	local map = InputMap.new(InputConfig)
 	TestKit.equal(map.resolve("Mouse", "MouseButton2"), nil, "unbound button")

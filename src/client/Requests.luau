@@ -18,11 +18,17 @@ function Requests.start(actionRequest: RemoteEvent)
 	remote = actionRequest
 end
 
--- `action` is an ActionRequest action name from Shared/Net/Contract.
-function Requests.send(action: string)
+-- `action` is an ActionRequest action name from Shared/Net/Contract. `aim` is the world direction the
+-- player is moving or aiming in, for a Dash; the server normalizes it and falls back to the character's
+-- facing when there is none.
+function Requests.send(action: string, aim: Vector3?)
 	local event = assert(remote, "Requests.start was not called")
 	seq += 1
-	event:FireServer({ action = action, seq = seq })
+	if aim then
+		event:FireServer({ action = action, seq = seq, dx = aim.X, dz = aim.Z })
+	else
+		event:FireServer({ action = action, seq = seq })
+	end
 end
 
 return Requests

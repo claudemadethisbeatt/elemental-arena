@@ -31,10 +31,22 @@ end
 
 Requests.start(remotes:FindFirstChild("ActionRequest") :: RemoteEvent)
 local map = InputMap.new(InputConfig)
+
+-- The direction the player is moving in (camera-relative input already applied), for a dash. nil when
+-- they are standing still: the server then dashes the way the character faces.
+local function moveAim(): Vector3?
+	local character = Players.LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if humanoid and humanoid.MoveDirection.Magnitude > 0.1 then
+		return humanoid.MoveDirection.Unit
+	end
+	return nil
+end
+
 Input.start(map.resolve, function(action, phase)
 	local request = map.requestFor(action, phase)
 	if request then
-		Requests.send(request)
+		Requests.send(request, if request == "Dash" then moveAim() else nil)
 	end
 end)
 

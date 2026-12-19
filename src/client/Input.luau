@@ -6,7 +6,7 @@
 
 	Input the UI already used (typing in a text box, clicking a button) is ignored on press. A
 	release is always reported for an action whose press was reported, even if the UI took the
-	release, so a held action cannot get stuck.
+	release or the window lost focus, so a held action cannot get stuck.
 
 	Connections live as long as this script, which is as long as the player is in the server.
 ]]
@@ -68,6 +68,18 @@ function Input.start(
 		end
 		held[input] = nil
 		onIntent(action, "release")
+	end)
+
+	-- Losing focus can swallow the release (alt-tab with a button down): release everything held.
+	UserInputService.WindowFocusReleased:Connect(function()
+		local released: { string } = {}
+		for input, action in held do
+			table.insert(released, action)
+			held[input] = nil
+		end
+		for _, action in released do
+			onIntent(action, "release")
+		end
 	end)
 end
 

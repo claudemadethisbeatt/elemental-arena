@@ -522,7 +522,7 @@ local tests: { Fixture.Test } = {
 					tostring(still),
 					ground
 				)
-				if spread >= 0.3 or misses > 0 or not grounded or not still then
+				if spread >= 0.3 or misses > 0 or not grounded or not still or not ready then
 					ctx.inconclusive(
 						case.id,
 						"the ground or the start was not what the test assumes: " .. detail

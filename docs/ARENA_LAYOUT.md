@@ -438,12 +438,15 @@ for i = 1, #spawns do
 	end
 end
 for _, s in spawns do
-	local wall = math.min(80 - math.abs(s.Position.X), 80 - math.abs(s.Position.Z))
-	print(string.format("%s: centre to nearest wall %.1f st, pad edge %.1f st", s.Name, wall, wall - PAD_REACH))
+	local limit = if arena:FindFirstChild("DuelCollar") then 54 else 80
+	local wall = math.min(limit - math.abs(s.Position.X), limit - math.abs(s.Position.Z))
+	print(string.format("%s: centre to nearest inner wall (|%d|) %.1f st, pad edge %.1f st", s.Name, limit, wall, wall - PAD_REACH))
 end
 ```
 
-Expected for A, if the layout is built as specified: adjacent centres 96.0, diagonal 135.8, all torso and eye sightlines `true`, wall clearance 32.0 (pad edge 26.3). Any difference is a finding, not a pass.
+Expected for A, if the layout is built as specified: adjacent centres `96.0`, diagonal `135.8` (`135.76`), pad-edge clearances `84.7` (`84.69`) adjacent / `124.5` (`124.45`) diagonal, all torso and eye sightlines `true`, wall clearance `32.0` (pad edge `26.3`). Expected for B (with `DuelCollar` on): adjacent centres `76.0`, diagonal `107.5` (`107.48`), pad-edge clearances `64.7` (`64.69`) adjacent / `96.2` (`96.17`) diagonal, all torso and eye sightlines `true`, inner-collar wall clearance `16.0` (pad edge `10.3`). Any difference in Studio is a finding, not a pass.
+
+> **Offline Static Geometry Audit (Lune — Not Studio Verification):** All `24` Config A collidable bounding boxes and all `28` Config B collidable bounding boxes from §4 and §9.4 were checked offline using 3D slab ray-AABB intersection across all `6` pairwise spawn segments at `Y = 3.00` (torso) and `Y = 4.75` (eye), confirming `0` intersections (`ReactiveAltar_Center` tops out at `Y = +1.20`; `ReactiveBrazier_West` and `ReactiveBasin_East` at `(±28, 2.25, 0)` sit well outside the diagonal `X = ±Z` and perimeter `|X| = 48`/`38`, `|Z| = 48`/`38` chords) and confirming every rotated `45°` spawn pad edge stays `>= 64.69` st apart (`>= 60` st rule). **Offline math does not substitute for Studio runtime observation** (humanoid step-up, `WedgePart` slope normals, camera popper, and physics collision still require human execution below).
 
 ### 9.3 Walk-through checks, configuration A (`Test > Clients and Servers`, 2 players, then a larger local server if you can)
 
@@ -511,20 +514,32 @@ print("Duel collar OFF (160 x 160 restored).")
 
 With B on, repeat A3 to A6, A8 and A9, and A7 for the cases that still exist (flat dashes, props, collar walls, corners). Expected for B: adjacent pad centres 76.0, diagonal 107.5, pad-centre-to-wall 16.0. Then run B-OFF and confirm the pads return to `(±48, ±48)` by re-running §9.2.
 
-### 9.5 Observed-results table (blank; a human fills it in)
+### 9.5 Single-Session Studio A/B Checklist — Expected vs Observed Results (Human Fills Observed Columns)
 
-| Check | Config A observed | Config B observed | Notes |
-|---|---|---|---|
-| Pad distances (§9.2 output) | | | |
-| All six sightlines clear (torso, eye) | | | |
-| Walk spawn to centre (A3) | | | |
-| Two-player meeting time (A4) | | | |
-| Camera against walls (A5) | | | |
-| Shared-pad frequency (A6) | | | |
-| Dash matrix (A7, needs PR #9) | | | |
-| Mobile emulator readability (A8) | | | |
-| Output errors (A9) | | | |
-| **Preferred configuration (joint decision of both developers, not an agent)** | | | |
+> **Status: Provisional.** Neither Config A nor Config B is approved until a human runs this single-session A/B comparison in Studio, fills in the **Observed** columns, and both developers record a decision (`D-018`, `Q-02`). Leave any skipped check explicitly marked `Not run`.
+
+**Single-session execution order (one open local `.rbxl` outside Git):**
+1. Paste **§7 Step 0** (1-wedge orientation sanity check) -> Paste **§7 Step 1** (`Workspace.Arena` builder).
+2. Run **§9.2** read-only measurement script (**Config A**).
+3. Launch **Test > Clients and Servers (2 Players)** and record **A1–A9** in the Config A column, then press **Stop**.
+4. Paste **§9.4 `B-ON`** in Edit-mode Command Bar -> Re-run **§9.2** measurement script (**Config B**).
+5. Launch **Test > Clients and Servers (2 Players)** and record **A3–A9** in the Config B column, then press **Stop**.
+6. Paste **§9.4 `B-OFF`** -> Re-run **§9.2** once to confirm restoration to `(±48, -0.05, ±48)`.
+
+| ID / Check | Config A (`160 × 160`) Expected (Computed / Target) | Config A Observed in Studio *(Blank)* | Config B (`108 × 108` Collar) Expected (Computed / Target) | Config B Observed in Studio *(Blank)* | Notes / Defects |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Builder & Toggle Count** | `Parts = 53`, `Colliders = 24` (`B-OFF` restores `53 / 24`) | | `Parts = 57`, `Colliders = 28` (`DuelCollar` adds 4 walls) | | |
+| **§9.2 Pad Distances** | Adj `96.0` st (`84.7` edge); Diag `135.8` st (`124.5` edge); Wall `32.0` st (`26.3` edge) | | Adj `76.0` st (`64.7` edge); Diag `107.5` st (`96.2` edge); Wall `16.0` st (`10.3` edge) | | |
+| **§9.2 Six Sightlines (`Y=3.0`, `Y=4.75`)** | `torso clear = true` & `eye clear = true` on all `6` pairs | | `torso clear = true` & `eye clear = true` on all `6` pairs | | |
+| **A1–A2 Ramp & Step Traversal** | Toe `Y = 0` at `|X| = 40`, crest `Y = +8` at `|X| = 24`; smooth walk/jump on 4 ramps + 2 `+4` steps | | `N/A` (platforms, steps, ramps gated outside `±54` collar) | | |
+| **A3 Walk Spawn -> Center (`16 st/s`)** | `~4.2 s` (`67.9` st) | | `~3.4 s` (`53.7` st) | | |
+| **A4 Mutual Closing Time (Adj Pads)** | `~3.0 s` (`96.0` st at `32 st/s` combined) | | `~2.4 s` (`76.0` st at `32 st/s` combined) | | |
+| **A5 Camera Clearance on Walls/Props** | `32` st boom room behind spawn; clean zoom against `±80` walls, monuments, `+8` platforms | | Only `16` st behind spawn (`10.3` st from pad edge): Roblox camera pulls inward near spawns/corners | | |
+| **A6 8× Respawn Shared-Pad Rate** | Stock neutral random (`~25%` 2p pair share); `0` Geometry embeds or stuck spawns | | Stock neutral random (`~25%` 2p pair share); `0` embeds; note whether `10.3` st wall gap feels pin-prone | | |
+| **A7 Dash Clearance (`14 st`, needs PR #9)** | Clean uphill/downhill ramp dash, clean stop on `±80` walls/props, `26.3` st back-dash room behind pad | | Flat floor only; outward back-dash from pad edge hits `±54` collar after `10.3` st (`< 14` st dash) | | |
+| **A8 Phone Landscape Readability & Water** | Floor ring, `+8` platforms, ramps, monuments, and non-swim water (`0` swim state, `0` Z-fight) distinct | | Center ring, 3 `ReactiveProp` silhouettes, and `±54` boundary readable (`0` Z-fight) | | |
+| **A9 Output Window Errors** | `0` red errors / script warnings | | `0` red errors / script warnings | | |
+| **Joint Human Decision (`D-018` / `Q-02`)** | *Provisional candidate (recommended for `2–12p`)* | | *Provisional candidate (optional `2p` duel toggle)* | | *Human developers select A, B, or A+toggle* |
 
 ### 9.6 Unresolved decisions for this package
 

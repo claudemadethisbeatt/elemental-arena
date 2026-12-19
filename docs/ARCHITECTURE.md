@@ -201,7 +201,8 @@ Rules for the runtime (Phase 1):
   `Server/Combat` and the Fighter. No other code names a key.
 - `Server/Actions` is the single handler of `ActionRequest`. A combat task registers one executor per action
   with `Actions.register`; an executor takes the player, decides against the Fighter and returns whether the
-  action started. A valid request with no executor is dropped. In Studio only, the outcomes `Executed`,
+  request was accepted: started, or (T1.3) held for the end of the current swing, in which case a later stun
+  can still stop it from ever starting. A valid request with no executor is dropped. In Studio only, the outcomes `Executed`,
   `Refused`, `Stale`, `NoExecutor` are counted on the RemoteEvent for S8.
 - Bindings are data (`Config/Input`, Provisional defaults) and `InputMap.new` rejects a configuration
   with two actions on one input, an unknown device, or a request that is not in the Contract. Keyboard,
@@ -224,10 +225,14 @@ Rules for the runtime (Phase 1):
 - **Input buffering.** A request in the last `bufferSeconds` of a swing is held (one slot) and starts the
   instant the swing ends. It is checked again when it fires: a stun, death or respawn drops it, and nothing
   else queues. A request earlier than that, during the final swing, or with one already held is refused.
-- **One owner of time.** Every entry point of `Server/Combat` first runs `sync`: `LightCombo.advance` runs, in
-  time order, everything due (state ends, hits, a held start), then the hits are resolved. One timer per
-  fighter wakes the next due moment. A stun or death calls `LightCombo.interrupt`; `advance` also notices an
-  unreported one at the next event, so a pending hit or held request cannot outlive it.
+- **One owner of time.** Every entry point of `Server/Combat` first runs `sync`, which brings **all** fighters
+  up to date together: `LightCombo.advanceAll` finds the soonest due moment across them, advances every
+  fighter to it, resolves the hits that landed at that moment (all of them, in player id order: a trade is
+  a trade), and repeats. A kill or stun at one moment therefore cancels what the victim had pending for later,
+  and no hit lands after something that happened after it. One timer for the server wakes the next due moment
+  and is re-armed after every change. A stun or death calls `LightCombo.interrupt`; `advance` also notices an
+  unreported one when it next runs, even a stun that has already ended, so a pending hit or held request
+  cannot outlive it. Positions are read when a hit is resolved (a frame or so after its moment).
 - **Hit resolution.** At the hit moment the server takes the attacker's root position and facing and the
   other living fighters' root positions (a loop over the few registered fighters, not a world query),
   `Shared/Hit` picks the targets (not the attacker, not the dead, wedge and height tolerance, nearest first,

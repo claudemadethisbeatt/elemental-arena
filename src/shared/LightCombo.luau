@@ -4,9 +4,11 @@
 	when a stage's hit lands. Pure, with the Fighter and the clock passed in, so tests control time.
 
 	The server keeps one Memory per Fighter (dropped with it, so a new life starts clean) and calls:
-	  advance(...)  first, always: runs every timed event that is due and returns the hits that landed
-	  request(...)  then, for a LightAttack request
-	  interrupt(..) when the fighter is stunned or killed
+	  advanceAll(..) first, always, for every fighter: runs every timed event that is due, in time order
+	                 across all of them, and hands each landed hit to a resolver (advance does the same
+	                 for one fighter alone)
+	  request(...)   then, for a LightAttack request
+	  interrupt(..)  when the fighter is stunned or killed
 	A hit is evaluated once per stage, at its hit moment, so one swing cannot hit twice. Whether a
 	hit reaches anyone is Shared/Hit, and what it does to them is the server's.
 
@@ -39,6 +41,9 @@ export type Memory = {
 
 export type Event = { kind: "hit", stage: number, attackId: number, at: number }
 
+-- One fighter as the world sees it: who, its Fighter and its combo.
+export type Slot = { id: number, fighter: Fighter.Fighter, combo: Memory }
+
 export type Outcome = "started" | "held" | "refused"
 
 -- Why a request was refused: the Fighter's reasons, plus "busy" (mid-swing, nothing to hold),
@@ -49,6 +54,7 @@ local LightCombo = {}
 
 local COOLDOWN_KEY = "LightCombo"
 local MAX_PASSES = 64
+local MAX_STEPS = 512
 
 local function isFinite(value: number): boolean
 	return value == value and value ~= math.huge and value ~= -math.huge
@@ -152,9 +158,12 @@ local function begin(
 	Fighter.start(fighter, spec, now)
 	local stage = config.stages[index]
 	local startedAt = fighter.at
+	-- The Fighter's own deadline, not a re-sum of the parts: the two can differ by a rounding error.
+	local swingEndsAt = fighter.stateEndsAt
+	assert(swingEndsAt ~= nil, "a started action has an end")
 	memory.stage = index
 	memory.attackId += 1
-	memory.swingEndsAt = startedAt + stage.startupSeconds + stage.activeSeconds
+	memory.swingEndsAt = swingEndsAt
 	memory.hitAt = startedAt + stage.startupSeconds
 	memory.holdUntil = nil
 	return true, nil
@@ -211,9 +220,12 @@ function LightCombo.advance(
 			Fighter.update(fighter, now)
 			return events
 		end
+		-- A stun or death that the caller did not report still cancels what was pending. The state is
+		-- read before the clock moves: a short stun may be over by this event, and what it cancelled
+		-- must stay cancelled.
+		local before = fighter.state
 		Fighter.update(fighter, due)
-		-- A stun or death that the caller did not report still cancels what was pending.
-		if fighter.state == "Stunned" or fighter.state == "Dead" then
+		if before == "Stunned" or fighter.state == "Stunned" or fighter.state == "Dead" then
 			LightCombo.interrupt(memory)
 		end
 		local hitAt = memory.hitAt
@@ -236,7 +248,53 @@ function LightCombo.advance(
 	error("LightCombo.advance made no progress")
 end
 
--- A LightAttack request. Call advance first. Returns the outcome and, when refused, why.
+type Landed = { slot: Slot, event: Event }
+
+-- Run, in time order across all the fighters, everything due by `now`, and give each landed hit to
+-- `resolve`. The fighters are brought to each moment together and the hits of that moment are then
+-- resolved in id order, all of them: two fighters who hit at the same instant trade, and a hit that
+-- lands earlier (a kill, a stun) cancels what the other fighter had pending for later, because
+-- `resolve` may damage, stun or kill any slot and call `interrupt` for it. Fighters are not
+-- advanced one after the other, which would let a later hit land before an earlier one.
+function LightCombo.advanceAll(
+	slots: { Slot },
+	config: Config,
+	now: number,
+	resolve: (slot: Slot, event: Event) -> ()
+)
+	assert(isFinite(now), "now must be a finite number")
+	for _ = 1, MAX_STEPS do
+		local step: number? = nil
+		for _, slot in slots do
+			local due = LightCombo.nextEventAt(slot.fighter, slot.combo)
+			if due ~= nil and due <= now and (step == nil or due < step) then
+				step = due
+			end
+		end
+		if step == nil then
+			for _, slot in slots do
+				Fighter.update(slot.fighter, now)
+			end
+			return
+		end
+		local landed: { Landed } = {}
+		for _, slot in slots do
+			for _, event in LightCombo.advance(slot.fighter, slot.combo, config, step) do
+				table.insert(landed, { slot = slot, event = event })
+			end
+		end
+		-- One fighter lands at most one hit at a given instant, so the id alone fixes the order.
+		table.sort(landed, function(a: Landed, b: Landed): boolean
+			return a.slot.id < b.slot.id
+		end)
+		for _, hit in landed do
+			resolve(hit.slot, hit.event)
+		end
+	end
+	error("LightCombo.advanceAll made no progress")
+end
+
+-- A LightAttack request. Call advance (or advanceAll) first. Returns the outcome and, when refused, why.
 function LightCombo.request(
 	fighter: Fighter.Fighter,
 	memory: Memory,
@@ -245,23 +303,24 @@ function LightCombo.request(
 ): (Outcome, Refusal?)
 	assert(isFinite(now), "now must be a finite number")
 	Fighter.update(fighter, now)
+	-- The Fighter's own clock, which never runs backwards: a request stamped earlier than the last one
+	-- must not reopen a window that has closed.
+	local at = fighter.at
 	if fighter.state == "Attacking" then
-		if
-			memory.stage == 0
-			or fighter.at >= memory.swingEndsAt
-			or memory.stage >= #config.stages
-		then
+		if memory.stage == 0 or at >= memory.swingEndsAt or memory.stage >= #config.stages then
 			return "refused", "busy"
 		elseif memory.holdUntil ~= nil then
 			return "refused", "held"
-		elseif memory.swingEndsAt - fighter.at > config.bufferSeconds then
+		elseif at < memory.swingEndsAt - config.bufferSeconds then
+			-- Compared as times, not as a remaining duration: that subtraction can land a rounding
+			-- error on the wrong side of the buffer's first instant.
 			return "refused", "early"
 		end
 		memory.holdUntil = memory.swingEndsAt
 		return "held", nil
 	end
 	local started: boolean, refusal: Fighter.Refusal? =
-		begin(fighter, memory, config, nextStage(memory, config, now), now)
+		begin(fighter, memory, config, nextStage(memory, config, at), at)
 	if started then
 		return "started", nil
 	end

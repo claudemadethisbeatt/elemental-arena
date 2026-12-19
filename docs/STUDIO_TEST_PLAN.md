@@ -348,14 +348,20 @@ The server now remembers 1003. Your real client counter is still at 1, as if the
 
 Branch `go/light-combo` (stacked on `go/input-system`, which is stacked on `go/combat-core`: a failure that
 looks like a fighter or request problem is an S7 or S8 question). A **2-player local server** (Test >
-Clients and Servers: 2 Players, Start); touch nothing in either client window. Every script is for the
+Clients and Servers: 2 Players, Start); touch nothing in either client window. Every script runs in the
 **Server** context (the Test tab's Current: button) and is self-contained: paste it whole. Player 1 attacks,
 player 2 is the target. `ServerStorage.CombatDebug` (Studio only) has the commands `light` (a LightAttack
-request for a player, the same code path as a client's request after the sequence gate) and `stun`.
-The numbers are the Temporary values in `Config/LightCombo`: stage 1 to 3 hit at 0.10, 0.10, 0.12 s after
-their start for 6, 6, 7 damage; stage 4 hits at 0.16 s for 10 damage and stuns for 0.5 s. Times in the
-tables are seconds after the first click; accept up to 0.15 s of difference. Run S9-1, S9-2, S9-3 and S9-4
-in this order in one session (player 2 loses 65 health over the first three, so it does not die).
+request for a player: the same code path as a client's request after the sequence gate), `stun` and `damage`.
+
+Each script begins by respawning both players (`LoadCharacter`) and anchoring their roots, so it starts
+from 100 health, no combo and no stun whatever ran before, and nothing drifts under it. Every script
+unanchors them at the end. Scripts can run in any order, except that **S9-4 ends by kicking player 1**
+(run it last). Wait for a script's "finished" line before pasting the next.
+
+The numbers are the Temporary values in `Config/LightCombo`: stages 1 to 3 hit 0.10, 0.10 and 0.12 s
+after they start, for 6, 6 and 7 damage; stage 4 hits 0.16 s after it starts, for 10 damage and a 0.5 s
+stun. A stage's swing lasts 0.25, 0.25, 0.30 and 0.40 s; a request in the last 0.2 s of a swing is held.
+Times are seconds after the first click; accept 0.15 s of difference (Studio timers are frame-sized).
 
 Optional, before any of them: `workspace:SetAttribute("ShowHitboxes", true)`. Red lines then show the
 hit wedge for 0.3 s at every hit moment. They draw only; the results do not depend on them. Set it back
@@ -363,189 +369,279 @@ to `false` afterwards.
 
 **S9-1. A full combo.**
 
-1. Paste and run (about 6 s):
-   ```lua
-   local hook = game.ServerStorage.CombatDebug
-   local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
-   local t0 = os.clock()
-   local function log(what)
-   	print(string.format("%-30s +%.2fs", what, os.clock() - t0))
-   end
-   local function watch(who, label)
-   	who.Character:GetAttributeChangedSignal("CombatHealth"):Connect(function()
-   		log(label .. " health " .. who.Character:GetAttribute("CombatHealth"))
-   	end)
-   	who.Character:GetAttributeChangedSignal("CombatState"):Connect(function()
-   		log(label .. " state " .. who.Character:GetAttribute("CombatState"))
-   	end)
-   end
-   watch(a, "A")
-   watch(b, "B")
-   b.Character:PivotTo(a.Character:GetPivot() * CFrame.new(0, 0, -4)) -- 4 studs in front of A
-   task.wait(1)
-   print("B starts at", b.Character:GetAttribute("CombatHealth"))
-   t0 = os.clock()
-   for i, gap in { 0, 0.32, 0.32, 0.32 } do
-   	task.wait(gap)
-   	log("click " .. i .. " -> " .. tostring(hook:Invoke("light", a.Name)))
-   end
-   task.wait(2.5)
-   print("B ends at", b.Character:GetAttribute("CombatHealth"), b.Character:GetAttribute("CombatState"))
-   print("S9-1 finished; check Output for red text")
-   ```
-2. Expected: first the line `B starts at 100`; all four clicks print `true`; B's
-   health lines `94`, `88`, `81`, `71` at about +0.10, +0.43, +0.78 and +1.15 s, one per stage and never
-   twice; `B state Stunned` together with the last one and `B state Idle` about 0.5 s later; A's state
-   goes `Attacking` (+0.00), `Recovering`, `Attacking` and so on, ending `Recovering` then `Idle`; the
-   last lines `B ends at 71 Idle` and the finished line. The stage of each hit follows the click, so the
-   damage sequence 6, 6, 7, 10 is the proof.
-3. Failure: any red text; a `false` click; a health step that is not 6, 6, 7, 10 in that order; two health
-   lines for one click; B not stunned after the fourth; a hit more than 0.3 s from its time.
+Run (takes about 8 s):
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	player.Character.HumanoidRootPart.Anchored = true
+	return player.Character
+end
+local ca, cb = fresh(a), fresh(b)
+cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4)) -- 4 studs in front of player 1
+task.wait(0.5)
+local t0 = os.clock()
+local function log(what)
+	print(string.format("%-34s +%.2fs", what, os.clock() - t0))
+end
+local connections = {
+	cb:GetAttributeChangedSignal("CombatHealth"):Connect(function()
+		log("B health " .. cb:GetAttribute("CombatHealth"))
+	end),
+	cb:GetAttributeChangedSignal("CombatState"):Connect(function()
+		log("B state " .. cb:GetAttribute("CombatState"))
+	end),
+	ca:GetAttributeChangedSignal("CombatState"):Connect(function()
+		log("A state " .. ca:GetAttribute("CombatState"))
+	end),
+}
+print("B starts at", cb:GetAttribute("CombatHealth"))
+t0 = os.clock()
+for i, gap in { 0, 0.32, 0.32, 0.32 } do
+	task.wait(gap)
+	log("click " .. i .. " -> " .. tostring(hook:Invoke("light", a.Name)))
+end
+task.wait(2.5)
+print("B ends at", cb:GetAttribute("CombatHealth"), cb:GetAttribute("CombatState"))
+for _, connection in connections do
+	connection:Disconnect()
+end
+ca.HumanoidRootPart.Anchored = false
+cb.HumanoidRootPart.Anchored = false
+print("S9-1 finished; check Output for red text")
+```
+
+Expected: `B starts at 100`; all four clicks print `true`; B's health lines are `94`, `88`, `81` and `71`,
+at about +0.10, +0.42, +0.76 and +1.12 s, once each; `B state Stunned` appears with the last one and
+`B state Idle` about 0.5 s later; A's state alternates `Attacking` and `Recovering`, ending `Recovering`
+then `Idle`; last lines `B ends at 71 Idle` and the finished line. The damage sequence 6, 6, 7, 10 is
+the proof that each click started the next stage.
+
+Failure: any red text; a `false` click; health steps other than 6, 6, 7, 10 in that order; two health
+lines for one click; B not stunned after the fourth hit; a hit more than 0.3 s from its time.
 
 **S9-2. Held and refused requests.**
 
-1. Wait 3 s after S9-1, then paste and run (about 6 s). The header is the same as in S9-1:
-   ```lua
-   local hook = game.ServerStorage.CombatDebug
-   local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
-   local t0 = os.clock()
-   local function log(what)
-   	print(string.format("%-30s +%.2fs", what, os.clock() - t0))
-   end
-   b.Character:GetAttributeChangedSignal("CombatHealth"):Connect(function()
-   	log("B health " .. b.Character:GetAttribute("CombatHealth"))
-   end)
-   b.Character:PivotTo(a.Character:GetPivot() * CFrame.new(0, 0, -4))
-   task.wait(1)
-   t0 = os.clock()
-   log("click 1 " .. tostring(hook:Invoke("light", a.Name)))
-   task.wait(0.10)
-   log("click 2 (held) " .. tostring(hook:Invoke("light", a.Name)))
-   task.wait(0.05)
-   log("click 3 (second hold) " .. tostring(hook:Invoke("light", a.Name)))
-   task.wait(2)
-   print("--- too early to hold")
-   t0 = os.clock()
-   log("click 4 " .. tostring(hook:Invoke("light", a.Name)))
-   task.wait(0.02)
-   log("click 5 (too early) " .. tostring(hook:Invoke("light", a.Name)))
-   task.wait(2)
-   print("S9-2 finished; check Output for red text")
-   ```
-2. Expected: click 1 `true`, click 2 `true` (held: it started nothing yet), click 3 `false` (one slot
-   only). B's health `94` at about +0.10 s (stage 1) and `88` at about +0.35 s (the held request started
-   at the end of the swing, 0.25 s, and its hit landed 0.10 s later): exactly two hits. After the pause: click
-   4 `true`, click 5 `false` (0.23 s before the swing ends is earlier than the 0.20 s buffer), and one more
-   hit of 6, `82`.
-3. Failure: a third hit in the first group; click 3 `true`; click 5 `true`; a health step other than 6;
-   red text.
+Run (takes about 7 s; the header is the same as S9-1):
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	player.Character.HumanoidRootPart.Anchored = true
+	return player.Character
+end
+local ca, cb = fresh(a), fresh(b)
+cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4))
+task.wait(0.5)
+local t0 = os.clock()
+local function log(what)
+	print(string.format("%-34s +%.2fs", what, os.clock() - t0))
+end
+local connection = cb:GetAttributeChangedSignal("CombatHealth"):Connect(function()
+	log("B health " .. cb:GetAttribute("CombatHealth"))
+end)
+log("click 1 " .. tostring(hook:Invoke("light", a.Name)))
+task.wait(0.10)
+log("click 2 (held) " .. tostring(hook:Invoke("light", a.Name)))
+task.wait(0.05)
+log("click 3 (second hold) " .. tostring(hook:Invoke("light", a.Name)))
+task.wait(2)
+print("--- a new combo: a request too early to hold")
+t0 = os.clock()
+log("click 4 " .. tostring(hook:Invoke("light", a.Name)))
+task.wait(0.02)
+local sinceClick4 = os.clock() - t0
+log("click 5 (too early) " .. tostring(hook:Invoke("light", a.Name)))
+if sinceClick4 >= 0.05 then
+	print("INCONCLUSIVE: click 5 came " .. sinceClick4 .. " s after click 4, inside the 0.05 s window; run again")
+end
+task.wait(2)
+connection:Disconnect()
+ca.HumanoidRootPart.Anchored = false
+cb.HumanoidRootPart.Anchored = false
+print("S9-2 finished; check Output for red text")
+```
+
+Expected: click 1 `true`; click 2 `true` (held: it starts nothing yet); click 3 `false` (one slot only).
+B's health `94` at about +0.10 s (stage 1) and `88` at about +0.35 s (the held request started stage 2 when
+the swing ended at 0.25 s, and its hit landed 0.10 s later): exactly two hits. After the pause: click 4
+`true`, click 5 `false` (0.23 s before the swing ends is earlier than the 0.20 s buffer), and one more
+hit, `82` at about +0.10 s.
+
+Failure: a third hit in the first group; click 3 `true`; click 5 `true`; a health step other than 6; red
+text. An INCONCLUSIVE line is not a failure: run the script again.
 
 **S9-3. The hit volume.**
 
-1. Wait 3 s after S9-2, then paste and run (about 20 s). Each case puts player 2 in a place relative to
-   player 1 and sends one attack; each is stage 1 (6 damage), 1.2 s apart:
-   ```lua
-   local hook = game.ServerStorage.CombatDebug
-   local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
-   local cases = {
-   	{ "4 studs in front", CFrame.new(0, 0, -4), true },
-   	{ "4 studs behind", CFrame.new(0, 0, 4), false },
-   	{ "4 studs to the side", CFrame.new(4, 0, 0), false },
-   	{ "6 studs in front (range 6.5)", CFrame.new(0, 0, -6), true },
-   	{ "7 studs in front", CFrame.new(0, 0, -7), false },
-   	{ "3 right, 4 ahead (37 degrees)", CFrame.new(3, 0, -4), true },
-   	{ "5 right, 3 ahead (59 degrees)", CFrame.new(5, 0, -3), false },
-   	{ "4 in front, 8 above", CFrame.new(0, 8, -4), false },
-   }
-   local failures = 0
-   for _, case in cases do
-   	b.Character:PivotTo(a.Character:GetPivot() * case[2])
-   	local before = b.Character:GetAttribute("CombatHealth")
-   	hook:Invoke("light", a.Name)
-   	task.wait(0.5)
-   	local lost = before - b.Character:GetAttribute("CombatHealth")
-   	local ok = (lost == 6) == case[3] and (lost == 0 or lost == 6)
-   	if not ok then
-   		failures += 1
-   	end
-   	print(string.format("%-32s expected %-4s lost %d  %s", case[1], case[3] and "hit" or "miss", lost, ok and "ok" or "FAIL"))
-   	task.wait(0.7)
-   end
-   print("S9-3 finished with " .. failures .. " failures; check Output for red text")
-   ```
-2. Expected: eight `ok` lines (hit, miss, miss, hit, miss, hit, miss, miss) and `0 failures`.
-3. Failure: any `FAIL`; red text. A case that fails by a stud or so is a real finding: report the line.
-   (Player 2's body can drift a little between the placement and the hit; if the 6 studs case alone
-   fails, repeat it once before reporting.)
+Run (takes about 12 s). Each case puts player 2 at a place relative to player 1 and sends one attack
+(stage 1, 6 damage), 1.2 s apart; both stay anchored, so a target above the attacker does not fall:
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	player.Character.HumanoidRootPart.Anchored = true
+	return player.Character
+end
+local ca, cb = fresh(a), fresh(b)
+local cases = {
+	{ "4 studs in front", CFrame.new(0, 0, -4), true },
+	{ "4 studs behind", CFrame.new(0, 0, 4), false },
+	{ "4 studs to the side", CFrame.new(4, 0, 0), false },
+	{ "6 studs in front (range 6.5)", CFrame.new(0, 0, -6), true },
+	{ "7 studs in front", CFrame.new(0, 0, -7), false },
+	{ "3 right, 4 ahead (37 degrees)", CFrame.new(3, 0, -4), true },
+	{ "5 right, 3 ahead (59 degrees)", CFrame.new(5, 0, -3), false },
+	{ "4 in front, 8 above (height 5)", CFrame.new(0, 8, -4), false },
+}
+local failures = 0
+for _, case in cases do
+	cb:PivotTo(ca:GetPivot() * case[2])
+	task.wait(0.2)
+	local before = cb:GetAttribute("CombatHealth")
+	local taken = hook:Invoke("light", a.Name)
+	task.wait(0.5)
+	local lost = before - cb:GetAttribute("CombatHealth")
+	local ok = taken == true and lost == (case[3] and 6 or 0)
+	if not ok then
+		failures += 1
+	end
+	print(string.format("%-32s expected %-4s taken %-5s lost %d  %s", case[1], case[3] and "hit" or "miss", tostring(taken), lost, ok and "ok" or "FAIL"))
+	task.wait(0.5)
+end
+ca.HumanoidRootPart.Anchored = false
+cb.HumanoidRootPart.Anchored = false
+print("S9-3 finished with " .. failures .. " failures; check Output for red text")
+```
+
+Expected: eight `ok` lines (hit, miss, miss, hit, miss, hit, miss, miss), every one with `taken true`, and
+`0 failures`.
+
+Failure: any `FAIL`; red text. A `taken false` means the attack was refused, which makes a "miss"
+meaningless: report it, do not count the line. A case that fails by a stud or so is a real finding: report the
+line.
 
 **S9-4. Interruptions and leaving.**
 
-1. Wait 3 s after S9-3, then paste and run (about 20 s). A is stunned or killed, or leaves, around its swing:
-   ```lua
-   local hook = game.ServerStorage.CombatDebug
-   local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
-   local function place()
-   	b.Character:PivotTo(a.Character:GetPivot() * CFrame.new(0, 0, -4))
-   	task.wait(0.5)
-   end
-   local function health()
-   	return b.Character:GetAttribute("CombatHealth")
-   end
-   print("-- stunned before the hit moment")
-   place()
-   local before = health()
-   hook:Invoke("light", a.Name)
-   task.wait(0.05)
-   print("stun", hook:Invoke("stun", a.Name, 1))
-   task.wait(1.5)
-   print("B lost", before - health(), "(expect 0)")
-   print("-- stunned after stage 1's hit, with a request held")
-   place()
-   before = health()
-   hook:Invoke("light", a.Name)
-   task.wait(0.10)
-   print("held", hook:Invoke("light", a.Name))
-   task.wait(0.05)
-   print("stun", hook:Invoke("stun", a.Name, 1))
-   task.wait(2)
-   print("B lost", before - health(), "(expect 6: stage 1 landed, the held request never started)")
-   print("A state", a.Character:GetAttribute("CombatState"), "(expect Idle)")
-   print("-- the target is dead")
-   hook:Invoke("damage", b.Name, 500)
-   hook:Invoke("light", a.Name)
-   task.wait(1)
-   print("B health", b.Character:GetAttribute("CombatHealth"), "(expect 0)")
-   task.wait(7)
-   print("-- the attacker dies before the hit moment")
-   place()
-   before = health()
-   hook:Invoke("light", a.Name)
-   task.wait(0.05)
-   hook:Invoke("damage", a.Name, 500)
-   task.wait(1)
-   print("B lost", before - health(), "(expect 0)")
-   task.wait(7)
-   print("-- the attacker leaves before the hit moment")
-   place()
-   before = health()
-   hook:Invoke("light", a.Name)
-   task.wait(0.03)
-   a:Kick("S9-4 leave test")
-   task.wait(1.5)
-   print("B lost", before - health(), "(expect 0)")
-   print("S9-4 finished; check Output for red text")
-   ```
-2. Expected: the lines marked "expect" match; `stun true` twice; `held true`; no red text through the end.
-   After the kick, player 1's window shows a disconnect message: that is the test.
-   The "target is dead" part gives `damage` of 500 and then a quiet attack on a dead character:
-   nothing to report but `B health 0` and no red text. Player 2 respawns by itself, which is why the script
-   waits 7 s twice. If the placements after a respawn are off, the `B lost` line can read 0 for the wrong
-   reason: repeat the script with a fresh server.
-3. Failure: any `expect` mismatch, any red text.
+Run last (takes about 25 s). Each part respawns both players, then A is stunned, killed or removed
+around its swing. The final part kicks player 1:
 
-**S9-5. Not observable in Studio.** That a timer is cancelled when a player leaves mid-swing (code
-review of `remove` in `Server/Combat`; S9-4 only shows no error). Client prediction and animation: none
-exist yet.
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	player.Character.HumanoidRootPart.Anchored = true
+	return player.Character
+end
+local ca, cb
+local function setup()
+	ca, cb = fresh(a), fresh(b)
+	cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4))
+	task.wait(0.4)
+end
+
+print("-- 1. A is stunned before the hit moment")
+setup()
+print("light", hook:Invoke("light", a.Name))
+task.wait(0.05)
+print("stun", hook:Invoke("stun", a.Name, 1))
+task.wait(1.5)
+print("B health", cb:GetAttribute("CombatHealth"), "(expect 100)")
+
+print("-- 2. A is stunned after stage 1 landed, with a request held")
+setup()
+print("light", hook:Invoke("light", a.Name))
+task.wait(0.15)
+print("held", hook:Invoke("light", a.Name), "(expect true)")
+task.wait(0.05)
+print("stun", hook:Invoke("stun", a.Name, 1))
+task.wait(2)
+print("B health", cb:GetAttribute("CombatHealth"), "(expect 94: stage 1 landed, the held request never started)")
+print("A state", ca:GetAttribute("CombatState"), "(expect Idle)")
+
+print("-- 3. the target is already dead")
+setup()
+print("damage", hook:Invoke("damage", b.Name, 500), "(expect 100)")
+print("light", hook:Invoke("light", a.Name))
+task.wait(1)
+print("B health", cb:GetAttribute("CombatHealth"), "(expect 0)")
+
+print("-- 4. A dies before the hit moment")
+setup()
+print("light", hook:Invoke("light", a.Name))
+task.wait(0.05)
+print("damage", hook:Invoke("damage", a.Name, 500), "(expect 100)")
+task.wait(1)
+print("B health", cb:GetAttribute("CombatHealth"), "(expect 100)")
+
+print("-- 5. A's character is removed before the hit moment")
+setup()
+print("light", hook:Invoke("light", a.Name))
+task.wait(0.03)
+ca:Destroy()
+task.wait(1)
+print("B health", cb:GetAttribute("CombatHealth"), "(expect 100)")
+cb.HumanoidRootPart.Anchored = false
+
+print("-- 6. A leaves the game before the hit moment (player 1's window closes)")
+setup()
+local t0 = os.clock()
+print("light", hook:Invoke("light", a.Name))
+task.wait(0.03)
+a:Kick("S9-4 leave test")
+while a.Parent ~= nil and os.clock() - t0 < 2 do
+	task.wait()
+end
+local removedAt = os.clock() - t0
+task.wait(1)
+print(string.format("A removed at +%.2fs (the hit moment is +0.10s)", removedAt))
+print("B health", cb:GetAttribute("CombatHealth"), "(expect 100 if A left before +0.10s, else 94)")
+cb.HumanoidRootPart.Anchored = false
+print("S9-4 finished; check Output for red text")
+```
+
+Expected: every line matches its "expect" note; `stun true` twice; `light true` in every part; no red text
+through the end. In part 5 the character removal is what the cleanup path sees when a player's character
+goes away: no error, no hit, and player 1 respawns by itself a few seconds later. In part 6 the result is
+only meaningful if `A removed at` is below +0.10 s; if it is later, the hit rightly landed (A was still in
+the game) and the part is **inconclusive**, not failed. Report the time either way. After the kick, player
+1's window shows a disconnect message: that is the test.
+
+Failure: any "expect" mismatch other than part 6's inconclusive case; any red text.
+
+**S9-5. Not observable in Studio.** That a timer is gone when a player leaves mid-swing (code review of
+`remove` in `Server/Combat`; S9-4 only shows there is no error and no hit). Client prediction and
+animation: none exist yet.
 
 ## Performance procedures (P1-P3)
 

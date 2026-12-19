@@ -346,6 +346,78 @@ suite["a held request is checked again when it fires"] = function()
 	TestKit.equal(w.memory.holdUntil, nil)
 end
 
+suite["the buffer opens exactly at the swing's end minus the buffer, with the shipped decimals too"] = function()
+	-- Seconds computed as timestamps, not as a remaining duration: 2.25 - 2.05 is a hair above 0.2.
+	local w = world(ShippedConfig)
+	expectOutcome(w, 2, "started", nil)
+	expectOutcome(w, 2.05, "held", nil)
+
+	-- The boundary for any start time: held at the opening instant, refused just before it.
+	for _, start in { 0, 0.1, 1.15, 7.3, 33.33, 100.7, 1234.5678 } do
+		local opens = start
+			+ ShippedConfig.stages[1].startupSeconds
+			+ ShippedConfig.stages[1].activeSeconds
+			- ShippedConfig.bufferSeconds
+		local early = world(ShippedConfig)
+		expectOutcome(early, start, "started", nil)
+		expectOutcome(early, opens - 1e-6, "refused", "early")
+		local boundary = world(ShippedConfig)
+		expectOutcome(boundary, start, "started", nil)
+		expectOutcome(
+			boundary,
+			boundary.memory.swingEndsAt - ShippedConfig.bufferSeconds,
+			"held",
+			nil
+		)
+	end
+end
+
+suite["the swing's end is the Fighter's own deadline, to the last bit"] = function()
+	-- 63.77114701496212 + 0.10 + 0.15 is not 63.77114701496212 + 0.25: the combo must agree with the Fighter.
+	for _, start in { 63.77114701496212, 0, 1.5, 100.7 } do
+		local w = world(ShippedConfig)
+		expectOutcome(w, start, "started", nil)
+		TestKit.equal(w.memory.swingEndsAt, w.fighter.stateEndsAt, "swing end at " .. start)
+	end
+end
+
+suite["a request stamped earlier than the clock cannot reopen the continuation window"] = function()
+	local w = world()
+	expectOutcome(w, 1, "started", nil)
+	-- The window closed at 1.5 + 1 = 2.5. The fighter's clock is at 3 once this advance has run.
+	w.advance(3)
+	expectOutcome(w, 2.0, "started", nil) -- stamped inside the old window, but the clock says 3
+	TestKit.equal(w.memory.stage, 1, "stage 1 again, not stage 2")
+end
+
+suite["a short stun nobody reported still cancels the hit, even if it ended before the hit moment"] = function()
+	local w = world()
+	expectOutcome(w, 0, "started", nil)
+	TestKit.truthy(Fighter.stun(w.fighter, 0.1, 0.05), "stunned 0.05 to 0.15, interrupt not called")
+	w.advance(5)
+	TestKit.equal(#w.hits, 0, "the hit at 0.25 is dropped")
+	TestKit.equal(w.memory.stage, 0)
+end
+
+suite["a held final stage that is stunned leaves its cooldown in force"] = function()
+	local w = world()
+	expectOutcome(w, 0, "started", nil) -- stage 1: swing to 0.5
+	expectOutcome(w, 0.3, "held", nil)
+	expectOutcome(w, 0.8, "held", nil) -- stage 2 started at 0.5, swing to 1.0: stage 3 will start at 1.0
+	w.advance(1.0)
+	TestKit.equal(w.memory.stage, 3, "the held request started the final stage")
+	TestKit.truthy(Fighter.stun(w.fighter, 0.2, 1.1), "stunned during the final swing")
+	LightCombo.interrupt(w.memory)
+	w.advance(1.5)
+	TestKit.equal(w.fighter.state, "Idle")
+	TestKit.equal(#w.hits, 2, "stages 1 and 2 landed; the stunned stage 3 did not")
+	-- The final stage's cooldown started when it did (1.0) and lasts swing + recovery + 1 = 2 s.
+	expectOutcome(w, 1.5, "refused", "cooldown")
+	expectOutcome(w, 2.9, "refused", "cooldown")
+	expectOutcome(w, 3.0, "started", nil)
+	TestKit.equal(w.memory.stage, 1, "a new combo")
+end
+
 -- Interruption --------------------------------------------------------------------------------------
 
 suite["a stun before the hit moment cancels the hit"] = function()
@@ -507,6 +579,97 @@ suite["fighters are isolated from each other"] = function()
 	TestKit.equal(#a.hits, 2)
 end
 
+-- Several fighters ---------------------------------------------------------------------------------------
+
+type Duel = {
+	slots: { LightCombo.Slot },
+	byId: { [number]: LightCombo.Slot },
+	resolved: { string },
+	advance: (now: number) -> (),
+	click: (id: number, now: number) -> (LightCombo.Outcome, LightCombo.Refusal?),
+}
+
+-- Every hit lands on "the other fighter" for the stage's damage. Fighter 2's hits also stun, for 1 s.
+-- This is what the server adapter does with Shared/Hit's answer, minus the geometry.
+local function duel(health: number, order: { number }): Duel
+	local byId: { [number]: LightCombo.Slot } = {}
+	for id = 1, 2 do
+		byId[id] = { id = id, fighter = Fighter.new(health), combo = LightCombo.new() }
+	end
+	local slots: { LightCombo.Slot } = {}
+	for _, id in order do
+		table.insert(slots, byId[id])
+	end
+	local resolved: { string } = {}
+	local function resolve(slot: LightCombo.Slot, event: LightCombo.Event)
+		table.insert(resolved, slot.id .. "@" .. event.at)
+		local victim = byId[3 - slot.id]
+		local _, died = Fighter.damage(victim.fighter, F.stages[event.stage].damage)
+		local stunned = not died and slot.id == 2 and Fighter.stun(victim.fighter, 1, event.at)
+		if died or stunned then
+			LightCombo.interrupt(victim.combo)
+		end
+	end
+	local function advance(now: number)
+		LightCombo.advanceAll(slots, F, now, resolve)
+	end
+	local function click(id: number, now: number): (LightCombo.Outcome, LightCombo.Refusal?)
+		advance(now)
+		return LightCombo.request(byId[id].fighter, byId[id].combo, F, now)
+	end
+	return { slots = slots, byId = byId, resolved = resolved, advance = advance, click = click }
+end
+
+suite["the earlier hit lands first, whichever fighter is listed first"] = function()
+	for _, order in { { 1, 2 }, { 2, 1 } } do
+		-- Fighter 1 hits at 0.25 and kills fighter 2, who would have hit at 0.26.
+		local d = duel(10, order)
+		TestKit.equal((d.click(1, 0)), "started")
+		TestKit.equal((d.click(2, 0.01)), "started")
+		d.advance(1) -- one late call, long after both
+		TestKit.equal(table.concat(d.resolved, " "), "1@0.25", "fighter 2's hit was cancelled")
+		TestKit.equal(d.byId[2].fighter.state, "Dead")
+		TestKit.equal(d.byId[1].fighter.health, 10, "fighter 1 was never hit")
+		TestKit.equal(d.byId[2].combo.hitAt, nil)
+	end
+end
+
+suite["hits at the same instant are a trade, resolved in id order"] = function()
+	for _, order in { { 1, 2 }, { 2, 1 } } do
+		local d = duel(10, order)
+		TestKit.equal((d.click(1, 0)), "started")
+		TestKit.equal((d.click(2, 0)), "started")
+		d.advance(1)
+		TestKit.equal(table.concat(d.resolved, " "), "1@0.25 2@0.25")
+		TestKit.equal(d.byId[1].fighter.state, "Dead", "neither is spared")
+		TestKit.equal(d.byId[2].fighter.state, "Dead", "neither is spared")
+	end
+end
+
+suite["a stun that lands between two pending hits cancels the later one"] = function()
+	local d = duel(100, { 1, 2 })
+	TestKit.equal((d.click(1, 0)), "started") -- hit at 0.25, swing to 0.5
+	TestKit.equal((d.click(1, 0.3)), "held") -- stage 2 starts at 0.5, hits at 0.75
+	TestKit.equal((d.click(2, 0.35)), "started") -- fighter 2 hits at 0.6 and stuns
+	d.advance(2) -- everything at once
+	TestKit.equal(table.concat(d.resolved, " "), "1@0.25 2@0.6", "no hit at 0.75")
+	TestKit.equal(d.byId[1].fighter.health, 90)
+	TestKit.equal(d.byId[2].fighter.health, 90)
+	TestKit.equal(d.byId[1].combo.stage, 0, "fighter 1's combo was interrupted")
+end
+
+suite["advanceAll brings every fighter to the same time and handles nothing, or nobody"] = function()
+	local d = duel(100, { 1, 2 })
+	d.advance(5)
+	TestKit.equal(d.byId[1].fighter.at, 5)
+	TestKit.equal(d.byId[2].fighter.at, 5)
+	TestKit.equal(#d.resolved, 0)
+	LightCombo.advanceAll({}, F, 5, function()
+		error("nothing to resolve")
+	end)
+	TestKit.falsy((pcall(LightCombo.advanceAll, d.slots, F, 0 / 0, function() end)), "NaN time")
+end
+
 -- Properties ------------------------------------------------------------------------------------------
 
 suite["random play: one hit per started stage, never after death, state stays consistent"] = function()
@@ -518,9 +681,19 @@ suite["random play: one hit per started stage, never after death, state stays co
 	end
 
 	local starts, holds, hitsSeen, stuns, deaths, cooldownRefusals = 0, 0, 0, 0, 0, 0
+	local heldStarts = 0
 
 	-- One life is over: every hit belongs to a started stage, each stage hit at most once, in order.
-	local function audit(w: World, label: string)
+	-- `clickStarts` counts the stages the test itself saw start; the rest were started by a held request.
+	-- `cancelled` counts the hits a stun or a death took away, counted from the test's own
+	-- bookkeeping, so a hit that silently goes missing makes the totals disagree.
+	local function audit(w: World, label: string, clickStarts: number, cancelled: number)
+		TestKit.equal(
+			#w.hits,
+			w.memory.attackId - cancelled,
+			label .. ": one hit for each stage that was not cancelled"
+		)
+		heldStarts += w.memory.attackId - clickStarts
 		local perAttack: { [number]: number } = {}
 		local lastAt = -1
 		for _, hit in w.hits do
@@ -543,6 +716,7 @@ suite["random play: one hit per started stage, never after death, state stays co
 	for run = 1, 60 do
 		local w = world()
 		local now = 0
+		local clickStarts, cancelled = 0, 0
 		for _ = 1, 120 do
 			now += random() * 0.4
 			local roll = random()
@@ -550,6 +724,7 @@ suite["random play: one hit per started stage, never after death, state stays co
 				local outcome, why = w.click(now)
 				if outcome == "started" then
 					starts += 1
+					clickStarts += 1
 				elseif outcome == "held" then
 					holds += 1
 				elseif why == "cooldown" then
@@ -557,22 +732,31 @@ suite["random play: one hit per started stage, never after death, state stays co
 				end
 			elseif roll < 0.85 then
 				w.advance(now)
+				local pending = w.memory.hitAt ~= nil
 				if Fighter.stun(w.fighter, 0.2 + random() * 0.6, now) then
 					LightCombo.interrupt(w.memory)
 					stuns += 1
+					if pending then
+						cancelled += 1
+					end
 				end
 			elseif roll < 0.88 then
 				w.advance(now)
 				local hitsBefore = #w.hits
+				local pending = w.memory.hitAt ~= nil
 				if Fighter.kill(w.fighter) then
 					LightCombo.interrupt(w.memory)
 					deaths += 1
+					if pending then
+						cancelled += 1
+					end
 					w.advance(now + 10)
 					TestKit.equal(#w.hits, hitsBefore, "a hit landed after death")
 					TestKit.equal(w.fighter.state, "Dead")
 				end
-				audit(w, "run " .. run .. " life")
+				audit(w, "run " .. run .. " life", clickStarts, cancelled)
 				w = world() -- a new life: a new Fighter and Memory, as the server does
+				clickStarts, cancelled = 0, 0
 			else
 				w.advance(now)
 			end
@@ -582,8 +766,10 @@ suite["random play: one hit per started stage, never after death, state stays co
 			)
 			TestKit.equal(w.fighter.health, 100, "health is not the combo's business")
 		end
-		audit(w, "run " .. run)
+		w.advance(now + 100) -- let every pending hit land
+		audit(w, "run " .. run, clickStarts, cancelled)
 	end
+	TestKit.truthy(heldStarts >= 5, "coverage: stages started by a held request " .. heldStarts)
 	TestKit.truthy(starts >= 100, "coverage: starts " .. starts)
 	TestKit.truthy(holds >= 10, "coverage: holds " .. holds)
 	TestKit.truthy(hitsSeen >= 50, "coverage: hits " .. hitsSeen)

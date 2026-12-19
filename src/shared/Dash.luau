@@ -27,6 +27,10 @@ local COOLDOWN_KEY = "Dash"
 local MIN_AIM = 0.1
 -- A horizontal facing shorter than this is straight up or down.
 local MIN_FACING = 1e-6
+-- The most WorldRoot:Blockcast takes, from Roblox's documentation: a side of the shape, and the length of
+-- the cast.
+local MAX_SHAPE_STUDS = 512
+local MAX_REACH_STUDS = 1024
 
 local function isFinite(value: number): boolean
 	return value == value and value ~= math.huge and value ~= -math.huge
@@ -38,6 +42,14 @@ local function unit(x: number, z: number, minLength: number): (number?, number?)
 		return nil, nil
 	end
 	return x / length, z / length
+end
+
+-- The sweep for walls: where it starts, behind the character by this much, and how long it is. It starts
+-- behind because Blockcast ignores what the box already overlaps at its start, which would let a dash
+-- begin against a wall that only touches the front of the box; from behind, that wall is found.
+function Dash.sweep(config: Config): (number, number)
+	local pullBack = config.bodyWidthStuds
+	return pullBack, pullBack + config.distanceStuds + config.wallSkinStuds
 end
 
 -- Errors on a configuration that could not work (a programmer error). Call it at startup and in tests.
@@ -87,6 +99,18 @@ function Dash.check(config: Config)
 		isFinite(config.overshootToleranceStuds) and config.overshootToleranceStuds >= 0,
 		"overshootToleranceStuds must be >= 0"
 	)
+	assert(
+		config.bodyWidthStuds <= MAX_SHAPE_STUDS and config.bodyHeightStuds <= MAX_SHAPE_STUDS,
+		"the sweep box is larger than Blockcast takes"
+	)
+	local _, reach = Dash.sweep(config)
+	assert(reach <= MAX_REACH_STUDS, "the sweep is longer than Blockcast takes")
+	-- What the numbers above add up to must still be numbers: a tiny duration makes an infinite speed.
+	local speed = config.distanceStuds / (config.durationSeconds - config.exitSeconds / 2)
+	assert(
+		isFinite(speed) and isFinite(speed / config.forceRampSeconds),
+		"the dash's speed or force is not a finite number"
+	)
 end
 
 -- The Fighter action of a dash: Dashing for the duration, then Recovering, on its own cooldown.
@@ -131,20 +155,31 @@ function Dash.plan(config: Config, clearDistance: number): Plan?
 	}
 end
 
--- Where to put a character back if it ended a dash farther from where it started than the dash allowed
--- (plus the tolerance), or nil if it is fine. The server's view lags the client's, so this can only miss a
--- cheat for a moment, never punish a clean dash.
-function Dash.overshoot(start: Vec, finish: Vec, plan: Plan, config: Config): Vec?
+-- Where to put a character back if it ended a dash somewhere the dash could not have taken it, or nil if it
+-- is fine: (x, z) is the dash's unit direction. More than the tolerance beyond the planned distance, behind
+-- the start, or to either side of the line all count. The correction is a point on the planned line, which
+-- the sweep found clear, never one along the displacement it is correcting (that could lie in a wall). The
+-- server's view lags the client's, so this can only miss a cheat for a moment, never punish a clean dash.
+function Dash.overshoot(
+	start: Vec,
+	finish: Vec,
+	x: number,
+	z: number,
+	plan: Plan,
+	config: Config
+): Vec?
 	local dx, dz = finish.x - start.x, finish.z - start.z
-	local length = math.sqrt(dx * dx + dz * dz)
-	if not isFinite(length) or not isFinite(finish.y) then
+	local along = dx * x + dz * z
+	local across = math.abs(dx * z - dz * x)
+	if not (isFinite(along) and isFinite(across) and isFinite(finish.y)) then
 		return { x = start.x, y = start.y, z = start.z }
 	end
-	if length <= plan.distance + config.overshootToleranceStuds then
+	local tolerance = config.overshootToleranceStuds
+	if along <= plan.distance + tolerance and along >= -tolerance and across <= tolerance then
 		return nil
 	end
-	local scale = plan.distance / length
-	return { x = start.x + dx * scale, y = finish.y, z = start.z + dz * scale }
+	local travelled = math.clamp(along, 0, plan.distance)
+	return { x = start.x + x * travelled, y = finish.y, z = start.z + z * travelled }
 end
 
 return table.freeze(Dash)

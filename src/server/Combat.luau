@@ -67,13 +67,13 @@ local timer: thread? = nil
 
 local function publish(entry: Entry)
 	local fighter = entry.slot.fighter
+	if fighter.state ~= "Dashing" then
+		entry.dashDirection = nil -- a direction belongs to its dash only
+	end
 	entry.character:SetAttribute("CombatState", fighter.state)
 	entry.character:SetAttribute("CombatHealth", fighter.health)
 	entry.character:SetAttribute("CombatMaxHealth", fighter.maxHealth)
-	entry.character:SetAttribute(
-		"CombatDashDirection",
-		if fighter.state == "Dashing" then entry.dashDirection else nil
-	)
+	entry.character:SetAttribute("CombatDashDirection", entry.dashDirection)
 end
 
 local refresh: () -> ()
@@ -383,6 +383,7 @@ function Combat.startAction(player: Player, spec: Fighter.ActionSpec): boolean
 	end
 	local now = os.clock()
 	sync(now)
+	entry.dashDirection = nil -- a debug Dashing state has no direction of its own to show
 	local began = Fighter.start(entry.slot.fighter, spec, now)
 	settle()
 	return began
@@ -436,8 +437,9 @@ end
 
 -- A Dash request: the Fighter decides whether it may start (alive, Idle, off cooldown), the sweep decides
 -- how far it may go, and Movement drives it. `payload` carries the aim, a hint: it is normalized here and
--- nothing in it can lengthen the dash. A dash that a wall leaves too short is refused with nothing
--- spent. Returns whether the dash started.
+-- nothing in it can lengthen the dash. A dash that a wall leaves too short, or that the character cannot be
+-- driven for, is refused with nothing spent: the constraint is built before the Fighter commits, so a
+-- failure in building it leaves no state, cooldown or combo changed. Returns whether the dash started.
 function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 	local entry = entries[player]
 	if not entry then
@@ -454,13 +456,20 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 		local x, z = DashRules.direction(payload.dx, payload.dz, toVec(look))
 		if x ~= nil and z ~= nil and isFiniteVector(origin) and isFiniteVector(look) then
 			local clear = Movement.clearDistance(entry.character, root, x, z, DashConfig)
-			local plan = DashRules.plan(DashConfig, clear)
-			if plan and Fighter.start(fighter, spec, now) then
-				dashed = true
-				-- A dash ends the combo: the next light attack is stage 1 again.
-				LightCombo.interrupt(entry.slot.combo)
-				entry.dashDirection = Vector3.new(x, 0, z)
-				Movement.start(entry.character, root, x, z, plan, DashConfig)
+			local plan = if clear ~= nil then DashRules.plan(DashConfig, clear) else nil
+			local run = if plan then Movement.prepare(root, x, z, plan, DashConfig) else nil
+			if run then
+				if Fighter.start(fighter, spec, now) then
+					dashed = true
+					-- A dash ends the combo: the next light attack is stage 1 again.
+					LightCombo.interrupt(entry.slot.combo)
+					entry.dashDirection = Vector3.new(x, 0, z)
+					Movement.begin(entry.character, run, fighter.stateEndsAt :: number)
+				else
+					-- Cannot happen (canStart passed on this very reading), but a constraint must never be
+					-- left behind by a future change that lets the two disagree.
+					Movement.discard(run)
+				end
 			end
 		end
 	end

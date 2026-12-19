@@ -251,22 +251,34 @@ Rules for the runtime (Phase 1):
 
 - **Request.** `Dash` carries the direction of the player's movement input (camera-relative, so a world
   direction) and nothing else: no distance, no time. The server normalizes it on the ground plane; with no
-  usable aim (standing still, a stick at rest, anything malformed) it dashes the way the character faces.
+  aim, or one too small to point anywhere (standing still, a stick at rest), it dashes the way the character
+  faces. A malformed aim (not a number, out of range, one component without the other) never gets that far:
+  the contract drops the request.
 - **Rules.** A dash is a Fighter action: `Dashing` for `durationSeconds`, then `Recovering`, on its own cooldown
   that runs from the start. It starts only from `Idle`: not while attacking, recovering from an attack,
   stunned, dead or already dashing (the transition table is unchanged: dash-cancels stay a Phase 2 decision).
   A light attack may follow a dash as it recovers (the table lets `Recovering` go to `Attacking`) and is
   stage 1: starting a dash ends the combo. Death, stun and a character leaving stop the movement.
 - **Distance.** Before it starts, the server sweeps a body-sized box ahead (other characters never block
-  it). A wall shortens the dash to stop `wallSkinStuds` short, at the same duration and so a lower speed; a
-  wall that leaves less than `minDistanceStuds` refuses the dash with no state change and no cooldown.
+  it). The sweep starts one body width behind the character, because `Blockcast` ignores what its box
+  already overlaps at the start, which would let a dash begin against a wall that only touches the front of
+  the box. A wall shortens the dash to stop `wallSkinStuds` short, at the same duration and so a lower speed;
+  a wall that leaves less than `minDistanceStuds` refuses the dash with no state change and no cooldown.
 - **Movement.** One `LinearVelocity` on the root, created by the server and simulated by the character's
   owner (the engine's own collisions still apply). Force is bounded to `mass * speed / forceRampSeconds`,
-  horizontal only; constant speed, a linear ease to zero over `exitSeconds`, then the constraint is
-  destroyed. No impulse, no leftover momentum. If a stun interrupts, the same ease-out runs from where it is.
-- **Check.** At the end the server compares the character's position with its start and puts it back if it
-  is farther than the plan plus `overshootToleranceStuds`. -- shortcut: one check at the end, not along the
-  way; a general anti-exploit pass is later work.
+  horizontal only, so the character's real speed lags the target by up to that ramp. The target is constant,
+  then eases linearly to zero over `exitSeconds`, ending at the Fighter's own deadline (an absolute time, so a
+  late scheduler cannot stretch it), and the constraint is destroyed. No impulse. If a stun interrupts, the
+  same ease-out runs from where it is. A character that cannot be driven (its assembly is anchored, which
+  would make the force limit unbounded, or its mass is not a usable number) is refused. The constraint is
+  built switched off before the Fighter commits and enabled after, so a failure while building it leaves no
+  state, cooldown or combo changed. -- shortcut: that nothing is left moving after the exit, in particular
+  after an airborne dash or an interruption, is measured in Studio (S10), not guaranteed by the code.
+- **Check.** At the end the server compares the character's position with the line the dash was sent
+  along. Ending beyond the planned distance, behind the start or off the line by more than
+  `overshootToleranceStuds` puts it back on that line (never along the displacement, which could point into
+  a wall), keeping its vertical velocity. -- shortcut: one check at the end, not along the way, and the owner
+  may still be simulating when the server looks; a general anti-exploit pass is later work.
 - **Presentation.** Nothing in the authoritative dash depends on it. While `Dashing`, the character attribute
   `CombatDashDirection` (a unit Vector3) and the replicated `CombatState` tell a client what to show.
   -- shortcut: no animation, camera or sound yet; those read these attributes when they exist.

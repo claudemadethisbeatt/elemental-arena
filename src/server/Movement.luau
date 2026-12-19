@@ -10,17 +10,26 @@
 	collisions, so walls and floors still stop the character. The constraint is bounded on purpose: its
 	force is limited to mass * speed / forceRampSeconds on the horizontal axes only, so a dash can never
 	push with more than it needs, never lifts anything, and leaves gravity and jumping alone. It runs at a
-	constant speed, eases to zero over the last exitSeconds, and is destroyed at the end of the dash: no
-	momentum is left behind. The sweep is made first, so a dash toward a wall is shortened to stop before
-	it, and refused when almost nothing is left (Shared/Dash.plan).
+	constant speed, eases to zero over the last exitSeconds, and is destroyed at the end of the dash: nothing
+	is left pushing. The sweep is made first, so a dash toward a wall is shortened to stop before it, and
+	refused when almost nothing is left (Shared/Dash.plan).
 
-	The server checks the result: at the end of the dash it compares where the character is with where it
-	started and puts it back if it got farther than the dash allowed plus a tolerance (Shared/Dash.overshoot).
+	Two steps, so that a dash is never half made. `prepare` builds the constraint switched off and says no
+	(nil) if the character cannot be driven; only then does the caller commit the Fighter's action, and
+	`begin` cannot fail. A dash that is not committed is `discard`ed.
+
+	The server checks the result: at the end of the dash it compares where the character is with the line it
+	was sent along and puts it back on that line if it is somewhere the dash could not have taken it
+	(Shared/Dash.overshoot).
 
 	Cleanup. One dash per character at a time. A stun or death stops it (stun eases out, death does not), and
-	so does the character being removed; the constraint, its attachment and the timer all go with it.
-	-- shortcut: the check at the end runs once, not along the way; a client that is moved far by something
-	else during a dash is also pulled back. Revisit with anti-exploit work (a later phase).
+	so does the character being removed; the constraint, its attachment and the timers all go with it.
+	-- shortcut: the check at the end runs once, not along the way, and the owner may still be simulating
+	after the server looked; a client that is moved far by something else during a dash is also pulled
+	back. Revisit with anti-exploit work (a later phase).
+	-- shortcut: the dash ends when the Fighter's deadline says so, not when the owner's physics has been
+	seen to reach zero speed; whether anything is left (an airborne exit, a late replication) is measured in
+	Studio (docs/STUDIO_TEST_PLAN.md S10), not guaranteed here.
 ]]
 
 local Players = game:GetService("Players")
@@ -29,11 +38,13 @@ local TweenService = game:GetService("TweenService")
 
 local Dash = require(ReplicatedStorage.Shared.Dash)
 
-type Run = {
+export type Run = {
 	root: BasePart,
 	attachment: Attachment,
 	velocity: LinearVelocity,
 	start: Vector3,
+	x: number,
+	z: number,
 	plan: Dash.Plan,
 	config: Dash.Config,
 	easing: boolean,
@@ -49,15 +60,21 @@ local function toVec(vector: Vector3): Dash.Vec
 	return { x = vector.X, y = vector.Y, z = vector.Z }
 end
 
+local function isPositiveFinite(value: number): boolean
+	return value > 0 and value < math.huge
+end
+
 -- How far the way ahead is clear for a body-sized box, along (x, z) from the root: math.huge if nothing
--- blocks the whole dash plus its skin. Characters never block: a dash goes through other players.
+-- blocks the whole dash plus its skin, and nil if the sweep could not be made. Characters never block: a
+-- dash goes through other players. The sweep starts behind the root (Dash.sweep), so the distance is
+-- measured back from there; a wall that already touches the box in front comes out small or negative.
 function Movement.clearDistance(
 	character: Model,
 	root: BasePart,
 	x: number,
 	z: number,
 	config: Dash.Config
-): number
+): number?
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.RespectCanCollide = true
@@ -71,17 +88,31 @@ function Movement.clearDistance(
 
 	local direction = Vector3.new(x, 0, z)
 	local size = Vector3.new(config.bodyWidthStuds, config.bodyHeightStuds, config.bodyWidthStuds)
-	local from = CFrame.lookAt(root.Position, root.Position + direction)
-	local reach = config.distanceStuds + config.wallSkinStuds
-	local hit = workspace:Blockcast(from, size, direction * reach, params)
+	local pullBack, reach = Dash.sweep(config)
+	local origin = root.Position - direction * pullBack
+	local ok, hit = pcall(function(): RaycastResult?
+		return workspace:Blockcast(
+			CFrame.lookAt(origin, origin + direction),
+			size,
+			direction * reach,
+			params
+		)
+	end)
+	if not ok then
+		return nil
+	end
 	if hit then
-		return hit.Distance
+		return (hit :: RaycastResult).Distance - pullBack
 	end
 	return math.huge
 end
 
+-- Tear a run down. The constraint is told to stop pushing before it goes, the check at the end runs, and
+-- anything that could still fire is cancelled.
 local function finish(character: Model, run: Run)
-	active[character] = nil
+	if active[character] == run then
+		active[character] = nil
+	end
 	if run.thread then
 		task.cancel(run.thread)
 		run.thread = nil
@@ -90,23 +121,41 @@ local function finish(character: Model, run: Run)
 		run.tween:Cancel()
 		run.tween = nil
 	end
+	run.velocity.VectorVelocity = Vector3.zero
 	run.velocity:Destroy()
 	run.attachment:Destroy()
 	if not run.root:IsDescendantOf(workspace) then
 		return -- the character is leaving: nothing to check
 	end
-	local fixed = Dash.overshoot(toVec(run.start), toVec(run.root.Position), run.plan, run.config)
+	local fixed = Dash.overshoot(
+		toVec(run.start),
+		toVec(run.root.Position),
+		run.x,
+		run.z,
+		run.plan,
+		run.config
+	)
 	if fixed then
 		character:PivotTo(CFrame.new(fixed.x, fixed.y, fixed.z) * run.root.CFrame.Rotation)
-		run.root.AssemblyLinearVelocity = Vector3.zero
+		-- Stop what carried it too far, but leave a fall or a jump alone.
+		run.root.AssemblyLinearVelocity = Vector3.new(0, run.root.AssemblyLinearVelocity.Y, 0)
 	end
 end
 
--- Slow the dash to zero over `seconds`, then end it.
-local function ease(character: Model, run: Run, seconds: number)
+-- Slow the dash to zero and end it at `endsAt` (os.clock time). An absolute time, so a late scheduler
+-- never stretches the dash past the Fighter's own deadline.
+local function ease(character: Model, run: Run, endsAt: number)
 	run.easing = true
-	local info = TweenInfo.new(seconds, Enum.EasingStyle.Linear)
-	local tween = TweenService:Create(run.velocity, info, { VectorVelocity = Vector3.zero })
+	local seconds = endsAt - os.clock()
+	if seconds <= 0 then
+		finish(character, run)
+		return
+	end
+	local tween = TweenService:Create(
+		run.velocity,
+		TweenInfo.new(seconds, Enum.EasingStyle.Linear),
+		{ VectorVelocity = Vector3.zero }
+	)
 	run.tween = tween
 	tween:Play()
 	run.thread = task.delay(seconds, function()
@@ -115,51 +164,82 @@ local function ease(character: Model, run: Run, seconds: number)
 	end)
 end
 
--- Start driving `character` along the unit direction (x, z) by `plan`. The caller has already started the
--- Fighter's Dashing state, which is what decides whether this may run at all.
-function Movement.start(
-	character: Model,
+-- Build the constraint that will drive `character` along the unit direction (x, z) by `plan`, switched
+-- off. nil if the character cannot be driven: its assembly is anchored (it would count as infinitely heavy
+-- and the force limit would be unbounded) or its mass is not a usable number. Nothing is left behind on
+-- failure.
+function Movement.prepare(
 	root: BasePart,
 	x: number,
 	z: number,
 	plan: Dash.Plan,
 	config: Dash.Config
-)
-	local previous = active[character]
-	if previous then
-		finish(character, previous)
+): Run?
+	local assemblyRoot = root.AssemblyRootPart
+	if root.Anchored or assemblyRoot.Anchored then
+		return nil
+	end
+	local mass = root.AssemblyMass
+	local force = mass * plan.speed / config.forceRampSeconds
+	if not (isPositiveFinite(mass) and isPositiveFinite(force)) then
+		return nil
 	end
 
 	local attachment = Instance.new("Attachment")
-	attachment.Name = "DashAttachment"
-	attachment.Parent = root
-
 	local velocity = Instance.new("LinearVelocity")
-	velocity.Name = "DashVelocity"
-	velocity.Attachment0 = attachment
-	velocity.RelativeTo = Enum.ActuatorRelativeTo.World
-	velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
-	velocity.VectorVelocity = Vector3.new(x, 0, z) * plan.speed
-	velocity.ForceLimitMode = Enum.ForceLimitMode.PerAxis
-	local force = root.AssemblyMass * plan.speed / config.forceRampSeconds
-	velocity.MaxAxesForce = Vector3.new(force, 0, force)
-	velocity.Parent = root
-
-	local run: Run = {
+	local ok = pcall(function()
+		attachment.Name = "DashAttachment"
+		attachment.Parent = root
+		velocity.Name = "DashVelocity"
+		velocity.Enabled = false
+		velocity.Attachment0 = attachment
+		velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+		velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+		velocity.VectorVelocity = Vector3.new(x, 0, z) * plan.speed
+		velocity.ForceLimitsEnabled = true
+		velocity.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+		velocity.MaxAxesForce = Vector3.new(force, 0, force)
+		velocity.Parent = root
+	end)
+	if not ok then
+		velocity:Destroy()
+		attachment:Destroy()
+		return nil
+	end
+	return {
 		root = root,
 		attachment = attachment,
 		velocity = velocity,
 		start = root.Position,
+		x = x,
+		z = z,
 		plan = plan,
 		config = config,
 		easing = false,
 		thread = nil,
 		tween = nil,
 	}
+end
+
+-- Throw away a prepared run that was never begun.
+function Movement.discard(run: Run)
+	run.velocity:Destroy()
+	run.attachment:Destroy()
+end
+
+-- Start the prepared run. `deadline` is the Fighter's own end of the Dashing state (os.clock time): the dash
+-- eases out so as to end exactly then. Cannot fail.
+function Movement.begin(character: Model, run: Run, deadline: number)
+	local previous = active[character]
+	if previous then
+		finish(character, previous)
+	end
 	active[character] = run
-	run.thread = task.delay(config.durationSeconds - config.exitSeconds, function()
+	run.velocity.Enabled = true
+	local easeAt = deadline - run.config.exitSeconds
+	run.thread = task.delay(math.max(0, easeAt - os.clock()), function()
 		run.thread = nil
-		ease(character, run, config.exitSeconds)
+		ease(character, run, deadline)
 	end)
 end
 
@@ -177,7 +257,7 @@ function Movement.stop(character: Model, eased: boolean)
 			task.cancel(run.thread)
 			run.thread = nil
 		end
-		ease(character, run, run.config.exitSeconds)
+		ease(character, run, os.clock() + run.config.exitSeconds)
 	end
 end
 

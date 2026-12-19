@@ -141,11 +141,53 @@ Everything else in the place (Workspace, Lighting, StarterGui, ServerStorage, So
 - Branches: `go/<feature>` for Developer 1. Developer 2's prefix is not confirmed yet (TASKS T0.7);
   until then use `dev2/<feature>`.
 - One task per branch. Small commits with clear messages saying why.
-- Pull request: what changed, why, the task ID, `lune run check` and `lune run build` results, and the
-  Studio checks a human must run. CI must pass.
 - Before editing a file another developer owns (TASKS "Ownership"), coordinate in the task or PR.
   Shared interfaces (`src/shared/Net/Contract.luau`, `src/shared/CombatState.luau`, `Config` schemas)
   change only through a pull request both developers can see.
+
+### Routine GitHub operations (authorized)
+
+The development agent working for a human developer may do these without asking each time. They are
+routine and reversible:
+
+- Create feature branches (own prefix only) and inspect repository, branch and PR status.
+- Make coherent commits and push the developer's own feature branches.
+- Open pull requests and update their descriptions.
+- Monitor CI, read failure logs, and fix the root cause with the smallest correct change. Then run
+  `lune run check` and `lune run build` locally, commit, push, and watch the new run.
+- Address review findings and check for merge conflicts.
+- Report whether a pull request is ready for a human to merge.
+
+Rules for these operations:
+
+- **Never make CI pass by weakening it.** No disabling or skipping checks or tests, no loosening lint
+  or type rules, no `continue-on-error`. If a real fix is not possible, stop and report the blocker.
+- If a CI fix materially changes reviewed code, request a new independent review.
+- Before pushing, `git fetch` and check the branch. Never overwrite another developer's commits. Never
+  push to, rebase or reset another developer's branch, and never delete it.
+- Before starting work that touches files on another developer's open branch or PR, read that PR
+  and coordinate there.
+
+**Not authorized without explicit human approval:** merging any pull request; pushing to `main`;
+force-pushing or rewriting shared history; deleting another developer's branches; changing repository
+visibility, organization permissions, branch protection or other security settings; managing secrets;
+publishing or configuring Roblox experiences.
+
+### Pull requests
+
+One PR per substantial milestone or task, kept focused and reviewable. Do not open a PR for every
+trivial file change; bundle small related fixes. Every PR description contains:
+
+1. **Objective** and task ID.
+2. **Implementation summary.**
+3. **Architectural decisions** involved (DECISIONS.md IDs and status).
+4. **Automated verification:** `lune run check` and `lune run build` results, and CI status.
+5. **Independent review status** (who, rounds, findings, disposition), where applicable.
+6. **Outstanding manual tests** (STUDIO_TEST_PLAN IDs a human must run).
+7. **Known limitations.**
+8. **Dependencies** on other pull requests, or "None".
+
+CI must pass before a human merges.
 
 ## Review
 

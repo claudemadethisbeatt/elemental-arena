@@ -323,6 +323,31 @@ local function runTest(
 			string.format("needs %d player(s), %d present", test.players, #present)
 		)
 	else
+		local problem = if test.players > 0 then Fixture.settle(present) else nil
+		if problem then
+			-- Nothing was changed yet: the test is reported as not run, not as passed.
+			report.record(test.id .. ".settle", "inconclusive", "not run: " .. problem)
+			local entries = report.entries()
+			show(test, table.move(entries, first, #entries, 1, {}), options.verbose == true)
+			return false
+		end
+		-- Whoever joined while the others settled is part of the roster now, and is parked like any other
+		-- player the test does not use.
+		present = sortedPlayers()
+		if #present < test.players then
+			report.record(
+				test.id,
+				"skipped",
+				string.format(
+					"needs %d player(s), %d present after settling",
+					test.players,
+					#present
+				)
+			)
+			local entries = report.entries()
+			show(test, table.move(entries, first, #entries, 1, {}), options.verbose == true)
+			return false
+		end
 		entered = true
 		say("running " .. test.id .. " " .. test.title)
 		local used, rest = split(present, test.players, test.destructive == true)

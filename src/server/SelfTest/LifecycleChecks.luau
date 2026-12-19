@@ -26,6 +26,7 @@ local tests: { Fixture.Test } = {
 		id = "S7-1",
 		title = "Health, death, respawn, an action and its cooldown (one player)",
 		players = 1,
+		spatial = false, -- server state of one player only: nothing is measured in space
 		run = function(ctx: Fixture.Context)
 			local player = ctx.players[1]
 			local name = player.Name

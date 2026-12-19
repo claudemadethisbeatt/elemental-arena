@@ -19,8 +19,8 @@ S9, S10 and S11 in one go, in a fixed order, and reports every check by id. It i
 on its own; a live server never loads it) and **Studio only** (it refuses to run anywhere else). It changes
 only the characters of the players in the test server, temporary Parts in the Workspace and the hook itself;
 nothing is saved, published or sent. Players a test does not use are parked far away, anchored, and put back
-when it ends. The scripts in S7 to S11 stay valid as the fallback, and are the way to look closer at anything
-the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: written; Codex reviewed it in five rounds (static reading, it ran the unit tests only): four asked for changes (round 1: 10 high, 9 medium; round 2: 6 high, 5 medium, 2 low; round 3: 3 high, 3 medium, 1 low; round 4: 1 high, 1 medium), and round 5 approved after confirming the last two fixes (TASKS T1.11). Every finding was fixed. **Not yet run in Studio**: its first run is part of the combined verification, and its own defects, if any, will show there.
+when it ends (except in S7-1, which measures no positions and leaves them alone). Before each test the run waits until every player has a living character that stays unchanged for a short quiet interval. The scripts in S7 to S11 stay valid as the fallback, and are the way to look closer at anything
+the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: written; Codex reviewed it in five rounds (static reading, it ran the unit tests only): four asked for changes (round 1: 10 high, 9 medium; round 2: 6 high, 5 medium, 2 low; round 3: 3 high, 3 medium, 1 low; round 4: 1 high, 1 medium), and round 5 approved after confirming the last two fixes (TASKS T1.11). Every finding was fixed. **First Studio run** (at `e06b9f8`, reported by Developer 1): 141 passed, 7 failed, 0 skipped, 27 inconclusive, verdict FAIL. S9-1, S9-2, S9-3, S10-2, S10-3b, S10-4 and S11-1 to S11-4f passed. The failures and inconclusive results were harness defects (respawns, `CharacterRemoving`, kick latency), one probable dash defect (the force bound), one design question (S10-4d) and one cause not yet known (S10-1 rise, the check now records a trace); the fixes and the rerun are in TASKS T1.11. Passes of the first run are not counted for anything the fixes touched.
 
 **Setup.** Rojo connected (S1) and a flat place with 20 studs free around the spawn (an empty baseplate is
 ideal; the dash checks measure distances). Test > Clients and Servers: **3 Players**, Start. Three players
@@ -65,7 +65,7 @@ end of the run too.
 |---|---|
 | `S7-1` | S7-1 step 2 (server lines: damage, death, respawn, an action's states and cooldown, no cooldown across lives, external deaths) |
 | `S9-1`, `S9-2`, `S9-3`, `S9-4` | S9-1 to S9-4 parts 1 to 5 |
-| `S9-4f` (destructive) | S9-4 part 6: the attacker leaves before the hit moment |
+| `S9-4f` (destructive) | S9-4 part 6: the attacker leaves around the hit moment (the swing is timed by the measured kick latency; `leaves_before_hit` counts only if the removal came first, `hit_follows_removal_order` holds either way) |
 | `S10-1`, `S10-2`, `S10-3`, `S10-3b`, `S10-4`, `S10-4d` | S10-1 to S10-4 |
 | `S10-4e` (destructive) | a player leaves in the middle of a dash (new) |
 | `S11-1`, `S11-2`, `S11-3`, `S11-4` | S11-1 to S11-4 |
@@ -80,10 +80,7 @@ feels. The `S9-5`, `S10-7` and `S11-6` items remain code review.
 **Limits.** Studio timers are frame-sized, so a check that sits 0.05 to 0.2 s from a timing edge can flip;
 re-run it with `only` before judging it, and report both runs. A test that needs an interruption inside a
 short window (a stun, a death, a removal during the 0.10 s before a hit or the 0.25 s of a dash) first checks
-that the window was still open and says inconclusive, with the time it measured, if it was not. The three kick
-tests depend on the engine removing the player quickly (`S9-4f` and `S10-4e` compare the removal time with the
-hit moment and the end of the dash; `S11-4f` checks the block was up before the kick): if the engine is slower
-they say inconclusive and carry the measured time, and the manual script is the fallback. A player who leaves
+that the window was still open and says inconclusive, with the time it measured, if it was not. Studio removes a kicked player about a second after the kick (first run: +1.03 s, twice), so `S9-4f` and `S10-4e` start their swing and dash that long after the kick (the measured latency of the run, 1.03 s by default) and then compare the real removal time with the hit moment and the dash; if the order still comes out wrong they say inconclusive and carry the measured time, and the manual script is the fallback. `S11-4f` checks the block was up before the kick. A player who leaves
 without the test asking for it makes every check of that test inconclusive, and so does a player who is not
 part of the test respawning or joining while it runs (`.isolation`; they are parked at once, but their first
 moments were at the spawn). A setup step that failed does the same (`.setup`). If a respawn call has not returned (the final respawns took over 10 s, or a test was cancelled in the middle of one), the remaining tests of that run are reported as skipped and the next run is refused: restart the test server. The self-test respawns players
@@ -895,8 +892,7 @@ print("S9-4 finished; check Output for red text")
 
 Expected: every line matches its "expect" note; `stun true` twice; `light true` in every part; no red text
 through the end; no `INCONCLUSIVE` (if there is one, that part says nothing: run the script again). In
-parts 5 and 6 the two event lines show that the engine reported the removal; what the test checks is that
-the server's cleanup then ran without an error and without a hit. Respawn after part 5 is not tested: the
+parts 5 and 6 the event lines show what the engine reported. `Destroy()` does not fire `CharacterRemoving` (first run), so part 5's line may read `did NOT fire` without being a failure there: what the test checks is that the server's cleanup then ran without an error and without a hit. Respawn after part 5 is not tested: the
 script respawns both players itself. After the kick, player 1's window shows a disconnect message: that is
 the test.
 

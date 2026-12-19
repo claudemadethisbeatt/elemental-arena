@@ -271,8 +271,10 @@ Rules for the runtime (Phase 1):
   moves the box only a little away from it; the engine's collisions stop the character at it and the end check
   bounds where it can finish. Studio S10-3 observes this; a directional overlap check is a later refinement.
 - **Movement.** One `LinearVelocity` on the root, created by the server and simulated by the character's
-  owner (the engine's own collisions still apply). Force is bounded to `mass * speed / forceRampSeconds`,
-  horizontal only, so the character's real speed lags the target by up to that ramp. The target is constant,
+  owner (the engine's own collisions still apply). Force is bounded to `mass * maxSpeed / forceRampSeconds`
+  (`maxSpeed` is the free dash's speed, for every dash: a dash that stops short of a wall has a lower target,
+  and a force bounded by that would lose to the Humanoid's ground friction), horizontal only, so the
+  character's real speed lags the target by up to that ramp. The target is constant,
   then eases linearly to zero over `exitSeconds`, aimed at the Fighter's own deadline (an absolute time, so
   the schedule cannot drift; the character's real speed still follows the target within the force bound, so a
   late scheduler or a resisting wall can delay the actual stop), and the constraint is destroyed. No impulse.

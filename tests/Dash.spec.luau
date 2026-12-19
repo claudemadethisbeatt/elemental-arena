@@ -226,6 +226,30 @@ end
 
 -- Plan -------------------------------------------------------------------------------------------
 
+suite["no dash is planned faster than maxSpeed, which is the free dash's speed"] = function()
+	local free = Dash.plan(C, math.huge) :: Dash.Plan
+	near(Dash.maxSpeed(C), free.speed, "maxSpeed is the free dash's speed")
+	-- Every shorter dash is slower, so a force bounded by its own speed would be weaker than the full
+	-- dash's; Movement bounds them all by maxSpeed.
+	for _, clear in { 2, 3.8, 6, 8.8, 12, 100 } do
+		local plan = Dash.plan(C, clear)
+		if plan then
+			TestKit.truthy(plan.speed <= Dash.maxSpeed(C) + 1e-9, "speed at clear " .. clear)
+		end
+	end
+end
+
+suite["the force bound is the full dash's, for any mass, whatever the dash's own speed"] = function()
+	local short = Dash.plan(C, 4) :: Dash.Plan
+	TestKit.truthy(short.speed < Dash.maxSpeed(C), "a short dash is slower")
+	near(Dash.maxForce(C, 2), 2 * Dash.maxSpeed(C) / C.forceRampSeconds, "mass 2")
+	near(Dash.maxForce(C, 4), 2 * Dash.maxForce(C, 2), "proportional to mass")
+	TestKit.truthy(
+		Dash.maxForce(C, 3) > 3 * short.speed / C.forceRampSeconds,
+		"stronger than the short dash's own speed would allow"
+	)
+end
+
 suite["a free dash goes the full distance at the speed that covers it in time"] = function()
 	local plan = Dash.plan(C, math.huge)
 	TestKit.truthy(plan ~= nil, "plan")

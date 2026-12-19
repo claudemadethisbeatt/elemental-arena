@@ -23,6 +23,8 @@ local STUN_SECONDS = 0.5
 local CLICK_DRIFT = 0.15
 -- A held request's hit lands 0.35 s after the first click; an immediate one 0.10 s after the second request.
 local HELD_AT = 0.35
+-- Stage 1 of the combo hits this long after it starts (Config/LightCombo, Temporary).
+local HIT_DELAY = 0.10
 local HELD_TOLERANCE = 0.08
 -- A hit measured from the request that starts its stage (Studio timers are frame-sized).
 local HIT_EDGE = 0.15
@@ -487,13 +489,12 @@ local tests: { Fixture.Test } = {
 			do
 				local attacker, target = ctx.duel(nil)
 				local t0 = os.clock()
-				local removal: { at: number? } = { at = nil }
-				ctx.track(a.CharacterRemoving:Connect(function()
-					removal.at = os.clock() - t0
-				end))
 				local light = ctx.invoke("light", a.Name)
 				task.wait(0.03)
+				-- Destroy is synchronous: the character is gone when it returns. (Player.CharacterRemoving is
+				-- not fired by it, so it cannot be used to time the removal.)
 				attacker:Destroy()
+				local removedAt = os.clock() - t0
 				task.wait(1)
 				if light ~= true then
 					ctx.check(
@@ -501,17 +502,12 @@ local tests: { Fixture.Test } = {
 						false,
 						"light " .. tostring(light) .. " (expected true)"
 					)
-				elseif removal.at == nil then
-					ctx.inconclusive(
-						"attacker_removed_before_hit",
-						"the engine did not report CharacterRemoving for a destroyed character"
-					)
-				elseif removal.at >= 0.10 then
+				elseif removedAt >= 0.10 then
 					ctx.inconclusive(
 						"attacker_removed_before_hit",
 						string.format(
 							"the character was removed at +%.2f s, after the hit moment",
-							removal.at
+							removedAt
 						)
 					)
 				else
@@ -522,7 +518,7 @@ local tests: { Fixture.Test } = {
 	},
 	{
 		id = "S9-4f",
-		title = "The attacker leaves the game before the hit moment (destructive, two players)",
+		title = "The attacker leaves the game around the hit moment (destructive, two players)",
 		players = 2,
 		destructive = true,
 		run = function(ctx: Fixture.Context)
@@ -532,40 +528,79 @@ local tests: { Fixture.Test } = {
 			task.wait(0.5)
 			cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4))
 			task.wait(0.4)
-			local t0 = os.clock()
-			local light = ctx.invoke("light", leaver.Name)
-			-- At once: the hit moment is 0.10 s after the swing starts and the engine takes a moment to remove
-			-- a kicked player; a removal that comes later than that is inconclusive, not a pass.
+			-- Studio removes a kicked player about a second after the kick (measured: +1.03 s), so the swing
+			-- is started to put its hit moment (0.10 s after the start) about 0.07 s after the expected
+			-- removal. Two checks follow from when the removal really was: `leaves_before_hit` (the leaver's
+			-- hit never lands) only counts if the removal came before the hit moment, and is inconclusive
+			-- otherwise; `hit_follows_removal_order` holds either way (before: health 100, after: 94).
+			-- Within 0.05 s of the hit moment the order is not certain and both say so.
+			local swing: { at: number?, ok: any } = { at = nil, ok = nil }
+			local delay = math.max(0, ctx.kickLatency() - 0.03)
+			ctx.after(delay, function()
+				swing.at = os.clock()
+				swing.ok = ctx.invoke("light", leaver.Name)
+			end)
 			local removedAt = ctx.leave(leaver)
-			task.wait(1)
-			if light ~= true then
+			task.wait(1.5)
+			local started = swing.at
+			local function both(why: string)
+				ctx.inconclusive("leaves_before_hit", why)
+				ctx.inconclusive("hit_follows_removal_order", why)
+			end
+			if removedAt == nil then
+				both(
+					"the server did not remove the kicked player in time: investigate the engine before blaming the project"
+				)
+			elseif started == nil or started > removedAt then
+				both(
+					string.format(
+						"the swing was not requested before the player was removed (removed after %.2f s, kick latency %.2f s)",
+						removedAt - ctx.kickedAt(),
+						ctx.kickLatency()
+					)
+				)
+			elseif swing.ok ~= true then
 				ctx.check(
 					"leaves_before_hit",
 					false,
-					"light " .. tostring(light) .. " (expected true)"
+					"the swing was refused while the player was still there: " .. tostring(swing.ok)
 				)
-			elseif removedAt == nil then
-				ctx.inconclusive(
-					"leaves_before_hit",
-					"the server did not remove the kicked player in time: investigate the engine before blaming the project"
-				)
-			elseif removedAt - t0 >= 0.10 then
-				ctx.inconclusive(
-					"leaves_before_hit",
-					string.format(
-						"the player was removed at +%.2f s, after the hit moment, so the hit rightly landed",
-						removedAt - t0
-					)
-				)
+				ctx.check("hit_follows_removal_order", false, "no swing to judge")
 			else
-				ctx.check(
-					"leaves_before_hit",
-					healthOf(cb) == 100,
-					string.format(
-						"target health %d (expected 100: the leaver's hit must never land)",
-						healthOf(cb)
-					)
+				local margin = removedAt - (started + HIT_DELAY)
+				local detail = string.format(
+					"removed %+.3f s from the hit moment, target health %d",
+					margin,
+					healthOf(cb)
 				)
+				if math.abs(margin) < 0.05 then
+					both(detail .. ": too close to say which came first")
+				else
+					local before = margin < 0
+					ctx.check(
+						"hit_follows_removal_order",
+						healthOf(cb) == (if before then 100 else 94),
+						detail
+							.. (
+								if before
+									then " (expected 100: the hit never lands)"
+									else " (expected 94: the leaver was still there)"
+							)
+					)
+					if before then
+						ctx.check(
+							"leaves_before_hit",
+							healthOf(cb) == 100,
+							detail .. " (expected 100)"
+						)
+					else
+						ctx.inconclusive(
+							"leaves_before_hit",
+							detail
+								.. ": the player was removed after the hit moment; the next run starts the swing by the measured latency"
+						)
+					end
+				end
 			end
 			if removedAt ~= nil then
 				ctx.expect(

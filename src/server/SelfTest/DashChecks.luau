@@ -10,12 +10,17 @@
 	numbers it saw in its detail, because they decide the tuning.
 ]]
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
 local Fixture = require(script.Parent.Fixture)
 
 -- Temporary: how long a dashed character has to settle on the ground before a measurement.
 local SETTLE_SECONDS = 2
+
+-- Config/Dash durationSeconds (Temporary).
+local DASH_WINDOW = 0.25
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -26,6 +31,80 @@ local function standing(ctx: Fixture.Context, player: Player): (Model, BasePart,
 	local character = ctx.fresh(player, false)
 	task.wait(SETTLE_SECONDS)
 	return character, ctx.root(character), character:GetPivot()
+end
+
+type Sample = {
+	at: number,
+	rise: number,
+	vy: number,
+	speed: number,
+	tilt: number,
+	humanoid: string,
+}
+
+-- How flat the ground is along the dash line, from just behind the character to just past the dash: the
+-- difference between the highest and the lowest surface found, and how many probes found none. Characters
+-- are ignored.
+local function groundProfile(root: BasePart, direction: Vector3): (number, number)
+	local params = RaycastParams.new()
+	local excluded: { Instance } = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(excluded, player.Character)
+		end
+	end
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = excluded
+	params.RespectCanCollide = true -- what the dash's own wall probe looks at (Server/Movement)
+	local lowest, highest, misses = math.huge, -math.huge, 0
+	for distance = -2, 16, 2 do
+		local from = root.Position + direction * distance + Vector3.new(0, 1, 0)
+		local hit = Workspace:Raycast(from, Vector3.new(0, -20, 0), params)
+		if hit then
+			lowest = math.min(lowest, hit.Position.Y)
+			highest = math.max(highest, hit.Position.Y)
+		else
+			misses += 1
+		end
+	end
+	if lowest == math.huge then
+		return math.huge, misses
+	end
+	return highest - lowest, misses
+end
+
+-- The shape of a dash in one line: where the character was highest, and how fast it went when.
+local function describeTrace(trace: { Sample }): string
+	local top: Sample? = nil
+	local tilt = 0
+	for _, sample in trace do
+		if top == nil or math.abs(sample.rise) > math.abs(top.rise) then
+			top = sample
+		end
+		tilt = math.max(tilt, sample.tilt)
+	end
+	local speeds = {}
+	for _, at in { 0.05, 0.10, 0.15, 0.20, 0.25, 0.30 } do
+		local nearest: Sample? = nil
+		for _, sample in trace do
+			if nearest == nil or math.abs(sample.at - at) < math.abs(nearest.at - at) then
+				nearest = sample
+			end
+		end
+		table.insert(speeds, if nearest then string.format("%.0f", nearest.speed) else "-")
+	end
+	if top == nil then
+		return "no trace"
+	end
+	return string.format(
+		"trace: highest %+.2f at +%.2f s (vertical speed %.1f, humanoid %s), most tilt %.0f deg, speed at +0.05/.10/.15/.20/.25/.30 s: %s",
+		top.rise,
+		top.at,
+		top.vy,
+		top.humanoid,
+		tilt,
+		table.concat(speeds, "/")
+	)
 end
 
 type DirectionCase = {
@@ -55,6 +134,7 @@ local tests: { Fixture.Test } = {
 		run = function(ctx: Fixture.Context)
 			local a = ctx.players[1]
 			local character, root, home = standing(ctx, a)
+			local humanoid = character:FindFirstChildOfClass("Humanoid")
 			local cases: { DirectionCase } = {
 				{
 					id = "aim_neg_z",
@@ -86,6 +166,11 @@ local tests: { Fixture.Test } = {
 				task.wait(0.6)
 				local start = root.Position
 				local expected = case.expected or flat(root.CFrame.LookVector).Unit
+				-- What the character stands on, before it moves: a dash measured over uneven ground, in the
+				-- air or while still settling says nothing about the dash (a fixture problem, not a defect).
+				local spread, misses = groundProfile(root, expected)
+				local grounded = humanoid ~= nil and humanoid.FloorMaterial ~= Enum.Material.Air
+				local still = root.AssemblyLinearVelocity.Magnitude < 1
 				local started = ctx.invoke("dash", a.Name, case.aim)
 				local t0 = os.clock()
 				local dashingFor, peak, rise = 0, 0, 0
@@ -93,11 +178,13 @@ local tests: { Fixture.Test } = {
 				-- Every sample taken while Dashing must show the expected direction: a missing value, one of
 				-- another type or a vector that points elsewhere (vertical part included) is a defect.
 				local samples, badSamples = 0, 0
+				local trace: { Sample } = {}
 				local last = t0
 				while os.clock() - t0 < 0.8 do
 					task.wait()
 					local now = os.clock()
-					if character:GetAttribute("CombatState") == "Dashing" then
+					local state = character:GetAttribute("CombatState")
+					if state == "Dashing" then
 						dashingFor += now - last
 						samples += 1
 						local raw = character:GetAttribute("CombatDashDirection")
@@ -111,8 +198,17 @@ local tests: { Fixture.Test } = {
 						end
 					end
 					last = now
-					peak = math.max(peak, flat(root.AssemblyLinearVelocity).Magnitude)
+					local speed = flat(root.AssemblyLinearVelocity).Magnitude
+					peak = math.max(peak, speed)
 					rise = math.max(rise, math.abs(root.Position.Y - start.Y))
+					table.insert(trace, {
+						at = now - t0,
+						rise = root.Position.Y - start.Y,
+						vy = root.AssemblyLinearVelocity.Y,
+						speed = speed,
+						tilt = math.deg(math.acos(math.clamp(root.CFrame.UpVector.Y, -1, 1))),
+						humanoid = if humanoid then humanoid:GetState().Name else "none",
+					})
 				end
 				local moved = flat(root.Position - start)
 				local along = moved:Dot(expected)
@@ -131,25 +227,34 @@ local tests: { Fixture.Test } = {
 					and character:GetAttribute("CombatDashDirection") == nil
 					and samples > 0
 					and badSamples == 0
-				ctx.check(
-					case.id,
-					ok,
-					string.format(
-						"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f (<5) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing)",
-						case.label,
-						tostring(started),
-						along,
-						sideways,
-						dashingFor,
-						peak,
-						rise,
-						residual,
-						tostring(root:FindFirstChild("DashVelocity") == nil),
-						tostring(published),
-						badSamples,
-						samples
-					)
+				local detail = string.format(
+					"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f (<5) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing) | %s | ground: spread %.2f (<0.3), %d misses, grounded %s, still %s",
+					case.label,
+					tostring(started),
+					along,
+					sideways,
+					dashingFor,
+					peak,
+					rise,
+					residual,
+					tostring(root:FindFirstChild("DashVelocity") == nil),
+					tostring(published),
+					badSamples,
+					samples,
+					describeTrace(trace),
+					spread,
+					misses,
+					tostring(grounded),
+					tostring(still)
 				)
+				if spread >= 0.3 or misses > 0 or not grounded or not still then
+					ctx.inconclusive(
+						case.id,
+						"the ground or the start was not what the test assumes: " .. detail
+					)
+				else
+					ctx.check(case.id, ok, detail)
+				end
 				task.wait(0.5)
 			end
 		end,
@@ -286,19 +391,33 @@ local tests: { Fixture.Test } = {
 					Vector3.new(14, 12, 1)
 				)
 				local started = ctx.invoke("dash", a.Name)
-				task.wait(0.8)
+				local trace: { Sample } = {}
+				local t0 = os.clock()
+				local humanoid = character:FindFirstChildOfClass("Humanoid")
+				while os.clock() - t0 < 0.8 do
+					task.wait()
+					table.insert(trace, {
+						at = os.clock() - t0,
+						rise = root.Position.Y - start.Y,
+						vy = root.AssemblyLinearVelocity.Y,
+						speed = flat(root.AssemblyLinearVelocity).Magnitude,
+						tilt = math.deg(math.acos(math.clamp(root.CFrame.UpVector.Y, -1, 1))),
+						humanoid = if humanoid then humanoid:GetState().Name else "none",
+					})
+				end
 				local moved = flat(root.Position - start):Dot(forward)
 				ctx.check(
 					case.id,
 					started == case.starts and moved >= case.least and moved <= case.most,
 					string.format(
-						"%s: started=%s (expected %s), moved %.1f (want %.1f to %.1f)",
+						"%s: started=%s (expected %s), moved %.1f (want %.1f to %.1f) | %s",
 						case.label,
 						tostring(started),
 						tostring(case.starts),
 						moved,
 						case.least,
-						case.most
+						case.most,
+						describeTrace(trace)
 					)
 				)
 				if not case.starts then
@@ -598,12 +717,25 @@ local tests: { Fixture.Test } = {
 					"other_player_not_launched",
 					"B was not standing in the dash's path: " .. detail
 				)
+				ctx.inconclusive(
+					"not_shortened_by_player",
+					"B was not standing in the dash's path: " .. detail
+				)
 			else
+				-- The two characters collide physically, so A can be stopped by B. That is a design question
+				-- (TASKS T1.11), kept as its own check so that B's safety is judged on its own.
+				ctx.check(
+					"not_shortened_by_player",
+					dashed == true and movedA >= 11 and movedA <= 17,
+					string.format(
+						"A moved %.1f studs with B %.1f studs ahead (11 to 17 when nothing is in the way). The plan (S10-4d) says the dash is not shortened by the other player; ARCHITECTURE section 9 says the engine's own collisions still apply. Open design decision.",
+						movedA,
+						inPath
+					)
+				)
 				ctx.check(
 					"other_player_not_launched",
 					dashed == true
-						and movedA >= 11
-						and movedA <= 17
 						and peakB < 80
 						and peakUp < 25
 						and peakSpin < 20
@@ -622,29 +754,66 @@ local tests: { Fixture.Test } = {
 		run = function(ctx: Fixture.Context)
 			local leaver = ctx.players[#ctx.players]
 			local character = standing(ctx, leaver)
-			local dashedAt = os.clock()
-			local dashed = ctx.invoke("dash", leaver.Name, { dx = 0, dz = -1 })
-			local dashing = character:GetAttribute("CombatState") == "Dashing"
-			-- At once: the dash lasts 0.25 s and the engine takes a moment to remove a kicked player.
+			-- When the dash was published as Dashing, and when it stopped being.
+			local seen: { from: number?, to: number? } = { from = nil, to = nil }
+			ctx.track(character:GetAttributeChangedSignal("CombatState"):Connect(function()
+				local now = os.clock()
+				if character:GetAttribute("CombatState") == "Dashing" then
+					seen.from = seen.from or now
+				elseif seen.from ~= nil and seen.to == nil then
+					seen.to = now
+				end
+			end))
+			-- Studio removes a kicked player about a second later (measured: +1.03 s), long after a 0.25 s
+			-- dash would be over. So the dash is started to cover the expected removal, in the middle of it.
+			local dash: { at: number?, ok: any } = { at = nil, ok = nil }
+			local delay = math.max(0, ctx.kickLatency() - DASH_WINDOW / 2)
+			ctx.after(delay, function()
+				dash.at = os.clock()
+				dash.ok = ctx.invoke("dash", leaver.Name, { dx = 0, dz = -1 })
+			end)
 			local removedAt = ctx.leave(leaver)
 			task.wait(1)
-			if dashed ~= true then
-				ctx.check(
-					"leaves_mid_dash",
-					false,
-					"dash " .. tostring(dashed) .. " (expected true)"
-				)
-			elseif removedAt == nil then
+			local started = dash.at
+			if removedAt == nil then
 				ctx.inconclusive(
 					"leaves_mid_dash",
 					"the server did not remove the kicked player in time: investigate the engine before blaming the project"
 				)
-			elseif not dashing or removedAt - dashedAt >= 0.25 then
+			elseif started == nil or started > removedAt then
 				ctx.inconclusive(
 					"leaves_mid_dash",
 					string.format(
-						"the player was removed at +%.2f s, after the 0.25 s dash was over",
-						removedAt - dashedAt
+						"the dash was not requested before the player was removed (removed after %.2f s, kick latency %.2f s)",
+						removedAt - ctx.kickedAt(),
+						ctx.kickLatency()
+					)
+				)
+			elseif dash.ok ~= true then
+				ctx.check(
+					"leaves_mid_dash",
+					false,
+					"the dash was refused while the player was still there: " .. tostring(dash.ok)
+				)
+			elseif removedAt > started + DASH_WINDOW then
+				ctx.inconclusive(
+					"leaves_mid_dash",
+					string.format(
+						"the player was removed %+.2f s after the start of a %.2f s dash, so after it; the next run starts it by the measured latency (%.2f s)",
+						removedAt - started,
+						DASH_WINDOW,
+						ctx.kickLatency()
+					)
+				)
+			elseif seen.from == nil or (seen.to ~= nil and seen.to < removedAt - 0.02) then
+				ctx.inconclusive(
+					"leaves_mid_dash",
+					string.format(
+						"the dash was not in progress when the player was removed (Dashing seen: %s, ended %s)",
+						tostring(seen.from ~= nil),
+						if seen.to
+							then string.format("%.2f s before the removal", removedAt - seen.to)
+							else "never"
 					)
 				)
 			else

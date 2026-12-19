@@ -22,6 +22,13 @@ local Report = require(script.Parent.Report)
 local RESPAWN_TIMEOUT = 10
 -- Temporary: the engine's own limit for a kicked player to be removed is not documented; give it this long.
 local LEAVE_TIMEOUT = 3
+-- Temporary: how long a player who died (or has no character yet) gets to come back before a test, and how
+-- long everything stays quiet after, so that no automatic respawn lands in the middle of the next test.
+local SETTLE_TIMEOUT = 15
+local SETTLE_QUIET = 0.4
+-- How long Studio takes to remove a kicked player, measured (S9-4f and S10-4e of the first run: +1.03 s,
+-- twice). Updated by every kick of the run.
+local DEFAULT_KICK_LATENCY = 1.03
 -- Where a player who is not part of a test waits, anchored: far from the arena, above the void's kill height.
 local PARKING_ORIGIN = Vector3.new(4000, 300, 4000)
 local PARKING_SPACING = 60
@@ -56,6 +63,13 @@ export type Context = {
 	-- Kick a player and wait for the server to remove it: the time it was removed, or nil if it was not. The
 	-- departure is expected, so it does not invalidate the test.
 	leave: (player: Player) -> number?,
+	-- How long Studio takes to remove a kicked player: the default, then the last one measured. A test that
+	-- needs something to happen while the kick takes effect schedules it by this (see `after`).
+	kickLatency: () -> number,
+	-- When the last `leave` of this test called Kick (os.clock time).
+	kickedAt: () -> number,
+	-- Run an action after this many seconds, on its own thread; cancelled if the test ends first.
+	after: (seconds: number, action: () -> ()) -> (),
 }
 
 export type Test = {
@@ -65,6 +79,9 @@ export type Test = {
 	players: number,
 	-- Removes a player from the server: only runs when asked for, and after every other test.
 	destructive: boolean?,
+	-- False for a test whose checks are about server state only (no positions, no hits, nobody in the way):
+	-- the players it does not use are then left alone. Default true.
+	spatial: boolean?,
 	run: (ctx: Context) -> (),
 }
 
@@ -76,6 +93,7 @@ local Fixture = {}
 -- Respawn calls that have not returned yet. A call whose thread was cancelled never returns, and the
 -- engine gives no signal when it is really done, so a run that finds one outstanding refuses to start.
 local outstanding = 0
+local kickLatency = DEFAULT_KICK_LATENCY
 
 function Fixture.outstandingRespawns(): number
 	return outstanding
@@ -107,6 +125,55 @@ local function waitUntil(condition: () -> boolean, timeout: number): boolean
 		task.wait()
 	end
 	return true
+end
+
+-- Before a test: every player in the server has a living character with its combat state published, and
+-- none is waiting to respawn (the engine respawns a dead player on its own after a few seconds, which would
+-- otherwise land in the middle of the next test). All of them must stay that way, with the same characters,
+-- for SETTLE_QUIET seconds, within SETTLE_TIMEOUT seconds in all. Returns what is wrong, or nil.
+function Fixture.settle(players: { Player }): string?
+	local deadline = os.clock() + SETTLE_TIMEOUT
+	local quietSince: number? = nil
+	local seen: { [Player]: Model } = {}
+	local waitingFor = ""
+	while os.clock() < deadline do
+		local ready = true
+		local changed = false
+		waitingFor = ""
+		for _, player in players do
+			local character = player.Character
+			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+			if
+				player.Parent ~= Players
+				or character == nil
+				or character.Parent == nil
+				or humanoid == nil
+				or humanoid.Health <= 0
+				or character:GetAttribute("CombatHealth") == nil
+			then
+				ready = false
+				waitingFor ..= (if waitingFor == "" then "" else ", ") .. player.Name
+			elseif seen[player] ~= character then
+				seen[player] = character
+				changed = true
+			end
+		end
+		if not ready or changed then
+			quietSince = nil
+		else
+			local since = quietSince or os.clock()
+			quietSince = since
+			if os.clock() - since >= SETTLE_QUIET then
+				return nil
+			end
+		end
+		task.wait(0.05)
+	end
+	return string.format(
+		"no stable living characters within %d s (waiting for: %s)",
+		SETTLE_TIMEOUT,
+		if waitingFor == "" then "none stable for the quiet interval" else waitingFor
+	)
 end
 
 local function fresh(player: Player, anchored: boolean): Model
@@ -150,6 +217,7 @@ function Fixture.begin(
 	local isParticipant: { [Player]: boolean } = {}
 	local slot = 0
 	local finished = false
+	local lastKick = 0
 	for _, player in participants do
 		isParticipant[player] = true
 	end
@@ -234,22 +302,24 @@ function Fixture.begin(
 		end
 	end
 
-	for _, player in others do
-		guarded("watch " .. player.Name, function()
-			watchBystander(player)
-		end)
-	end
-	guarded("arrivals", function()
-		local connection = Players.PlayerAdded:Connect(function(player: Player)
-			table.insert(disturbed, player.Name .. " joined during the test")
+	if test.spatial ~= false then
+		for _, player in others do
 			guarded("watch " .. player.Name, function()
 				watchBystander(player)
 			end)
+		end
+		guarded("arrivals", function()
+			local connection = Players.PlayerAdded:Connect(function(player: Player)
+				table.insert(disturbed, player.Name .. " joined during the test")
+				guarded("watch " .. player.Name, function()
+					watchBystander(player)
+				end)
+			end)
+			defer(function()
+				connection:Disconnect()
+			end)
 		end)
-		defer(function()
-			connection:Disconnect()
-		end)
-	end)
+	end
 
 	-- A participant who leaves without the test asking invalidates what the test saw.
 	guarded("departures", function()
@@ -309,6 +379,7 @@ function Fixture.begin(
 		leave = function(player: Player): number?
 			expectedToLeave[player] = true
 			local removal: { at: number? } = { at = nil }
+			lastKick = os.clock()
 			local connection = Players.PlayerRemoving:Connect(function(leaving: Player)
 				if leaving == player then
 					removal.at = os.clock()
@@ -322,7 +393,23 @@ function Fixture.begin(
 				return removal.at ~= nil
 			end, LEAVE_TIMEOUT)
 			connection:Disconnect()
-			return removal.at
+			local removedAt = removal.at
+			if removedAt then
+				kickLatency = removedAt - lastKick
+			end
+			return removedAt
+		end,
+		kickLatency = function(): number
+			return kickLatency
+		end,
+		kickedAt = function(): number
+			return lastKick
+		end,
+		after = function(seconds: number, action: () -> ())
+			local worker = task.delay(seconds, action)
+			defer(function()
+				pcall(task.cancel, worker)
+			end)
 		end,
 	}
 

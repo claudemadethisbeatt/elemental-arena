@@ -8,7 +8,7 @@
 	write positions or velocities every frame (they would be overwritten). It creates one LinearVelocity
 	constraint on the character's root; the constraint replicates and the owner's physics honours it, with
 	collisions, so walls and floors still stop the character. The constraint is bounded on purpose: its
-	force is limited to mass * speed / forceRampSeconds on the horizontal axes only, so a dash can never
+	force is limited to mass * (the full dash's speed) / forceRampSeconds on the horizontal axes only, so a dash can never
 	push with more than it needs, never lifts anything, and leaves gravity and jumping alone. It runs at a
 	constant target speed, eases the target to zero over the last exitSeconds, and is destroyed at the end of
 	the dash: nothing is left pushing. The character's real speed follows the target within the force
@@ -187,7 +187,8 @@ function Movement.prepare(
 		return nil
 	end
 	local mass = root.AssemblyMass
-	local force = mass * plan.speed / config.forceRampSeconds
+	-- The bound is the full dash's, whatever this dash's own speed: see Dash.maxSpeed.
+	local force = Dash.maxForce(config, mass)
 	if not (isPositiveFinite(mass) and isPositiveFinite(force)) then
 		return nil
 	end

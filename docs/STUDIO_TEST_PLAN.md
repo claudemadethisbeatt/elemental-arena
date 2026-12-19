@@ -33,7 +33,10 @@ A production experience is created later (before Phase 10), never by an agent.
 
 1. Install the Rojo plugin in Studio matching Rojo 7.7.1 (Plugins > Manage, or `rojo plugin install`).
 2. In the repo root: `rojo serve`.
-3. In Studio: Rojo plugin > **Connect** (localhost:34872).
+3. In Studio: Rojo plugin > **Connect**. The default port is 34872. If another project's
+   `rojo serve` already uses it, start this one with `rojo serve --port 34880` and enter `34880` in the
+   plugin. Pass only if the plugin names project `elemental-arena`; if it lists other files
+   (for example `ReplicatedFirst.First`), you are connected to another project: disconnect, do not accept.
 4. **Read the change list before accepting.** It must touch only `ReplicatedStorage.Shared`,
    `ServerScriptService.Server` and `StarterPlayer.StarterPlayerScripts.Client`. If it lists anything
    in Workspace or elsewhere, stop and report.

@@ -25,6 +25,7 @@ Studio throttles an unfocused window, and the first harness runs showed the serv
 
 | Order | What | Where | Time | Needs |
 |---|---|---|---|---|
+| 0 | S10-8 dash diagnostic: client and server side by side, real Q key (first, because it decides whether the dash needs a fix) | `docs/STUDIO_TEST_PLAN.md` S10-8 | 12 min | 1 player |
 | 1 | Harness: S10-1 on its own flat floor (and nothing else) | Server context, 1 line below | 2 min | 1 player (3 are fine) |
 | 2 | S10-5 real dash input, steps 1 to 8 | Play, one client window | 8 min | 1 player |
 | 3 | S10-6 a dash in the air (recorder, then keys) | Play, one client window | 4 min | 1 player |
@@ -77,7 +78,7 @@ State on 2026-12-19: every PR below is open, mergeable, and has a passing `check
 |---|---|---|---|---|
 | #7 | T1.2 input system (base `main`) | unit tests, Codex review gate passed | S8: conditional pass | S8-R1 to R5 (client-side input checks), movement replication |
 | #8 | T1.3 light combo | unit tests, Codex gate passed; harness S9-1 to S9-4f passed in Studio | developer-reported harness runs | S9-5 is not observable in Studio (code review only) |
-| #9 | T1.4 directional dash | unit tests, Codex gate passed | harness S10-2, S10-3, S10-3b, S10-4, S10-4d, S10-4w, S10-4e passed; S10-1 starts are now valid (grounded, still, flat) and 4 of 5 distances pass | **S10-1 one case failed on distance** (positive X, 10.7 against a minimum of 11), and free-dash distances vary from 10.3 to 17.0 studs in the same place; a repeated-sample diagnostic (S10-1v) is waiting to run; **S10-5 and S10-6 manual, not run** |
+| #9 | T1.4 directional dash | unit tests, Codex gate passed | harness S10-2, S10-3, S10-3b, S10-4, S10-4d, S10-4w, S10-4e passed; S10-1v: 12 dashes on a flat floor, 10.5 to 11.8 studs (mean 11.4, sd 0.3), constraint life 0.250 to 0.267 s, all client-owned | **Two open dash issues.** Reliability: in S10-1, two accepted dashes right after the long move onto the floor moved 0.0 and 0.4 studs (seen twice now in the first cases after that move). Calibration: a working dash goes about 11.4 studs, not the nominal 14, so S10-1's minimum of 11 sits inside the spread. S10-8 (client and server side by side) is the next step; **S10-5 and S10-6 manual, not run** |
 | #10 | T1.5 blocking | unit tests, Codex gate passed; harness S11-1 to S11-4f passed | developer-reported harness runs | **S11-5 manual, not run** |
 | #11 | overnight docs, checklists | docs only | none needed | none |
 | #20 | T1.11 harness **and the dash force-bound fix** (`Dash.maxForce` in `Server/Movement`, found by the harness) | unit tests, Codex review (rounds 1 to 9) | Studio runs, see TASKS T1.11 | S10-1 rerun |
@@ -90,7 +91,7 @@ batch, not as optional test tooling.
 review and approval, and #19 (the T1.0 decision sheet, docs only). PR #18 (HUD, `af20cb9`): Developer 2's human Studio checks passed (reported); Codex review found 2 medium and 2 low findings in the stock-health-bar restore and the width scale, posted on the PR; mobile layout is not verified. It is independent of the stack and does not block it.
 
 **Recommended conditions before asking for the merge authorization:**
-1. S10-1 passes on its flat floor (section 1, step 1), **or a developer decides how much distance variation a dash may have after reading the S10-1v numbers** (the 11 to 17 window is a Temporary agent default, not a confirmed design value).
+1. The dash reliability question is answered by S10-8: either the dashes that do not move are an effect of the test's long move (then the fixture changes, not the game), or they are a game defect (then the smallest fix is made and reviewed). 1b. A developer decides the dash distance: keep 14 as the target and correct the shortfall, or accept about 11.5 as the real distance (the 11 to 17 window and the 14 are Temporary agent defaults).
 2. S10-5, S10-6 and S11-5 reported (section 1).
 3. S8-R1 to R5 reported, or explicitly waived by a developer with the reason written in TASKS.
 4. One decision on the open nit: the stale header comment in `src/server/Combat.luau` (comment only).

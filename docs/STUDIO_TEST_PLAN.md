@@ -1472,6 +1472,148 @@ Failure: the dash flattens or cancels the jump (a much lower rise); the characte
 or after landing (a speed of 5 or more); a dash far past 17 studs; red text. If no `landed:` line prints for a
 jump (no rise above 1), the jump did not happen: report it and repeat.
 
+**S10-8. Dash: what the client and the server each see (diagnostic, real keys, about 12 min).**
+
+Why: in the self-test some accepted dashes moved the character not at all (the first one or two after the
+character was moved 2000 studs onto a new floor), and dashes that do move go about 11.4 studs, not 14. The
+character is simulated by its own client, so the server only sees its movement when the client reports it.
+This compares the two sides on one shared clock (`workspace:GetServerTimeNow()`), with dashes from the real
+**Q** key. It judges nothing: it prints numbers, one line per dash on each side. It changes nothing in the
+game except in part C (physics ownership, restored in the same part) and the temporary floor of part B.
+
+Setup: Test > Clients and Servers: **1 Player**, Start. Two windows: the server and the client. Keep the
+window you are typing in focused; Studio slows down unfocused windows.
+
+1. In the **server** window's Command Bar (Server context), paste and run the server recorder. It records 300 s.
+
+```lua
+-- S10-8 server recorder: one line per dash, times on the shared server clock.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local function now() return workspace:GetServerTimeNow() end
+local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+local connections = {}
+local function watchCharacter(player, character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if not root then return end
+	table.insert(connections, root.ChildAdded:Connect(function(child)
+		if child.Name ~= "DashVelocity" then return end
+		local born, start = now(), root.Position
+		local owner = root:GetNetworkOwner()
+		local seenAt, peak = nil, 0
+		local beat = RunService.Heartbeat:Connect(function()
+			local speed = flat(root.AssemblyLinearVelocity).Magnitude
+			peak = math.max(peak, speed)
+			if seenAt == nil and speed > 5 then seenAt = now() end
+		end)
+		while child.Parent ~= nil do child.AncestryChanged:Wait() end
+		local gone = now()
+		local atEnd = flat(root.Position - start).Magnitude
+		task.wait(1)
+		beat:Disconnect()
+		print(string.format(
+			"[S10-8 server] %s: constraint %.3f to %.3f (%.3f s), owner %s, movement seen %s, peak %.0f, moved %.1f by its end, %.1f 1 s later",
+			player.Name, born, gone, gone - born, if owner then owner.Name else "server",
+			if seenAt then string.format("%+.3f s", seenAt - born) else "never", peak, atEnd,
+			flat(root.Position - start).Magnitude))
+	end))
+end
+for _, player in Players:GetPlayers() do
+	if player.Character then task.spawn(watchCharacter, player, player.Character) end
+	table.insert(connections, player.CharacterAdded:Connect(function(c) watchCharacter(player, c) end))
+end
+print("[S10-8 server] streaming", workspace.StreamingEnabled, tostring(workspace.StreamingIntegrityMode), "recording 300 s")
+task.delay(300, function()
+	for _, c in connections do c:Disconnect() end
+	print("[S10-8 server] stopped")
+end)
+```
+
+2. In the **client** window's Command Bar (it runs in the Client context there), paste and run the client
+   recorder. It records 300 s.
+
+```lua
+-- S10-8 client recorder: what this client sees of its own character's dashes.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local player = Players.LocalPlayer
+local function now() return workspace:GetServerTimeNow() end
+local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+local connections = {}
+local function watchCharacter(character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if not root or not humanoid then return end
+	table.insert(connections, root.ChildAdded:Connect(function(child)
+		if child.Name ~= "DashVelocity" then return end
+		local arrived, start = now(), root.Position
+		local state, age = humanoid:GetState().Name, root.ReceiveAge
+		local enabledAt, target, peak, movedAt = nil, 0, 0, nil
+		local beat = RunService.Heartbeat:Connect(function()
+			if child.Parent ~= nil then
+				if enabledAt == nil and child.Enabled then enabledAt = now() end
+				target = math.max(target, child.VectorVelocity.Magnitude)
+			end
+			local speed = flat(root.AssemblyLinearVelocity).Magnitude
+			peak = math.max(peak, speed)
+			if movedAt == nil and speed > 5 then movedAt = now() end
+		end)
+		while child.Parent ~= nil do child.AncestryChanged:Wait() end
+		local gone = now()
+		local atEnd = flat(root.Position - start).Magnitude
+		task.wait(1)
+		beat:Disconnect()
+		print(string.format(
+			"[S10-8 client] constraint here %.3f to %.3f (%.3f s), enabled %s, target peak %.0f, humanoid %s, ReceiveAge %.2f, anchored %s, movement %s, peak %.0f, moved %.1f by its end, %.1f 1 s later",
+			arrived, gone, gone - arrived,
+			if enabledAt then string.format("%+.3f s", enabledAt - arrived) else "never", target, state, age,
+			tostring(root.Anchored), if movedAt then string.format("%+.3f s", movedAt - arrived) else "never",
+			peak, atEnd, flat(root.Position - start).Magnitude))
+	end))
+end
+if player.Character then task.spawn(watchCharacter, player.Character) end
+table.insert(connections, player.CharacterAdded:Connect(watchCharacter))
+print("[S10-8 client] streaming", workspace.StreamingEnabled, "recording 300 s")
+task.delay(300, function()
+	for _, c in connections do c:Disconnect() end
+	print("[S10-8 client] stopped")
+end)
+```
+
+`ReceiveAge` is 0 when this client simulates the character itself.
+
+3. **Part A, ordinary ground.** Click into the client window's 3D view once (that click is an attack), wait
+   2 s, then press **Q** five times, 2 s apart, standing still, with the camera untouched.
+4. **Part B, the first dashes after a long move.** In the server window run:
+
+```lua
+local p = game.Players:GetPlayers()[1]
+local floor = Instance.new("Part")
+floor.Name, floor.Anchored, floor.Size = "S10-8 floor", true, Vector3.new(120, 4, 120)
+floor.CFrame = CFrame.new(2000, 300, 2000)
+floor.Parent = workspace
+p.Character:PivotTo(CFrame.new(2000, 305.2, 2000))
+print("[S10-8] moved at", workspace:GetServerTimeNow())
+```
+
+   Then at once click the client window's 3D view (that click is an attack), wait 1 s and press **Q**, then
+   again every 2 s, five dashes in all. Note what you see in the client window:
+   does the character move on the first dashes, does the ground appear late, does it fall.
+5. **Part C, server-owned physics (diagnostic only).** Still on the floor, in the server window run
+   `game.Players:GetPlayers()[1].Character.HumanoidRootPart:SetNetworkOwner(nil)`, then press **Q** three
+   times, 2 s apart, in the client window. Then restore, in the server window:
+   `game.Players:GetPlayers()[1].Character.HumanoidRootPart:SetNetworkOwnershipAuto()`. Walking may feel
+   sluggish while the server owns the character; that is expected and ends with the restore.
+6. **Part D, the first dash after a respawn.** In the server window run
+   `game.Players:GetPlayers()[1]:LoadCharacter()`; as soon as the new character stands, press **Q**, then again
+   2 s later. Then clean up in the server window: `workspace["S10-8 floor"]:Destroy()`.
+7. Copy the Output of **both** windows (or tell me the run's time: the agent can read Studio's own logs).
+
+Expected: nothing is judged here. What the lines answer: whether the client got the constraint and enabled it
+(and how late), whether the client moved during the constraint's life, whether the first dashes after the
+long move or a respawn are the ones that fail, whether server-owned physics behaves differently, and how far
+each side says the character went.
+
 **S10-7. Not observable in Studio.** That a dash cannot be used to leave the map or cross a wall by an
 exploiting client (the sweep and the end check are server-side; a general anti-exploit review is later work),
 and the dash under real network latency (a Studio local server has none: test it from a published place with

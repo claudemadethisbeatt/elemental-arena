@@ -807,7 +807,7 @@ local tests: { Fixture.Test } = {
 				)
 			elseif
 				seen.from == nil
-				or seen.from > removedAt
+				or seen.from >= removedAt
 				or (seen.to ~= nil and seen.to <= removedAt)
 			then
 				ctx.inconclusive(

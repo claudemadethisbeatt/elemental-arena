@@ -2,7 +2,7 @@
 
 Agents cannot run Roblox Studio. Every check here is run by a human, who reports the result (pass,
 fail, notes) in the task or pull request. Results of runs are kept in the "Studio verification log" in
-[TASKS.md](TASKS.md). **S7, S8, S9 and S10 have not been run yet.**
+[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`). S8, S9 and S10 have not been run yet.
 
 | Kind | Who | Examples |
 |---|---|---|
@@ -240,8 +240,9 @@ Known: the stock Roblox health bar above a character does not follow `CombatHeal
 timings differ; use S9 there (the sequence checks S8-2 to S8-4 still hold, since their numbers do not
 depend on attack timing, but S8-1 and the 0.70 s cooldown do not).
 
-Branch `go/input-system` (stacked on `go/combat-core`: it needs T1.1, whose own Studio check S7 may
-not have run yet; a failure here that looks like a fighter problem is an S7 question). `Server/Actions`
+Branch `go/input-system` (based on `main`, which has T1.1: its Studio check S7 passed on 2026-12-19,
+developer-reported; a failure here that looks like a fighter problem is worth re-checking with S7-1 on
+this branch). `Server/Actions`
 is the `ActionRequest` handler: sequence gate, then the `LightAttack` executor. In Studio only, it
 counts outcomes as attributes on `ReplicatedStorage.Remotes.ActionRequest`: `Executed` (the action
 started), `Refused` (the fighter refused it: dead, wrong state, cooldown), `Stale` (the sequence gate

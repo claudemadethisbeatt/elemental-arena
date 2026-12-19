@@ -7,8 +7,9 @@
 	Every input is untrusted from the HUD's point of view: attributes can be missing (before the
 	first publish, between lives) or malformed. Bad input never errors, it yields the
 	"unavailable" view, so the HUD can never show a made-up value.
-	Status: PROVISIONAL presentation (docs/HUD_SPEC.md). The nine state names come from
-	Shared/CombatState; the icon and label wording are proposals.
+	Status: PROVISIONAL presentation. Replicated attribute contracts live in
+	docs/INTEGRATION_CONTRACTS.md (on main); layout/icon proposals live in docs/HUD_SPEC.md (pending
+	in PR #15). The nine state names come from Shared/CombatState.
 ]]
 
 export type HealthView = {
@@ -25,6 +26,13 @@ export type StateView = {
 }
 
 local LOW_FRACTION = 0.25
+local CLUSTER_WIDTH = 360
+local CLUSTER_HEIGHT = 74
+local HORIZONTAL_MARGIN = 24
+local REFERENCE_HEIGHT = 1080
+local MIN_SCALE = 0.85
+local MIN_WIDTH_SCALE = 0.5
+local MAX_SCALE = 1.25
 
 local STATES: { [string]: StateView } = {
 	Idle = { known = true, icon = "[.]", label = "IDLE" },
@@ -50,6 +58,10 @@ local UNAVAILABLE_HEALTH: HealthView =
 local HudModel = {}
 
 HudModel.LOW_FRACTION = LOW_FRACTION
+HudModel.CLUSTER_WIDTH = CLUSTER_WIDTH
+HudModel.CLUSTER_HEIGHT = CLUSTER_HEIGHT
+HudModel.MIN_SCALE = MIN_SCALE
+HudModel.MAX_SCALE = MAX_SCALE
 
 local function isFinite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
@@ -83,6 +95,23 @@ function HudModel.state(name: unknown): StateView
 		end
 	end
 	return UNKNOWN_STATE
+end
+
+-- Computes UIScale from viewport width and height so the 360-wide cluster never clips horizontally
+-- on narrow touch viewports while keeping 1080p as the 1.0 reference scale.
+function HudModel.scale(viewportWidth: unknown, viewportHeight: unknown): number
+	if not (isFinite(viewportWidth) and isFinite(viewportHeight)) then
+		return 1
+	end
+	local width = viewportWidth :: number
+	local height = viewportHeight :: number
+	if width <= 0 or height <= 0 then
+		return 1
+	end
+	local heightScale = math.clamp(height / REFERENCE_HEIGHT, MIN_SCALE, MAX_SCALE)
+	local widthScale =
+		math.clamp((width - HORIZONTAL_MARGIN) / CLUSTER_WIDTH, MIN_WIDTH_SCALE, MAX_SCALE)
+	return math.min(heightScale, widthScale)
 end
 
 return table.freeze(HudModel)

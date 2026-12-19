@@ -89,4 +89,39 @@ suite["bad health input is unavailable, never an error"] = function()
 	end
 end
 
+suite["viewport scale uses 1080p reference and clamps narrow widths to prevent horizontal clipping"] = function()
+	TestKit.equal(HudModel.scale(1920, 1080), 1)
+	TestKit.equal(HudModel.scale(1280, 720), 0.85)
+	TestKit.equal(HudModel.scale(3840, 2160), 1.25)
+	-- Narrow portrait viewport (300 px wide): (300 - 24) / 360 = 276 / 360
+	local narrowScale = HudModel.scale(300, 800)
+	TestKit.truthy(
+		math.abs(narrowScale - (276 / 360)) < 1e-6,
+		"narrow width must shrink cluster below 0.85 so 12 px side margins stay on-screen"
+	)
+	TestKit.truthy(
+		narrowScale * HudModel.CLUSTER_WIDTH + 24 <= 300 + 1e-6,
+		"scaled cluster must fit inside 300 px viewport"
+	)
+	-- Ultra-narrow floor at 0.5
+	TestKit.equal(HudModel.scale(120, 800), 0.5)
+end
+
+suite["malformed viewport dimensions fall back to 1.0 without error"] = function()
+	local nan = 0 / 0
+	for _, pair in
+		{
+			{ nil, 1080 },
+			{ 1920, nil },
+			{ 0, 1080 },
+			{ 1920, -100 },
+			{ nan, 1080 },
+			{ math.huge, 1080 },
+			{ "1920", 1080 },
+		}
+	do
+		TestKit.equal(HudModel.scale(pair[1], pair[2]), 1)
+	end
+end
+
 return suite

@@ -11,8 +11,10 @@
 	each attribute change. A missing attribute shows "-- / --" or "--", never a guess.
 
 	Wiring. Nothing calls HudController.start() yet: init.client.luau is Developer 1's file while
-	PR #7 is open. After it merges, Developer 1 adds one line there (see docs/HUD_SPEC.md).
-	Status: PROVISIONAL presentation. Layout numbers are proposals (docs/HUD_SPEC.md).
+	PR #7 is open. After it merges, Developer 1 adds one line there (require(script.Hud.HudController).start()).
+	Status: PROVISIONAL presentation. Replicated attribute contracts live in
+	docs/INTEGRATION_CONTRACTS.md (on main); layout numbers are proposals in docs/HUD_SPEC.md
+	(pending in PR #15).
 ]]
 
 local Players = game:GetService("Players")
@@ -23,12 +25,15 @@ local HudModel = require("./HudModel")
 
 local WATCHED = { "CombatHealth", "CombatMaxHealth", "CombatState" }
 
--- Reference layout at 1080p; UIScale keeps rendered text at 11 px or more (13 px x 0.85).
-local CLUSTER_WIDTH = 360
-local CLUSTER_HEIGHT = 74
+-- Reference layout at 1080p; UIScale keeps rendered text readable while clamping narrow widths.
+local CLUSTER_WIDTH = HudModel.CLUSTER_WIDTH
+local CLUSTER_HEIGHT = HudModel.CLUSTER_HEIGHT
 local TEXT_SIZE = 13
-local MIN_SCALE = 0.85
-local MAX_SCALE = 1.25
+
+-- CoreGuiType.Health registration can trail client startup; retry boundedly and cancel on stop().
+local COREGUI_RETRY_LIMIT = 20
+local COREGUI_RETRY_INTERVAL = 0.25
+local PLAYERGUI_WAIT_TIMEOUT = 15
 
 local COLOR_TEXT = Color3.fromHex("#F8FAFC")
 local COLOR_PANEL = Color3.fromHex("#0F141D")
@@ -54,9 +59,70 @@ type Ui = {
 
 local ui: Ui? = nil
 local started = false
+local sessionId = 0
+local savedCoreHealth: boolean? = nil
+local coreGuiThread: thread? = nil
+local initThread: thread? = nil
 local characterScope: { RBXScriptConnection } = {}
 local cameraConnection: RBXScriptConnection? = nil
 local permanentScope: { RBXScriptConnection } = {}
+
+local function cancelThread(handle: thread?)
+	if handle and coroutine.running() ~= handle and coroutine.status(handle) == "suspended" then
+		pcall(task.cancel, handle)
+	end
+end
+
+-- Remember the prior CoreGuiType.Health setting and hide the stock Humanoid.Health bar (D-019),
+-- retrying boundedly if Roblox CoreScripts have not registered Health yet.
+local function suppressCoreHealth(activeSession: number)
+	cancelThread(coreGuiThread)
+	coreGuiThread = nil
+
+	local function tryDisable(): boolean
+		if savedCoreHealth == nil then
+			local okGet, current =
+				pcall(StarterGui.GetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health)
+			if okGet and type(current) == "boolean" then
+				savedCoreHealth = current
+			end
+		end
+		local okSet =
+			pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false)
+		if okSet and savedCoreHealth == nil then
+			savedCoreHealth = true
+		end
+		return okSet
+	end
+
+	if tryDisable() then
+		return
+	end
+
+	coreGuiThread = task.spawn(function()
+		for _ = 1, COREGUI_RETRY_LIMIT do
+			task.wait(COREGUI_RETRY_INTERVAL)
+			if not started or sessionId ~= activeSession then
+				return
+			end
+			if tryDisable() then
+				coreGuiThread = nil
+				return
+			end
+		end
+		coreGuiThread = nil
+	end)
+end
+
+local function restoreCoreHealth()
+	cancelThread(coreGuiThread)
+	coreGuiThread = nil
+	local prior = savedCoreHealth
+	savedCoreHealth = nil
+	if prior ~= nil then
+		pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, prior)
+	end
+end
 
 local function newLabel(parent: Instance, name: string, size: UDim2, position: UDim2): TextLabel
 	local label = Instance.new("TextLabel")
@@ -79,9 +145,6 @@ local function build(playerGui: PlayerGui): Ui
 	gui.IgnoreGuiInset = false -- the inset is applied once, here, and never added by hand
 	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 
-	local scale = Instance.new("UIScale")
-	scale.Parent = gui
-
 	local cluster = Instance.new("Frame")
 	cluster.Name = "Cluster"
 	cluster.Size = UDim2.fromOffset(CLUSTER_WIDTH, CLUSTER_HEIGHT)
@@ -89,6 +152,9 @@ local function build(playerGui: PlayerGui): Ui
 	cluster.BackgroundTransparency = 0.08
 	cluster.Parent = gui
 	Instance.new("UICorner", cluster).CornerRadius = UDim.new(0, 8)
+
+	local scale = Instance.new("UIScale")
+	scale.Parent = cluster
 
 	-- State: a shape cue plus a word, in a bordered pill (never color alone).
 	local statePill = Instance.new("Frame")
@@ -176,7 +242,7 @@ local function applyScale(view: Ui)
 	if not camera then
 		return
 	end
-	view.scale.Scale = math.clamp(camera.ViewportSize.Y / 1080, MIN_SCALE, MAX_SCALE)
+	view.scale.Scale = HudModel.scale(camera.ViewportSize.X, camera.ViewportSize.Y)
 end
 
 local function render(view: Ui, health: unknown, maxHealth: unknown, stateName: unknown)
@@ -230,71 +296,122 @@ local function bindCharacter(view: Ui, character: Model)
 	refresh() -- the server may have published before we bound
 end
 
+local function mountHud(player: Player, playerGui: PlayerGui, activeSession: number)
+	if not started or sessionId ~= activeSession then
+		return
+	end
+
+	local ok, err = pcall(function()
+		local view = build(playerGui)
+		ui = view
+
+		applyLayout(view)
+		applyScale(view)
+		render(view, nil, nil, nil)
+
+		table.insert(
+			permanentScope,
+			UserInputService.LastInputTypeChanged:Connect(function()
+				applyLayout(view)
+			end)
+		)
+		local function watchCamera()
+			-- One camera connection at a time: replaced when the camera instance changes.
+			if cameraConnection then
+				cameraConnection:Disconnect()
+				cameraConnection = nil
+			end
+			local camera = workspace.CurrentCamera
+			if camera then
+				cameraConnection = camera
+					:GetPropertyChangedSignal("ViewportSize")
+					:Connect(function()
+						applyScale(view)
+					end)
+				applyScale(view)
+			end
+		end
+		watchCamera()
+		table.insert(
+			permanentScope,
+			workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
+		)
+
+		table.insert(
+			permanentScope,
+			player.CharacterAdded:Connect(function(character)
+				bindCharacter(view, character)
+			end)
+		)
+		table.insert(
+			permanentScope,
+			player.CharacterRemoving:Connect(function()
+				clearCharacterScope()
+				render(view, nil, nil, nil)
+			end)
+		)
+		if player.Character then
+			bindCharacter(view, player.Character)
+		end
+	end)
+
+	if not ok then
+		HudController.stop()
+		error(err, 0)
+	end
+end
+
 -- Build the HUD and follow the local player's characters. Call once, from the client entry point.
 function HudController.start()
 	assert(not started, "HudController.start was already called")
 	started = true
+	sessionId += 1
+	local activeSession = sessionId
 
 	local player = Players.LocalPlayer
-	local playerGui = player:WaitForChild("PlayerGui") :: PlayerGui
-	local view = build(playerGui)
-	ui = view
+	if not player then
+		started = false
+		return
+	end
+
+	table.insert(
+		permanentScope,
+		Players.PlayerRemoving:Connect(function(leavingPlayer)
+			if leavingPlayer == player then
+				HudController.stop()
+			end
+		end)
+	)
 
 	-- The stock bar follows Humanoid.Health, not CombatHealth (docs/DECISIONS.md D-019).
-	pcall(function()
-		StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)
-	end)
+	suppressCoreHealth(activeSession)
 
-	applyLayout(view)
-	applyScale(view)
-	render(view, nil, nil, nil)
-
-	table.insert(
-		permanentScope,
-		UserInputService.LastInputTypeChanged:Connect(function()
-			applyLayout(view)
+	local existingGui = player:FindFirstChildOfClass("PlayerGui")
+	if existingGui then
+		mountHud(player, existingGui, activeSession)
+	else
+		initThread = task.spawn(function()
+			local waited = player:WaitForChild("PlayerGui", PLAYERGUI_WAIT_TIMEOUT)
+			initThread = nil
+			if not started or sessionId ~= activeSession then
+				return
+			end
+			if waited and waited:IsA("PlayerGui") then
+				mountHud(player, waited, activeSession)
+			else
+				HudController.stop()
+			end
 		end)
-	)
-	local function watchCamera()
-		-- One camera connection at a time: replaced when the camera instance changes.
-		if cameraConnection then
-			cameraConnection:Disconnect()
-			cameraConnection = nil
-		end
-		local camera = workspace.CurrentCamera
-		if camera then
-			cameraConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(function()
-				applyScale(view)
-			end)
-			applyScale(view)
-		end
-	end
-	watchCamera()
-	table.insert(
-		permanentScope,
-		workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
-	)
-
-	table.insert(
-		permanentScope,
-		player.CharacterAdded:Connect(function(character)
-			bindCharacter(view, character)
-		end)
-	)
-	table.insert(
-		permanentScope,
-		player.CharacterRemoving:Connect(function()
-			clearCharacterScope()
-			render(view, nil, nil, nil)
-		end)
-	)
-	if player.Character then
-		bindCharacter(view, player.Character)
 	end
 end
 
--- Remove the HUD and every connection it made. For tests and for a future restart; not used in play.
+-- Remove the HUD, cancel pending retries, restore stock Health CoreGui, and disconnect every scope.
 function HudController.stop()
+	started = false
+	sessionId += 1
+	cancelThread(initThread)
+	initThread = nil
+	restoreCoreHealth()
 	clearCharacterScope()
 	for _, connection in permanentScope do
 		connection:Disconnect()
@@ -308,7 +425,6 @@ function HudController.stop()
 		ui.gui:Destroy()
 		ui = nil
 	end
-	started = false
 end
 
 return HudController

@@ -10,49 +10,37 @@ for state in CombatState.TRANSITIONS do
 	table.insert(STATES, state)
 end
 
--- Written out independently of the implementation, so removing a state or edge fails a test.
-local EXPECTED_STATES = {
-	"Idle",
-	"Attacking",
-	"Recovering",
-	"Blocking",
-	"Dodging",
-	"Dashing",
-	"Casting",
-	"Stunned",
-	"Dead",
+-- The whole table, written out independently of the implementation (docs/ARCHITECTURE.md §6).
+-- Any added, removed or changed state or edge fails "the transition table is exactly as documented".
+local EXPECTED: { [string]: { string } } = {
+	Idle = { "Attacking", "Blocking", "Dodging", "Dashing", "Casting", "Stunned", "Dead" },
+	Attacking = { "Attacking", "Recovering", "Stunned", "Dead" },
+	Recovering = { "Idle", "Attacking", "Stunned", "Dead" },
+	Blocking = { "Idle", "Stunned", "Dead" },
+	Dodging = { "Recovering", "Dead" },
+	Dashing = { "Recovering", "Stunned", "Dead" },
+	Casting = { "Recovering", "Stunned", "Dead" },
+	Stunned = { "Idle", "Stunned", "Dead" },
+	Dead = { "Idle" },
 }
 
-local REQUIRED_EDGES: { { CombatState.State } } = {
-	{ "Idle", "Attacking" },
-	{ "Idle", "Blocking" },
-	{ "Idle", "Dodging" },
-	{ "Idle", "Dashing" },
-	{ "Idle", "Casting" },
-	{ "Attacking", "Attacking" }, -- next combo hit
-	{ "Attacking", "Recovering" },
-	{ "Recovering", "Attacking" }, -- buffered combo
-	{ "Recovering", "Idle" },
-	{ "Blocking", "Idle" }, -- block release does not recover
-	{ "Blocking", "Stunned" }, -- guard break
-	{ "Dodging", "Recovering" },
-	{ "Dashing", "Recovering" },
-	{ "Casting", "Recovering" },
-	{ "Stunned", "Stunned" }, -- stun refresh
-	{ "Stunned", "Idle" },
-	{ "Dead", "Idle" }, -- respawn
-}
-
-suite["exactly the expected states exist"] = function()
-	for _, state in EXPECTED_STATES do
-		TestKit.truthy(CombatState.isState(state), "missing state " .. state)
+suite["the transition table is exactly as documented"] = function()
+	for from, targets in EXPECTED do
+		TestKit.truthy(CombatState.isState(from), "missing state " .. from)
+		local expected: { [string]: boolean } = {}
+		for _, to in targets do
+			expected[to] = true
+		end
+		for _, to in STATES do
+			TestKit.equal(
+				CombatState.canTransition(from :: CombatState.State, to),
+				expected[to] == true,
+				from .. " -> " .. to
+			)
+		end
 	end
-	TestKit.equal(#STATES, #EXPECTED_STATES, "state count")
-end
-
-suite["required transitions are legal"] = function()
-	for _, edge in REQUIRED_EDGES do
-		TestKit.truthy(CombatState.canTransition(edge[1], edge[2]), edge[1] .. " -> " .. edge[2])
+	for _, state in STATES do
+		TestKit.truthy(EXPECTED[state] ~= nil, "undocumented state " .. state)
 	end
 end
 

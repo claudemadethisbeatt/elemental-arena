@@ -43,6 +43,7 @@ None of these overlap with Developer 1's implementation tasks.
 ### WP-A: The Confluence blockout (T1.9)
 
 Starts after Phase 0 sign-off (T0.9), unless both developers approve an early start (Q-08).
+WP-B can start now; WP-C and WP-D can start now only if Q-08 approves it.
 
 Build in the **development place** (Workspace), not in Git.
 

@@ -15,7 +15,8 @@ Exit criteria (tracked in [TASKS.md](TASKS.md), section Phase 0):
 - `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`; architecture, design, tasks, decisions, art, test-plan and
   handoff docs exist.
 - Phase 1 acceptance criteria documented (below).
-- Manual Studio checks S0-S4 and S6 run by a human and reported (TASKS T0.3-T0.5).
+- Manual Studio checks S0-S4 run by a human and reported (TASKS T0.3-T0.5). Adding S6 to this list
+  is an agent proposal awaiting human approval; until approved, S6 is recommended, not required.
 - Independent review completed and findings resolved.
 
 ## Phase 1: Playable vertical slice

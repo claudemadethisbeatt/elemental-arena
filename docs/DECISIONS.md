@@ -59,7 +59,9 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 - Alternatives: one flat enum including Moving/Airborne (rejected: cannot express an airborne attack);
   hierarchical state machine library (rejected: unjustified complexity).
 - Consequences: aerial actions are Attacking/Casting while airborne. Cancel rules are deferred to Phase 2.
-- Status: **Recommended** (agent), including the transition table.
+- Status: **Recommended** (agent), including the transition table. (An earlier draft in the same
+  unmerged pull request labeled the table Provisional; no human had approved either label. It was
+  corrected because the table is the agent's own proposal, not part of the brief.)
 
 ### D-007 First reaction: Steam only
 
@@ -134,4 +136,4 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 | Q-05 | Developer 2's branch prefix | T0.7 |
 | Q-06 | Developer 2's preferred responsibilities | Work package split |
 | Q-07 | Enable branch protection on `main`? | Repository settings |
-| Q-08 | May WP-A (arena blockout in Studio) start before Phase 0 sign-off? | T1.9 timing |
+| Q-08 | May WP-A (Studio blockout), WP-C and WP-D start before Phase 0 sign-off? | Developer 2 start |

@@ -23,7 +23,7 @@ human developer. Assignments are provisional until both developers confirm them 
 | T0.1 | Repository foundation: toolchain pins, Rojo project, check/test/build scripts, CI, tests, agent files, docs | D1 | — | `lune run check` and `lune run build` pass locally and in CI; PR open | review | requested |
 | T0.2 | Independent review of T0.1 | Codex / H | T0.1 | Review completed; legitimate findings fixed or answered in the PR | todo | — |
 | T0.3 | Create the Elemental Arena **development** experience and place (STUDIO_TEST_PLAN S0) | H | — | Experience exists in the agreed group or account; R15; max players set; IDs recorded in the PR or a private note, not invented | todo | — |
-| T0.4 | Connect Rojo to Studio and run S1-S3 and S6 | H | T0.1, T0.3 | S1-S3 and S6 results reported by a human | todo | — |
+| T0.4 | Connect Rojo to Studio and run S1-S3 (S6 recommended) | H | T0.1, T0.3 | S1-S3 results reported by a human; S6 too if run | todo | — |
 | T0.5 | Two-player local server test S4 | H | T0.4 | S4 result reported | todo | — |
 | T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | todo | — |
 | T0.7 | Confirm Developer 2's branch prefix and preferred responsibilities (Q-05, Q-06) | H | — | Prefix recorded in AGENTS.md; ownership table updated | todo | — |
@@ -32,8 +32,9 @@ human developer. Assignments are provisional until both developers confirm them 
 
 ## Phase 1: Vertical slice (implementation sequence, not started)
 
-Do not start before T0.9, except the documentation-only tasks T1.0 and WP-B/WP-C/WP-D. WP-A (T1.9)
-builds in Studio, so it waits for T0.9 unless both humans approve an early start (Q-08).
+Do not start before T0.9, except T1.0 and WP-B (design documents). Starting WP-C and WP-D (also
+documents only) before T0.9 is an agent proposal awaiting human approval. WP-A (T1.9) builds in
+Studio, so it waits for T0.9 unless both humans approve an early start. All three: Q-08.
 
 | ID | Task | Owner | Depends on | Acceptance (summary) | Status |
 |---|---|---|---|---|---|

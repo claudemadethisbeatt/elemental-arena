@@ -908,17 +908,20 @@ Failure: any `FAIL`; the character inside or past a wall; a dash toward the 1.8 
 anything; the follow-up dash refused; the dash away from the wall behind refused. If `moved` is a stud or two outside its window on the short cases, report the
 number: the sweep box and the skin are Temporary.
 
-**S10-3b. Walls at a shallow angle (an observation, about 10 s).**
+**S10-3b. Walls at a shallow angle (an observation, about 15 s).**
 
-A wall that only grazes the sweep box at the start is not seen by the sweep (the engine's `Blockcast` ignores a
-part its box already overlaps), so a dash along or slightly into such a wall is not shortened in advance. What
-must still hold is that the character **never ends up on the other side of the wall**. The script puts a
-long wall 1.1 studs to the right of the character, parallel to its dash (0 degrees), then leaning into the
-dash line by 5 and by 10 degrees, dashes forward, and prints how far the character went and which side of the
-wall's face it is on afterwards:
+The sweep is a box cast from 2.4 studs behind the character (the "pull-back"). The engine's `Blockcast` ignores a
+part that its box already overlaps at the start, so a wall that touches the pulled-back box (not the character)
+does not shorten the dash in advance. What must still hold is that the character **never gets to or through
+the wall**. The script builds a long wall beside the character, whose face is `c` studs from the character's
+centre line at the start, leaning into the dash line by `lean` degrees as it goes forward. It prints whether
+the pulled-back box overlaps the wall (the case this test is about), dashes forward, and records the
+smallest distance from the character's centre to the wall's face during and after the dash (an ordinary
+collision keeps it near 1; a value below 0.4 means the character got into the wall):
 
 ```lua
 local hook = game.ServerStorage.CombatDebug
+local RunService = game:GetService("RunService")
 local a = game.Players:GetPlayers()[1]
 local function fresh(player)
 	local old = player.Character
@@ -937,36 +940,61 @@ local home = ca:GetPivot()
 local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
 end
-for _, lean in { 0, 5, 10 } do
+-- { lean in degrees, c: the face's perpendicular distance from the character's centre line at the start }.
+-- A character is about 1 stud from its centre line to its side, so c below 1.0 is not possible. The first two
+-- have a box that overlaps the wall (the point of the test); the third is an ordinary wall the sweep sees.
+local cases = { { 0, 1.1 }, { 5, 1.05 }, { 10, 1.1 } }
+for _, case in cases do
+	local lean, c = case[1], case[2]
 	ca:PivotTo(home)
 	task.wait(0.6)
 	local start = root.Position
-	local base = CFrame.lookAt(start, start + flat(root.CFrame.LookVector))
+	local fwd = flat(root.CFrame.LookVector).Unit
+	local right = fwd:Cross(Vector3.yAxis)
+	local t = math.rad(lean)
+	local along = fwd * math.cos(t) - right * math.sin(t) -- along the face, toward the dash line as it goes forward
+	local out = -right * math.cos(t) - fwd * math.sin(t) -- out of the face, toward the character
+	local level = start + right * (c / math.cos(t)) -- the point of the face level with the start
 	local wall = Instance.new("Part")
 	wall.Anchored = true
 	wall.Size = Vector3.new(1, 12, 40)
-	wall.CFrame = base * CFrame.new(1.6, 0, -10) * CFrame.Angles(0, math.rad(lean), 0)
+	wall.CFrame = CFrame.lookAt(level + along * 10 - out * 0.5, level + along * 11 - out * 0.5)
 	wall.Parent = workspace
-	local normal = wall.CFrame:VectorToWorldSpace(Vector3.new(-1, 0, 0)) -- out of the face that looks at us
-	local face = wall.CFrame:PointToWorldSpace(Vector3.new(-0.5, 0, 0))
-	local before = normal:Dot(start - face)
-	local started = hook:Invoke("dash", a.Name)
-	task.wait(0.8)
-	local after = normal:Dot(root.Position - face)
-	local moved = flat(root.Position - start):Dot(flat(root.CFrame.LookVector))
-	print(string.format("lean %2d degrees: started=%s moved %.1f, distance from the wall's face before %.2f after %.2f %s", lean, tostring(started), moved, before, after, (after > 0.2) and "ok" or "FAIL: crossed the wall"))
+	local function clearance(point)
+		return out:Dot(point - level)
+	end
+	-- Config/Dash (Temporary): the box is 2.4 wide and is cast from 2.4 behind the character.
+	local overlaps = clearance(start - fwd * 2.4) < 1.2 * (math.cos(t) + math.sin(t))
+	task.wait(0.4)
+	local settled = clearance(root.Position)
+	if settled < 0.9 then
+		print(string.format("lean %2d, c %.2f: INCONCLUSIVE, the character was pushed by the wall when it appeared (clearance %.2f): run again", lean, c, settled))
+	else
+		local lowest, along_ = math.huge, 0
+		local connection = RunService.Heartbeat:Connect(function()
+			lowest = math.min(lowest, clearance(root.Position))
+			along_ = math.max(along_, flat(root.Position - start):Dot(fwd))
+		end)
+		local started = hook:Invoke("dash", a.Name)
+		task.wait(1)
+		connection:Disconnect()
+		local verdict = if lowest <= 0.4 then "FAIL: the character got into the wall" elseif started ~= true then (if overlaps then "ok, but the dash was refused although the box overlaps the wall: report it" else "ok (refused: the sweep saw this wall)") else "ok"
+		print(string.format("lean %2d, c %.2f: box overlaps the wall %s, started=%s, moved %.1f forward, closest to the face %.2f %s", lean, c, tostring(overlaps), tostring(started), along_, lowest, verdict))
+	end
 	wall:Destroy()
-	task.wait(1)
+	task.wait(1.5)
 end
 print("S10-3b finished; check Output for red text")
 ```
 
-Expected: `started=true` in all three; `after` stays positive (above 0.2): the character is never on the
-far side of the face. `moved` is up to about 14 along the parallel wall; for the leaning walls it may be
-shorter, because the character meets the wall and is stopped or slid along it by the engine. Report the numbers
-for 5 and 10 degrees: they say how much the missing overlap check matters.
+Expected: `box overlaps the wall true` for the first two cases and `false` for the third (if the script says
+otherwise, the geometry changed: report it). For the first two, `started=true` (the sweep does not see the wall)
+and `closest to the face` stays well above 0.4 (an ordinary collision stops the character near 1.0); report
+`moved` (up to about 14 along a parallel wall, less where the wall leans in). The third is refused or
+shortened. This test cannot make a leaning wall overlap more: the character itself is about 1 stud wide on each
+side, which is why only these cases exist.
 
-Failure: `FAIL: crossed the wall`; red text; a character left inside the wall.
+Failure: `FAIL: the character got into the wall`; red text; a character left inside a wall.
 
 **S10-4. Interruptions, and other players.**
 
@@ -1088,13 +1116,15 @@ each step: only their **changes** matter, because the focus click and any attack
 Failure: a dash that goes much farther than 14 studs, flings the character, lifts it or leaves it moving after
 the end; a dash through a wall; a queued dash after an attack; rubber-banding at every dash.
 
-**S10-6. A dash in the air (a recorder, then real keys in one client window, about 2 min).**
+**S10-6. A dash in the air (a recorder, then real keys in one client window, about 3 min).**
 
 A character is simulated by its own client, so a jump started from the server is unreliable. This script
-only **records**; you do the jumping and dashing with the keyboard. Run it in the Server context, click into the
-game window, and follow the steps. Each landing prints one line and each dash prints one line.
+only **records**; you do the jumping and dashing with the keyboard. Run it in the Server context in Play, click
+into the game window, and follow the steps. It prints one line when a jump lands and one line per dash, 1.5 s
+after the dash ended. Stop Play to end it.
 
 ```lua
+local RunService = game:GetService("RunService")
 local player = game.Players:GetPlayers()[1]
 local character = player.Character
 local root, humanoid = character.HumanoidRootPart, character.Humanoid
@@ -1102,56 +1132,88 @@ local ground = root.Position.Y
 local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
 end
-local peak, dashedInJump = 0, false
+local function report(d, note)
+	local problems = {}
+	if not d.moved or d.moved < 11 or d.moved > 17 then
+		table.insert(problems, "moved outside 11 to 17")
+	end
+	if not d.exitSpeed or d.exitSpeed >= 5 then
+		table.insert(problems, "speed 0.1 s after the end is 5 or more")
+	end
+	local settled = flat(root.AssemblyLinearVelocity).Magnitude
+	if settled >= 5 then
+		table.insert(problems, "still moving at 5 or more")
+	end
+	print(string.format("dash [%s] begun at %.1f up, vertical speed %.0f: moved %.1f by its end, speed 0.1 s after %.1f (in the air then: %s), speed 1.5 s after %.1f%s -> %s", d.kind, d.onsetRise, d.vy, d.moved or -1, d.exitSpeed or -1, tostring(d.airAtExit), settled, note, if #problems == 0 then "ok" else "FAIL: " .. table.concat(problems, "; ")))
+	if d.kind == "rising" then
+		print("   " .. (if d.airAtExit then "the exit was observed in the air, as this case needs" else "INCONCLUSIVE for the air: it had landed before the exit sample, press Q earlier in the jump"))
+	end
+end
+local peak, jumpDashes = 0, 0
 local dash, last = nil, "Idle"
 local connection
-connection = game:GetService("RunService").Heartbeat:Connect(function()
+connection = RunService.Heartbeat:Connect(function()
 	if not character.Parent then
 		connection:Disconnect()
 		return
 	end
+	local now = os.clock()
 	local rise = root.Position.Y - ground
 	local state = character:GetAttribute("CombatState")
 	if rise > 0.3 then
 		peak = math.max(peak, rise)
 	elseif peak > 1 then
-		print(string.format("landed: the jump rose %.1f studs%s", peak, dashedInJump and " (a dash happened during it)" or ""))
-		peak, dashedInJump = 0, false
+		print(string.format("landed: this jump rose %.1f studs (%d dash(es) during it)", peak, jumpDashes))
+		peak, jumpDashes = 0, 0
 	end
 	if state == "Dashing" and last ~= "Dashing" then
-		dash = { t = os.clock(), start = root.Position, airborne = humanoid.FloorMaterial == Enum.Material.Air, rise = 0, speed = nil, air = nil }
-		dashedInJump = dash.airborne
+		if dash then
+			report(dash, " (cut short by the next dash)")
+		end
+		local airborne = humanoid.FloorMaterial == Enum.Material.Air
+		local vy = root.AssemblyLinearVelocity.Y
+		dash = { start = root.Position, onsetRise = rise, vy = vy, kind = if not airborne then "grounded" elseif vy > 5 then "rising" else "apex or falling" }
+		if airborne then
+			jumpDashes += 1
+		end
+	elseif dash and not dash.endedAt and state ~= "Dashing" then
+		dash.endedAt = now
+		dash.moved = flat(root.Position - dash.start).Magnitude
 	end
-	if dash then
-		local t = os.clock() - dash.t
-		dash.rise = math.max(dash.rise, rise)
-		if t >= 0.35 and not dash.speed then
-			dash.speed = flat(root.AssemblyLinearVelocity).Magnitude
-			dash.air = humanoid.FloorMaterial == Enum.Material.Air
+	if dash and dash.endedAt then
+		local t = now - dash.endedAt
+		if t >= 0.1 and not dash.exitSpeed then
+			dash.exitSpeed = flat(root.AssemblyLinearVelocity).Magnitude
+			dash.airAtExit = humanoid.FloorMaterial == Enum.Material.Air
 		end
 		if t >= 1.5 then
-			print(string.format("dash: started in the air %s, moved %.1f, 0.1 s after it ended speed %.1f (still in the air %s), speed now %.1f", tostring(dash.airborne), flat(root.Position - dash.start).Magnitude, dash.speed or -1, tostring(dash.air), flat(root.AssemblyLinearVelocity).Magnitude))
+			report(dash, "")
 			dash = nil
 		end
 	end
 	last = state
 end)
-print("recording; do the steps, then run connection:Disconnect() or stop Play")
+print("recording; do the steps, then stop Play")
 ```
 
 1. Press **Space** once and wait to land. Note the printed rise (the plain jump).
-2. Wait 2 s. Press **Space** and press **Q** right after take-off (the dash while rising). Wait to land.
-3. Wait 2 s. Press **Space** and press **Q** at the top of the jump (the dash at the apex). Wait to land.
+2. Wait 2 s. Press **Space**, then **Q** at once while still rising (the dash while rising). Wait to land.
+3. Wait 2 s. Press **Space**, then **Q** at the top of the jump (the dash at the apex). Wait to land.
 4. Wait 2 s. Press **Q** on the ground (the plain dash). Wait.
-5. Repeat step 2 and 3 once each, in a different direction (hold **A** or **D**).
+5. Repeat steps 2 and 3 once each while holding **A** or **D** only until you press Q; after Q, let go of **every**
+   key and do not touch the keyboard until the dash line is printed.
 
-Expected: every dash prints `moved` 11 to 17; for the dashes started in the air, `0.1 s after it ended speed` under 5
-and `still in the air true` (if it says false, the character had landed already: repeat with an earlier Q);
-`speed now` under 5 for all of them; the jumps with a dash rise within 1.5 studs of the plain jump.
+Expected: every dash line ends `ok`, the `moved` value is 11 to 17, and the speeds are under 5. The
+`[rising]` dashes also print that the exit was observed in the air; if one says `INCONCLUSIVE for the air`,
+press Q earlier and repeat it. An `[apex or falling]` dash may well land before its exit sample: for it the
+check is `moved`, no residual speed and no sliding after landing. The jumps with a dash rise within 1.5 studs
+of the plain jump. Count the dash lines: a Q the server refused prints nothing, so missing lines mean missing
+trials (report them): you should see a `[grounded]` one, at least two `[rising]` and two `[apex or falling]`
+lines. Do not count a trial that printed a dash of the wrong kind.
 
 Failure: the dash flattens or cancels the jump (a much lower rise); the character keeps sliding in the air
-or after landing (a speed of 5 or more); a dash far past 17 studs; red text. If the jump never prints (no
-rise above 1), the jumps did not happen: report it and repeat.
+or after landing (a speed of 5 or more); a dash far past 17 studs; red text. If no `landed:` line prints for a
+jump (no rise above 1), the jump did not happen: report it and repeat.
 
 **S10-7. Not observable in Studio.** That a dash cannot be used to leave the map or cross a wall by an
 exploiting client (the sweep and the end check are server-side; a general anti-exploit review is later work),

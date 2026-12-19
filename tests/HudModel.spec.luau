@@ -103,8 +103,17 @@ suite["viewport scale uses 1080p reference and clamps narrow widths to prevent h
 		narrowScale * HudModel.CLUSTER_WIDTH + 24 <= 300 + 1e-6,
 		"scaled cluster must fit inside 300 px viewport"
 	)
-	-- Ultra-narrow floor at 0.5
-	TestKit.equal(HudModel.scale(120, 800), 0.5)
+	-- Ultra-narrow viewport (120 px wide): no artificial floor, so scaled width + 24 never clips
+	local ultraNarrow = HudModel.scale(120, 800)
+	TestKit.truthy(
+		math.abs(ultraNarrow - (96 / 360)) < 1e-6,
+		"ultra-narrow viewport must scale proportionally below 0.5 without clipping"
+	)
+	TestKit.truthy(
+		ultraNarrow * HudModel.CLUSTER_WIDTH + 24 <= 120 + 1e-6,
+		"scaled cluster must fit inside 120 px viewport"
+	)
+	TestKit.equal(HudModel.scale(24, 800), 0)
 end
 
 suite["malformed viewport dimensions fall back to 1.0 without error"] = function()

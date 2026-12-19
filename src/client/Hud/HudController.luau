@@ -52,7 +52,6 @@ type Ui = {
 	stateLabel: TextLabel,
 	stateStroke: UIStroke,
 	healthLabel: TextLabel,
-	track: Frame,
 	fill: Frame,
 	trackStroke: UIStroke,
 }
@@ -62,6 +61,7 @@ local started = false
 local sessionId = 0
 local savedCoreHealth: boolean? = nil
 local coreGuiThread: thread? = nil
+local restoreThread: thread? = nil
 local initThread: thread? = nil
 local characterScope: { RBXScriptConnection } = {}
 local cameraConnection: RBXScriptConnection? = nil
@@ -73,9 +73,12 @@ local function cancelThread(handle: thread?)
 	end
 end
 
--- Remember the prior CoreGuiType.Health setting and hide the stock Humanoid.Health bar (D-019),
--- retrying boundedly if Roblox CoreScripts have not registered Health yet.
+-- Remember the prior CoreGuiType.Health setting and hide the stock Humanoid.Health bar (D-019).
+-- Requires a successful GetCoreGuiEnabled read before calling SetCoreGuiEnabled(Health, false),
+-- retrying the full read-and-disable step boundedly if CoreScripts have not registered Health yet.
 local function suppressCoreHealth(activeSession: number)
+	cancelThread(restoreThread)
+	restoreThread = nil
 	cancelThread(coreGuiThread)
 	coreGuiThread = nil
 
@@ -83,16 +86,12 @@ local function suppressCoreHealth(activeSession: number)
 		if savedCoreHealth == nil then
 			local okGet, current =
 				pcall(StarterGui.GetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health)
-			if okGet and type(current) == "boolean" then
-				savedCoreHealth = current
+			if not okGet or type(current) ~= "boolean" then
+				return false
 			end
+			savedCoreHealth = current
 		end
-		local okSet =
-			pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false)
-		if okSet and savedCoreHealth == nil then
-			savedCoreHealth = true
-		end
-		return okSet
+		return pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false)
 	end
 
 	if tryDisable() then
@@ -114,14 +113,44 @@ local function suppressCoreHealth(activeSession: number)
 	end)
 end
 
-local function restoreCoreHealth()
+-- Restore the remembered CoreGuiType.Health setting, keeping savedCoreHealth intact until
+-- SetCoreGuiEnabled succeeds and retrying boundedly if needed (cancelled if start() runs again).
+local function restoreCoreHealth(stopSession: number)
 	cancelThread(coreGuiThread)
 	coreGuiThread = nil
-	local prior = savedCoreHealth
-	savedCoreHealth = nil
-	if prior ~= nil then
-		pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, prior)
+	cancelThread(restoreThread)
+	restoreThread = nil
+
+	local function tryRestore(): boolean
+		local prior = savedCoreHealth
+		if prior == nil then
+			return true
+		end
+		local okSet =
+			pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, prior)
+		if okSet then
+			savedCoreHealth = nil
+		end
+		return okSet
 	end
+
+	if tryRestore() then
+		return
+	end
+
+	restoreThread = task.spawn(function()
+		for _ = 1, COREGUI_RETRY_LIMIT do
+			task.wait(COREGUI_RETRY_INTERVAL)
+			if started or sessionId ~= stopSession then
+				return
+			end
+			if tryRestore() then
+				restoreThread = nil
+				return
+			end
+		end
+		restoreThread = nil
+	end)
 end
 
 local function newLabel(parent: Instance, name: string, size: UDim2, position: UDim2): TextLabel
@@ -218,7 +247,6 @@ local function build(playerGui: PlayerGui): Ui
 		stateLabel = stateLabel,
 		stateStroke = stateStroke,
 		healthLabel = healthLabel,
-		track = track,
 		fill = fill,
 		trackStroke = trackStroke,
 	}
@@ -409,9 +437,10 @@ end
 function HudController.stop()
 	started = false
 	sessionId += 1
+	local stopSession = sessionId
 	cancelThread(initThread)
 	initThread = nil
-	restoreCoreHealth()
+	restoreCoreHealth(stopSession)
 	clearCharacterScope()
 	for _, connection in permanentScope do
 		connection:Disconnect()

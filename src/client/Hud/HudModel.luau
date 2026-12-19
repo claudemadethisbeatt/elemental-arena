@@ -31,7 +31,6 @@ local CLUSTER_HEIGHT = 74
 local HORIZONTAL_MARGIN = 24
 local REFERENCE_HEIGHT = 1080
 local MIN_SCALE = 0.85
-local MIN_WIDTH_SCALE = 0.5
 local MAX_SCALE = 1.25
 
 local STATES: { [string]: StateView } = {
@@ -57,11 +56,8 @@ local UNAVAILABLE_HEALTH: HealthView =
 
 local HudModel = {}
 
-HudModel.LOW_FRACTION = LOW_FRACTION
 HudModel.CLUSTER_WIDTH = CLUSTER_WIDTH
 HudModel.CLUSTER_HEIGHT = CLUSTER_HEIGHT
-HudModel.MIN_SCALE = MIN_SCALE
-HudModel.MAX_SCALE = MAX_SCALE
 
 local function isFinite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
@@ -110,7 +106,7 @@ function HudModel.scale(viewportWidth: unknown, viewportHeight: unknown): number
 	end
 	local heightScale = math.clamp(height / REFERENCE_HEIGHT, MIN_SCALE, MAX_SCALE)
 	local widthScale =
-		math.clamp((width - HORIZONTAL_MARGIN) / CLUSTER_WIDTH, MIN_WIDTH_SCALE, MAX_SCALE)
+		math.clamp(math.max(0, width - HORIZONTAL_MARGIN) / CLUSTER_WIDTH, 0, MAX_SCALE)
 	return math.min(heightScale, widthScale)
 end
 

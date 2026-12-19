@@ -52,6 +52,54 @@ suite["invalid configurations are rejected"] = function()
 	rejects("overshootToleranceStuds", -1)
 end
 
+suite["limits the engine cannot execute and numbers that do not add up are rejected"] = function()
+	local function rejects(label: string, changes: { [string]: number })
+		local copy: any = table.clone(C)
+		for field, value in changes do
+			copy[field] = value
+		end
+		TestKit.falsy((pcall(Dash.check, copy)), label)
+	end
+	local function accepts(label: string, changes: { [string]: number })
+		local copy: any = table.clone(C)
+		for field, value in changes do
+			copy[field] = value
+		end
+		TestKit.truthy((pcall(Dash.check, copy)), label)
+	end
+	-- Blockcast takes a shape of at most 512 studs a side and a cast of at most 1024.
+	rejects("a box wider than 512", { bodyWidthStuds = 513 })
+	rejects("a box taller than 512", { bodyHeightStuds = 513 })
+	accepts(
+		"a box exactly 512",
+		{ bodyWidthStuds = 512, bodyHeightStuds = 512, distanceStuds = 14 }
+	)
+	local _, reach = Dash.sweep(C)
+	near(
+		reach,
+		C.bodyWidthStuds + C.distanceStuds + C.wallSkinStuds,
+		"the sweep reaches back and ahead"
+	)
+	rejects("a sweep longer than 1024", { distanceStuds = 1022, minDistanceStuds = 1.5 })
+	accepts("a sweep just under 1024", { distanceStuds = 1021, minDistanceStuds = 1.5 })
+	-- A duration so short that the speed is infinite.
+	rejects("a duration of 1e-320", { durationSeconds = 1e-320, exitSeconds = 0 })
+	rejects("a ramp so short that the force is infinite", { forceRampSeconds = 1e-320 })
+	-- Both ends of the exit are legal and give finite speeds.
+	for _, exit in { 0, C.durationSeconds } do
+		local copy: any = table.clone(C)
+		copy.exitSeconds = exit
+		Dash.check(copy)
+		local plan = Dash.plan(copy, math.huge) :: Dash.Plan
+		TestKit.truthy(plan.speed > 0 and plan.speed < math.huge, "speed with exit " .. exit)
+		near(
+			plan.speed,
+			C.distanceStuds / (C.durationSeconds - exit / 2),
+			"speed formula with exit " .. exit
+		)
+	end
+end
+
 -- The Fighter action -----------------------------------------------------------------------------
 
 suite["a dash is Dashing for its duration, then Recovering, then Idle"] = function()
@@ -216,28 +264,128 @@ end
 -- Overshoot ----------------------------------------------------------------------------------------
 
 local START = { x = 10, y = 3, z = -5 }
+-- The dash goes along +x in these tests (and along other axes where a test says so).
 
 suite["a dash that ends where it should needs no correction"] = function()
 	local plan = Dash.plan(C, math.huge) :: Dash.Plan
-	local finish = { x = START.x + plan.distance, y = 3, z = START.z }
-	TestKit.equal(Dash.overshoot(START, finish, plan, C), nil, "exact")
-	finish = { x = START.x + plan.distance + C.overshootToleranceStuds, y = 3, z = START.z }
-	TestKit.equal(Dash.overshoot(START, finish, plan, C), nil, "at the tolerance")
-	TestKit.equal(Dash.overshoot(START, START, plan, C), nil, "did not move")
-	finish = { x = START.x - 1, y = -20, z = START.z }
-	TestKit.equal(Dash.overshoot(START, finish, plan, C), nil, "height is not the dash's business")
+	local function fine(label: string, finish: Dash.Vec)
+		TestKit.equal(Dash.overshoot(START, finish, 1, 0, plan, C), nil, label)
+	end
+	fine("exact", { x = START.x + plan.distance, y = 3, z = START.z })
+	fine(
+		"at the tolerance ahead",
+		{ x = START.x + plan.distance + C.overshootToleranceStuds, y = 3, z = START.z }
+	)
+	fine("did not move", START)
+	fine("height is not the dash's business", { x = START.x + 1, y = -20, z = START.z })
+	fine(
+		"at the tolerance to the side",
+		{ x = START.x + 5, y = 3, z = START.z + C.overshootToleranceStuds }
+	)
+	fine(
+		"pushed back to the tolerance",
+		{ x = START.x - C.overshootToleranceStuds, y = 3, z = START.z }
+	)
 end
 
-suite["a dash that went too far is pulled back along its path to the allowed distance"] = function()
+suite["a dash that went too far is put back on its line at the allowed distance"] = function()
 	local plan = Dash.plan(C, math.huge) :: Dash.Plan
-	local finish = { x = START.x + 30, y = 7, z = START.z - 40 } -- 50 studs away, 3-4-5
-	local fixed = Dash.overshoot(START, finish, plan, C)
+	local fixed = Dash.overshoot(START, { x = START.x + 50, y = 7, z = START.z }, 1, 0, plan, C)
 	TestKit.truthy(fixed ~= nil, "corrected")
 	local back = fixed :: Dash.Vec
-	local dx, dz = back.x - START.x, back.z - START.z
-	near(math.sqrt(dx * dx + dz * dz), plan.distance, "distance from the start")
-	near(dx / dz, -0.75, "same direction")
+	near(back.x, START.x + plan.distance, "stops at the planned distance")
+	near(back.z, START.z, "on the line")
 	TestKit.equal(back.y, 7, "height kept")
+	-- Along another axis, and just past the tolerance.
+	local other = Dash.overshoot(
+		START,
+		{ x = START.x, y = 3, z = START.z - plan.distance - C.overshootToleranceStuds - 0.01 },
+		0,
+		-1,
+		plan,
+		C
+	)
+	TestKit.truthy(other ~= nil, "just past the tolerance")
+	near((other :: Dash.Vec).z, START.z - plan.distance, "along -z")
+end
+
+suite["ending off the line or behind the start is put back on the line"] = function()
+	local plan = Dash.plan(C, math.huge) :: Dash.Plan
+	-- Sideways: the whole dash length sideways is nowhere the dash could have gone.
+	local sideways =
+		Dash.overshoot(START, { x = START.x, y = 3, z = START.z + plan.distance }, 1, 0, plan, C)
+	TestKit.truthy(sideways ~= nil, "sideways")
+	near((sideways :: Dash.Vec).x, START.x, "back at the start along the line")
+	near((sideways :: Dash.Vec).z, START.z, "and on it")
+	-- Slightly off the line but far along it: kept on the line at its own distance, never along the
+	-- displacement (which here would point into something else).
+	local skewed = Dash.overshoot(
+		START,
+		{ x = START.x + 10, y = 3, z = START.z + C.overshootToleranceStuds + 3 },
+		1,
+		0,
+		plan,
+		C
+	)
+	TestKit.truthy(skewed ~= nil, "too far to the side")
+	near((skewed :: Dash.Vec).x, START.x + 10, "same distance along")
+	near((skewed :: Dash.Vec).z, START.z, "back on the line")
+	-- Behind the start by more than the tolerance.
+	local behind = Dash.overshoot(
+		START,
+		{ x = START.x - C.overshootToleranceStuds - 1, y = 3, z = START.z },
+		1,
+		0,
+		plan,
+		C
+	)
+	TestKit.truthy(behind ~= nil, "behind")
+	near((behind :: Dash.Vec).x, START.x, "put at the start, not behind it")
+end
+
+suite["a diagonal dash is judged on its own line"] = function()
+	local plan = Dash.plan(C, math.huge) :: Dash.Plan
+	local x, z = 0.6, 0.8
+	local along = plan.distance
+	TestKit.equal(
+		Dash.overshoot(
+			START,
+			{ x = START.x + x * along, y = 3, z = START.z + z * along },
+			x,
+			z,
+			plan,
+			C
+		),
+		nil,
+		"exactly on the line"
+	)
+	-- 5 studs off the line, to the right of it (-z, x is the right-hand normal), past the tolerance of 4.
+	local fixed = Dash.overshoot(
+		START,
+		{ x = START.x + x * 8 - z * 5, y = 3, z = START.z + z * 8 + x * 5 },
+		x,
+		z,
+		plan,
+		C
+	)
+	TestKit.truthy(fixed ~= nil, "off the line")
+	near((fixed :: Dash.Vec).x, START.x + x * 8, "back on the line, x")
+	near((fixed :: Dash.Vec).z, START.z + z * 8, "back on the line, z")
+end
+
+suite["a shortened dash is held to its own shorter distance"] = function()
+	local plan = Dash.plan(C, 6) :: Dash.Plan -- a wall 6 studs away
+	TestKit.truthy(
+		Dash.overshoot(
+			START,
+			{ x = START.x + 6 + C.overshootToleranceStuds + 1, y = 3, z = START.z },
+			1,
+			0,
+			plan,
+			C
+		) ~= nil,
+		"past a wall the dash stopped short of"
+	)
 end
 
 suite["a broken finish position puts the character back at the start"] = function()
@@ -249,7 +397,7 @@ suite["a broken finish position puts the character back at the start"] = functio
 			nanHeight = { x = 11, y = 0 / 0, z = -5 },
 		}
 	do
-		local fixed = Dash.overshoot(START, finish, plan, C)
+		local fixed = Dash.overshoot(START, finish, 1, 0, plan, C)
 		TestKit.truthy(fixed ~= nil, label)
 		local back = fixed :: Dash.Vec
 		TestKit.equal(back.x, START.x, label .. " x")
@@ -257,13 +405,28 @@ suite["a broken finish position puts the character back at the start"] = functio
 	end
 end
 
-suite["the dash is independent of the light combo's numbers"] = function()
-	-- Guards against a dash quietly borrowing the combo's cooldown key or timing.
+suite["the dash's cooldown is its own: the combo's final cooldown does not hold it"] = function()
+	-- The last combo stage has a cooldown after its recovery (finalCooldownSeconds). A dash started inside
+	-- it must work: the two use different keys. If they shared one, this fails.
 	local f = Fighter.new(100)
 	local memory = LightCombo.new()
-	LightCombo.request(f, memory, LightComboData, 0)
-	Fighter.update(f, 5)
-	TestKit.truthy(Fighter.start(f, SPEC, 5), "a dash right after a swing, no shared cooldown")
+	local t = 0
+	for stage = 1, #LightComboData.stages do
+		TestKit.equal(
+			LightCombo.request(f, memory, LightComboData, t),
+			"started",
+			"stage " .. stage
+		)
+		t = memory.swingEndsAt
+	end
+	-- t is now the end of the final swing; its recovery follows, then the final cooldown.
+	local final = LightComboData.stages[#LightComboData.stages]
+	local idleAt = t + final.recoverySeconds
+	local inside = idleAt + LightComboData.finalCooldownSeconds / 2
+	local outcome, why = LightCombo.request(f, memory, LightComboData, inside)
+	TestKit.equal(outcome, "refused", "a light attack is held by its cooldown")
+	TestKit.equal(why, "cooldown")
+	TestKit.truthy(Fighter.start(f, SPEC, inside), "but a dash is not")
 end
 
 return suite

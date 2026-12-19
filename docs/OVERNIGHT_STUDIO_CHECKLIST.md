@@ -21,8 +21,8 @@ main
  └─ go/combat-core        T1.1  PR #5   combat core: health, death, respawn, cleanup
      └─ go/input-system   T1.2  PR #7   input map, ActionRequest with seq, replay gate
          └─ go/light-combo        T1.3  PR #8   four-stage light combo, server hit volumes
-             └─ go/directional-dash  T1.4  PR_DASH  directional dash with wall sweep
-                 └─ go/blocking          T1.5  PR_BLOCK  held directional block
+             └─ go/directional-dash  T1.4  #9  directional dash with wall sweep
+                 └─ go/blocking          T1.5  #10  held directional block
 ```
 
 A later branch contains all earlier code, but **some expectations change as features land**, so a test is only
@@ -80,13 +80,13 @@ session builds on the earlier ones, so a failure upstream makes downstream resul
 | A | `go/combat-core` | #5 | S7-1, S7-2, S7-3 | 1, then 2 | 20 min |
 | B | `go/input-system` | #7 | S8-1, S8-2, S8-3, S8-4 | 1 | 20 min |
 | C | `go/light-combo` | #8 | S9-1 to S9-4 (run S9-4 last) | 2 (local server) | 15 min |
-| D | `go/directional-dash` | PR_DASH | S10-1 to S10-6 | 1, part of S10-4 needs 2 | 25 min |
-| E | `go/blocking` | PR_BLOCK | S11-1 to S11-5, then the regression list | 1, S11-2 and S11-3 need 2 | 30 min |
+| D | `go/directional-dash` | #9 | S10-1 to S10-6 and S10-3b | 1, part of S10-4 needs 2 | 30 min |
+| E | `go/blocking` | #10 | S11-1 to S11-5, then the regression list | 1; S11-2, S11-3 and S11-5 need 2 | 35 min |
 
 ### Fast path (if time is short)
 
 Run session A alone on `go/combat-core` (it is the foundation and PR #5's own check). Then run everything else
-on `go/blocking` only: S8-2 to S8-4, S9-1 to S9-4, S10-1 to S10-6 and S11-1 to S11-5 are all valid there.
+on `go/blocking` only: S8-2 to S8-4, S9-1 to S9-4, S10-1 to S10-6, S10-3b and S11-1 to S11-5 are all valid there.
 You lose S8-1 (it needs `go/input-system`) and the ability to tell which task a failure belongs to: a failure
 on `go/blocking` is then re-run on the branch of its own section before anyone concludes where the bug is.
 
@@ -143,24 +143,25 @@ Run in the **Server** context unless noted. One player unless noted.
 | S10-3 walls (20 s) | Six `ok` lines (no wall 11 to 17; wall at 10 studs 5 to 9.5; at 5 studs 1.2 to 4.5; refused at 1.8 and at 1.1; a wall 1.1 behind does not stop the dash), `ok` for the follow-up dash after each refusal. | A character in or through a wall; a refused dash that moves anything or spends the cooldown. |
 | S10-4 interruptions (20 s) | a stun in the middle: moved 4 to 12, residual under 5, constraint gone; b death: constraint gone; c removal: no red text; d (**needs 2 players**): the other player is not launched (peak horizontal under about 80, vertical under 25, spin under 20, rose under 3). | Red text; a constraint left behind; the other player flying. |
 | S10-5 real input (Play, **one client window, real keys**) | Q dashes about 14 studs the way the character faces, or moves; diagonal with D+W; three quick presses give one dash (`Executed` +1, `Refused` +2); a wall touching you refuses, 6 studs back gives a shorter dash; Q right after a click is refused and **not queued**. | A dash far past 14 studs; lifting, spinning, flinging; a dash through a wall; a queued dash; rubber-banding on every dash. |
-| S10-6 a dash in the air (8 s) | The plain jump and the jump with a dash rise within 1.5 studs of each other, the dash starts, horizontal speed under 5 and still airborne 0.1 s after it ends, moved 11 to 17, speed after landing under 5. | The dash flattens or cancels the jump; the character keeps sliding. |
+| S10-3b shallow-angle walls (10 s) | `started=true` at 0, 5 and 10 degrees and `after` above 0.2 (never on the far side of the wall's face); report `moved` for 5 and 10 degrees. | `FAIL: crossed the wall`; red text; a character left inside a wall. |
+| S10-6 a dash in the air (recorder plus real keys: Space, Q; about 2 min) | Each dash line shows moved 11 to 17, speed 0.1 s after the end under 5 (still airborne true for the dashes started in the air), speed afterwards under 5; the jumps with a dash rise within 1.5 studs of the plain jump. | The dash flattens or cancels the jump; the character keeps sliding. |
 
 Report **how it feels** (too far, too short, snap or rubber-band at the end). These are the numbers the next
 playtest tunes. S10-7 lists what Studio cannot show (an exploiting client, real latency).
 
 ### Session E: `go/blocking` (T1.5)
 
-Run in the **Server** context. `ServerStorage.CombatDebug` has the commands `block` and `unblock`. S11-1, S11-4 and
-S11-5 need one player (S11-5 two client windows for the damage steps); S11-2 and S11-3 need two. The scripts
+Run in the **Server** context. `ServerStorage.CombatDebug` has the commands `block` and `unblock`. S11-1 and S11-4
+need one player; S11-2, S11-3 and S11-5 need two (S11-5: two client windows, the attacker driven by the script). The scripts
 respawn the players they use.
 
 | Test | Expected (summary) | Failure |
 |---|---|---|
 | S11-1 the block's own rules (22 s) | Every line `ok`, `0 failures`: raise from Idle; held state `Blocking`; second block, light attack and dash refused while held; release; cooldown 0.6 s from the press; ends by itself after 5 s; refused while attacking, recovering, stunned or dead; a stun breaks the guard. | Any `FAIL`; a block past 5 s; an action starting during a block. |
 | S11-2 which hits it stops (2 players, 16 s) | Seven `ok` lines: loses 1.5 when facing the attacker, turned 70 and 79 degrees; loses 6 when turned 85, 90 or 180 degrees and when not blocking. | A 79 degree turn that takes full damage, or an 85 degree turn that is blocked. |
-| S11-3 a combo against a block (2 players, 22 s) | Blocked: `4 requests accepted, B health 92.75, B state Blocking, B was stunned: false`. Back turned: `health 71, B state Idle, B was stunned: true`. | Different health; a blocked finisher that stuns; an unblocked one that does not. |
-| S11-4 lifecycle (12 s) | `Blocking`; new life `Idle`; a block at once on the new life `true`; dead state `Dead`. Then repeat with a second player who leaves while blocking: no red text. | Red text; a block that survives a respawn. |
-| S11-5 real input (Play, two client windows) | Holding F shows `CombatState` `Blocking` and lowers on release or alt-tab; blocked hits take 1.5, 1.5, 1.75 and unblocked 6, 6, 7; mashing F raises at most once per 0.6 s and never gets stuck. | A block that stays up past 5 s or after letting go; damage that does not match the facing. |
+| S11-3 a combo against a block (2 players, 30 s) | Blocked: `4 requests accepted, B health 92.75, B state Blocking, B was stunned: false`. Back turned: `health 71, B state Idle, B was stunned: true`. A block between swings: `the next attack did 6 damage ok (stage 1)`. `INCONCLUSIVE` means run again. | Different health; a blocked finisher that stuns; an unblocked one that does not; `FAIL (7 would mean the combo continued)`. |
+| S11-4 lifecycle (15 s) | `Blocking`; new life `Idle`; with a 60 s `Block` cooldown running a real block is refused, and on the next life a block at once is `true`; dead state `Dead`. Then repeat with a second player who leaves while blocking: no red text. | Red text; a block or a block cooldown that survives a respawn. |
+| S11-5 real input (Play, two client windows; the **attacker is driven by the script**, you touch only window 1) | Holding F for 4 s facing the attacker: lost 4.75 (1.5, 1.5, 1.75); after letting go: lost 19 (6, 6, 7); F held then alt-tab: the block lasted under 3 s; then mashing F raises at most once per 0.6 s and never gets stuck. | A block that stays up past 5 s or after letting go; damage that does not match. |
 
 **Regression on this branch** (the code under the block changed in T1.5, so re-run these on `go/blocking` once
 S11 passes): S7-1 and S7-2 (health, death, respawn, leaving), S9-1 and S9-3 (the combo and hit volumes still
@@ -190,6 +191,7 @@ Output text that is red and the printed lines around it. Nothing is recorded as 
 | S10-1 | `go/directional-dash` | | |
 | S10-2 | `go/directional-dash` | | |
 | S10-3 | `go/directional-dash` | | |
+| S10-3b | `go/directional-dash` | | |
 | S10-4 | `go/directional-dash` | | |
 | S10-5 | `go/directional-dash` | | |
 | S10-6 | `go/directional-dash` | | |

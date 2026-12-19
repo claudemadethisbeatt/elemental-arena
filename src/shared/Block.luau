@@ -12,6 +12,7 @@
 
 local BlockData = require("./Config/Block")
 local Fighter = require("./Fighter")
+local LightCombo = require("./LightCombo")
 
 export type Config = BlockData.BlockConfig
 
@@ -70,6 +71,22 @@ function Block.spec(config: Config): Fighter.ActionSpec
 	}
 end
 
+-- Raise a block: the Fighter decides whether it may start (alive, Idle, off cooldown), and a block that
+-- started ends the combo the fighter was in, like a dash. Returns whether it was raised. Server/Combat calls
+-- this, so the rule is the one the tests run.
+function Block.raise(
+	fighter: Fighter.Fighter,
+	combo: LightCombo.Memory,
+	config: Config,
+	now: number
+): boolean
+	local raised = Fighter.start(fighter, Block.spec(config), now)
+	if raised then
+		LightCombo.interrupt(combo)
+	end
+	return raised
+end
+
 -- Whether a defender in `state`, standing at `defender` and facing `facing`, blocks a hit from `attacker`.
 -- Anything not finite is not blocked: a broken position gets no benefit of the doubt.
 function Block.blocks(
@@ -101,6 +118,24 @@ end
 -- What is left of a blocked hit: its damage and its stun.
 function Block.mitigate(config: Config, damage: number, stunSeconds: number): (number, number)
 	return damage * config.damageMultiplier, if config.blocksStun then 0 else stunSeconds
+end
+
+-- What a hit does to the defender once a block is taken into account: the damage and stun it brings in,
+-- reduced if `blocks` says this block stops it. Server/Combat calls this when a hit lands, so the rule is
+-- the one the tests run.
+function Block.resolve(
+	state: string,
+	defender: Vec,
+	facing: Vec,
+	attacker: Vec,
+	config: Config,
+	damage: number,
+	stunSeconds: number
+): (number, number)
+	if Block.blocks(state, defender, facing, attacker, config) then
+		return Block.mitigate(config, damage, stunSeconds)
+	end
+	return damage, stunSeconds
 end
 
 return table.freeze(Block)

@@ -1,0 +1,9 @@
+# Pinned toolchain. Install everything with: rokit install
+# Bump a version only in a pull request that updates this file and passes CI.
+# If you bump luau-lsp, also bump LUAU_LSP_VERSION in .lune/check.luau.
+[tools]
+rojo = "rojo-rbx/rojo@7.7.1"
+lune = "lune-org/lune@0.11.1"
+stylua = "JohnnyMorganz/StyLua@2.6.0"
+selene = "Kampfkarren/selene@0.32.0"
+luau-lsp = "JohnnyMorganz/luau-lsp@1.70.1"

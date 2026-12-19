@@ -1,0 +1,8 @@
+# "roblox" std is generated from Roblox's API dump and cached outside the repo
+# (Windows: %LOCALAPPDATA%\selene\roblox.yml). CI has no cache and regenerates it each run.
+# Lune scripts and tests only use require("@lune/...") and standard Luau, so the same std works.
+std = "roblox"
+
+[lints]
+global_usage = "deny"
+shadowing = "warn"

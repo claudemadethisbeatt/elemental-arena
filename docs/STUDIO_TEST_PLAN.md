@@ -135,6 +135,7 @@ run. Use a fresh **Play** session for S7-1, and a 2-player local server for S7-2
 
    print("A start        ", snap())
    print("B damage 30    ", hook:Invoke("damage", name, 30), snap())
+   task.wait(0.5) -- let the client receive 70 before the lethal hit
    local old = player.Character
    print("B lethal       ", hook:Invoke("damage", name, 500), snap())
    print("C dead takes 0 ", hook:Invoke("damage", name, 10))
@@ -185,7 +186,7 @@ run. Use a fresh **Play** session for S7-1, and a 2-player local server for S7-2
    | B lethal | `70 Dead 0 100` |
    | C | `0` |
    | B respawned | `Idle 100 100` |
-   | D act, act | `true false` (the second is refused: busy) |
+   | D act, act | `true false` (the second is refused: the `Test` cooldown, which starts with the action) |
    | D state | `Attacking at +0.0s`, `Recovering at +2.0s`, `Idle at +4.0s` (each within about 0.2 s) |
    | D cooldown | `false` (Idle, but the 6 s cooldown, counted from the start, is not over) |
    | D after 6s | `true` |
@@ -201,16 +202,23 @@ run. Use a fresh **Play** session for S7-1, and a 2-player local server for S7-2
    ```lua
    local hook = game.ServerStorage.CombatDebug
    local other = game.Players:GetPlayers()[2].Name
-   print("G starting a 5 s action for", other, hook:Invoke("act", other, { state = "Casting", activeSeconds = 5, recoverySeconds = 1 }))
+   local t0 = os.clock()
+   print("G starting a 40 s action for", other, hook:Invoke("act", other, { state = "Casting", activeSeconds = 40, recoverySeconds = 1 }))
    print("G close the window of", other, "now (within 30 seconds)")
-   local deadline = os.clock() + 30
+   local deadline = t0 + 30
    repeat task.wait(0.25) until not game.Players:FindFirstChild(other) or os.clock() > deadline
+   if game.Players:FindFirstChild(other) then
+   	print("G FAILED TO RUN: the player was still connected after 30 s, so nothing was tested")
+   	return
+   end
    print("G after leave  ", hook:Invoke("damage", other, 10))
-   task.wait(7)
+   task.wait(math.max(0, 42 - (os.clock() - t0))) -- until after the original 40 s timer would have fired
    print("G finished; check Output for red text")
    ```
 2. Expected: `true` for the action, then after the window closes `no such player`, and no red text in the
-   server Output now or 5 seconds after the leave (the cancelled timer must not fire).
+   server Output through the 42 s mark, when the action's original timer would have fired. A leaked
+   timer is silent by design (it checks that its life is still current), so this proves only that
+   leaving mid-action raises no error; the timer's cancellation itself is checked by code review.
 
 **S7-3. Unchanged by T1.1.**
 

@@ -143,10 +143,13 @@ local function onCharacter(player: Player, character: Model)
 	end
 	-- The Humanoid can arrive after the character. Wait for it with a listener that remove() ends
 	-- when the character goes away or the player leaves.
-	waiting[player] = character.ChildAdded:Connect(function(child)
-		if child:IsA("Humanoid") then
+	waiting[player] = character.ChildAdded:Connect(function()
+		-- Look the Humanoid up now rather than trusting the child that fired the event: with deferred
+		-- events it may already have been replaced.
+		local found = character:FindFirstChildOfClass("Humanoid")
+		if found and player.Character == character then
 			stopWaiting(player)
-			adopt(player, character, child)
+			adopt(player, character, found)
 		end
 	end)
 end

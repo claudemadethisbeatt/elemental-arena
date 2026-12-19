@@ -20,7 +20,7 @@ human developer. Assignments are provisional until both developers confirm them 
 
 | ID | Task | Owner | Depends on | Acceptance | Status | Review |
 |---|---|---|---|---|---|---|
-| T0.1 | Repository foundation: toolchain pins, Rojo project, check/test/build scripts, CI, tests, agent files, docs | D1 | — | `lune run check` and `lune run build` pass locally and in CI; PR open | review (waiting for human review and merge) | passed (Codex, T0.2); CI passed |
+| T0.1 | Repository foundation: toolchain pins, Rojo project, check/test/build scripts, CI, tests, agent files, docs | D1 | — | `lune run check` and `lune run build` pass locally and in CI; PR open | done 2026-12-19 (PR #1 merged, merge commit `0dccc4d`) | passed (Codex, T0.2); CI passed |
 | T0.2 | Independent review of T0.1 | Codex / H | T0.1 | Review completed; legitimate findings fixed or answered in the PR | done (2026-12-18: 4 Codex rounds; 14 + 3 findings fixed, Selene std drift accepted as a documented limit; final disposition approve) | passed |
 | T0.3 | Create the Elemental Arena **development** experience and place (STUDIO_TEST_PLAN S0) | H | — | Experience exists in the agreed group or account; R15; max players set; IDs recorded in the PR or a private note, not invented | done 2026-12-18 (developer-reported: private, Max Players 12, R15). IDs are not in the repo; keep them in a private note | — |
 | T0.4 | Connect Rojo to Studio and run S1-S3 (S6 recommended) | H | T0.1, T0.3 | S1-S3 results reported by a human; S6 too if run | done 2026-12-18 (developer-reported): S1-S3 and S6 passed; S1 was reported in aggregate, see Studio verification log | — |
@@ -28,7 +28,7 @@ human developer. Assignments are provisional until both developers confirm them 
 | T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | todo. Not verified on Developer 2's machine. Their branch `dev2/steam-design` passes `lune run check` (30 tests) and `lune run build` in an isolated copy on Developer 1's machine (2026-12-19); that says nothing about their own toolchain, and no CI ran on it (no PR) | — |
 | T0.7 | Confirm Developer 2's branch prefix and preferred responsibilities (Q-05, Q-06) | H | — | Prefix recorded in AGENTS.md; ownership table updated | doing: Q-05 decided (D-016); Q-06 proposed by Developer 1, awaiting Developer 2 (DECISIONS Q-06); ownership table not updated yet | — |
 | T0.8 | Decide whether to enable branch protection on `main` (Q-07) | H | — | Decision recorded in DECISIONS.md | decided 2026-12-19 (D-017); not applied, a human must enable it or tell an agent to | — |
-| T0.9 | Human sign-off of Phase 0 | H | T0.1-T0.6 | Recorded here with date | todo | — |
+| T0.9 | Human sign-off of Phase 0 | H | T0.1-T0.6 | Recorded here with date | done 2026-12-19 on Developer 1's instruction at merge, with exceptions listed in Phase 0 closure | — |
 
 ## Studio verification log
 
@@ -58,32 +58,19 @@ Incidents, with the fix:
   shows it 18 s after Studio starts, before any sync. Likely a default of the Baseplate template (cause
   not confirmed). Ignore it unless it appears with a script error.
 
-## Phase 0 sign-off checklist
+## Phase 0 closure
 
-State on 2026-12-18. T0.9 (human sign-off) is the last step; agents do not merge or sign off.
+PR #1 was merged on 2026-12-19 (merge commit `0dccc4d`) after Developer 1 approved it. Developer 1 asked
+for Phase 0 completion to be recorded at that point. Evidence: the Studio verification log above, CI
+passing on every commit of the PR, the Codex review (4 rounds, approve), and the audit of 2026-12-19
+(no open review findings, no conflicts, no secrets or place files tracked).
 
-**Done, with evidence** (details in the Studio verification log above)
-- [x] T0.1 foundation committed on `go/phase-0-foundation`; `lune run check` and `lune run build` pass locally and CI passes on every pushed commit so far.
-- [x] T0.2 independent Codex review: 4 rounds, final disposition approve.
-- [x] T0.3 dev experience (private, Max Players 12, R15).
-- [x] T0.4 S1-S3 and S6. [x] T0.5 S4.
-- [x] No place files, secrets or credentials tracked in Git.
-
-**Audit on 2026-12-19:** CI passed on every commit pushed to the PR branch; no review comments or
-requested changes on PR #1; Codex's four rounds are resolved; the PR is mergeable with no conflicts;
-no place files, binaries or secrets are tracked; `main` has no protection yet (D-017).
-
-**Remaining, all human decisions or actions**
-- [ ] **Review PR #1** (a human reads the diff and CI; nothing is merged by an agent).
-- [ ] **T0.6** Developer 2 runs `rokit install` and `lune run check` on their machine and reports the result. Not verified yet.
-- [ ] **T0.7** Developer 2 confirms the Q-06 split (Q-05 is decided); then update the ownership table.
-- [ ] **T0.8** Apply branch protection on `main` as in D-017 (decided, not applied).
-- [ ] **Merge PR #1** (human), then **T0.9** record the sign-off date here. Developer 2's branch is based on this PR's branch: merge with a merge commit and nothing changes for them; with a squash they must rebase onto the new `main`.
-- [ ] After the merge, an agent updates "Current phase" in `AGENTS.md` and `README.md` to Phase 1 only when a human says Phase 1 may start.
-
-**Not required for Phase 0, but decided before or during Phase 1**
-- Q-01 Steam's effect (see T1.0 review notes), Q-02 match structure, Q-03 element selection, Q-08 the early start for WP-C and WP-D.
-- Developer 2 needs edit access to a place before WP-A can start (D-018). Keep a private note of the experience and place IDs; do not put them in the repo until code needs them.
+**Closed with these exceptions, carried into Phase 1** (nothing here blocks T1.1 to T1.5):
+- **T0.6 not verified.** Developer 2 has not reported running `rokit install` and `lune run check` on their machine.
+- **T0.7 half done.** Q-05 is decided (D-016). Q-06 is a proposal until Developer 2 agrees; then update the ownership table.
+- **T0.8 not applied.** Branch protection is decided (D-017) but the setting is off. A human must enable it or tell an agent to.
+- Studio check S1 was reported in aggregate, not item by item. S5 waits for the arena blockout.
+- Keep a private note of the experience and place IDs; do not put them in the repo until code needs them.
 
 ## T1.0 review notes (Developer 1's agent, 2026-12-19, on branch `dev2/steam-design` commit `8f3e6fe`)
 
@@ -119,3 +106,23 @@ awaiting human approval (Q-08).
 | T1.8 | Minimal HUD from replicated state | D1 or D2 | T1.1 | Criterion 9; readable without color | todo |
 | T1.9 | Arena blockout imported into the dev place (WP-A) | D2 | T0.3, T0.9 (or Q-08) | Spec in GEMINI_HANDOFF WP-A | todo |
 | T1.10 | Two-player playtest and findings | H | T1.3-T1.9 | Notes recorded; go/no-go for Phase 2 | todo |
+
+### Phase 1 planning (proposal for Developer 1 to approve, 2026-12-19)
+
+Phase 1 has not started. "Current phase" in `AGENTS.md` and `README.md` still says Phase 0, and an agent
+changes it only after Developer 1 says Phase 1 may start.
+
+**Start gate**
+1. Developer 1 says Phase 1 may start.
+2. Q-01 is decided and T1.0 is Confirmed by both developers. It blocks T1.6 and T1.7 only, not T1.1 to T1.5 (see the T1.0 review notes).
+3. Q-02 (match structure) and Q-03 (element selection) are decided before T1.6, T1.8 and T1.10. They do not block T1.1 to T1.5.
+
+**Suggested order for Developer 1** (one branch and PR per task, `go/<feature>`)
+1. T1.1 Combat core (`go/combat-core`). First PR; Lune tests for the rules; Studio S4 must still pass.
+2. T1.2 Input and `seq` check. T1.3 light combo, T1.4 dash, T1.5 block, one after another because they share the same files.
+3. Extend `Net/Contract.luau` with an ability slot and an aim direction in its own PR that both developers see, before T1.6.
+4. T1.6 Fire and Water abilities from data, then T1.7 Steam, once T1.0 is Confirmed.
+
+**For Developer 2, in parallel** (no `src/` changes): T1.0 revisions after the review notes, WP-A arena blockout (T1.9) once D-018 is met, and T1.8 HUD if Q-06 is confirmed.
+
+**Before T1.10:** run the Studio checks a task adds (each task writes its own in `STUDIO_TEST_PLAN.md`), and have a human run S5 once the blockout exists.

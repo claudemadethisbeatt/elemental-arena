@@ -162,3 +162,110 @@ Both human developers must confirm or adjust these 11 items (`docs/DEVELOPER2_RE
 9. **Cleanup & match hooks:** Confirm **Steam persists through owner death (`5 s`), destroys on `PlayerRemoving`**, pending `Q-02`/`Q-03`? *(Recommended: Yes)*
 10. **Scale baseline:** Confirm scaling against **`maxHealth = 100`** (`D-019`) and **`29` full light combo**? *(Recommended: Yes)*
 11. **Client HUD ownership (`Q-06`):** Confirm Developer 2 leads `src/client/Hud/`? *(Recommended: Yes)*
+
+
+---
+
+## 9. Deep-Dive Investigation of Open Joint-Review Trade-Offs
+
+This section records the detailed trade-off analysis for the seven design and contract questions under joint review by Developer 1 and Developer 2. **No reaction runtime code is implemented and no balance value is finalized.**
+
+### 9.1 Blocking Versus Elemental Status Application & Reaction Triggering
+
+When a defender holds frontal `Blocking` (`T1.5` Temporary: `80°` half-angle, `25%` chip damage, `5.0 s` maximum hold) against `Ember Burst` or `Tidal Pulse`:
+
+| Candidate Rule | Direct Damage | Priming Status (`Burning` / `Soaked`) | Steam Trigger (if Defender Already Primed) | Tactical Consequence |
+|---|---|---|---|---|
+| **Option A — Block Stops Both Status & Trigger** | `25%` chip (`3.0` / `2.5` HP) | Blocked (`0` status) | Blocked (`0` Steam) | Holding `F` completely shuts down ranged elemental reactions for `5.0 s`; passive turtling dominates neutral. |
+| **Option B — Block Stops New Priming, Allows Trigger** | `25%` chip | Blocked (`0` new status) | **Triggers Steam** (if already primed before blocking) | Rewards reactive blocking against the *first* hit while punishing blocking *after* being primed. Adds one extra branch in hit resolution. |
+| **Option C — Block Mitigates Direct Damage Only; Status & Steam Still Apply (Recommended)** | `25%` chip (`3.0` / `2.5` HP) | **Applies** (`Burning` `6` HP / `3 s`, or `Soaked` `4 s`) | **Triggers Steam** (`4` HP/s zone at feet) | Holding `F` still cuts direct burst by `75%` (`Ember Burst` total drops from `18` to `9` HP), **and** forces movement when Steam erupts rather than stationary 5-second blocking. Omnidirectional `Burning` and `Steam` ticks always bypass directional `Blocking`. |
+
+- **Architectural decision:** Two pure booleans in ability/reaction rules (`blockPreventsStatusPriming: boolean`, `blockPreventsReactionTrigger: boolean`).
+- **Provisional balance parameters:** Block chip multiplier (`0.25` Temporary), `Burning` tick damage (`2` HP/s).
+
+### 9.2 Steam Self-Damage (Creator / Owner Harm)
+
+| Candidate Rule | Close-Range Melee Brawler Dynamic | Area-Denial Clarity | Abuse Risk |
+|---|---|---|---|
+| **Symmetric Hazard (`affectsOwner = true`, Recommended)** | Both fighters inside take `2` HP / `0.5 s` and `20%` slow; the owner must step to the `8.0`-stud rim or herd the opponent back in. | **High:** Every Steam ring on the floor obeys one universal rule (*"steam scalds everyone inside"*). | **Low.** No free personal sanctuary. |
+| **Owner Immunity (`affectsOwner = false`)** | Owner stands inside their own `16`-stud diameter cloud swinging `29`-damage melee combos while the opponent takes `+20` Steam damage + `20%` slow. | **Low in 8–12p FFA:** Third-party players cannot tell which of two brawlers inside a cloud is immune. | **High:** Turns a ranged reaction into a mandatory melee-trade buff (`49` effective swing value). |
+
+- **Architectural decision:** `affectsOwner: boolean` (recommended `true`).
+- **Provisional balance parameter:** If playtesting shows close-range triggers feel over-punishing to the initiator, an `ownerDamageScale` tunable (`1.0` default, adjustable to `0.5`) can tune magnitude without granting full slow/damage immunity.
+
+### 9.3 Overlapping Cloud Damage & Attribution
+
+Because Step 2 refreshes clouds within `<= 6.0` studs center-to-center, two distinct `8.0`-stud clouds placed **`6.1` to `15.9` studs apart** overlap in a lens up to `9.9` studs wide (and `3–4` clouds can intersect near `(0, 0)` in a 12-player brawl).
+
+- **Unmerged-stacking hazard (rejected):** Three intersecting clouds without tick deduplication would deal `3 × 4 = 12` HP/s (`60` HP over `5 s`) and compound `WalkSpeed` to `16 × 0.8³ = 8.19` studs/s (`48.8%` slow).
+- **Architectural rule (per-fighter visited guard per `0.5 s` scheduler wakeup):**
+  1. The single server Steam scheduler iterates each living fighter **once per `0.5 s` tick**.
+  2. It checks whether the fighter's position lies inside **at least one** active Steam cylinder (`XZ <= 8.0` st and `dY in [-2.0, +6.0]` st).
+  3. If inside `>= 1` cloud, the fighter takes **exactly one `tickDamage` (`2` HP)** and **one `slowFraction` (`20%`, `WalkSpeed = 12.8`)** — never summed or multiplied across clouds.
+  4. **Deterministic credit rule when overlapping clouds kill:** Attribute lethal tick credit to the overlapping cloud whose center is **nearest in `XZ`** to the victim (ties broken by **lowest monotonic `zoneId`**).
+
+### 9.4 Movement Reduction (`20%` Slow) & Escape Opportunities
+
+Assuming `16.0` studs/s base walk speed, `20%` slow (`12.8` studs/s inside Steam), `8.0`-stud radius, `0.5 s` tick cadence, and `T1.4`'s Temporary `14.0`-stud / `0.25 s` dash (`1.20 s` cooldown):
+
+| Starting Position & State | Escape Action | Time Inside Cloud | Expected Steam Ticks Taken | Damage Taken (`2` HP/tick) |
+|---|---|---|---|---|
+| **Mid-ring (`r = 4.0` st), `Idle`** | Walk straight out (`12.8` st/s) | `4.0 / 12.8 = 0.31 s` | `0–1` ticks | **`0–2` HP** |
+| **Dead-center (`r = 0.0` st), `Idle`** | Walk straight out (`12.8` st/s) | `8.0 / 12.8 = 0.63 s` | `1–2` ticks | **`2–4` HP** |
+| **Dead-center (`r = 0.0` st), `Idle`** | **Dash (`Q`, `14` st in `0.25 s`)** | `~0.14 s` to cross `8.0` st | `0–1` ticks | **`0–2` HP** |
+| **Dead-center, hit by `T1.3` finisher (`0.50 s` `Stunned`)** | Wait `0.50 s` stun + walk out (`0.63 s`) | `1.13 s` total | `2–3` ticks | **`4–6` HP** (on top of `29` combo = `33–35` HP) |
+| **Pinned in corner / choosing to brawl full duration** | Stay inside | `5.00 s` | `10` ticks | **`20` HP** |
+
+- **Architectural requirement on `Server/Movement`:** Steam's `slowFraction` scales **`Humanoid.WalkSpeed` only** and must **never** scale `T1.4`'s bounded `LinearVelocity` dash speed, preserving `Dash` as a reliable 1-button escape from any non-stunned position inside an `8.0`-stud cloud.
+
+### 9.5 Cloud Persistence After Owner Death vs `PlayerRemoving`
+
+| Event | Recommended Rule | Rationale |
+|---|---|---|
+| **Owner `Character` dies (`Fighter.state -> "Dead"`)** | **Cloud persists** for its remaining `<= 5.0 s` lifetime | In 8–12 player fights, vanishing hazards when an across-map owner dies feels buggy to third parties battling around the ring; in 1v1 duels, persistence rewards a low-HP fighter who successfully sets up a mutual-trade Steam zone before dying. Server stores `ownerUserId: number` on the zone record rather than holding a strong reference to the dead `Character` or retired `Fighter`. |
+| **Owner disconnects (`Players.PlayerRemoving`)** | **Cloud destroys immediately** | Matches `AGENTS.md` cleanup law ("every instance, thread and table entry tied to a player has an owner that removes it on `PlayerRemoving`") and prevents orphan kill credit to a departed player. |
+
+### 9.6 Two-Player (`1v1`) Versus Twelve-Player (`12p`) Balance — Including the `1v1` Priming Paradox
+
+Comparing `2` players against `12` players exposes **one critical architectural constraint** that both developers must resolve before `T1.6` / `T1.7` are coded:
+
+1. **The `1v1` Single-Element Priming Paradox (Critical Architectural Finding):**
+   - Suppose each player wields **one fixed element** (`Player A = Fire` only, `Player B = Water` only) and Steam triggers **only** when hitting a fighter carrying the opposite status:
+     - Player A (`Fire`) hits Player B -> **Player B** gains `Burning` (`Fire`).
+     - Player B (`Water`) hits Player A -> **Player A** gains `Soaked` (`Water`).
+     - Player A can only ever hit Player B with `Fire` (`Fire` on `Burning` = **no reaction**), and Player B can only ever hit Player A with `Water` (`Water` on `Soaked` = **no reaction**)!
+     - **Result:** In a strict `1v1` (`1 Fire` vs `1 Water`) with victim-only status priming, **Steam can NEVER trigger without a 3rd target (`Player C`)**! (And in a `Fire vs Fire` mirror match, Steam also never triggers.)
+   - **Three clean solutions for `T1.0` / Phase 1 (pick one before `T1.6`/`T1.7`):**
+     - **Solution 1 (Self-Status Cross-Trigger on Hit — Simplest Pure Status Rule):** Check `ReactionRules.find` against `(abilityElement, victimStatus)` **OR** `(attackerStatus, victimStatus_after_or_ability)` — specifically: if **an attacker who is currently `Soaked` lands a `Fire` ability on a target** (or better: if **a `Water` hit lands on a target, OR two opposite-element projectiles/waves clash, OR `ReactiveProp` pillars hold `Burning`/`Soaked`**)! Wait — compare the cleanest options directly:
+       - **1A — Projectile / Wave Clash + Victim Status:** When `Ember Burst` (`Fire` bolt) and `Tidal Pulse` (`Water` wave) intersect in mid-arena (`<= 4.5` st overlap), **Steam erupts at the collision point**! Works naturally in `1v1` `Fire vs Water` AND creates thrilling mid-arena ability clashes!
+       - **1B — `ReactiveProp` Pillars Hold Priming Status (`Burning` / `Soaked` for `4.0 s`):** Hitting any of the 3 `ReactiveProp` pillars in **The Confluence** (`(-28,0)`, `(0,0)`, `(+28,0)`) primes that pillar; when the opponent's opposite-element ability hits or grazes that pillar, **Steam erupts around the pillar**! Works in `1v1` and immediately validates `ReactiveProp` tags without moving parts!
+       - **1C — Keep 1 Lightweight Lingering Patch Per Player (`max 1` `4`-stud `Ember`/`Wet` marker per player):** Restores `1v1` reactions anywhere on open floor (B's `Tidal Pulse` wave sweeps over A's `Ember` spot -> Steam!), at the cost of 1 extra ground-marker check.
+       - **1D — Phase 1 Prototype Dual-Test Harness (`Q-03`):** During 2-player `T1.10` testing, bind `Key 1 = Ember Burst` and `Key 2 = Tidal Pulse` (or allow quick element swap) so one or two testers can prime and detonate Steam directly on any target.
+2. **12-Player Density Scaling (`2p` vs `12p`):**
+   - At **12 players** (`6 Fire + 6 Water`), third-party cross-priming happens constantly: `maxPerOwner = 2` (`12 × 2 = 24` potential) is clamped cleanly by the **`maxActive = 8` global safety cap (`D-009`)**, keeping floor coverage at `<= 11.2%` of the `120 × 120` core (`1,608 / 14,400` sq st) and `0.5 s` tick evaluations at `O(12 × 8) = 96` distance checks every `0.5 s` (negligible server CPU).
+
+### 9.7 Cooldown Timestamp Semantics & Preventing `Ability1Duration` Double-Counting
+
+Inspecting `src/shared/Fighter.luau` (`lines 135–145`) and `src/server/Combat.luau` (`lines 42–46, 200–210`) on `main` reveals two exact double-counting hazards to avoid when wiring `T1.6` and `T1.8`:
+
+1. **Server Cast Time vs Cooldown Start (`Fighter.start`):**
+   - `Fighter.start` sets `fighter.stateEndsAt = fighter.at + spec.activeSeconds` (`0.25 s` cast) **and simultaneously** sets `fighter.cooldownEnds[key] = fighter.at + spec.cooldownSeconds` (`6.00 s`) at **`t = t_cast_start`**.
+   - Therefore `cooldownSeconds = 6.0` is the **total start-to-start cadence** (`0.25 s` `Casting` + `0.20 s` `Recovering` + `5.55 s` `Idle` cooldown = `6.00 s`).
+   - **Rule:** Never add `activeSeconds + recoverySeconds` on top of `cooldownSeconds`, and never start `cooldownSeconds` at cast end — doing so would double-count the `0.45 s` cast+recovery window (`6.45 s`).
+2. **Client HUD `Ability1ReadyAt` vs `Ability1Duration` Double-Counting Hazard (`D2-05`):**
+   - `Server/Combat` runs `Fighter` on monotonic **`os.clock()`**, whereas clients must read synchronized **`workspace:GetServerTimeNow()`**.
+   - **How double-counting happens if mis-implemented:**
+     - *Mistake 1 (Client adds `Ability1Duration` to `Ability1ReadyAt`):* Because `Ability1ReadyAt = nowServer + cooldownSeconds` **already incorporates** the full duration, computing `readyAt + Ability1Duration` on the client would double-count the cooldown (`12.0 s` instead of `6.0 s`)! `Ability1Duration` is strictly the **static denominator** for the progress bar (`wipeFraction = math.clamp((Ability1ReadyAt - workspace:GetServerTimeNow()) / Ability1Duration, 0, 1)`).
+     - *Mistake 2 (Re-translating `Ability1ReadyAt` inside `Combat.publish` on unrelated hits):* `Combat.publish(entry)` runs on every damage tick and state change. Recomputing `workspace:GetServerTimeNow() + (endsAt - os.clock())` on every hit introduces network-clock jitter, and setting `Ability1Duration = remaining` would make `remaining / Ability1Duration == 1.0` forever (`100%` wipe stuck until `0`)!
+   - **Recommended Contract Rule (Eliminates `Ability1Duration` Attribute Entirely):**
+     - Publish **only `Ability1ReadyAt: number`** on the Character Model **once** when `Fighter.start` succeeds (and clear it to `nil` on `die()`).
+     - Have the client HUD read the static denominator `cooldownSeconds` directly from **`ReplicatedStorage.Shared.Config.Abilities`** (data-driven config on both sides!). With no separate `Ability1Duration` attribute on the wire, `Ability1Duration` can **never** drift or be double-counted.
+
+---
+
+## 10. Summary Split: Architectural Decisions vs Provisional Balance Parameters
+
+| Category | Items (Require Code / Contract Shape Agreement) | Items (Pure `Config` Numbers — Tunable Anytime Without Rewriting Code) |
+|---|---|---|
+| **Reactions & Steam** | Mechanic B (`Scald` zone) vs A/C (`Q-01`); `1v1` reaction enabler (status-only + `1A` clash / `1B` `ReactiveProp` / `1C` 1-patch / `1D` dual-slot); reaction check **before** status apply; skip new status on reactive hit; triggering-attacker ownership; 4-step limit order (`dedupe -> refresh -> per-owner -> global`); per-fighter 1-tick/wakeup overlap guard; persist on owner death + destroy on `PlayerRemoving`; `WalkSpeed`-only slow (never slows `Dash`). | `radiusStuds = 8.0`, `heightBand = [-2.0, +6.0]`, `durationSeconds = 5.0`, `tickSeconds = 0.5`, `tickDamage = 2`, `slowFraction = 0.20`, `dedupeWindow = 1.0 s`, `dedupeRadius = 4.0`, `refreshRadius = 6.0`, `maxPerOwner = 2`, `maxActive = 8` (`Temporary`), `ownerDamageScale = 1.0`. |
+| **Abilities & Cooldowns** | `ActionRequest` `{ action = "Ability", slot, dx, dz, seq }`; `Fighter.start` cast-start cooldown anchor; `blockPreventsStatusPriming` / `blockPreventsReactionTrigger` booleans; knockback deferred pending `S10`; publish `Ability1ReadyAt` once at cast start (reading denominator from shared `Config`). | `Ember Burst`: `0.25 s` cast, `0.20 s` rec, `6.0 s` CD, `40` st @ `80` st/s, `12` dmg, `Burning` `2`/s × `3.0 s`.<br>`Tidal Pulse`: `0.35 s` cast, `0.25 s` rec, `7.0 s` CD, `30` st @ `60` st/s (`6` st wide), `10` dmg, `Soaked` `4.0 s`. |

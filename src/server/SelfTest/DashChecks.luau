@@ -11,9 +11,12 @@
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
+local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
+local DashRules = require(ReplicatedStorage.Shared.Dash)
 local Fixture = require(script.Parent.Fixture)
 
 -- Temporary: how long a dashed character has to settle on the ground before a measurement.
@@ -168,7 +171,13 @@ local function obstructed(ctx: Fixture.Context, wallDistance: number?)
 	-- Through the whole dash, not only at the end: the closest A got to B (negative: it passed), and
 	-- the farthest B was from where it stood.
 	local closest, farthestB = math.huge, 0
+	-- The speed the server commanded (the constraint's target): a wall must have lowered it.
+	local commanded = 0
 	ctx.track(RunService.Heartbeat:Connect(function()
+		local constraint = root:FindFirstChild("DashVelocity")
+		if constraint and constraint:IsA("LinearVelocity") then
+			commanded = math.max(commanded, constraint.VectorVelocity.Magnitude)
+		end
 		closest = math.min(closest, (rb.Position - root.Position):Dot(forward))
 		farthestB = math.max(farthestB, flat(rb.Position - startB).Magnitude)
 		peakB = math.max(peakB, flat(rb.AssemblyLinearVelocity).Magnitude)
@@ -200,7 +209,37 @@ local function obstructed(ctx: Fixture.Context, wallDistance: number?)
 	local gap = closest
 	local displacedB = farthestB
 	local dashingNow = a.Character ~= nil and a.Character:GetAttribute("CombatState") == "Dashing"
-	if not onTheLine then
+	local fullSpeed = DashRules.maxSpeed(DashConfig)
+	local notExercised: string? = nil
+	if
+		onTheLine
+		and wallDistance ~= nil
+		and not (commanded > 0 and commanded < fullSpeed * 0.9)
+	then
+		notExercised = string.format(
+			"the wall did not shorten the dash (commanded speed %.0f, full dash %.0f), so the case was not exercised",
+			commanded,
+			fullSpeed
+		)
+	elseif onTheLine and wallDistance == nil and commanded < fullSpeed * 0.9 then
+		notExercised = string.format(
+			"the free dash was not commanded at full speed (%.0f of %.0f)",
+			commanded,
+			fullSpeed
+		)
+	end
+	if notExercised then
+		for _, id in
+			{
+				"dash_stops_at_fighter",
+				"fighter_not_displaced",
+				"other_player_not_launched",
+				"cleaned_up",
+			}
+		do
+			ctx.inconclusive(id, notExercised)
+		end
+	elseif not onTheLine then
 		for _, id in
 			{
 				"dash_stops_at_fighter",

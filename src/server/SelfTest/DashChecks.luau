@@ -19,6 +19,10 @@ local Fixture = require(script.Parent.Fixture)
 -- Temporary: how long a dashed character has to settle on the ground before a measurement.
 local SETTLE_SECONDS = 2
 
+-- Provisional (Developer 1's decision that dashes stop at fighters; the number is an agent default): how far a
+-- fighter in the dash's way may end up from where it stood.
+local MAX_DISPLACEMENT = 2
+
 -- Config/Dash durationSeconds (Temporary).
 local DASH_WINDOW = 0.25
 
@@ -664,7 +668,7 @@ local tests: { Fixture.Test } = {
 	},
 	{
 		id = "S10-4d",
-		title = "Another player stands in the way (two players)",
+		title = "A dash stops at another player standing in its way (two players)",
 		players = 2,
 		run = function(ctx: Fixture.Context)
 			local a = ctx.players[1]
@@ -699,7 +703,7 @@ local tests: { Fixture.Test } = {
 			local after = flat(rb.AssemblyLinearVelocity).Magnitude
 			local movedA = flat(root.Position - startA):Dot(forward)
 			local detail = string.format(
-				"dash %s; B stood %.1f studs ahead, %.1f to the side and %.1f higher or lower (needs 4 to 8, under 1.5 and under 2.5); A moved %.1f forward (11 to 17: not shortened), B moved %.1f; B peak horizontal %.0f (<80), vertical %.0f (<25), spin %.1f (<20), rose %.1f (<3), speed afterwards %.1f (<5)",
+				"dash %s; B stood %.1f studs ahead, %.1f to the side and %.1f higher or lower (needs 4 to 8, under 1.5 and under 2.5); A moved %.1f forward (stops at B), B moved %.1f (under 2); B peak horizontal %.0f (<80), vertical %.0f (<25), spin %.1f (<20), rose %.1f (<3), speed afterwards %.1f (<5)",
 				tostring(dashed),
 				inPath,
 				lateral,
@@ -712,25 +716,43 @@ local tests: { Fixture.Test } = {
 				rose,
 				after
 			)
+			-- Design decision (Developer 1): a standard dash stops at other fighters, as it does at walls
+			-- (the engine's collision does it; there is no pass-through). So the dash must stop short of B,
+			-- and B must stay where it was: not launched, not dragged, not displaced.
+			local gap = (rb.Position - root.Position):Dot(forward)
+			local displacedB = flat(rb.Position - startB).Magnitude
+			local dashingNow = a.Character ~= nil
+				and a.Character:GetAttribute("CombatState") == "Dashing"
 			if not onTheLine then
-				ctx.inconclusive(
-					"other_player_not_launched",
-					"B was not standing in the dash's path: " .. detail
-				)
-				ctx.inconclusive(
-					"not_shortened_by_player",
-					"B was not standing in the dash's path: " .. detail
-				)
+				for _, id in
+					{
+						"dash_stops_at_fighter",
+						"fighter_not_displaced",
+						"other_player_not_launched",
+						"cleaned_up",
+					}
+				do
+					ctx.inconclusive(id, "B was not standing in the dash's path: " .. detail)
+				end
 			else
-				-- The two characters collide physically, so A can be stopped by B. That is a design question
-				-- (TASKS T1.11), kept as its own check so that B's safety is judged on its own.
 				ctx.check(
-					"not_shortened_by_player",
-					dashed == true and movedA >= 11 and movedA <= 17,
+					"dash_stops_at_fighter",
+					dashed == true and movedA >= 2 and gap >= 0.5,
 					string.format(
-						"A moved %.1f studs with B %.1f studs ahead (11 to 17 when nothing is in the way). The plan (S10-4d) says the dash is not shortened by the other player; ARCHITECTURE section 9 says the engine's own collisions still apply. Open design decision.",
+						"dash %s; A moved %.1f of the %.1f studs to B (needs 2 or more, and to end at least 0.5 studs behind B: %.1f); an unobstructed dash goes 11 to 17",
+						tostring(dashed),
 						movedA,
-						inPath
+						inPath,
+						gap
+					)
+				)
+				ctx.check(
+					"fighter_not_displaced",
+					displacedB < MAX_DISPLACEMENT,
+					string.format(
+						"B ended %.1f studs from where it stood (under %.1f)",
+						displacedB,
+						MAX_DISPLACEMENT
 					)
 				)
 				ctx.check(
@@ -742,6 +764,21 @@ local tests: { Fixture.Test } = {
 						and rose < 3
 						and after < 5,
 					detail
+				)
+				local residualA = flat(root.AssemblyLinearVelocity).Magnitude
+				ctx.check(
+					"cleaned_up",
+					root:FindFirstChild("DashVelocity") == nil
+						and not dashingNow
+						and a.Character ~= nil
+						and a.Character:GetAttribute("CombatDashDirection") == nil
+						and residualA < 5,
+					string.format(
+						"constraint gone %s, Dashing now %s, A's speed afterwards %.1f (<5)",
+						tostring(root:FindFirstChild("DashVelocity") == nil),
+						tostring(dashingNow),
+						residualA
+					)
 				)
 			end
 		end,

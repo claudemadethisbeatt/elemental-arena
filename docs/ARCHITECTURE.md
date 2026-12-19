@@ -262,8 +262,8 @@ Rules for the runtime (Phase 1):
   stunned, dead or already dashing (the transition table is unchanged: dash-cancels stay a Phase 2 decision).
   A light attack may follow a dash as it recovers (the table lets `Recovering` go to `Attacking`) and is
   stage 1: starting a dash ends the combo. Death, stun and a character leaving stop the movement.
-- **Distance.** Before it starts, the server sweeps a body-sized box ahead (other characters never block
-  it). The sweep starts one body width behind the character, because `Blockcast` ignores what its box
+- **Distance.** Before it starts, the server sweeps a body-sized box ahead (other characters never shorten the
+  planned distance: the dash stops at a fighter by the engine's collision, DECISIONS D-020, not by the sweep). The sweep starts one body width behind the character, because `Blockcast` ignores what its box
   already overlaps at the start, which would let a dash begin against a wall that only touches the front of
   the box. A wall shortens the dash to stop `wallSkinStuds` short, at the same duration and so a lower speed;
   a wall that leaves less than `minDistanceStuds` refuses the dash with no state change and no cooldown.
@@ -373,7 +373,7 @@ driven by an unbounded force launched players across the map when it hit rigs or
 momentum after an airborne hit.
 
 - **Dash (built in T1.4, section 6):** bounded force (scaled by character mass), sweep ahead with a
-  body-sized shape so walls stop it short, other characters never block the sweep, an eased exit, and the
+  body-sized shape so walls stop it short, other fighters stop the dash by collision, not by the sweep (D-020), an eased exit, and the
   server caps distance and duration.
 - **Knockback:** server applied, bounded speed and duration, never stacks beyond a cap.
 - **Props:** only designated props are physical. Decorative parts are anchored.

@@ -1325,12 +1325,19 @@ print("S10-4 finished; check Output for red text")
 
 Expected: a, `dash true`, `stun true`, `moved` between 4 and 12, residual speed under 5, `constraint gone true`;
 b, `constraint gone true`; c, no red text; d, the dash is not refused and not shortened by the other
-player, and B is not launched: peak horizontal under about 80 (A's own peak is about 67; B being pushed along
-with A is fine), peak vertical under 25, peak spin under 20, `rose` under 3 studs, speed afterwards under 5.
-Part d reports numbers, because the two characters collide physically.
+player: it stops at B (DECISIONS D-020: a standard dash stops at fighters as at walls), A moved 2 studs or
+more and ends at least 0.5 studs behind B; B is not launched, dragged or displaced (ends under 2 studs from
+where it stood, peak horizontal under about 80, peak vertical under 25, peak spin under 20, `rose` under 3
+studs, speed afterwards under 5); A's constraint is gone and its speed afterwards under 5. The 2-stud limit
+is Provisional.
 
-Failure: red text; a constraint left behind (`false`); the character still sliding after a stun; B flying
-(any of the limits above exceeded: report the numbers).
+*History.* The criterion before D-020 said the dash is "not refused and not shortened by the other player"
+(A moves 11 to 17). The first Studio run (`e06b9f8`) failed it (A moved 4.9 with B 6.0 studs ahead, B did not
+move or launch); the design was then decided as above and the criterion changed, not the code. Developer 1's
+original report is kept in TASKS T1.11.
+
+Failure: red text; a constraint left behind (`false`); the character still sliding after a stun; A passing B;
+B flying or displaced (any of the limits above exceeded: report the numbers).
 
 **S10-5. Real input (Play, one player, a client window).**
 

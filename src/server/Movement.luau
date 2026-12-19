@@ -71,8 +71,8 @@ local function isPositiveFinite(value: number): boolean
 end
 
 -- How far the way ahead is clear for a body-sized box, along (x, z) from the root: math.huge if nothing
--- blocks the whole dash plus its skin, and nil if the sweep could not be made. Characters never block: a
--- dash goes through other players. The sweep starts behind the root (Dash.sweep), so the distance is
+-- blocks the whole dash plus its skin, and nil if the sweep could not be made. Characters are ignored by the sweep: a
+-- dash stops at another fighter by collision (DECISIONS D-020), not by this distance. The sweep starts behind the root (Dash.sweep), so the distance is
 -- measured back from there; a wall that already touches the box in front comes out small or negative.
 function Movement.clearDistance(
 	character: Model,

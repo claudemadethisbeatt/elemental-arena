@@ -162,6 +162,20 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 - Status: **Recommended** (agent). The value 100 is **Temporary**: nothing in the design defines health.
   Respawn time, spawn protection and a custom respawn flow are not decided and stay Roblox defaults.
 
+### D-020 Standard dashes stop at fighters
+
+- Decision (Developer 1, 2026-12-19, confirmed): a standard directional dash stops at other fighters as it
+  stops at walls. No collision groups and no pass-through for standard dashes. Pass-through movement is
+  reserved for explicitly designed elemental abilities in later milestones, each decided on its own.
+- Why it changed the requirement: the first Studio run (`e06b9f8`) of S10-4d failed its old criterion "the
+  dash is not shortened by the other player" (A moved 4.9 of 11 to 17 studs with B 6.0 studs ahead; B was not
+  launched and did not move). The engine's collision stopped A, as ARCHITECTURE already said. The old
+  criterion came from the first plan text, before the decision; that evidence stays recorded in TASKS T1.11
+  and the STUDIO_TEST_PLAN (SA, S10-4). The new criterion: A stops short of B, and B is not launched, dragged
+  or displaced beyond 2 studs (**Provisional**, agent default), and the dash's constraint and residual
+  velocity are cleaned up.
+- Status: **Confirmed** (human) for stopping at fighters. The 2-stud limit is **Provisional**.
+
 ---
 
 ## Open questions (need a human decision)

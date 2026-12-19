@@ -43,10 +43,27 @@ local function moveAim(): Vector3?
 	return nil
 end
 
+-- Where the camera looks, level with the ground, for an ability. nil when it looks straight up or down.
+local function lookAim(): Vector3?
+	local camera = workspace.CurrentCamera
+	if camera then
+		local look = camera.CFrame.LookVector
+		local flat = Vector3.new(look.X, 0, look.Z)
+		if flat.Magnitude > 0.1 then
+			return flat.Unit
+		end
+	end
+	return nil
+end
+
 Input.start(map.resolve, function(action, phase)
 	local request = map.requestFor(action, phase)
 	if request then
-		Requests.send(request, if request == "Dash" then moveAim() else nil)
+		local aim = if request == "Dash"
+			then moveAim()
+			elseif request == "Ability" then lookAim()
+			else nil
+		Requests.send(request, aim, map.slotFor(action))
 	end
 end)
 

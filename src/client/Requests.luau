@@ -19,16 +19,16 @@ function Requests.start(actionRequest: RemoteEvent)
 end
 
 -- `action` is an ActionRequest action name from Shared/Net/Contract. `aim` is the world direction the
--- player is moving or aiming in, for a Dash; the server normalizes it and falls back to the character's
--- facing when there is none.
-function Requests.send(action: string, aim: Vector3?)
+-- player is moving or aiming in, for a Dash or an Ability; the server normalizes it and falls back to the
+-- character's facing when there is none. `slot` is the ability slot, for an Ability only.
+function Requests.send(action: string, aim: Vector3?, slot: number?)
 	local event = assert(remote, "Requests.start was not called")
 	seq += 1
+	local payload: { [string]: any } = { action = action, seq = seq, slot = slot }
 	if aim then
-		event:FireServer({ action = action, seq = seq, dx = aim.X, dz = aim.Z })
-	else
-		event:FireServer({ action = action, seq = seq })
+		payload.dx, payload.dz = aim.X, aim.Z
 	end
+	event:FireServer(payload)
 end
 
 return Requests

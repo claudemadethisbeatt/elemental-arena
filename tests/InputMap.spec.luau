@@ -6,8 +6,8 @@ local TestKit = require("./TestKit")
 
 local suite: TestKit.Suite = {}
 
-local function config(bindings: any, actions: any): InputConfig.InputConfig
-	return { bindings = bindings, actions = actions }
+local function config(bindings: any, actions: any, slots: any?): InputConfig.InputConfig
+	return { bindings = bindings, actions = actions, slots = slots or {} }
 end
 
 suite["the shipped config is frozen and builds a map"] = function()
@@ -163,6 +163,33 @@ suite["malformed configuration errors instead of silently misbehaving"] = functi
 		{ LightAttack = { press = "LightAttack" } },
 		"a mouse input the client adapter never reports"
 	)
+end
+
+suite["the shipped abilities: One and Two send an Ability, each with its own slot"] = function()
+	local map = InputMap.new(InputConfig)
+	TestKit.equal(map.resolve("Keyboard", "One"), "Ability1", "One")
+	TestKit.equal(map.resolve("Keyboard", "Two"), "Ability2", "Two")
+	TestKit.equal(map.requestFor("Ability1", "press"), "Ability", "press sends Ability")
+	TestKit.equal(map.requestFor("Ability1", "release"), nil, "release sends nothing")
+	TestKit.equal(map.slotFor("Ability1"), 1, "slot 1")
+	TestKit.equal(map.slotFor("Ability2"), 2, "slot 2")
+	TestKit.equal(map.slotFor("Dash"), nil, "a dash has no slot")
+	TestKit.equal(map.slotFor("Nothing"), nil, "an unknown action has no slot")
+end
+
+suite["slots must be a whole number in range, on an Ability action, and an Ability needs one"] = function()
+	local ability = { Cast = { press = "Ability" } }
+	local function rejects(actions: any, slots: any, label: string)
+		TestKit.falsy((pcall(InputMap.new, config({}, actions, slots))), label)
+	end
+	TestKit.truthy((pcall(InputMap.new, config({}, ability, { Cast = 1 }))), "the good case")
+	rejects(ability, nil, "an Ability with no slot")
+	rejects(ability, { Cast = 0 }, "slot 0")
+	rejects(ability, { Cast = 3 }, "past the last slot")
+	rejects(ability, { Cast = 1.5 }, "a fraction")
+	rejects(ability, { Cast = "1" }, "a string")
+	rejects({ Dash = { press = "Dash" } }, { Dash = 1 }, "a slot on a dash")
+	rejects(ability, { Cast = 1, Ghost = 2 }, "a slot for an action that does not exist")
 end
 
 return suite

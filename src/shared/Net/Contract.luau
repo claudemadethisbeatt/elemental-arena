@@ -5,7 +5,8 @@
 	file is the only list of remotes. Conventions: docs/ARCHITECTURE.md, "Network contract".
 
 	ActionRequest is the one remote the client uses for combat: an action name, a sequence number and,
-	for a Dash only, the direction the player is aiming (dx, dz). It is intent, never a result.
+	for a Dash or an Ability, the direction the player is aiming (dx, dz); an Ability also names its
+	slot. It is intent, never a result.
 ]]
 
 local Check = require("./Check")
@@ -31,12 +32,17 @@ local ACTIONS: { [string]: boolean } = table.freeze({
 	Ability = true,
 })
 
--- What a validated ActionRequest holds. dx and dz travel together, and only with a Dash: the direction
--- the player is moving or aiming in the world, each from -1 to 1 (the server normalizes it).
-export type ActionPayload = { action: string, seq: number, dx: number?, dz: number? }
+-- What a validated ActionRequest holds. dx and dz travel together, and only with a Dash or an Ability:
+-- the direction the player is moving or aiming in the world, each from -1 to 1 (the server normalizes
+-- it). `slot` is the ability's place in the player's own list, 1 to MAX_SLOT: required on an Ability
+-- and rejected on every other action. Provisional (T1.0 decision sheet rows 4 and 13).
+export type ActionPayload = { action: string, seq: number, dx: number?, dz: number?, slot: number? }
 
 local ACTION_REQUEST_KEYS: { [string]: boolean } =
-	table.freeze({ action = true, seq = true, dx = true, dz = true })
+	table.freeze({ action = true, seq = true, dx = true, dz = true, slot = true })
+
+-- Two ability slots in the vertical slice (keys One and Two). Raise it with the kit, not before.
+local MAX_SLOT = 2
 
 -- seq lets the server drop duplicated or reordered requests. 2^31 - 1 keeps it a safe integer.
 local MAX_SEQ = 2147483647
@@ -51,10 +57,16 @@ local function validateActionRequest(payload: unknown): boolean
 	then
 		return false
 	end
+	if (request.action == "Ability") ~= (request.slot ~= nil) then
+		return false -- an Ability names its slot, and nothing else has one
+	end
+	if request.slot ~= nil and not Check.isInteger(request.slot, 1, MAX_SLOT) then
+		return false
+	end
 	if request.dx == nil and request.dz == nil then
 		return true
 	end
-	return request.action == "Dash"
+	return (request.action == "Dash" or request.action == "Ability")
 		and Check.isNumber(request.dx, -1, 1)
 		and Check.isNumber(request.dz, -1, 1)
 end
@@ -62,6 +74,7 @@ end
 local Contract = {}
 
 Contract.ACTIONS = ACTIONS
+Contract.MAX_SLOT = MAX_SLOT
 
 local remotes: { [string]: Remote } = {
 	ActionRequest = {

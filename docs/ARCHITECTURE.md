@@ -43,13 +43,16 @@ Rules:
 | `Shared/Config/Reactions` | shared | Steam definition and its safety cap | `Config.spec` |
 | `Shared/ReactionRules` | shared | `find(a, b)`: which reaction two elements make | `ReactionRules.spec` |
 | `Shared/CombatState` | shared | Action states and legal transitions | `CombatState.spec` |
+| `Shared/Fighter` | shared | One fighter: health, timed states, recovery, cooldowns, stun, death | `Fighter.spec` |
+| `Shared/Config/Combat` | shared | Max health (Temporary, D-019) | `Fighter.spec` |
 | `Shared/Net/Contract` | shared | Every remote: direction, validator, rate limit | `Net.spec` |
 | `Shared/Net/Check` | shared | Payload checks that never error | `Net.spec` |
 | `Shared/Net/RateLimiter` | shared | Per-player token bucket | `Net.spec` |
 | `Server/Network` | server | Creates remotes; rate limit, validate, dispatch | Studio S2, S6 |
+| `Server/Combat` | server | One Fighter per living character: death, respawn, leave, replicated attributes | Studio S7 |
 | `Server` (init) / `Client` (init) | both | Entry points; set `ServerReady` / `ClientReady` | Studio S2-S3 |
 
-Planned module areas, added only when a task needs them: Combat, Movement, Elements (kit runtime),
+Planned module areas, added only when a task needs them: Movement, Elements (kit runtime),
 Reactions (runtime), Physics, Camera, Animation, Interface.
 
 ## 4. Authority boundaries
@@ -114,7 +117,7 @@ cosmetic, high-frequency server-to-client updates where a lost packet does not m
 20/s, burst 10 (Temporary values). Phase 1 adds direction/aim fields and server-to-client remotes when the
 features that need them exist.
 
-## 6. Combat state (built: rules; design: runtime)
+## 6. Combat state (built: rules and the fighter lifecycle; design: the actions)
 
 One state per character, held by the server (`CombatState.State`):
 
@@ -151,6 +154,32 @@ Rules for the runtime (Phase 1):
   timers it no longer needs, and stops accepting requests.
 - **Respawn.** A new character starts in `Idle` with fresh state; nothing from the previous life
   survives except match-level data.
+
+**Built in T1.1 (`Shared/Fighter`, `Server/Combat`).**
+
+- `Fighter` is a plain table: health, state, when the state ends, recovery time, cooldown end times.
+  It is pure and takes `now` as an argument. Functions: `new`, `update`, `canStart`, `start`, `stun`,
+  `damage`, `kill`. An action is described by an `ActionSpec` (state, active time, recovery time, optional
+  cooldown key and time) that later tasks build from Config; `Fighter` invents no numbers.
+- Timed states: an action's active phase ends in `Recovering`, then `Idle`. A stun ends in `Idle`. All
+  timers are settled lazily by `update`, which every time-taking function calls first; it is idempotent
+  and `now` never runs backwards.
+- Refusals are `dead`, then `state` (the transition table), then `cooldown`. A refused start begins no
+  action and no cooldown; it still settles timers that already ended.
+- `Server/Combat` never trusts the Fighter alone: `Humanoid.Died` can arrive after the Health write that
+  caused it, so `damage` and `startAction` first treat a dead Humanoid as a dead Fighter.
+- `Server/Combat` holds one `Fighter` per player with a living character, created when the character
+  appears, killed on `Humanoid.Died`, dropped on `CharacterRemoving` and `PlayerRemoving` with its
+  connections and its timer. Respawn is Roblox's own; a new character means a new `Fighter`.
+- **Health of record is the Fighter, not `Humanoid.Health`.** The server mirrors the Fighter to
+  attributes on the character (`CombatState`, `CombatHealth`, `CombatMaxHealth`) for the HUD and for
+  Studio checks. A lethal hit sets `Humanoid.Health = 0` so Roblox runs the death and respawn it
+  already has. The stock health bar does not follow CombatHealth.
+- One `task.delay` per fighter, armed for the next state end and cancelled on re-arm or removal. No
+  per-frame loop.
+- Not built yet: the `ActionRequest` handler and `seq` check (T1.2), combo windows (T1.3), blocking
+  (T1.5), input buffering. In Studio only, `ServerStorage.CombatDebug` (a BindableFunction) lets a
+  human call `damage` and `act` from the server Command Bar (STUDIO_TEST_PLAN S7).
 
 ## 7. Elements and kits (built: data; design: runtime)
 

@@ -16,6 +16,11 @@ function Check.isInteger(value: unknown, min: number, max: number): boolean
 		and value <= max
 end
 
+-- A finite number (not NaN, not infinite) from min to max.
+function Check.isNumber(value: unknown, min: number, max: number): boolean
+	return type(value) == "number" and value == value and value >= min and value <= max
+end
+
 function Check.isOneOf(value: unknown, allowed: { [string]: boolean }): boolean
 	return type(value) == "string" and allowed[value] == true
 end

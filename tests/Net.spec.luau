@@ -56,6 +56,38 @@ suite["ActionRequest rejects malformed payloads"] = function()
 	TestKit.falsy(validate(nil), "accepted nil")
 end
 
+suite["a Dash may carry its aim, as a pair of numbers from -1 to 1"] = function()
+	TestKit.truthy(validate({ action = "Dash", seq = 1, dx = 0.5, dz = -1 }), "aim")
+	TestKit.truthy(validate({ action = "Dash", seq = 1, dx = 0, dz = 0 }), "zero aim")
+	TestKit.truthy(validate({ action = "Dash", seq = 1, dx = -1, dz = 1 }), "the corners")
+	TestKit.truthy(validate({ action = "Dash", seq = 1 }), "no aim")
+end
+
+suite["an aim is rejected unless it is a pair on a Dash and in range"] = function()
+	local bad: { [string]: unknown } = {
+		onlyDx = { action = "Dash", seq = 1, dx = 0.5 },
+		onlyDz = { action = "Dash", seq = 1, dz = 0.5 },
+		onAttack = { action = "LightAttack", seq = 1, dx = 0, dz = 1 },
+		onAbility = { action = "Ability", seq = 1, dx = 0, dz = 1 },
+		tooBig = { action = "Dash", seq = 1, dx = 1.01, dz = 0 },
+		tooSmall = { action = "Dash", seq = 1, dx = 0, dz = -1.01 },
+		huge = { action = "Dash", seq = 1, dx = 1e300, dz = 0 },
+		nan = { action = "Dash", seq = 1, dx = 0 / 0, dz = 0 },
+		nanDz = { action = "Dash", seq = 1, dx = 0, dz = 0 / 0 },
+		infinite = { action = "Dash", seq = 1, dx = math.huge, dz = 0 },
+		negativeInfinite = { action = "Dash", seq = 1, dx = 0, dz = -math.huge },
+		stringAim = { action = "Dash", seq = 1, dx = "0", dz = 0 },
+		tableAim = { action = "Dash", seq = 1, dx = { 0 }, dz = 0 },
+		boolAim = { action = "Dash", seq = 1, dx = true, dz = 0 },
+		vectorAim = { action = "Dash", seq = 1, dx = vector.create(0, 0, 0), dz = 0 },
+		extraKey = { action = "Dash", seq = 1, dx = 0, dz = 0, dy = 1 },
+		distance = { action = "Dash", seq = 1, distance = 99 },
+	}
+	for name, payload in bad do
+		TestKit.falsy(validate(payload), "accepted " .. name)
+	end
+end
+
 suite["rate limiter allows a burst, then refills over time"] = function()
 	local limiter = RateLimiter.new(10, 3)
 	for i = 1, 3 do

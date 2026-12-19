@@ -4,9 +4,8 @@
 	The server creates one RemoteEvent per entry in ReplicatedStorage.Remotes at startup, so this
 	file is the only list of remotes. Conventions: docs/ARCHITECTURE.md, "Network contract".
 
-	Phase 0 declares one remote, ActionRequest, so the validation and rate-limit pipeline exists
-	and is tested before combat uses it. No server handler is registered yet: requests are
-	validated, rate limited and then dropped.
+	ActionRequest is the one remote the client uses for combat: an action name, a sequence number and,
+	for a Dash only, the direction the player is aiming (dx, dz). It is intent, never a result.
 ]]
 
 local Check = require("./Check")
@@ -32,7 +31,12 @@ local ACTIONS: { [string]: boolean } = table.freeze({
 	Ability = true,
 })
 
-local ACTION_REQUEST_KEYS: { [string]: boolean } = table.freeze({ action = true, seq = true })
+-- What a validated ActionRequest holds. dx and dz travel together, and only with a Dash: the direction
+-- the player is moving or aiming in the world, each from -1 to 1 (the server normalizes it).
+export type ActionPayload = { action: string, seq: number, dx: number?, dz: number? }
+
+local ACTION_REQUEST_KEYS: { [string]: boolean } =
+	table.freeze({ action = true, seq = true, dx = true, dz = true })
 
 -- seq lets the server drop duplicated or reordered requests. 2^31 - 1 keeps it a safe integer.
 local MAX_SEQ = 2147483647
@@ -42,7 +46,17 @@ local function validateActionRequest(payload: unknown): boolean
 		return false
 	end
 	local request = payload :: { [string]: unknown }
-	return Check.isOneOf(request.action, ACTIONS) and Check.isInteger(request.seq, 0, MAX_SEQ)
+	if
+		not (Check.isOneOf(request.action, ACTIONS) and Check.isInteger(request.seq, 0, MAX_SEQ))
+	then
+		return false
+	end
+	if request.dx == nil and request.dz == nil then
+		return true
+	end
+	return request.action == "Dash"
+		and Check.isNumber(request.dx, -1, 1)
+		and Check.isNumber(request.dz, -1, 1)
 end
 
 local Contract = {}

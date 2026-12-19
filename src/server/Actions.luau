@@ -4,7 +4,7 @@
 	validated the payload; this module adds the two server-side checks the payload cannot carry:
 
 	1. Sequence (Shared.Net.Sequence): drop duplicates, replays and late requests.
-	2. Dispatch: hand the player to the executor registered for the action. An executor decides
+	2. Dispatch: hand the player and the request to the executor registered for the action. An executor decides
 	   against the fighter's authoritative state whether the action may run (alive, state, cooldown),
 	   and returns whether it did. The request carries only intent; nothing in it is trusted.
 
@@ -24,7 +24,9 @@ local Contract = require(ReplicatedStorage.Shared.Net.Contract)
 local Network = require(script.Parent.Network)
 local Sequence = require(ReplicatedStorage.Shared.Net.Sequence)
 
-export type Executor = (player: Player) -> boolean
+-- `payload` is the validated request: an action that needs more than the player (a dash's direction)
+-- reads it from there, and treats it as a hint, never as a fact.
+export type Executor = (player: Player, payload: Contract.ActionPayload) -> boolean
 
 -- Temporary: a player whose request counter is behind (a bug) is accepted again after this long
 -- without an accepted request. See Shared/Net/Sequence.
@@ -56,7 +58,7 @@ function Actions.start()
 			Network.count("ActionRequest", "NoExecutor")
 			return
 		end
-		Network.count("ActionRequest", if executor(player) then "Executed" else "Refused")
+		Network.count("ActionRequest", if executor(player, payload) then "Executed" else "Refused")
 	end)
 	Players.PlayerRemoving:Connect(function(player: Player)
 		gate.forget(player)

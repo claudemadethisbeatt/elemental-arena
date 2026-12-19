@@ -1618,6 +1618,289 @@ Expected: nothing is judged here. What the lines answer: whether the client got 
 long move or a respawn are the ones that fail, whether server-owned physics behaves differently, and how far
 each side says the character went.
 
+**S10-8b. Dash right after a long move: scheduled retry of S10-8 part B (about 6 min).**
+
+History: the first attempt at part B was done by hand. The teleport script ran twice (two overlapping floors),
+two copies of each recorder were running, and the first dash came 19.298 s after the last teleport, so the
+character had long settled. Its six dashes are valid settled-ground observations (mean 11.18 studs) and say
+nothing about dashes right after a move. This retry removes those problems: the scripts below replace
+each other (a newer copy stops an older copy of the same recorder), there is exactly one floor, the teleport
+is scheduled with a countdown shown on the Client window's screen, and every line says how long after the
+teleport it happened, on the shared server clock. The client recorder also logs each real **Q** key press (a
+passive listener: it does not touch the game's own input), so a press that makes no dash is visible.
+
+Setup: the same session as S10-8 (Test > Clients and Servers: **1 Player**). Wait until the earlier
+recorders (the ones without "v2" in their first Output line) have printed `stopped`.
+
+1. **Server window**, Command Bar (Server context): paste and run the server recorder v2.
+
+```lua
+-- S10-8 server recorder v2: one line per dash. A newer copy of this script replaces an older one.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local token = tostring(os.clock())
+workspace:SetAttribute("S10_8ServerRecorder", token)
+local function live() return workspace:GetAttribute("S10_8ServerRecorder") == token end
+local function now() return workspace:GetServerTimeNow() end
+local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+local function sinceTeleport(t, at)
+	return if type(at) == "number" then string.format("%+.3f s", t - at) else "no teleport yet"
+end
+local connections = {}
+local function stop(why)
+	for _, c in connections do c:Disconnect() end
+	table.clear(connections)
+	print("[S10-8 server] recorder stopped:", why)
+end
+table.insert(connections, workspace:GetAttributeChangedSignal("S10_8ServerRecorder"):Connect(function()
+	if not live() then stop("replaced or cleared") end
+end))
+local function watchCharacter(player, character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if not root or not live() then return end
+	table.insert(connections, root.ChildAdded:Connect(function(child)
+		if child.Name ~= "DashVelocity" or not live() then return end
+		local born, start = now(), root.Position
+		local teleportMark = workspace:GetAttribute("S10_8TeleportAt")
+		local owner = root:GetNetworkOwner()
+		local seenAt, peak = nil, 0
+		local beat = RunService.Heartbeat:Connect(function()
+			local speed = flat(root.AssemblyLinearVelocity).Magnitude
+			peak = math.max(peak, speed)
+			if seenAt == nil and speed > 5 then seenAt = now() end
+		end)
+		table.insert(connections, beat)
+		while child.Parent ~= nil do child.AncestryChanged:Wait() end
+		local gone = now()
+		local atEnd = flat(root.Position - start).Magnitude
+		task.wait(1)
+		beat:Disconnect()
+		if not live() then return end
+		print(string.format(
+			"[S10-8 server] %s: constraint made %s after the teleport, lived %.3f s, owner %s, movement seen %s, peak %.0f, moved %.1f by its end, %.1f 1 s later",
+			player.Name, sinceTeleport(born, teleportMark), gone - born, if owner then owner.Name else "server",
+			if seenAt then string.format("%+.3f s", seenAt - born) else "never", peak, atEnd,
+			flat(root.Position - start).Magnitude))
+	end))
+end
+for _, player in Players:GetPlayers() do
+	if player.Character then task.spawn(watchCharacter, player, player.Character) end
+	table.insert(connections, player.CharacterAdded:Connect(function(c) watchCharacter(player, c) end))
+end
+print("[S10-8 server] recorder v2 running for 900 s")
+task.delay(900, function()
+	if live() then stop("900 s are up") end
+end)
+```
+
+   Expected: `[S10-8 server] recorder v2 running for 900 s`.
+
+2. **Client window**, Command Bar (Client context): paste and run the client recorder v2.
+
+```lua
+-- S10-8 client recorder v2: dashes and real Q presses. A newer copy of this script replaces an older one.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+local token = tostring(os.clock())
+workspace:SetAttribute("S10_8ClientRecorder", token)
+local function live() return workspace:GetAttribute("S10_8ClientRecorder") == token end
+local function now() return workspace:GetServerTimeNow() end
+local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+local function sinceTeleport(t, at)
+	return if type(at) == "number" then string.format("%+.3f s", t - at) else "no teleport yet"
+end
+local connections = {}
+local function stop(why)
+	for _, c in connections do c:Disconnect() end
+	table.clear(connections)
+	print("[S10-8 client] recorder stopped:", why)
+end
+table.insert(connections, workspace:GetAttributeChangedSignal("S10_8ClientRecorder"):Connect(function()
+	if not live() then stop("replaced or cleared") end
+end))
+table.insert(connections, UserInputService.InputBegan:Connect(function(input, processed)
+	if input.KeyCode ~= Enum.KeyCode.Q or not live() then return end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	print(string.format(
+		"[S10-8 client] Q pressed %s after the teleport, game-processed %s, combat state %s, humanoid %s",
+		sinceTeleport(now(), workspace:GetAttribute("S10_8TeleportAt")), tostring(processed), tostring(character and character:GetAttribute("CombatState")),
+		if humanoid then humanoid:GetState().Name else "none"))
+end))
+local function watchCharacter(character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if not root or not humanoid or not live() then return end
+	table.insert(connections, root.ChildAdded:Connect(function(child)
+		if child.Name ~= "DashVelocity" or not live() then return end
+		local arrived, start = now(), root.Position
+		local teleportMark = workspace:GetAttribute("S10_8TeleportAt")
+		local state, age, anchored = humanoid:GetState().Name, root.ReceiveAge, root.Anchored
+		local material = humanoid.FloorMaterial.Name
+		local floorHere = workspace:FindFirstChild("S10-8 floor") ~= nil
+		local enabledAt = if child.Enabled then arrived else nil
+		local target, peak, movedAt = child.VectorVelocity.Magnitude, 0, nil
+		local enabledWatch = child:GetPropertyChangedSignal("Enabled"):Connect(function()
+			if enabledAt == nil and child.Enabled then enabledAt = now() end
+		end)
+		local beat = RunService.Heartbeat:Connect(function()
+			if child.Parent ~= nil then
+				target = math.max(target, child.VectorVelocity.Magnitude)
+			end
+			local speed = flat(root.AssemblyLinearVelocity).Magnitude
+			peak = math.max(peak, speed)
+			if movedAt == nil and speed > 5 then movedAt = now() end
+		end)
+		table.insert(connections, beat)
+		while child.Parent ~= nil do child.AncestryChanged:Wait() end
+		local gone = now()
+		enabledWatch:Disconnect()
+		local atEnd = flat(root.Position - start).Magnitude
+		task.wait(1)
+		beat:Disconnect()
+		if not live() then return end
+		print(string.format(
+			"[S10-8 client] constraint arrived %s after the teleport, lived %.3f s, enabled %s, target peak %.0f, humanoid %s on %s, floor present here %s, ReceiveAge %.2f, anchored %s, movement %s, peak %.0f, moved %.1f by its end, %.1f 1 s later",
+			sinceTeleport(arrived, teleportMark), gone - arrived,
+			if enabledAt then string.format("%+.3f s", enabledAt - arrived) else "never seen enabled",
+			target, state, material, tostring(floorHere), age, tostring(anchored),
+			if movedAt then string.format("%+.3f s", movedAt - arrived) else "never",
+			peak, atEnd, flat(root.Position - start).Magnitude))
+	end))
+end
+if player.Character then task.spawn(watchCharacter, player.Character) end
+table.insert(connections, player.CharacterAdded:Connect(watchCharacter))
+print("[S10-8 client] recorder v2 running for 900 s")
+task.delay(900, function()
+	if live() then stop("900 s are up") end
+end)
+```
+
+   Expected: `[S10-8 client] recorder v2 running for 900 s`.
+
+3. **Server window**: paste and run the scheduled teleport. It removes only parts named `S10-8 floor`, respawns
+   the character at the normal spawn, waits until it stands, counts down 20 s on the Client window's screen,
+   then creates exactly one floor and teleports the character onto it. Running it again replaces a run that
+   is still counting.
+
+```lua
+-- S10-8b scheduled teleport (Server context).
+local Players = game:GetService("Players")
+local COUNTDOWN = 20 -- seconds from "standing" to the teleport
+local player = Players:GetPlayers()[1]
+assert(player, "no player in the session")
+local run = tostring(os.clock())
+workspace:SetAttribute("S10_8Run", run)
+local function current() return workspace:GetAttribute("S10_8Run") == run end
+
+-- 1. Remove only the S10-8 floors and an old countdown label.
+for _, child in workspace:GetChildren() do
+	if child.Name == "S10-8 floor" then child:Destroy() end
+end
+workspace:SetAttribute("S10_8TeleportAt", nil)
+local playerGui = player:WaitForChild("PlayerGui")
+local oldGui = playerGui:FindFirstChild("S10-8 countdown")
+if oldGui then oldGui:Destroy() end
+
+-- 2. A countdown label on the player's screen (the Client window).
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset = "S10-8 countdown", false, true
+local label = Instance.new("TextLabel")
+label.Size, label.Position = UDim2.fromScale(0.8, 0.1), UDim2.fromScale(0.1, 0.3)
+label.BackgroundColor3, label.BackgroundTransparency = Color3.new(0, 0, 0), 0.3
+label.TextColor3, label.TextScaled, label.Font = Color3.new(1, 1, 1), true, Enum.Font.GothamBold
+label.Text = "S10-8: respawning..."
+label.Parent = gui
+gui.Parent = playerGui
+
+-- 3. A fresh character at the normal spawn, standing still.
+local old = player.Character
+player:LoadCharacter()
+local character, root, humanoid
+local deadline = os.clock() + 10
+repeat
+	task.wait(0.1)
+	character = player.Character
+	root = character and character:FindFirstChild("HumanoidRootPart")
+	humanoid = character and character:FindFirstChildOfClass("Humanoid")
+until (character ~= old and root and humanoid and humanoid.FloorMaterial ~= Enum.Material.Air
+	and root.AssemblyLinearVelocity.Magnitude < 1) or os.clock() > deadline
+if not current() then return end
+if not (character ~= old and root and humanoid and humanoid.FloorMaterial ~= Enum.Material.Air) then
+	label.Text = "S10-8: the character is not standing. Run the script again."
+	return
+end
+
+-- 4. Count down to the teleport.
+local teleportAt = os.clock() + COUNTDOWN
+repeat
+	local left = teleportAt - os.clock()
+	label.Text = if left > 6
+		then string.format("S10-8: click the 3D view ONCE now, then hands off. Teleport in %d", math.ceil(left))
+		else string.format("S10-8: do not click. Teleport in %d. Press Q at GO", math.max(math.ceil(left), 1))
+	task.wait(0.1)
+	if not current() then return end
+until os.clock() >= teleportAt
+
+-- 5. Exactly one floor, the clock mark, the teleport.
+local floor = Instance.new("Part")
+floor.Name, floor.Anchored, floor.Size = "S10-8 floor", true, Vector3.new(320, 4, 320)
+floor.CFrame = CFrame.new(2000, 300, 2000)
+floor.Parent = workspace
+local floors = 0
+for _, child in workspace:GetChildren() do
+	if child.Name == "S10-8 floor" then floors += 1 end
+end
+local at = workspace:GetServerTimeNow()
+workspace:SetAttribute("S10_8TeleportAt", at)
+character:PivotTo(CFrame.new(2000, 305.2, 2000))
+label.Text = "GO: press Q now, then about every 2 s. Five dashes."
+print(string.format("[S10-8] teleported at %.3f, floors named S10-8 floor: %d", at, floors))
+task.delay(20, function()
+	gui:Destroy()
+end)
+```
+
+   Expected on the Server Output: `[S10-8] teleported at 17977xxxxx.xxx, floors named S10-8 floor: 1`.
+
+4. **Client window**, straight after pasting step 3: the label shows on the screen. While it says "click the 3D
+   view ONCE" (the first 14 s), click once in the 3D view (that click is a light attack) and then take your
+   hand off the mouse; keep one finger on **Q**. Do not press W, A, S or D.
+   When the label says **GO** press **Q**, then press **Q** about every 2 s until you have pressed it five times.
+   Wait 3 s after the last one.
+
+5. Copy both Outputs, or say "done" and the agent reads Studio's logs.
+
+What each line answers: `Q pressed ... after the teleport` is the teleport-to-press interval, and
+`game-processed false` means no on-screen control consumed the key (it does not prove that a request was sent).
+`constraint arrived ... after the teleport` is the teleport-to-dash interval as the client saw it. A Q line
+with no dash line after it is a dash that did not start (refused by the server or never sent); the combat state
+in the Q line is context, not proof of the reason. In the dash lines, `movement never` or a client `moved` near
+0.0, a Humanoid state other than `Running`, `Air` as the floor material, or `floor present here false` are
+evidence that the character or its ground was not ready on the client, not proof of cause. Intervals use the
+synchronized server clock, which a client estimates to within tens of milliseconds. Nothing here is judged;
+the agent reads the lines.
+
+When finished, in the Server window (this also stops the server recorder and respawns the character):
+
+```lua
+for _, child in workspace:GetChildren() do
+	if child.Name == "S10-8 floor" then child:Destroy() end
+end
+workspace:SetAttribute("S10_8Run", nil)
+workspace:SetAttribute("S10_8TeleportAt", nil)
+workspace:SetAttribute("S10_8ServerRecorder", nil)
+local player = game:GetService("Players"):GetPlayers()[1]
+local gui = player and player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("S10-8 countdown")
+if gui then gui:Destroy() end
+if player then player:LoadCharacter() end
+print("[S10-8] cleaned up")
+```
+
+and in the Client window: `workspace:SetAttribute("S10_8ClientRecorder", nil)`.
+
 **S10-7. Not observable in Studio.** That a dash cannot be used to leave the map or cross a wall by an
 exploiting client (the sweep and the end check are server-side; a general anti-exploit review is later work),
 and the dash under real network latency (a Studio local server has none: test it from a published place with

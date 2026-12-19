@@ -25,7 +25,7 @@ Terms used below. *Coordination files* are files you may change only after the r
 | D2-02 | The Confluence arena blockout | **READY** | Needs you to accept the constraints in D-018, and a Studio place (own copy, or Team Create after Developer 1's owner steps). A no-Studio fallback exists. |
 | D2-03 | Arena environment asset plan | **READY** | Documentation only. Depends on nothing. |
 | D2-04 | Visual effects | **READY** (concepts and demo scenes); integration **BLOCKED** | Presentation events do not exist yet (see [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md)). |
-| D2-05 | Combat HUD | **READY** (design and mock-up); integration **BLOCKED** | The health and state attributes are implemented only on an unmerged branch whose runtime test has not run (T1.1, PR #5). |
+| D2-05 | Combat HUD | **READY** (design and mock-up); integration **BLOCKED** | The health and state attributes (T1.1) are on `main` and passed Studio S7 (developer-reported 2026-12-19). Wiring a HUD in `src/client/` still needs the Q-06 decision. |
 | D2-06 | Original animations | **BLOCKED** | Needs real combat timings (T1.3, T1.4 on unmerged branches) and a human to upload. Requirements and naming can be written now. |
 | D2-07 | Playtest preparation | **READY** | Documentation only. |
 
@@ -145,8 +145,8 @@ Old names: WP-A is D2-02, WP-B is D2-01, WP-C is D2-04 and D2-05, WP-D is D2-07.
 
 - **Objective.** A readable combat HUD that only displays state the server publishes.
 - **Priority.** Medium (T1.8).
-- **Dependencies.** For design: none. For wiring: the T1.1 attributes, which exist only on the unmerged
-  branch `go/combat-core` (pull request #5) and have not passed their Studio test (S7).
+- **Dependencies.** For design: none. For wiring: the T1.1 attributes, which are on `main` (pull request #5)
+  and passed Studio S7 (developer-reported 2026-12-19). Wiring also needs the Q-06 decision.
 - **Allowed files.** A new `docs/HUD_SPEC.md`; a mock-up in your Studio place (`StarterGui` is
   Studio-owned); concept images under `art/concepts/`.
 - **Coordination files.** Any new file under `src/client/` (proposed home `src/client/Hud/`; needs Q-06

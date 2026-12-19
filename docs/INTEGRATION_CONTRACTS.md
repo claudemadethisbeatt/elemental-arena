@@ -14,7 +14,7 @@ Every entry has one status:
 
 Changing any of these goes through [TEAM_WORKFLOW.md](TEAM_WORKFLOW.md), section 5. Developer 1 owns them.
 
-Verification is noted per entry. "Studio S7 not run" means no human has yet confirmed the behavior in Roblox
+Verification is noted per entry. "Studio S10 not run" means no human has yet confirmed the behavior in Roblox
 Studio; the unit tests only cover the pure rules.
 
 ## 1. Implemented, on `main`
@@ -25,6 +25,23 @@ One state per character, exactly one at a time:
 `Idle`, `Attacking`, `Recovering`, `Blocking`, `Dodging`, `Dashing`, `Casting`, `Stunned`, `Dead`.
 `Moving` and `Airborne` are **not** states; read them from the Humanoid. Legal transitions are in
 [ARCHITECTURE.md](ARCHITECTURE.md) section 6. Verified by unit tests.
+
+### Fighter attributes (T1.1, merged in pull request #5; Studio S7 passed, developer-reported 2026-12-19)
+
+Set by the server on the **character Model**, replicated to every client:
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `CombatState` | string | One of the nine state names above |
+| `CombatHealth` | number | Health of record, from 0 to `CombatMaxHealth` |
+| `CombatMaxHealth` | number | Maximum health (Temporary: 100) |
+
+They change only when the value changes. Use `GetAttributeChangedSignal`. A new life is a new character
+with new attributes, so listen to `Player.CharacterAdded` and rebind. **`Humanoid.Health` is not the combat
+health**: the stock Roblox health bar does not follow `CombatHealth`.
+
+A Studio-only server helper, `ServerStorage.CombatDebug`, is for human testers. It does not exist on live
+servers. Presentation code never uses it.
 
 ### The action request remote
 
@@ -49,23 +66,6 @@ finished starting. For tests only. Verified: Studio S2, S3.
 
 The following branches contain code that is not on `main` yet. They are not reviewed by a human and their
 Studio tests have not run. This section is updated when they merge.
-
-### Fighter attributes (pull request #5, branch `go/combat-core`; Studio S7 not run)
-
-Set by the server on the **character Model**, replicated to every client:
-
-| Attribute | Type | Meaning |
-|---|---|---|
-| `CombatState` | string | One of the nine state names above |
-| `CombatHealth` | number | Health of record, from 0 to `CombatMaxHealth` |
-| `CombatMaxHealth` | number | Maximum health (Temporary: 100) |
-
-They change only when the value changes. Use `GetAttributeChangedSignal`. A new life is a new character
-with new attributes, so listen to `Player.CharacterAdded` and rebind. **`Humanoid.Health` is not the combat
-health**: the stock Roblox health bar does not follow `CombatHealth`.
-
-A Studio-only server helper, `ServerStorage.CombatDebug`, is for human testers. It does not exist on live
-servers. Presentation code never uses it.
 
 ### Dash direction attribute (pull request #9, branch `go/directional-dash`; Studio S10 not run)
 

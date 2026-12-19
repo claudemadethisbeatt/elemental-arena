@@ -2,7 +2,7 @@
 
 Agents cannot run Roblox Studio. Every check here is run by a human, who reports the result (pass,
 fail, notes) in the task or pull request. Results of runs are kept in the "Studio verification log" in
-[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`). **S8 conditionally passed on 2026-12-19** (developer-reported, `go/input-system` at `c8ddbb8`; checks still open: S8-R). S9 has not been run yet.
+[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`). **S8 conditionally passed on 2026-12-19** (developer-reported, `go/input-system` at `c8ddbb8`; S8-R1 to R5 and S4 reported completed without Output; see the verification log). S9 has not been run yet.
 
 | Kind | Who | Examples |
 |---|---|---|
@@ -259,8 +259,8 @@ Result (developer-reported 2026-12-19, `c8ddbb8`, original S8-1 script): **condi
 S8-1b respawn, S8-2, S8-3, S8-4, S8-M and the S7-1 and S7-2 regressions matched; the exact click count,
 Command Bar and panel input, unbound keys, focus loss, clicks while dead, clicks after the S8-3 recovery and
 multiplayer movement replication were not confirmed.
-The evidence and the deviations are in the "Studio verification log" in [TASKS.md](TASKS.md). Only the
-open checks remain, in S8-R after S8-5. The revised S8-1 script has not been run in Studio.
+The evidence and the deviations are in the "Studio verification log" in [TASKS.md](TASKS.md). The
+client-side checks are scripted in S8-R after S8-5. The revised S8-1 script has not been run in Studio.
 
 **S8-1. Real input (Play).**
 
@@ -419,7 +419,8 @@ attacks seen, `Stale 0`. Then run S7-2 in the same session. A refused extra clic
 
 **S8-R. Remaining checks after the first S8 run (about 10 minutes).** They cover what the first run did
 not confirm: exact click counts, panel and key input, clicks while dead, focus loss and clicks after the
-lockout. R5 repeats the first part of S8-2 only to reach a known baseline. Not run yet.
+lockout. R5 repeats the first part of S8-2 only to reach a known baseline. The developer reported on
+2026-12-19 that R1 to R5 were completed, without supplying Output: nothing from them is recorded as observed.
 
 Use one fresh **Play** for R1 to R4. Paste each script whole, and do not retype them.
 

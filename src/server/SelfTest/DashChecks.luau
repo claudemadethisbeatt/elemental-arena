@@ -37,6 +37,9 @@ local OBSERVE_SECONDS = 1.6
 -- standing, before a dash.
 local STAND_TIMEOUT = 8
 local STAND_HOLD = 0.4
+-- S10-1v: how many dashes it takes, and a pause after each one (the dash's cooldown is 1.2 s).
+local VARIABILITY_RUNS = 12
+local DASH_COOLDOWN_WAIT = 0.4
 
 -- Config/Dash durationSeconds (Temporary).
 local DASH_WINDOW = 0.25
@@ -532,6 +535,146 @@ local tests: { Fixture.Test } = {
 				end
 				task.wait(0.5)
 			end
+		end,
+	},
+	{
+		id = "S10-1v",
+		title = "Dash distance, repeated: numbers only (one player)",
+		players = 1,
+		run = function(ctx: Fixture.Context)
+			-- A diagnostic, not an acceptance test (S10-1 is): the same free dash many times, with everything
+			-- that could make its distance vary written down per dash. Its checks only say whether the
+			-- samples were valid; the numbers are for a human to read.
+			local a = ctx.players[1]
+			local character, root, spawnHome = standing(ctx, a)
+			local humanoid = character:FindFirstChildOfClass("Humanoid")
+			ctx.wall(CFrame.new(FLOOR_CENTRE), Vector3.new(FLOOR_SIZE, FLOOR_THICKNESS, FLOOR_SIZE))
+			local home = CFrame.new(FLOOR_CENTRE + Vector3.new(0, FLOOR_THICKNESS / 2 + 3.2, 0))
+				* (spawnHome - spawnHome.Position)
+			local directions = {
+				{ label = "-Z", aim = { dx = 0, dz = -1 }, unit = Vector3.new(0, 0, -1) },
+				{ label = "+X", aim = { dx = 1, dz = 0 }, unit = Vector3.new(1, 0, 0) },
+			}
+			local alongs: { number } = {}
+			local lines: { string } = {}
+			local invalid = 0
+			for run = 1, VARIABILITY_RUNS do
+				local direction = directions[(run - 1) % #directions + 1]
+				character:PivotTo(home)
+				local ready = waitUntilStanding(ctx, humanoid, root)
+				local start = root.Position
+				-- The constraint's life on the server's clock, and the target speed it was given.
+				local born: number?, died: number? = nil, nil
+				local target = 0
+				local lastTarget = 0
+				local added = root.ChildAdded:Connect(function(child)
+					if child.Name == "DashVelocity" and born == nil then
+						born = os.clock()
+					end
+				end)
+				local removed = root.ChildRemoved:Connect(function(child)
+					if child.Name == "DashVelocity" and died == nil then
+						died = os.clock()
+					end
+				end)
+				ctx.track(added)
+				ctx.track(removed)
+				local owner = root:GetNetworkOwner()
+				local t0 = os.clock()
+				local started = ctx.invoke("dash", a.Name, direction.aim)
+				local previous, previousAt = start, t0
+				local integral, onset, jump = 0, nil, 0
+				local atEnd: number? = nil
+				local dashTo: number? = nil
+				local watch = character:GetAttributeChangedSignal("CombatState"):Connect(function()
+					if character:GetAttribute("CombatState") ~= "Dashing" and dashTo == nil then
+						dashTo = os.clock()
+					end
+				end)
+				ctx.track(watch)
+				while os.clock() - t0 < OBSERVE_SECONDS do
+					task.wait()
+					local now = os.clock()
+					local constraint = root:FindFirstChild("DashVelocity")
+					if constraint and constraint:IsA("LinearVelocity") then
+						lastTarget = constraint.VectorVelocity.Magnitude
+						target = math.max(target, lastTarget)
+					end
+					local position = root.Position
+					local step = flat(position - previous)
+					integral += flat(root.AssemblyLinearVelocity).Magnitude * (now - previousAt)
+					jump = math.max(jump, step.Magnitude)
+					if onset == nil and flat(root.AssemblyLinearVelocity).Magnitude > 5 then
+						onset = now - t0
+					end
+					if dashTo ~= nil and atEnd == nil and now >= dashTo then
+						atEnd = flat(position - start):Dot(direction.unit)
+					end
+					previous, previousAt = position, now
+				end
+				added:Disconnect()
+				removed:Disconnect()
+				watch:Disconnect()
+				local along = flat(root.Position - start):Dot(direction.unit)
+				if started ~= true or not ready then
+					invalid += 1
+				else
+					table.insert(alongs, along)
+				end
+				table.insert(
+					lines,
+					string.format(
+						"%2d %s: along %.1f (at the dash end %s, integral of speed %.1f); constraint lived %s, target peak %.0f and %.0f at its end; movement seen %s after the request; biggest step in one frame %.1f; owner %s; started %s ready %s",
+						run,
+						direction.label,
+						along,
+						if atEnd then string.format("%.1f", atEnd) else "?",
+						integral,
+						if born and died then string.format("%.3f s", died - born) else "?",
+						target,
+						lastTarget,
+						if onset then string.format("+%.2f s", onset) else "never",
+						jump,
+						if owner then "client" else "server",
+						tostring(started),
+						tostring(ready)
+					)
+				)
+				task.wait(DASH_COOLDOWN_WAIT)
+			end
+			local low, high, sum = math.huge, -math.huge, 0
+			for _, value in alongs do
+				low, high, sum = math.min(low, value), math.max(high, value), sum + value
+			end
+			local mean = if #alongs > 0 then sum / #alongs else 0
+			local variance = 0
+			for _, value in alongs do
+				variance += (value - mean) ^ 2
+			end
+			local spread = if #alongs > 1 then math.sqrt(variance / (#alongs - 1)) else 0
+			ctx.check(
+				"samples_valid",
+				invalid == 0,
+				string.format(
+					"%d of %d dashes started on a standing character",
+					VARIABILITY_RUNS - invalid,
+					VARIABILITY_RUNS
+				)
+			)
+			ctx.check(
+				"report",
+				true,
+				string.format(
+					"NUMBERS ONLY, not a verdict (S10-1 judges the distance: 11 to 17; the plan's distance is %.0f): %d dashes, along min %.1f mean %.1f max %.1f standard deviation %.1f\n%s",
+					DashConfig.distanceStuds,
+					#alongs,
+					low,
+					mean,
+					high,
+					spread,
+					table.concat(lines, "\n")
+				)
+			)
 		end,
 	},
 	{

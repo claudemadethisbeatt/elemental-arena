@@ -21,8 +21,11 @@ local FINISHER_TOLERANCE = 0.1
 local STUN_SECONDS = 0.5
 -- Temporary: how far the clicks may drift from their pace before the hit times mean nothing.
 local CLICK_DRIFT = 0.15
--- A held request lands 0.35 s after the first click and an immediate one 0.20 s: tell them apart.
-local HELD_TOLERANCE = 0.12
+-- A held request's hit lands 0.35 s after the first click; an immediate one 0.10 s after the second request.
+local HELD_AT = 0.35
+local HELD_TOLERANCE = 0.08
+-- A hit measured from the request that starts its stage (Studio timers are frame-sized).
+local HIT_EDGE = 0.15
 
 type Hit = { health: number, at: number }
 type StateChange = { state: string, at: number }
@@ -56,6 +59,14 @@ local function describe(changes: { StateChange }): string
 		table.insert(parts, string.format("%s %.2f", change.state, change.at))
 	end
 	return table.concat(parts, ", ")
+end
+
+local function stateNames(changes: { StateChange }): string
+	local names = {}
+	for _, change in changes do
+		table.insert(names, change.state)
+	end
+	return table.concat(names, ",")
 end
 
 local function healthOf(character: Model): number
@@ -135,55 +146,29 @@ local tests: { Fixture.Test } = {
 				ctx.check("hit_times", #hits == 4 and worst <= HIT_TOLERANCE, timing)
 			end
 
-			-- The attacker only ever swings and recovers: four swings, ending in recovery and then Idle.
-			local swings, onlyCombatStates = 0, true
-			for _, entry in attackerStates do
-				if entry.state == "Attacking" then
-					swings += 1
-				elseif entry.state ~= "Recovering" and entry.state ~= "Idle" then
-					onlyCombatStates = false
-				end
-			end
-			local n = #attackerStates
-			ctx.check(
+			-- The attacker swings and recovers four times, each swing starting from the previous recovery (a
+			-- buffered continuation, never through Idle), and ends Recovering then Idle.
+			ctx.expect(
 				"attacker_states",
-				onlyCombatStates
-					and swings == 4
-					and n >= 2
-					and attackerStates[n].state == "Idle"
-					and attackerStates[n - 1].state == "Recovering",
-				"attacker states: "
-					.. describe(attackerStates)
-					.. " (expected four Attacking among Recovering, ending Recovering then Idle)"
+				stateNames(attackerStates),
+				"Attacking,Recovering,Attacking,Recovering,Attacking,Recovering,Attacking,Recovering,Idle"
 			)
 
-			-- The finisher, and only the finisher, stuns for about 0.5 s.
-			local stunnedAt: number? = nil
-			local idleAt: number? = nil
-			local otherStates = false
-			for _, entry in targetStates do
-				if entry.state == "Stunned" and stunnedAt == nil then
-					stunnedAt = entry.at
-				elseif entry.state == "Idle" and stunnedAt ~= nil and idleAt == nil then
-					idleAt = entry.at
-				elseif entry.state ~= "Stunned" and entry.state ~= "Idle" then
-					otherStates = true
-				end
-			end
+			-- The finisher, and only the finisher, stuns for about 0.5 s: exactly one Stunned then Idle.
 			local stunDetail = "target states: "
 				.. describe(targetStates)
 				.. string.format(" (the fourth hit was at %.2f)", if hits[4] then hits[4].at else 0)
+			local stunnedAt = if targetStates[1] then targetStates[1].at else 0
+			local idleAt = if targetStates[2] then targetStates[2].at else 0
 			ctx.check(
 				"finisher_stuns",
 				hits[4] ~= nil
-					and stunnedAt ~= nil
-					and idleAt ~= nil
-					and not otherStates
+					and stateNames(targetStates) == "Stunned,Idle"
 					and math.abs(stunnedAt - hits[4].at) < FINISHER_TOLERANCE
 					and math.abs(idleAt - stunnedAt - STUN_SECONDS) < HIT_TOLERANCE,
 				stunDetail
 					.. string.format(
-						" (expected Stunned with the fourth hit, Idle %.1f s later)",
+						" (expected exactly Stunned with the fourth hit, then Idle %.1f s later)",
 						STUN_SECONDS
 					)
 			)
@@ -200,9 +185,12 @@ local tests: { Fixture.Test } = {
 			local _, target = ctx.duel(nil)
 			local hits = watchHealth(ctx, target)
 
+			-- The second request comes early in the first swing (0.05 s), so that an implementation which started
+			-- stage 2 at once would hit at about +0.15 s and a held one at +0.35 s: far enough apart to tell.
 			local t0 = os.clock()
 			local click1 = ctx.invoke("light", a.Name)
-			task.wait(0.10)
+			task.wait(0.05)
+			local click2At = os.clock() - t0
 			local click2 = ctx.invoke("light", a.Name)
 			task.wait(0.05)
 			local click3 = ctx.invoke("light", a.Name)
@@ -215,50 +203,71 @@ local tests: { Fixture.Test } = {
 				table.insert(healths, hit.health)
 			end
 			-- Stage 1 hits 0.10 s after the first click; the held request starts stage 2 when the 0.25 s swing
-			-- ends and its hit lands 0.10 s later (0.35 s), not at once (0.20 s).
+			-- ends and its hit lands 0.10 s later (+0.35 s). Started at once it would land 0.10 s after the
+			-- second request. If the second request came so late that the two are within reach of each other,
+			-- the timing cannot tell them apart.
 			local first, held = hits[1], hits[2]
-			ctx.check(
-				"two_hits_exactly",
-				table.concat(healths, ",") == "94,88"
-					and first ~= nil
-					and held ~= nil
-					and math.abs(first.at - t0 - 0.10) <= HELD_TOLERANCE
-					and math.abs(held.at - t0 - 0.35) <= HELD_TOLERANCE,
-				string.format(
-					"health after each hit: %s (expected 94,88), at +%s and +%s (expected +0.10 and +0.35, each within %.2f s)",
-					table.concat(healths, ","),
-					if first then string.format("%.2f", first.at - t0) else "-",
-					if held then string.format("%.2f", held.at - t0) else "-",
-					HELD_TOLERANCE
-				)
+			local separation = HELD_AT - (click2At + 0.10)
+			local timing = string.format(
+				"health after each hit: %s (expected 94,88), at +%s and +%s (expected +0.10 within %.2f s and +0.35 within %.2f s; the second request came at +%.2f s, so an immediate stage 2 would hit at +%.2f s)",
+				table.concat(healths, ","),
+				if first then string.format("%.2f", first.at - t0) else "-",
+				if held then string.format("%.2f", held.at - t0) else "-",
+				HIT_EDGE,
+				HELD_TOLERANCE,
+				click2At,
+				click2At + 0.10
 			)
+			if separation <= 2 * HELD_TOLERANCE then
+				ctx.inconclusive(
+					"two_hits_exactly",
+					"the second request came too late to tell a held request from an immediate one: "
+						.. timing
+				)
+			else
+				ctx.check(
+					"two_hits_exactly",
+					table.concat(healths, ",") == "94,88"
+						and first ~= nil
+						and held ~= nil
+						and math.abs(first.at - t0 - 0.10) <= HIT_EDGE
+						and math.abs(held.at - t0 - HELD_AT) <= HELD_TOLERANCE,
+					timing
+				)
+			end
 
 			-- A new combo: a request too early to hold is refused. The gap is read just before that request,
 			-- as the plan does; a request in the last 0.20 s of a swing is held, not refused.
+			local click4At = os.clock()
 			local click4 = ctx.invoke("light", a.Name)
-			local clickedAt = os.clock()
 			task.wait(0.02)
-			local gap = os.clock() - clickedAt
+			local gap = os.clock() - click4At
 			local click5 = ctx.invoke("light", a.Name)
 			task.wait(2)
 			ctx.expect("new_combo_click", click4, true)
 			if gap >= 0.05 then
 				local why = string.format(
-					"the second click came %.3f s after the first, inside the 0.05 s window",
+					"the second click came %.3f s after the first, past the 0.05 s window in which a request is refused",
 					gap
 				)
 				ctx.inconclusive("too_early_refused", why)
 				ctx.inconclusive("new_combo_hit", why .. ": it may have been held and hit")
 			else
 				ctx.expect("too_early_refused", click5, false)
+				local third = hits[3]
 				ctx.check(
 					"new_combo_hit",
-					#hits == 3 and hits[3].health == 82,
-					"hits so far: "
-						.. #hits
-						.. ", health now "
-						.. healthOf(target)
-						.. " (expected exactly one more hit, to 82)"
+					#hits == 3
+						and third ~= nil
+						and third.health == 82
+						and math.abs(third.at - click4At - 0.10) <= HIT_EDGE,
+					string.format(
+						"hits so far: %d, health now %d, the new combo's hit at +%s s after its click (expected exactly one more hit, to 82, at +0.10 within %.2f s)",
+						#hits,
+						healthOf(target),
+						if third then string.format("%.2f", third.at - click4At) else "-",
+						HIT_EDGE
+					)
 				)
 			end
 		end,

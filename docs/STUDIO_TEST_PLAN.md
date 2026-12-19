@@ -20,8 +20,7 @@ on its own; a live server never loads it) and **Studio only** (it refuses to run
 only the characters of the players in the test server, temporary Parts in the Workspace and the hook itself;
 nothing is saved, published or sent. Players a test does not use are parked far away, anchored, and put back
 when it ends. The scripts in S7 to S11 stay valid as the fallback, and are the way to look closer at anything
-the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: written and reviewed by Codex
-(round 1: request changes, all high and medium findings fixed; see TASKS T1.11), **not yet run in Studio**.
+the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: written; Codex reviewed it twice and asked for changes both times (round 1: 10 high, 9 medium; round 2: 6 high, 5 medium, 2 low); the fixes of both rounds are submitted and wait for the next review round (TASKS T1.11), so the review gate is **not passed yet**; **not yet run in Studio**.
 
 **Setup.** Rojo connected (S1) and a flat place with 20 studs free around the spawn (an empty baseplate is
 ideal; the dash checks measure distances). Test > Clients and Servers: **3 Players**, Start. Three players
@@ -85,7 +84,9 @@ that the window was still open and says inconclusive, with the time it measured,
 tests depend on the engine removing the player quickly (`S9-4f` and `S10-4e` compare the removal time with the
 hit moment and the end of the dash; `S11-4f` checks the block was up before the kick): if the engine is slower
 they say inconclusive and carry the measured time, and the manual script is the fallback. A player who leaves
-without the test asking for it makes every check of that test inconclusive. The self-test respawns players
+without the test asking for it makes every check of that test inconclusive, and so does a player who is not
+part of the test respawning or joining while it runs (`.isolation`; they are parked at once, but their first
+moments were at the spawn). If the final respawns have not finished, the next run is refused until they have. The self-test respawns players
 with `Player:LoadCharacterAsync`. Its pure part (`Report`) is covered by Lune tests; the Studio part is
 checked by running it.
 

@@ -90,18 +90,24 @@ local tests: { Fixture.Test } = {
 				local t0 = os.clock()
 				local dashingFor, peak, rise = 0, 0, 0
 				local published: Vector3? = nil
-				local wrongType = false
+				-- Every sample taken while Dashing must show the expected direction: a missing value, one of
+				-- another type or a vector that points elsewhere (vertical part included) is a defect.
+				local samples, badSamples = 0, 0
 				local last = t0
 				while os.clock() - t0 < 0.8 do
 					task.wait()
 					local now = os.clock()
 					if character:GetAttribute("CombatState") == "Dashing" then
 						dashingFor += now - last
+						samples += 1
 						local raw = character:GetAttribute("CombatDashDirection")
 						if typeof(raw) == "Vector3" then
 							published = raw
-						elseif raw ~= nil then
-							wrongType = true
+							if (raw - expected).Magnitude >= 0.05 then
+								badSamples += 1
+							end
+						else
+							badSamples += 1
 						end
 					end
 					last = now
@@ -123,14 +129,13 @@ local tests: { Fixture.Test } = {
 					and rise < 1
 					and root:FindFirstChild("DashVelocity") == nil
 					and character:GetAttribute("CombatDashDirection") == nil
-					and not wrongType
-					and published ~= nil
-					and (flat(published) - expected).Magnitude < 0.05
+					and samples > 0
+					and badSamples == 0
 				ctx.check(
 					case.id,
 					ok,
 					string.format(
-						"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f (<5) constraint gone=%s published=%s",
+						"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f (<5) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing)",
 						case.label,
 						tostring(started),
 						along,
@@ -140,7 +145,9 @@ local tests: { Fixture.Test } = {
 						rise,
 						residual,
 						tostring(root:FindFirstChild("DashVelocity") == nil),
-						tostring(published)
+						tostring(published),
+						badSamples,
+						samples
 					)
 				)
 				task.wait(0.5)
@@ -550,7 +557,17 @@ local tests: { Fixture.Test } = {
 			task.wait(0.5)
 			local rb = ctx.root(cb)
 			local startA, startB = root.Position, rb.Position
-			local inPath = (startB - startA):Dot(forward)
+			-- Where B stands relative to A's dash line right now, not where it was put: it may have moved.
+			local facing = flat(root.CFrame.LookVector).Unit
+			local offset = startB - startA
+			local inPath = offset:Dot(facing)
+			local lateral = (flat(offset) - facing * inPath).Magnitude
+			local vertical = math.abs(offset.Y)
+			local onTheLine = inPath >= 4
+				and inPath <= 8
+				and lateral < 1.5
+				and vertical < 2.5
+				and facing:Dot(forward) > 0.999
 			local peakB, peakUp, peakSpin, rose = 0, 0, 0, 0
 			ctx.track(RunService.Heartbeat:Connect(function()
 				peakB = math.max(peakB, flat(rb.AssemblyLinearVelocity).Magnitude)
@@ -563,9 +580,11 @@ local tests: { Fixture.Test } = {
 			local after = flat(rb.AssemblyLinearVelocity).Magnitude
 			local movedA = flat(root.Position - startA):Dot(forward)
 			local detail = string.format(
-				"dash %s; B stood %.1f studs ahead; A moved %.1f forward (11 to 17: not shortened), B moved %.1f; B peak horizontal %.0f (<80), vertical %.0f (<25), spin %.1f (<20), rose %.1f (<3), speed afterwards %.1f (<5)",
+				"dash %s; B stood %.1f studs ahead, %.1f to the side and %.1f higher or lower (needs 4 to 8, under 1.5 and under 2.5); A moved %.1f forward (11 to 17: not shortened), B moved %.1f; B peak horizontal %.0f (<80), vertical %.0f (<25), spin %.1f (<20), rose %.1f (<3), speed afterwards %.1f (<5)",
 				tostring(dashed),
 				inPath,
+				lateral,
+				vertical,
 				movedA,
 				flat(rb.Position - startB).Magnitude,
 				peakB,
@@ -574,7 +593,7 @@ local tests: { Fixture.Test } = {
 				rose,
 				after
 			)
-			if inPath < 4 or inPath > 8 then
+			if not onTheLine then
 				ctx.inconclusive(
 					"other_player_not_launched",
 					"B was not standing in the dash's path: " .. detail

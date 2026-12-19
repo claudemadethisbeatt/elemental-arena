@@ -110,7 +110,9 @@ local function fresh(player: Player, anchored: boolean): Model
 end
 
 -- Make the Context of one test. `participants` are the players it uses and `others` every other player
--- in the server. `finish` undoes everything the test did through the Context and never raises.
+-- in the server. Nothing in here raises: a step that fails is remembered and recorded as a failed
+-- `.setup` or `.cleanup` check, and `finish` (which the caller always calls) undoes everything that was
+-- done, however far setup got, and never raises either.
 function Fixture.begin(
 	test: Test,
 	report: Report.Recorder,
@@ -122,8 +124,12 @@ function Fixture.begin(
 	local pending: { Pending } = {}
 	local parked: { Parked } = {}
 	local departed: { string } = {}
+	local disturbed: { string } = {}
+	local setupErrors: { string } = {}
 	local expectedToLeave: { [Player]: boolean } = {}
 	local isParticipant: { [Player]: boolean } = {}
+	local slot = 0
+	local finished = false
 	for _, player in participants do
 		isParticipant[player] = true
 	end
@@ -136,32 +142,84 @@ function Fixture.begin(
 		table.insert(pending, { sub = sub, status = status, detail = detail })
 	end
 
-	-- Players who are not part of this test wait out of the way, so they cannot stand in a dash or swing.
-	for index, player in others do
-		local character = player.Character
-		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
-		if character and root and root:IsA("BasePart") then
-			table.insert(parked, {
-				character = character,
-				root = root,
-				pivot = character:GetPivot(),
-				anchored = root.Anchored,
-			})
-			root.Anchored = true
-			character:PivotTo(
-				CFrame.new(PARKING_ORIGIN + Vector3.new(PARKING_SPACING * index, 0, 0))
-			)
-		end
+	local function guarded(label: string, step: () -> ())
+		xpcall(step, function(err: any)
+			table.insert(setupErrors, label .. ": " .. tostring(err))
+		end)
 	end
 
-	-- A participant who leaves without the test asking invalidates what the test saw.
-	local watch = Players.PlayerRemoving:Connect(function(leaving: Player)
-		if isParticipant[leaving] and not expectedToLeave[leaving] then
-			table.insert(departed, leaving.Name)
+	-- The entry is registered before the character is changed, so `finish` puts it back even if the
+	-- next line fails.
+	local function park(character: Model)
+		local root = character:FindFirstChild("HumanoidRootPart")
+		if not (root and root:IsA("BasePart")) then
+			return
 		end
+		slot += 1
+		table.insert(parked, {
+			character = character,
+			root = root,
+			pivot = character:GetPivot(),
+			anchored = root.Anchored,
+		})
+		root.Anchored = true
+		character:PivotTo(CFrame.new(PARKING_ORIGIN + Vector3.new(PARKING_SPACING * slot, 0, 0)))
+	end
+
+	-- A player who is not part of this test waits out of the way for as long as the test lasts, also if
+	-- they respawn (a new character appears at the spawn, where a test may be measuring) or arrive late.
+	-- The new character is parked as soon as it has a root part, and the disturbance is recorded: the
+	-- first moments of that character were not isolated, so the test cannot be trusted.
+	local function watchBystander(player: Player)
+		local connection = player.CharacterAdded:Connect(function(character: Model)
+			table.insert(disturbed, player.Name .. " got a new character during the test")
+			task.spawn(function()
+				local root = character:WaitForChild("HumanoidRootPart", 5)
+				if root and not finished and character.Parent then
+					guarded("park " .. player.Name, function()
+						park(character)
+					end)
+				end
+			end)
+		end)
+		defer(function()
+			connection:Disconnect()
+		end)
+	end
+
+	for _, player in others do
+		guarded("watch " .. player.Name, function()
+			watchBystander(player)
+		end)
+		guarded("park " .. player.Name, function()
+			local character = player.Character
+			if character then
+				park(character)
+			end
+		end)
+	end
+	guarded("arrivals", function()
+		local connection = Players.PlayerAdded:Connect(function(player: Player)
+			table.insert(disturbed, player.Name .. " joined during the test")
+			guarded("watch " .. player.Name, function()
+				watchBystander(player)
+			end)
+		end)
+		defer(function()
+			connection:Disconnect()
+		end)
 	end)
-	defer(function()
-		watch:Disconnect()
+
+	-- A participant who leaves without the test asking invalidates what the test saw.
+	guarded("departures", function()
+		local watch = Players.PlayerRemoving:Connect(function(leaving: Player)
+			if isParticipant[leaving] and not expectedToLeave[leaving] then
+				table.insert(departed, leaving.Name)
+			end
+		end)
+		defer(function()
+			watch:Disconnect()
+		end)
 	end)
 
 	local context: Context = {
@@ -228,30 +286,40 @@ function Fixture.begin(
 	}
 
 	local function finish()
+		if finished then
+			return
+		end
+		finished = true
 		local firstError: string? = nil
+		local function note(err: any)
+			if firstError == nil then
+				firstError = tostring(err)
+			end
+		end
 		for index = #cleanups, 1, -1 do
-			xpcall(cleanups[index], function(err: any)
-				if firstError == nil then
-					firstError = tostring(err)
-				end
-			end)
+			xpcall(cleanups[index], note)
 		end
 		table.clear(cleanups)
-		-- Everyone goes back to where and how they were, or stands free if the test used them.
+		-- Everyone goes back to where and how they were, or stands free if the test used them. Each is its
+		-- own step, so one that fails does not leave the others anchored.
 		for _, entry in parked do
-			if entry.character.Parent then
-				entry.character:PivotTo(entry.pivot)
-				entry.root.Anchored = entry.anchored
-			end
+			xpcall(function()
+				if entry.character.Parent then
+					entry.character:PivotTo(entry.pivot)
+					entry.root.Anchored = entry.anchored
+				end
+			end, note)
 		end
 		for _, player in participants do
-			local character = player.Character
-			if player.Parent == Players and character then
-				local root = character:FindFirstChild("HumanoidRootPart")
-				if root and root:IsA("BasePart") then
-					root.Anchored = false
+			xpcall(function()
+				local character = player.Character
+				if player.Parent == Players and character then
+					local root = character:FindFirstChild("HumanoidRootPart")
+					if root and root:IsA("BasePart") then
+						root.Anchored = false
+					end
 				end
-			end
+			end, note)
 		end
 
 		local gone = #departed > 0
@@ -273,6 +341,18 @@ function Fixture.begin(
 				"inconclusive",
 				"left unexpectedly: " .. table.concat(departed, ", ")
 			)
+		end
+		if #disturbed > 0 then
+			report.record(
+				test.id .. ".isolation",
+				"inconclusive",
+				"a player who is not part of this test appeared in the arena: "
+					.. table.concat(disturbed, ", ")
+					.. "; they were parked, but not before they existed at the spawn"
+			)
+		end
+		if #setupErrors > 0 then
+			report.record(test.id .. ".setup", "failed", table.concat(setupErrors, " | "))
 		end
 		if firstError then
 			report.record(test.id .. ".cleanup", "failed", firstError)

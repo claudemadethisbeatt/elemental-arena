@@ -64,6 +64,8 @@ local SEVERITY: { [string]: number } = { passed = 0, skipped = 1, inconclusive =
 local SelfTest = {}
 
 local running = false
+-- Set when the last run's final respawns had not finished: the next run waits until they have.
+local respawnsUnsettled = false
 
 local function say(text: string)
 	print("[selftest] " .. text)
@@ -79,17 +81,28 @@ local restore: Fixture.Test = {
 		local players = Players:GetPlayers()
 		local waiting = #players
 		local failures: { string } = {}
+		local workers: { thread } = {}
+		-- A respawn that is still going when the test ends is cancelled here, so no worker outlives the run.
+		ctx.defer(function()
+			for _, worker in workers do
+				pcall(task.cancel, worker)
+			end
+		end)
 		for _, player in players do
-			task.spawn(function()
-				xpcall(player.LoadCharacterAsync, function(err: any)
-					table.insert(failures, player.Name .. ": " .. tostring(err))
-				end, player)
-				waiting -= 1
-			end)
+			table.insert(
+				workers,
+				task.spawn(function()
+					xpcall(player.LoadCharacterAsync, function(err: any)
+						table.insert(failures, player.Name .. ": " .. tostring(err))
+					end, player)
+					waiting -= 1
+				end)
+			)
 		end
 		local finished = ctx.waitUntil(function()
 			return waiting == 0
 		end, 10)
+		respawnsUnsettled = not finished
 		ctx.check(
 			"respawned",
 			finished and #failures == 0,
@@ -131,8 +144,12 @@ local function readOptions(argument: any): (Options?, string?)
 		if type(list) ~= "table" or #list == 0 then
 			return nil, "only must be a non-empty list of id prefixes"
 		end
+		-- Every key must be an integer in 1..#list, which (with that many keys) means no gaps and no extras.
 		local count = 0
-		for _ in list do
+		for key in list do
+			if type(key) ~= "number" or key < 1 or key > #list or key % 1 ~= 0 then
+				return nil, "only must be a plain list, without gaps or keys"
+			end
 			count += 1
 		end
 		if count ~= #list then
@@ -287,6 +304,7 @@ local function runBounded(test: Fixture.Test, context: Fixture.Context): string?
 	return failure
 end
 
+-- Returns whether the test entered its fixture (and so may have changed anything).
 local function runTest(
 	test: Fixture.Test,
 	options: Options,
@@ -294,9 +312,10 @@ local function runTest(
 	invoke: Fixture.Invoke,
 	errors: { string },
 	claimed: { upTo: number }
-)
+): boolean
 	local first = #report.entries() + 1
 	local present = sortedPlayers()
+	local entered = false
 	if test.destructive == true and options.destructive ~= true then
 		report.record(test.id, "skipped", "it removes a player: pass destructive = true to run it")
 	elseif #present < test.players then
@@ -306,14 +325,23 @@ local function runTest(
 			string.format("needs %d player(s), %d present", test.players, #present)
 		)
 	else
+		entered = true
 		say("running " .. test.id .. " " .. test.title)
 		local used, rest = split(present, test.players, test.destructive == true)
 		if test.players == 0 then
 			rest = {} -- a test that uses nobody has nobody to park
 		end
 		local context, finish = Fixture.begin(test, report, invoke, used, rest)
-		local failure = runBounded(test, context)
-		finish()
+		-- finish runs whatever happened above: an error, a cancelled test, a thrown failure of the watchdog.
+		local failure: string? = nil
+		xpcall(function()
+			failure = runBounded(test, context)
+		end, function(err: any)
+			failure = tostring(err)
+		end)
+		xpcall(finish, function(err: any)
+			report.record(test.id .. ".finish", "failed", shorten(tostring(err)))
+		end)
 		if failure then
 			report.record(test.id .. ".error", "failed", shorten(failure))
 		end
@@ -324,6 +352,7 @@ local function runTest(
 	end
 	local entries = report.entries()
 	show(test, table.move(entries, first, #entries, 1, {}), options.verbose == true)
+	return entered
 end
 
 local function execute(options: Options, invoke: Fixture.Invoke, errors: { string }): string
@@ -335,11 +364,14 @@ local function execute(options: Options, invoke: Fixture.Invoke, errors: { strin
 			table.insert(selected, test)
 		end
 	end
+	local entered = false
 	for _, test in selected do
-		runTest(test, options, report, invoke, errors, claimed)
+		if runTest(test, options, report, invoke, errors, claimed) then
+			entered = true
+		end
 	end
-	-- Only a run that did something leaves things to put back.
-	if #selected > 0 then
+	-- Only a run that touched a player leaves anything to put back.
+	if entered then
 		table.insert(selected, restore)
 		runTest(restore, options, report, invoke, errors, claimed)
 	end
@@ -359,6 +391,19 @@ function SelfTest.run(argument: any, invoke: Fixture.Invoke): string
 	end
 	if running then
 		return "SELFTEST refused: a run is already in progress"
+	end
+	if respawnsUnsettled then
+		local settled = true
+		for _, player in Players:GetPlayers() do
+			local character = player.Character
+			if character == nil or character:GetAttribute("CombatHealth") == nil then
+				settled = false
+			end
+		end
+		if not settled then
+			return "SELFTEST refused: the respawns at the end of the last run had not finished; wait until every player has a character, then run it again"
+		end
+		respawnsUnsettled = false
 	end
 	local options, problem = readOptions(argument)
 	if not options then

@@ -39,7 +39,7 @@ and is worth recording per dash next time.
 |---|---|---|
 | H1.1 A dash started by a real Q press moves the character. | Supported for 11 of 11 | Part A 6/6, S10-8b 5/5, client and server agree. Two runs, one machine, one player: not a proof. |
 | H1.2 The two S10-1 zero-movement dashes did not move on the client either. | Untested | S10-1 had no client recorder. The server saw nothing within its 1.6 s window; that cannot tell "did not move" from "moved and was not seen". |
-| H1.3 The server saw the movement too late for S10-1's 1.6 s window. | Weakened, not excluded | The latest observed server delay is 0.93 s plus 0.25 s of dash, inside 1.6 s. But those delays were measured with real Q, not after a server `PivotTo` of the same character. |
+| H1.3 The server saw the movement too late for S10-1's 1.6 s window. | Weakened, not excluded | The server's observed delay was 0.41 to 0.93 s in part A (real Q, spawn ground) and 0.13 to 0.40 s in S10-8b (real Q 0.58 s after a server `PivotTo`); with the 0.25 s of dash both are inside 1.6 s. What was not measured is the delay for a dash started by `CombatDebug`, as S10-1 does. |
 | H1.4 A teleport shortly before the dash causes the zero movement (streaming pause). | Not reproduced | S10-8b: first dash 0.58 s after a long move moved. One run, other trigger path. Neither confirmed nor disproved. |
 | H1.5 The server-invoked path (`CombatDebug`) behaves differently from a real Q press. | Untested | S10-8e replays exactly that path under the client recorder. |
 | H1.6 S10-1's standing gate passed on server-side state that was stale after the server `PivotTo` of a client-owned character. | Untested | The gate reads the server's replicated view of the Humanoid, which the client owns. S10-8e's client recorder reports the client's humanoid state and floor at the moment the constraint arrives. |
@@ -52,8 +52,8 @@ fixed.
 
 | Hypothesis | Status | Evidence |
 |---|---|---|
-| H2.1 The constraint reaches the owner within about 32 ms. | Supported | 11 of 11 (31 to 33 ms). |
-| H2.2 Client movement starts within about 2 ms of arrival. | Supported | 11 of 11. |
+| H2.1 The constraint reaches the owner within about 32 ms of its creation. | Supported for part A | 6 of 6 (31 to 33 ms, server creation to client arrival). Not recorded the same way for S10-8b. |
+| H2.2 Client movement starts within about 2 ms of arrival. | Supported for part A | 6 of 6. |
 | H2.3 The server sees client-owned movement late (0.03 to 0.93 s). | Supported | S10-1v 0.03 to 0.36 s, S10-8b 0.13 to 0.40 s, part A 0.41 to 0.93 s. The spread itself is unexplained. |
 | H2.4 The lateness is a client-ownership effect and disappears under server-owned physics. | Untested | S10-8c. |
 | H2.5 The server's end-of-dash check runs before the movement is visible to it. | Supported | S10-1v: 0.5 to 1.2 studs seen at the end; part A: 0 to 1.6 studs seen against 11.7 to 12.3 final. The documented shortcut "one check at the end, the owner may still be simulating" (ARCHITECTURE) is now measured: for client-owned characters in Studio the overshoot correction sees an early position. |
@@ -64,7 +64,7 @@ Model (a derivation from the code, not a measurement): the plan holds `distance 
 14 / 0.21 = 66.7 studs/s for 0.17 s, then eases to zero over 0.08 s, which covers 11.33 + 2.67 = 14.0 studs if the
 character is at full speed from the first instant. The force bound is `mass * 66.7 / forceRampSeconds` (0.05 s), so
 from rest the character needs about 0.05 s to reach full speed even with nothing opposing the force, which loses
-about 1/2 x 66.7 x 0.05 = 1.7 studs: **about 12.3 studs at best**. Part A's 11.7 to 12.3 (mean 12.1) fits that model
+about 1/2 x 66.7 x 0.05 = 1.7 studs: **about 12.3 studs at best** for a dash along one axis (the force limit is set per axis, so a diagonal dash can accelerate faster and the figure is not a universal bound). Part A's 11.7 to 12.3 (mean 12.1) fits that model
 almost exactly. Friction and the Humanoid's own braking push the real figure lower.
 
 | Run | Floor | mean | range | Gap to the 12.3 model |
@@ -76,11 +76,11 @@ almost exactly. Friction and the Humanoid's own braking push the real figure low
 | Hypothesis | Status | Notes |
 |---|---|---|
 | H3.1 The force ramp explains most of the shortfall on the spawn ground. | Supported (model fit) | 12.1 observed against 12.3 modelled. The ramp itself was not measured. |
-| H3.2 The fixture floor loses a further 0.7 to 1.3 studs (friction, material, ground controller). | Partly | Both fixture-floor runs are lower than the spawn run, but they also differ in trigger and timing. Isolating it needs the same trigger on both floors. |
+| H3.2 The fixture floor loses a further 0.7 to 1.3 studs (friction, material, ground controller). | Partly | Both fixture-floor runs are lower than the spawn run, but they also differ in timing (and S10-1v in trigger: `CombatDebug`, not a real Q). Isolating it needs the same trigger and timing on both floors. |
 | H3.3 The Humanoid's ground controller brakes the character against the constraint. | Untested | Not measured. |
-| H3.4 Server-owned physics changes the distance. | Untested | S10-8c measures it once. |
+| H3.4 Server-owned physics changes the distance. | Untested | S10-8c measures it on four dashes. |
 | H3.5 The spread (10.4 to 12.3) follows the constraint's life (0.250 to 0.267 s). | Untested | Too few per-dash records; see section 1. |
-| H3.6 The earlier 17.0 came from residual velocity or a character not yet settled. | Untested | One sample, never repeated in 18 later dashes. |
+| H3.6 The earlier 17.0 came from residual velocity or a character not yet settled. | Untested | One sample, never repeated in the more than 20 dashes recorded since. |
 
 ### 2.4 Input acceptance and rejection
 
@@ -91,8 +91,9 @@ almost exactly. Friction and the Humanoid's own braking push the real figure low
 | H4.3 The first press after a respawn is accepted. | Untested | S10-8d, with the request log naming the server's decision. |
 
 The request log (STUDIO_TEST_PLAN S10-8d step 3) is new evidence: it prints each `Executed`, `Refused`, `Stale`,
-`Throttled`, `Invalid`, `Unhandled` and `NoExecutor` outcome with the combat state, so a press that made no dash is
-no longer an unexplained gap.
+`Throttled`, `Invalid`, `Unhandled` and `NoExecutor` outcome with the combat state, so a press that reached the server
+and made no dash can be placed at a pipeline stage. It cannot say why a `Refused` was refused (state, cooldown or no
+room), and a client press with no line on the log never reached the server.
 
 ### 2.5 Fixture validity
 
@@ -101,7 +102,7 @@ S10-1 inconclusive in all five cases on a 1 stud pad (ground spread 1.00); 0.53 
 (frame-delta accumulation, replaced by event timing); a label mistake in the `(0.3, 0.4)` aim; two floors from a
 teleport script that ran twice; a first dash 19.3 s after the last teleport; recorders that expired at 300 s and
 overlapping recorder copies; dash 1's client window overlapping dash 2's constraint in S10-8b (a 3.2 stud difference
-between the client's "1 s later" 14.5 and the server's 11.3 is explained by about 3.3 studs of the next dash, which
+between the client's "1 s later" 14.5 and the server's 11.3 is consistent with about 3.3 studs of the next dash, which
 the client window had already started to include).
 
 Open fixture questions: the standing gate reads the server's view (H1.6); the client may not yet have the floor
@@ -113,7 +114,8 @@ short by the call's own time (inside the 0.15 to 0.4 window, not a false-failure
 
 Derived, not measured. The dash is started only when the **server** makes the constraint, so the client character
 moves one round trip after the key press (request to the server, constraint back) plus the 1 to 2 ms the client
-needs to start. In Studio on one machine that is about 32 ms. On a real connection with a 100 ms round trip it would be
+needs to start. The only measured part is the constraint's trip from the server to the client, about 32 ms in
+part A on one machine; the request's trip to the server was not measured. On a real connection with a 100 ms round trip it would be
 about 100 ms of input delay on every dash. Nothing here measures how that feels, and no human has played it at a
 realistic latency. This is a gameplay-feel question for a human playtest (docs/PLAYTEST_AND_INTEGRATION.md), and
 the movement code is not the place to hide it.
@@ -126,8 +128,8 @@ the movement code is not the place to hide it.
 | S10-8d, first dash after a respawn | Whether the first Q on a fresh character is accepted, refused (and by which stage) or accepted without movement. | A statistical rate: it is one dash per run. |
 | S10-8e, S10-1's sequence under the client recorder | Whether the server-invoked path reproduces the zero movement, and if it does, what the client saw (constraint arrival, humanoid state, floor presence, anchored). | Anything about the real input path (that is S10-8b and S10-8d). |
 
-If S10-8e reproduces the failure, the client recorder says which of "constraint never arrived", "arrived on a
-character in a non-ground state", "arrived while the floor was not yet present", or "moved on the client and was not
+If S10-8e reproduces the failure, the client recorder says which of "no constraint-arrival line (absence is not proof
+that it never arrived)", "arrived on a character in a non-ground state", "arrived while the floor was not yet present", or "moved on the client and was not
 seen by the server" it is. If it does not, the failure stays an unexplained single observation; two clean replays
 should not be read as disproving it.
 
@@ -155,9 +157,9 @@ What each test can tell apart. "Yes" means the output states it, "Server only" m
 | Question | S10-1 (before) | S10-1 (now) | S10-1v | S10-8 and S10-8b | S10-8d, S10-8e |
 |---|---|---|---|---|---|
 | Rejected action | in the text (`started=false`), unlabelled | **labelled `REFUSED`** | counted apart from valid samples | client state only | **request log** (real input), debug return value (E) |
-| Accepted, no constraint | no | **labelled** (constraint watch) | no | client sees constraint arrival | yes |
+| Accepted, no constraint | no | the label `ACCEPTED, NO CONSTRAINT SEEN` can appear only if the server's watch missed a constraint that an accepted dash must have made, so it flags a fixture problem rather than a game outcome | no | client sees constraint arrival (absence is not proof) | yes |
 | Constraint, no movement | not separable from late observation | Server only | Server only | **yes** (client side) | **yes** |
-| Local movement, delayed server view | no (no client) | no | owner, onset delay | **yes** | **yes** |
+| Local movement, delayed server view | no (no client) | no | owner and onset delay only, no client side | **yes** | **yes** |
 | Distance out of tolerance | yes | yes, **labelled short/long** | numbers only | numbers | numbers |
 | Invalid or inconclusive fixture | yes (ground, still, ready) | yes | yes | recorder gates; manual | gate, early requests, replaced character, respawn bound |
 
@@ -170,7 +172,7 @@ Candidate improvements, not done (they change the fixture, not the production co
   `PivotTo`, then wait until the client reports the floor present. Would remove "floor not yet streamed" as a cause
   and would say whether H1.4 and H1.6 matter. Untested; the method's behaviour with `PauseOutsideLoadedArea` has to be
   checked in Studio.
-- Record constraint life and distance per dash in the S10-1v output, not only the first three.
+- Keep every per-dash line of S10-1v in the log: the harness records constraint life and distance for all twelve, but only the first three lines reach Studio's log today (a logging limit, not a recording gap).
 
 ## 6. Decisions a human has to make
 

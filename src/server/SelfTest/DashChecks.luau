@@ -103,7 +103,7 @@ local tests: { Fixture.Test } = {
 						local raw = character:GetAttribute("CombatDashDirection")
 						if typeof(raw) == "Vector3" then
 							published = raw
-							if (raw - expected).Magnitude >= 0.05 then
+							if not ((raw - expected).Magnitude < 0.05) then -- also catches NaN
 								badSamples += 1
 							end
 						else

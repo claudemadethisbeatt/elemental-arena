@@ -64,8 +64,6 @@ local SEVERITY: { [string]: number } = { passed = 0, skipped = 1, inconclusive =
 local SelfTest = {}
 
 local running = false
--- Set when the last run's final respawns had not finished: the next run waits until they have.
-local respawnsUnsettled = false
 
 local function say(text: string)
 	print("[selftest] " .. text)
@@ -81,28 +79,20 @@ local restore: Fixture.Test = {
 		local players = Players:GetPlayers()
 		local waiting = #players
 		local failures: { string } = {}
-		local workers: { thread } = {}
-		-- A respawn that is still going when the test ends is cancelled here, so no worker outlives the run.
-		ctx.defer(function()
-			for _, worker in workers do
-				pcall(task.cancel, worker)
-			end
-		end)
+		-- A respawn still going after 10 s is not cancelled (the engine call would go on regardless): it is
+		-- counted by Fixture until it returns, and the next run is refused until then.
 		for _, player in players do
-			table.insert(
-				workers,
-				task.spawn(function()
-					xpcall(player.LoadCharacterAsync, function(err: any)
-						table.insert(failures, player.Name .. ": " .. tostring(err))
-					end, player)
-					waiting -= 1
-				end)
-			)
+			task.spawn(function()
+				local failure = Fixture.respawn(player)
+				if failure then
+					table.insert(failures, player.Name .. ": " .. failure)
+				end
+				waiting -= 1
+			end)
 		end
 		local finished = ctx.waitUntil(function()
 			return waiting == 0
 		end, 10)
-		respawnsUnsettled = not finished
 		ctx.check(
 			"respawned",
 			finished and #failures == 0,
@@ -392,18 +382,8 @@ function SelfTest.run(argument: any, invoke: Fixture.Invoke): string
 	if running then
 		return "SELFTEST refused: a run is already in progress"
 	end
-	if respawnsUnsettled then
-		local settled = true
-		for _, player in Players:GetPlayers() do
-			local character = player.Character
-			if character == nil or character:GetAttribute("CombatHealth") == nil then
-				settled = false
-			end
-		end
-		if not settled then
-			return "SELFTEST refused: the respawns at the end of the last run had not finished; wait until every player has a character, then run it again"
-		end
-		respawnsUnsettled = false
+	if Fixture.outstandingRespawns() > 0 then
+		return "SELFTEST refused: a respawn from an earlier run has not returned (the engine call hung or its test was cancelled); restart the test server"
 	end
 	local options, problem = readOptions(argument)
 	if not options then

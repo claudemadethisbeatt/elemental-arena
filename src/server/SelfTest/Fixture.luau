@@ -73,6 +73,25 @@ type Parked = { character: Model, root: BasePart, pivot: CFrame, anchored: boole
 
 local Fixture = {}
 
+-- Respawn calls that have not returned yet. A call whose thread was cancelled never returns, and the
+-- engine gives no signal when it is really done, so a run that finds one outstanding refuses to start.
+local outstanding = 0
+
+function Fixture.outstandingRespawns(): number
+	return outstanding
+end
+
+-- Respawn a player with the engine's asynchronous call; the error message if it raised, else nil.
+function Fixture.respawn(player: Player): string?
+	outstanding += 1
+	local failure: string? = nil
+	xpcall(player.LoadCharacterAsync, function(err: any)
+		failure = tostring(err)
+	end, player)
+	outstanding -= 1
+	return failure
+end
+
 local function rootOf(character: Model): BasePart
 	local root = character:FindFirstChild("HumanoidRootPart")
 	assert(root and root:IsA("BasePart"), "character has no HumanoidRootPart")
@@ -92,7 +111,8 @@ end
 
 local function fresh(player: Player, anchored: boolean): Model
 	local old = player.Character
-	player:LoadCharacterAsync()
+	local failure = Fixture.respawn(player)
+	assert(failure == nil, "respawn failed for " .. player.Name .. ": " .. tostring(failure))
 	local character: Model? = nil
 	waitUntil(function()
 		local candidate = player.Character
@@ -170,32 +190,52 @@ function Fixture.begin(
 	-- they respawn (a new character appears at the spawn, where a test may be measuring) or arrive late.
 	-- The new character is parked as soon as it has a root part, and the disturbance is recorded: the
 	-- first moments of that character were not isolated, so the test cannot be trusted.
+	local handled: { [Model]: boolean } = {}
+	local function handle(player: Player, character: Model)
+		if handled[character] then
+			return
+		end
+		handled[character] = true
+		if character:FindFirstChild("HumanoidRootPart") then
+			guarded("park " .. player.Name, function()
+				park(character)
+			end)
+			return
+		end
+		-- Still loading: park it the moment its root part exists. The wait is cancelled with the test.
+		local worker = task.spawn(function()
+			local root = character:WaitForChild("HumanoidRootPart", 5)
+			if root and not finished and player.Character == character then
+				guarded("park " .. player.Name, function()
+					park(character)
+				end)
+			end
+		end)
+		defer(function()
+			pcall(task.cancel, worker)
+		end)
+	end
+
 	local function watchBystander(player: Player)
 		local connection = player.CharacterAdded:Connect(function(character: Model)
 			table.insert(disturbed, player.Name .. " got a new character during the test")
-			task.spawn(function()
-				local root = character:WaitForChild("HumanoidRootPart", 5)
-				if root and not finished and character.Parent then
-					guarded("park " .. player.Name, function()
-						park(character)
-					end)
-				end
-			end)
+			handle(player, character)
 		end)
 		defer(function()
 			connection:Disconnect()
 		end)
+		local existing = player.Character
+		if existing then
+			if not existing:FindFirstChild("HumanoidRootPart") then
+				table.insert(disturbed, player.Name .. " was still loading at the start")
+			end
+			handle(player, existing)
+		end
 	end
 
 	for _, player in others do
 		guarded("watch " .. player.Name, function()
 			watchBystander(player)
-		end)
-		guarded("park " .. player.Name, function()
-			local character = player.Character
-			if character then
-				park(character)
-			end
 		end)
 	end
 	guarded("arrivals", function()
@@ -306,6 +346,10 @@ function Fixture.begin(
 			xpcall(function()
 				if entry.character.Parent then
 					entry.character:PivotTo(entry.pivot)
+				end
+			end, note)
+			xpcall(function()
+				if entry.root.Parent then
 					entry.root.Anchored = entry.anchored
 				end
 			end, note)
@@ -322,16 +366,27 @@ function Fixture.begin(
 			end, note)
 		end
 
+		-- What the test measured cannot be trusted if a participant left unasked, a bystander was in the
+		-- arena, or isolation could not be set up: none of its checks is then a pass.
 		local gone = #departed > 0
+		local reason: string? = nil
+		if gone then
+			reason = "a player of this test left without being asked to ("
+				.. table.concat(departed, ", ")
+				.. ")"
+		elseif #disturbed > 0 then
+			reason = "a player outside this test appeared in the arena ("
+				.. table.concat(disturbed, ", ")
+				.. ")"
+		elseif #setupErrors > 0 then
+			reason = "setup failed (" .. table.concat(setupErrors, " | ") .. ")"
+		end
 		for _, entry in pending do
 			local status: Report.Status = entry.status
 			local detail = entry.detail
-			if gone then
+			if reason then
 				status = "inconclusive"
-				detail = "a player of this test left without being asked to ("
-					.. table.concat(departed, ", ")
-					.. "), so this cannot be trusted: "
-					.. detail
+				detail = reason .. ", so this cannot be trusted: " .. detail
 			end
 			report.record(test.id .. "." .. entry.sub, status, detail)
 		end
@@ -346,9 +401,9 @@ function Fixture.begin(
 			report.record(
 				test.id .. ".isolation",
 				"inconclusive",
-				"a player who is not part of this test appeared in the arena: "
+				"a player who is not part of this test appeared or respawned: "
 					.. table.concat(disturbed, ", ")
-					.. "; they were parked, but not before they existed at the spawn"
+					.. "; they may not have been isolated from the first moment"
 			)
 		end
 		if #setupErrors > 0 then

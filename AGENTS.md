@@ -11,7 +11,8 @@ something matters, it must be written in this repository.
 elemental interaction: abilities of different elements react with each other (Fire + Water = Steam).
 
 - Repository: <https://github.com/claudemadethisbeatt/elemental-arena> (public). Default branch: `main`.
-- Current phase: **0, Foundation**. Next: **1, Playable vertical slice**. See
+- Current phase: **1, Playable vertical slice** (authorized by Developer 1 on 2026-12-19). Phase 0 is
+  closed with documented exceptions (TASKS, "Phase 0 closure"). See
   [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md). Current tasks: [docs/TASKS.md](docs/TASKS.md).
 - Do not start work from a later phase than the current one without human approval.
 - Project Convergence (`anime-action-rpg`) is a separate, shelved project. Never modify its
@@ -138,8 +139,10 @@ Everything else in the place (Workspace, Lighting, StarterGui, ServerStorage, So
 
 - `main` holds reviewed code only. **Never push to `main`, never force-push, never rewrite shared
   history, never merge your own pull request.**
-- Branches: `go/<feature>` for Developer 1. Developer 2's prefix is not confirmed yet (TASKS T0.7);
-  until then use `dev2/<feature>`.
+- Branches: `go/<feature>` for Developer 1, `dev2/<feature>` for Developer 2 (DECISIONS D-016).
+- GitHub enforces on `main`: changes arrive by pull request and the `check` CI job must pass, for
+  administrators too (DECISIONS D-017). No reviewer approval is required by GitHub; the review rules
+  below still apply.
 - One task per branch. Small commits with clear messages saying why.
 - Before editing a file another developer owns (TASKS "Ownership"), coordinate in the task or PR.
   Shared interfaces (`src/shared/Net/Contract.luau`, `src/shared/CombatState.luau`, `Config` schemas)
@@ -209,6 +212,8 @@ Keep it short and current. When you change behavior, update the doc that describ
 | Visual direction | [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md) |
 | Phases and exit criteria | [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) |
 | Manual Studio checks | [docs/STUDIO_TEST_PLAN.md](docs/STUDIO_TEST_PLAN.md) |
-| Developer 2 onboarding | [docs/GEMINI_HANDOFF.md](docs/GEMINI_HANDOFF.md) |
+| Developer 2 entry point and orientation | [GEMINI.md](GEMINI.md), [docs/GEMINI_HANDOFF.md](docs/GEMINI_HANDOFF.md) |
+| Developer 2 setup, work packages, workflow, contracts | [docs/DEVELOPER2_ONBOARDING.md](docs/DEVELOPER2_ONBOARDING.md), [docs/DEVELOPER2_TASKS.md](docs/DEVELOPER2_TASKS.md), [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md), [docs/INTEGRATION_CONTRACTS.md](docs/INTEGRATION_CONTRACTS.md) |
+| Paste-ready Gemini session prompt | [docs/prompts/GEMINI_START_HERE.md](docs/prompts/GEMINI_START_HERE.md) |
 
 Never present an agent proposal as a confirmed human decision. Label status explicitly.

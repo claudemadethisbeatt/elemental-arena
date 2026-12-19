@@ -46,8 +46,7 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 
 - Decision: `main` is reviewed code only; feature branches (`go/<feature>` for Developer 1); pull
   requests merged by a human; no force-push or history rewrite.
-- Consequence: Developer 2's prefix is D-016. Branch protection is decided (D-017) but not configured;
-  enabling it needs a human.
+- Consequence: Developer 2's prefix is D-016. Branch protection is applied (D-017).
 - Status: **Confirmed** (Phase 0 brief).
 
 ### D-006 Combat state model
@@ -132,10 +131,11 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 
 - Decision: protect `main` by requiring a pull request and a passing `check` status before merge.
   No required approving review, because this is a two-person team and nobody can approve their own PR.
-- Not decided: blocking force-push and deletion of `main` (recommended, since AGENTS.md already forbids
-  force-push), whether administrators are exempt, and whether branches must be up to date before merge.
-- Status: **Confirmed by Developer 1** (2026-12-19). **Not applied.** Changing repository settings
-  needs a human or an explicit instruction; agents do not do it on their own (AGENTS.md).
+- Applied by an agent on Developer 1's explicit instruction, 2026-12-19: required status check `check`
+  (branches need not be up to date), pull request required with 0 approving reviews, force-push and
+  deletion blocked, administrators included (the agent chose this so nobody pushes to `main` by accident;
+  an admin can relax it in repository settings if CI ever blocks a needed merge).
+- Status: **Confirmed by Developer 1** (2026-12-19) and **applied**.
 
 ### D-018 Early arena blockout (Q-08, WP-A only)
 

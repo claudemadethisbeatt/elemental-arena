@@ -27,7 +27,7 @@ human developer. Assignments are provisional until both developers confirm them 
 | T0.5 | Two-player local server test S4 | H | T0.4 | S4 result reported | done 2026-12-18 (developer-reported, see Studio verification log) | — |
 | T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | todo. Not verified on Developer 2's machine. Their branch `dev2/steam-design` passes `lune run check` (30 tests) and `lune run build` in an isolated copy on Developer 1's machine (2026-12-19); that says nothing about their own toolchain, and no CI ran on it (no PR) | — |
 | T0.7 | Confirm Developer 2's branch prefix and preferred responsibilities (Q-05, Q-06) | H | — | Prefix recorded in AGENTS.md; ownership table updated | doing: Q-05 decided (D-016); Q-06 proposed by Developer 1, awaiting Developer 2 (DECISIONS Q-06); ownership table not updated yet | — |
-| T0.8 | Decide whether to enable branch protection on `main` (Q-07) | H | — | Decision recorded in DECISIONS.md | decided 2026-12-19 (D-017); not applied, a human must enable it or tell an agent to | — |
+| T0.8 | Decide whether to enable branch protection on `main` (Q-07) | H | — | Decision recorded in DECISIONS.md | done 2026-12-19 (D-017 applied: PR and passing `check` required, 0 reviewers, admins included) | — |
 | T0.9 | Human sign-off of Phase 0 | H | T0.1-T0.6 | Recorded here with date | done 2026-12-19 on Developer 1's instruction at merge, with exceptions listed in Phase 0 closure | — |
 
 ## Studio verification log
@@ -68,7 +68,6 @@ passing on every commit of the PR, the Codex review (4 rounds, approve), and the
 **Closed with these exceptions, carried into Phase 1** (nothing here blocks T1.1 to T1.5):
 - **T0.6 not verified.** Developer 2 has not reported running `rokit install` and `lune run check` on their machine.
 - **T0.7 half done.** Q-05 is decided (D-016). Q-06 is a proposal until Developer 2 agrees; then update the ownership table.
-- **T0.8 not applied.** Branch protection is decided (D-017) but the setting is off. A human must enable it or tell an agent to.
 - Studio check S1 was reported in aggregate, not item by item. S5 waits for the arena blockout.
 - Keep a private note of the experience and place IDs; do not put them in the repo until code needs them.
 
@@ -109,11 +108,12 @@ awaiting human approval (Q-08).
 
 ### Phase 1 planning (proposal for Developer 1 to approve, 2026-12-19)
 
-Phase 1 has not started. "Current phase" in `AGENTS.md` and `README.md` still says Phase 0, and an agent
-changes it only after Developer 1 says Phase 1 may start.
+Developer 1 authorized Phase 1 on 2026-12-19; `AGENTS.md` and `README.md` now say so. Developer 1 also
+decided that T1.1 to T1.5 do not wait for the Steam design: unresolved design decisions stay isolated
+in `Config` data and are not built into those systems.
 
 **Start gate**
-1. Developer 1 says Phase 1 may start.
+1. Done: Developer 1 said Phase 1 may start (2026-12-19).
 2. Q-01 is decided and T1.0 is Confirmed by both developers. It blocks T1.6 and T1.7 only, not T1.1 to T1.5 (see the T1.0 review notes).
 3. Q-02 (match structure) and Q-03 (element selection) are decided before T1.6, T1.8 and T1.10. They do not block T1.1 to T1.5.
 

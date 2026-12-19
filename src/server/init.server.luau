@@ -11,6 +11,8 @@ Combat.start()
 
 Actions.register("LightAttack", Combat.lightAttack)
 Actions.register("Dash", Combat.dash)
+Actions.register("BlockStart", Combat.blockStart)
+Actions.register("BlockEnd", Combat.blockEnd)
 Actions.start()
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S2): proves the server booted without errors.

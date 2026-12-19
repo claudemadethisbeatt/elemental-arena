@@ -2,7 +2,7 @@
 
 Agents cannot run Roblox Studio. Every check here is run by a human, who reports the result (pass,
 fail, notes) in the task or pull request. Results of runs are kept in the "Studio verification log" in
-[TASKS.md](TASKS.md). **S7, S8, S9 and S10 have not been run yet.**
+[TASKS.md](TASKS.md). **S7, S8, S9, S10 and S11 have not been run yet.**
 
 | Kind | Who | Examples |
 |---|---|---|
@@ -1010,6 +1010,276 @@ the end; a dash through a wall; rubber-banding at every dash.
 exploiting client (the sweep and the end check are server-side; a general anti-exploit review is later work),
 and the dash under real network latency (a Studio local server has none: test it from a published place with
 a second device before calling the feel final). Animation, camera and sound: none exist yet.
+
+## S11. Blocking (T1.5)
+
+Branch `go/blocking` (stacked on `go/directional-dash`, `go/light-combo`, `go/input-system`, `go/combat-core`:
+a failure that looks like a request, fighter, combo or dash problem is an S7 to S10 question). The block is a
+held guard: `F` raises it and letting go lowers it, for at most 5 s, with a 0.6 s cooldown counted from the
+press. A hit from inside the front 160 degrees (80 either side of the way the defender faces) does a quarter of
+its damage and none of its stun; a hit from outside does full damage and stun, and a stun breaks the guard.
+The numbers are the Temporary values in `Config/Block`.
+`ServerStorage.CombatDebug` has two new commands: `block` (raise) and `unblock` (lower), each returning whether
+it did anything. S11-1 needs one player; S11-2 and S11-3 need two (Test > Clients and Servers: 2 Players).
+All scripts run in the **Server** context and respawn the players they use. Do not touch a character while a
+script runs.
+
+**S11-1. The block's own rules (one player, about 22 s).**
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a = game.Players:GetPlayers()[1]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	return player.Character
+end
+local ca = fresh(a)
+task.wait(2)
+local failures = 0
+local function check(label, got, expected)
+	local ok = got == expected
+	if not ok then
+		failures += 1
+	end
+	print(string.format("%-50s expected %-9s got %-9s %s", label, tostring(expected), tostring(got), ok and "ok" or "FAIL"))
+end
+local function state()
+	return ca:GetAttribute("CombatState")
+end
+
+check("block from Idle", hook:Invoke("block", a.Name), true)
+task.wait(0.1)
+check("state while held", state(), "Blocking")
+check("a second block while held", hook:Invoke("block", a.Name), false)
+check("light attack while blocking", hook:Invoke("light", a.Name), false)
+check("dash while blocking", hook:Invoke("dash", a.Name), false)
+check("release", hook:Invoke("unblock", a.Name), true)
+check("state after release", state(), "Idle")
+check("a second release", hook:Invoke("unblock", a.Name), false)
+task.wait(0.3)
+check("block again 0.4 s after the first press (cooldown)", hook:Invoke("block", a.Name), false)
+task.wait(0.5)
+check("block again 0.9 s after the first press", hook:Invoke("block", a.Name), true)
+hook:Invoke("unblock", a.Name)
+
+task.wait(0.7)
+print("-- the longest hold (5 s)")
+check("raise", hook:Invoke("block", a.Name), true)
+task.wait(4.5)
+check("still held at 4.5 s", state(), "Blocking")
+task.wait(1)
+check("ended by itself at 5.5 s", state(), "Idle")
+check("a release that arrives afterwards", hook:Invoke("unblock", a.Name), false)
+
+print("-- what refuses a block")
+task.wait(0.7)
+check("light attack (starts)", hook:Invoke("light", a.Name), true)
+task.wait(0.1)
+check("block while attacking", hook:Invoke("block", a.Name), false)
+task.wait(0.3)
+check("state is the attack's recovery", state(), "Recovering")
+check("block while recovering", hook:Invoke("block", a.Name), false)
+task.wait(0.5)
+check("block when Idle again", hook:Invoke("block", a.Name), true)
+print("stun", hook:Invoke("stun", a.Name, 0.5))
+task.wait(0.05)
+check("a stun breaks the guard", state(), "Stunned")
+check("a release after a guard break", hook:Invoke("unblock", a.Name), false)
+check("block while stunned", hook:Invoke("block", a.Name), false)
+task.wait(0.7)
+check("block after the stun", hook:Invoke("block", a.Name), true)
+print("damage", hook:Invoke("damage", a.Name, 500))
+task.wait(0.2)
+check("state after death", state(), "Dead")
+check("a release when dead", hook:Invoke("unblock", a.Name), false)
+check("block when dead", hook:Invoke("block", a.Name), false)
+print("S11-1 finished with " .. failures .. " failures; check Output for red text")
+```
+
+Expected: every line `ok` and `0 failures`. (The two lines on the first press's cooldown sit 0.2 s from the
+0.6 s edge; if only one of them fails, run the script again and report both runs.)
+
+Failure: any `FAIL`; red text; a block that stays up past 5 s; any action starting while the block is held.
+
+**S11-2. Which hits it stops (two players, about 16 s).**
+
+Both characters are anchored: player 2 stands 4 studs in front of player 1 and is turned by the given number
+of degrees away from facing player 1. Player 2 raises a block, player 1 sends one attack (stage 1, 6
+damage).
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	player.Character.HumanoidRootPart.Anchored = true
+	return player.Character
+end
+local ca, cb = fresh(a), fresh(b)
+task.wait(1)
+local cases = {
+	{ "facing the attacker", 0, true, 1.5 },
+	{ "turned 70 degrees", 70, true, 1.5 },
+	{ "turned 79 degrees", 79, true, 1.5 },
+	{ "turned 85 degrees", 85, true, 6 },
+	{ "turned 90 degrees (the side)", 90, true, 6 },
+	{ "turned 180 degrees (the back)", 180, true, 6 },
+	{ "facing the attacker, not blocking", 0, false, 6 },
+}
+local failures = 0
+for _, case in cases do
+	cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4) * CFrame.Angles(0, math.pi + math.rad(case[2]), 0))
+	task.wait(0.3)
+	local raised = if case[3] then hook:Invoke("block", b.Name) else true
+	local before = cb:GetAttribute("CombatHealth")
+	local taken = hook:Invoke("light", a.Name)
+	task.wait(0.6)
+	local lost = before - cb:GetAttribute("CombatHealth")
+	local ok = raised == true and taken == true and lost == case[4]
+	if not ok then
+		failures += 1
+	end
+	print(string.format("%-36s raised %-5s taken %-5s lost %-4s expected %-4s %s", case[1], tostring(raised), tostring(taken), tostring(lost), tostring(case[4]), ok and "ok" or "FAIL"))
+	hook:Invoke("unblock", b.Name)
+	task.wait(0.9)
+end
+ca.HumanoidRootPart.Anchored = false
+cb.HumanoidRootPart.Anchored = false
+print("S11-2 finished with " .. failures .. " failures; check Output for red text")
+```
+
+Expected: seven `ok` lines: lost 1.5, 1.5, 1.5, 6, 6, 6, 6, with `raised true` and `taken true` on every one.
+The edge itself (80 degrees) is not tried: it is a floating-point boundary, tested in Lune.
+
+Failure: any `FAIL`; red text. A `raised false` or `taken false` makes that line meaningless (report it). A
+turn of 79 degrees that takes full damage, or 85 that is blocked, is a real finding: report the line.
+
+**S11-3. A full combo against a block, and a guard break (two players, about 22 s).**
+
+Player 1 lands the whole four-hit combo on player 2. First player 2 blocks while facing player 1, then
+player 2 blocks with their back turned. The script sends each request as soon as the server will take it.
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	player.Character.HumanoidRootPart.Anchored = true
+	return player.Character
+end
+local function run(label, turn)
+	local ca, cb = fresh(a), fresh(b)
+	task.wait(1)
+	cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4) * CFrame.Angles(0, math.pi + math.rad(turn), 0))
+	task.wait(0.3)
+	print(label, "raised", hook:Invoke("block", b.Name))
+	local accepted, start = 0, os.clock()
+	while accepted < 4 and os.clock() - start < 4 do
+		if hook:Invoke("light", a.Name) == true then
+			accepted += 1
+		end
+		task.wait(0.03)
+	end
+	local sawStunned = false
+	local pollStart = os.clock()
+	while os.clock() - pollStart < 2 do
+		if cb:GetAttribute("CombatState") == "Stunned" then
+			sawStunned = true
+		end
+		task.wait(0.05)
+	end
+	print(string.format("%s: %d requests accepted, B health %s, B state %s, B was stunned: %s", label, accepted, tostring(cb:GetAttribute("CombatHealth")), tostring(cb:GetAttribute("CombatState")), tostring(sawStunned)))
+	ca.HumanoidRootPart.Anchored = false
+	cb.HumanoidRootPart.Anchored = false
+end
+run("blocked, facing the attacker", 0)
+run("not blocked, back turned", 180)
+print("S11-3 finished; check Output for red text")
+```
+
+Expected: the first line `4 requests accepted, B health 92.75, B state Blocking, B was stunned: false` (1.5, 1.5,
+1.75 and 2.5 damage, and the finisher's 0.5 s stun ignored). The second `4 requests accepted, B health 71,
+B state Idle, B was stunned: true` (6, 6, 7 and 10 damage; the finisher stuns, which breaks the guard).
+
+Failure: red text; fewer than 4 requests accepted (report it: the combo timing is S9's); health values that
+differ; a blocked finisher that stuns; an unblocked one that does not.
+
+**S11-4. Lifecycle (one player, about 12 s).**
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a = game.Players:GetPlayers()[1]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	return player.Character
+end
+local ca = fresh(a)
+task.wait(2)
+print("block", hook:Invoke("block", a.Name))
+task.wait(0.2)
+print("state", ca:GetAttribute("CombatState"), "(expect Blocking)")
+local cb = fresh(a)
+task.wait(0.5)
+print("new life, state", cb:GetAttribute("CombatState"), "(expect Idle)")
+print("block at once on the new life", hook:Invoke("block", a.Name), "(expect true: nothing survives a respawn)")
+task.wait(0.2)
+print("state", cb:GetAttribute("CombatState"), "(expect Blocking)")
+print("damage", hook:Invoke("damage", a.Name, 500))
+task.wait(0.3)
+print("state when dead", cb:GetAttribute("CombatState"), "(expect Dead)")
+print("S11-4 finished; check Output for red text")
+```
+
+Expected: the values in each line's parentheses, no red text. Then press Stop and run again with a second
+player who leaves (Test > Clients and Servers, close the second window) while holding a block: no red text in
+the server Output.
+
+**S11-5. Real input (Play, 2 players: two client windows).**
+
+1. Press **Play**; in each window click once to focus it.
+2. Window 1: hold **F**. In the server's Explorer (Server context), `Workspace > <player 1> > Attributes`:
+   `CombatState` is `Blocking` while held and `Idle` when you let go.
+3. Window 1: hold **F** and, while holding it, alt-tab to another program. The block should lower at once
+   (the client sends a release when the window loses focus). If it lasts until 5 s instead, report it.
+4. Window 2: stand in front of player 1 facing them and click to attack three times (about one per second);
+   window 1 holds **F** and faces window 2's character. Player 1 takes 1.5, 1.5, 1.75. Then window 1 turns away
+   (still holding **F**) and window 2 attacks again: full damage (6, 6, 7).
+5. Mash **F** (about 8 presses a second for 3 s). Expected: it raises at most once per 0.6 s and never gets
+   stuck up; the server Output stays free of red text. In the `ActionRequest` remote's attributes, `Executed`
+   and `Refused` account for the presses and releases together, `Throttled` stays at 0 or small.
+6. Report how it feels: the arc too wide or narrow (you cannot see it: report what blocks and what does not),
+   a release that lags, any block that stays up.
+
+Failure: a block that stays up past 5 s or after letting go; damage that does not match the facing; red text.
+
+**S11-6. Not observable in Studio.** Animation, sound and hit feedback (none exist yet); behavior under real
+network latency (a local server has none, so the effect of a press that reaches the server late is only
+reasoned about: it blocks from the moment the server accepts it); a client that spoofs its facing (its
+orientation is its own to control; limiting turn rate is later work).
 
 ## Performance procedures (P1-P3)
 

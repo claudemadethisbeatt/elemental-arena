@@ -33,6 +33,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local BlockConfig = require(ReplicatedStorage.Shared.Config.Block)
+local BlockRules = require(ReplicatedStorage.Shared.Block)
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
 local Contract = require(ReplicatedStorage.Shared.Net.Contract)
 local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
@@ -212,7 +214,21 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	for _, id in ids do
 		local victim = byId[id]
 		if victim then
-			hurt(victim, stage.damage, stage.stunSeconds, event.at)
+			local damage, stun = stage.damage, stage.stunSeconds
+			local victimRoot = rootOf(victim)
+			if
+				victimRoot
+				and BlockRules.blocks(
+					victim.slot.fighter.state,
+					toVec(victimRoot.Position),
+					toVec(victimRoot.CFrame.LookVector),
+					toVec(origin),
+					BlockConfig
+				)
+			then
+				damage, stun = BlockRules.mitigate(BlockConfig, damage, stun)
+			end
+			hurt(victim, damage, stun, event.at)
 		end
 	end
 end
@@ -387,6 +403,37 @@ function Combat.lightAttack(player: Player): boolean
 	return outcome ~= "refused"
 end
 
+-- A BlockStart request: raise the block if the fighter may (alive, Idle, off cooldown). Raising it ends
+-- the combo, like a dash. Returns whether it was raised.
+function Combat.blockStart(player: Player): boolean
+	local entry = entries[player]
+	if not entry then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local raised = Fighter.start(entry.slot.fighter, BlockRules.spec(BlockConfig), now)
+	if raised then
+		LightCombo.interrupt(entry.slot.combo)
+	end
+	settle()
+	return raised
+end
+
+-- A BlockEnd request: lower the block. Returns whether there was one to lower: a release that arrives
+-- late, twice or after a stun is refused and changes nothing.
+function Combat.blockEnd(player: Player): boolean
+	local entry = entries[player]
+	if not entry then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local lowered = Fighter.release(entry.slot.fighter, now)
+	settle()
+	return lowered
+end
+
 -- A Dash request: the Fighter decides whether it may start (alive, Idle, off cooldown), the sweep decides
 -- how far it may go, and Movement drives it. `payload` carries the aim, a hint: it is normalized here and
 -- nothing in it can lengthen the dash. A dash that a wall leaves too short is refused with nothing
@@ -426,6 +473,7 @@ function Combat.start()
 	started = true
 	LightCombo.check(LightComboConfig)
 	DashRules.check(DashConfig)
+	BlockRules.check(BlockConfig)
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	for _, player in Players:GetPlayers() do
@@ -449,6 +497,10 @@ function Combat.start()
 				return Combat.lightAttack(player)
 			elseif command == "stun" then
 				return Combat.stun(player, argument)
+			elseif command == "block" then
+				return Combat.blockStart(player)
+			elseif command == "unblock" then
+				return Combat.blockEnd(player)
 			elseif command == "dash" then
 				-- argument: nil (dash the way the character faces) or { dx = number, dz = number }
 				local aim = if type(argument) == "table" then argument else {}

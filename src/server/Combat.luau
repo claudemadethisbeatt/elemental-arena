@@ -396,11 +396,11 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 	if not entry then
 		return false
 	end
-	sync()
+	local now = os.clock()
+	sync(now)
 	local dashed = false
 	local fighter = entry.slot.fighter
 	local spec = DashRules.spec(DashConfig)
-	local now = os.clock()
 	local root = rootOf(entry)
 	if root and Fighter.canStart(fighter, spec, now) then
 		local origin, look = root.Position, root.CFrame.LookVector

@@ -2,7 +2,7 @@
 
 Agents cannot run Roblox Studio. Every check here is run by a human, who reports the result (pass,
 fail, notes) in the task or pull request. Results of runs are kept in the "Studio verification log" in
-[TASKS.md](TASKS.md). **S7, S8 and S9 have not been run yet.**
+[TASKS.md](TASKS.md). **S7, S8, S9 and S10 have not been run yet.**
 
 | Kind | Who | Examples |
 |---|---|---|
@@ -78,16 +78,16 @@ A production experience is created later (before Phase 10), never by an agent.
 2. Paste into the Command Bar and run:
    ```lua
    local r = game.ReplicatedStorage.Remotes.ActionRequest
-   r:FireServer({ action = "Dash", seq = 1 })          -- valid
+   r:FireServer({ action = "Ability", seq = 1 })          -- valid
    r:FireServer({ action = "DealDamage", seq = 2 })    -- unknown action
-   r:FireServer("Dash")                               -- not a table
-   r:FireServer({ action = "Dash", seq = 0 / 0 })      -- NaN
-   r:FireServer(setmetatable({ action = "Dash", seq = 3 }, {}))  -- metatable is stripped in transit
+   r:FireServer("Ability")                               -- not a table
+   r:FireServer({ action = "Ability", seq = 0 / 0 })      -- NaN
+   r:FireServer(setmetatable({ action = "Ability", seq = 3 }, {}))  -- metatable is stripped in transit
    ```
 3. Switch **Current: Server**. Select `ReplicatedStorage.Remotes.ActionRequest`, Properties >
    Attributes. Expected: `Invalid = 3`, `Unhandled = 2` (valid requests, but Phase 0 has no handler),
    no `Accepted`, no `Throttled`, no errors in Output.
-4. Back on the client, run `for i = 1, 50 do game.ReplicatedStorage.Remotes.ActionRequest:FireServer({ action = "Dash", seq = 10 + i }) end`.
+4. Back on the client, run `for i = 1, 50 do game.ReplicatedStorage.Remotes.ActionRequest:FireServer({ action = "Ability", seq = 10 + i }) end`.
    Expected on the server: `Throttled` rises by roughly 40 (the burst is 10) and `Unhandled` by
    roughly 10.
 5. Not observable yet: bucket cleanup on leave (code review only).
@@ -296,7 +296,7 @@ and S8-4; S8-3 continues the session of S8-2 without restarting. Paste each scri
    print("1 first     ", counts())
    r:FireServer({ action = "LightAttack", seq = 1000 }) -- duplicate
    r:FireServer({ action = "LightAttack", seq = 999 }) -- stale
-   r:FireServer({ action = "Dash", seq = 1001 }) -- a new number; no Dash executor until T1.4
+   r:FireServer({ action = "Ability", seq = 1001 }) -- a new number; no Ability executor in Phase 1
    task.wait(1)
    print("2 dup+stale ", counts())
    r:FireServer({ action = "LightAttack", seq = 1002 }) -- starts
@@ -338,7 +338,7 @@ The server now remembers 1003. Your real client counter is still at 1, as if the
    `Invalid = 3`, `NoExecutor = 2`, no `Unhandled`, no `Throttled`, no `Stale`.
 2. Repeat S6 step 4 (the 50-request loop) once. Expected: `Throttled` about 40, `Accepted` about 12,
    `NoExecutor` about 12. No red text.
-3. Why: both are `Dash` requests, which have no executor until T1.4; every request is new to the
+3. Why: both are `Ability` requests, which have no executor in Phase 1; every request is new to the
    sequence gate because the numbers rise (1, 3, 11 to 60).
 
 **S8-5. Not observable in Studio.** Removal of the sequence state when a player leaves (code review:
@@ -683,6 +683,333 @@ Failure: any "expect" mismatch in a part that was not inconclusive; any red text
 **S9-5. Not observable in Studio.** That a timer is gone when a player leaves mid-swing (code review of
 `remove` in `Server/Combat`; S9-4 only shows there is no error and no hit). Client prediction and
 animation: none exist yet.
+
+## S10. Directional dash (T1.4)
+
+Branch `go/directional-dash` (stacked on `go/light-combo`, `go/input-system`, `go/combat-core`: a failure that
+looks like a request, fighter or combo problem is an S7, S8 or S9 question). This is the first test that
+depends on the engine's physics, so read the whole section before starting. S6 and S8 use `Ability` for their
+"valid but nothing implements it" requests on this branch, because `Dash` now has an executor.
+
+The numbers are the Temporary values in `Config/Dash`: 14 studs in 0.25 s (the last 0.08 s easing to a
+stop), 0.15 s recovery, 1.2 s cooldown from the start, at least 1.5 studs of room, stops 0.5 stud short of a
+wall. Distances below are the character's root position; allow 3 studs either way for engine and
+replication, and report the numbers you see rather than only pass or fail: they decide the tuning.
+Open, flat ground with 20 studs free on every side (an empty baseplate place is ideal). One player is enough
+except S10-4 part d. Scripts run in the **Server** context and are self-contained; each respawns player 1 first.
+`ServerStorage.CombatDebug` has the new command `dash` (argument: nil, or `{ dx = number, dz = number }`).
+The dash needs the character **unanchored**: do not touch it while a script runs.
+
+**S10-1. Directions and the dash itself.**
+
+Run (about 12 s):
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a = game.Players:GetPlayers()[1]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	return player.Character
+end
+local ca = fresh(a)
+task.wait(2)
+local root = ca.HumanoidRootPart
+local home = ca:GetPivot()
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+local cases = {
+	{ "aim -Z", { dx = 0, dz = -1 }, Vector3.new(0, 0, -1) },
+	{ "aim +X", { dx = 1, dz = 0 }, Vector3.new(1, 0, 0) },
+	{ "aim diagonal (0.6, 0.8), not unit", { dx = 0.3, dz = 0.4 }, Vector3.new(0.6, 0, 0.8) },
+	{ "aim too small: faces instead", { dx = 0.03, dz = 0.02 }, nil },
+	{ "no aim: faces", nil, nil },
+}
+for _, case in cases do
+	ca:PivotTo(home)
+	task.wait(0.6)
+	local start = root.Position
+	local expected = case[3] or flat(root.CFrame.LookVector).Unit
+	local started = hook:Invoke("dash", a.Name, case[2])
+	local t0 = os.clock()
+	local dashingFor, peak, published = 0, 0, nil
+	local last = t0
+	while os.clock() - t0 < 0.8 do
+		task.wait()
+		local now = os.clock()
+		if ca:GetAttribute("CombatState") == "Dashing" then
+			dashingFor += now - last
+			published = ca:GetAttribute("CombatDashDirection") or published
+		end
+		last = now
+		peak = math.max(peak, flat(root.AssemblyLinearVelocity).Magnitude)
+	end
+	local moved = flat(root.Position - start)
+	local along = moved:Dot(expected)
+	local sideways = (moved - expected * along).Magnitude
+	local ok = started == true and along > 11 and along < 17 and sideways < 2
+		and dashingFor > 0.15 and dashingFor < 0.4 and flat(root.AssemblyLinearVelocity).Magnitude < 5
+		and root:FindFirstChild("DashVelocity") == nil
+		and ca:GetAttribute("CombatDashDirection") == nil
+		and published ~= nil and (flat(published) - expected).Magnitude < 0.05
+	print(string.format("%-34s started=%s along=%.1f sideways=%.1f dashing=%.2fs peak=%.0f residual=%.1f %s", case[1], tostring(started), along, sideways, dashingFor, peak, flat(root.AssemblyLinearVelocity).Magnitude, ok and "ok" or "FAIL"))
+	task.wait(0.5)
+end
+print("S10-1 finished; check Output for red text")
+```
+
+Expected: five `ok` lines. `along` about 14 (between 11 and 17), `sideways` under 2, `dashing` about 0.25 s, `peak`
+about 67 (14 studs over 0.21 s; more than about 100 is a failure to report), `residual` near 0: nothing is
+left of the dash. The attribute `CombatDashDirection` is the unit direction while dashing and absent after.
+
+Failure: any `FAIL`; red text; a dash that goes 25 studs or more; a character that keeps sliding after the
+dash; a character that visibly rises or tilts. A `along` far below 11 means the Humanoid's own movement is
+fighting the bounded force: report the number (the force ramp in `Config/Dash` is the tuning for it).
+
+**S10-2. What refuses a dash.**
+
+Run (about 12 s):
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a = game.Players:GetPlayers()[1]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	return player.Character
+end
+local ca = fresh(a)
+task.wait(2)
+local home = ca:GetPivot()
+local function try(label, expected)
+	local got = hook:Invoke("dash", a.Name, { dx = 0, dz = -1 })
+	print(string.format("%-46s expected %-5s got %-5s %s", label, tostring(expected), tostring(got), got == expected and "ok" or "FAIL"))
+	ca:PivotTo(home)
+end
+local function light(label, expected)
+	local got = hook:Invoke("light", a.Name)
+	print(string.format("%-46s expected %-5s got %-5s %s", label, tostring(expected), tostring(got), got == expected and "ok" or "FAIL"))
+end
+try("first dash", true)
+task.wait(0.1)
+try("while dashing (+0.1 s)", false)
+light("light attack while dashing (+0.1 s)", false)
+task.wait(0.2)
+light("light attack as the dash recovers (+0.3 s)", true)
+task.wait(0.7)
+try("Idle again but cooling down (+1.0 s)", false)
+task.wait(0.4)
+try("after the cooldown (+1.4 s)", true)
+task.wait(1.5)
+light("light attack (starts)", true)
+try("while attacking", false)
+task.wait(0.3)
+try("while recovering from the attack", false)
+task.wait(1)
+hook:Invoke("stun", a.Name, 1)
+try("while stunned", false)
+task.wait(1.3)
+try("after the stun", true)
+task.wait(1.5)
+print("damage", hook:Invoke("damage", a.Name, 500))
+try("dead", false)
+print("S10-2 finished; check Output for red text")
+```
+
+Expected: every line `ok`: `true` for the first dash, the light attack as the dash recovers, the dash after the
+cooldown, the lone light attack, and the dash after the stun; `false` for all others. No red text. (The `+` times
+are the script's pace and its margins are 0.05 to 0.2 s: Studio timers are frame-sized, so if only a line
+that sits on such a margin is wrong, run the script again and report both runs.)
+
+Failure: any `FAIL`; red text. Specifically report a dash that starts while attacking or recovering from an
+attack (the transition table forbids it) and a second dash before 1.2 s.
+
+**S10-3. Walls.**
+
+Run (about 14 s). Each case puts a wall (an anchored 14 by 12 by 1 part) a given distance in front of the
+character, dashes toward it facing forward, and measures:
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a = game.Players:GetPlayers()[1]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	return player.Character
+end
+local ca = fresh(a)
+task.wait(2)
+local root = ca.HumanoidRootPart
+local home = ca:GetPivot()
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+local cases = {
+	{ "no wall in reach", 30, true, 11, 17 },
+	{ "wall 10 studs away", 10, true, 5, 9.5 },
+	{ "wall 5 studs away", 5, true, 1.2, 4.5 },
+	{ "wall 1.8 studs away (too close)", 1.8, false, 0, 0.5 },
+}
+for _, case in cases do
+	ca:PivotTo(home)
+	task.wait(0.6)
+	local start = root.Position
+	local forward = flat(root.CFrame.LookVector).Unit
+	local wall = Instance.new("Part")
+	wall.Anchored = true
+	wall.Size = Vector3.new(14, 12, 1)
+	wall.CFrame = CFrame.lookAt(start + forward * (case[2] + 0.5), start + forward * (case[2] + 1))
+	wall.Parent = workspace
+	local started = hook:Invoke("dash", a.Name)
+	task.wait(0.8)
+	local moved = flat(root.Position - start):Dot(forward)
+	local ok = started == case[3] and moved >= case[4] and moved <= case[5]
+	print(string.format("%-34s started=%s moved=%.1f (want %.1f to %.1f) %s", case[1], tostring(started), moved, case[4], case[5], ok and "ok" or "FAIL"))
+	if not case[3] then
+		-- A refused dash spends nothing: the other way is open and the cooldown never started.
+		local again = hook:Invoke("dash", a.Name, { dx = -forward.X, dz = -forward.Z })
+		print("  a dash the other way right after:", again, again and "ok" or "FAIL")
+		task.wait(0.8)
+	end
+	wall:Destroy()
+	task.wait(0.6)
+end
+print("S10-3 finished; check Output for red text")
+```
+
+Expected: four `ok` lines and `ok` for the dash the other way. The character ends **in front of** each wall,
+never in or through it, and the dash toward a close wall is shorter, not faster in the same time.
+
+Failure: any `FAIL`; the character inside or past a wall; a dash toward the 1.8 stud wall that moves anything;
+the follow-up dash refused. If `moved` is a stud or two outside its window on the short cases, report the
+number: the sweep box and the skin are Temporary.
+
+**S10-4. Interruptions, and other players.**
+
+Run (about 20 s). Part d needs two players (Test > Clients and Servers: 2 Players); with one, parts a to c run
+and part d prints `skipped`:
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local players = game.Players:GetPlayers()
+local a, b = players[1], players[2]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	return player.Character
+end
+local function flat(v)
+	return Vector3.new(v.X, 0, v.Z)
+end
+local function setup()
+	local c = fresh(a)
+	task.wait(2)
+	return c, c.HumanoidRootPart
+end
+
+print("-- a. stunned in the middle of the dash")
+local ca, root = setup()
+local start = root.Position
+print("dash", hook:Invoke("dash", a.Name, { dx = 0, dz = -1 }))
+task.wait(0.1)
+print("stun", hook:Invoke("stun", a.Name, 0.5))
+task.wait(0.8)
+local moved = flat(root.Position - start).Magnitude
+print(string.format("moved %.1f (expect between 4 and 12: it stopped early, easing out)", moved))
+print("residual speed", string.format("%.1f", flat(root.AssemblyLinearVelocity).Magnitude), "(expect under 5)")
+print("constraint gone", root:FindFirstChild("DashVelocity") == nil, "(expect true)")
+
+print("-- b. killed in the middle of the dash")
+ca, root = setup()
+print("dash", hook:Invoke("dash", a.Name, { dx = 0, dz = -1 }))
+task.wait(0.1)
+print("damage", hook:Invoke("damage", a.Name, 500))
+task.wait(0.6)
+print("constraint gone", root:FindFirstChild("DashVelocity") == nil, "(expect true)")
+
+print("-- c. the character is removed in the middle of the dash")
+ca, root = setup()
+print("dash", hook:Invoke("dash", a.Name, { dx = 0, dz = -1 }))
+task.wait(0.1)
+ca:Destroy()
+task.wait(1)
+print("no error in Output means the cleanup ran")
+
+print("-- d. another player stands in the way")
+if b then
+	local cb
+	ca, root = setup()
+	cb = fresh(b)
+	task.wait(1)
+	local forward = flat(root.CFrame.LookVector).Unit
+	cb:PivotTo(CFrame.new(root.Position + forward * 6))
+	task.wait(0.5)
+	local startA, startB = root.Position, cb.HumanoidRootPart.Position
+	print("dash", hook:Invoke("dash", a.Name))
+	task.wait(1)
+	print(string.format("A moved %.1f, B moved %.1f", flat(root.Position - startA).Magnitude, flat(cb.HumanoidRootPart.Position - startB).Magnitude))
+	print(string.format("B speed afterwards %.1f (expect under 5; B must not be launched)", flat(cb.HumanoidRootPart.AssemblyLinearVelocity).Magnitude))
+else
+	print("skipped: needs two players")
+end
+print("S10-4 finished; check Output for red text")
+```
+
+Expected: a, `dash true`, `stun true`, `moved` between 4 and 12, residual speed under 5, `constraint gone true`;
+b, `constraint gone true`; c, no red text; d, the dash is not refused and not shortened by the other
+player, and B is not launched (speed afterwards under 5, a displacement of B similar to A's is fine: they
+are pushed together). Part d only reports numbers: the two characters collide physically.
+
+Failure: red text; a constraint left behind (`false`); the character still sliding after a stun; B flying.
+
+**S10-5. Real input (Play, one player, a client window).**
+
+1. Press **Play**, click in the game window to focus it. Do not use the Command Bar.
+2. Stand still and press **Q** once. Expected: a quick burst of about 14 studs forward, the way the
+   character faces; it stops cleanly; you can walk right after.
+3. Hold **W** (and look to one side by moving the camera) and press **Q**. Expected: the dash goes the way
+   the character is moving, camera-relative, not necessarily forward.
+4. Hold **D** and **W** together and press **Q**: a diagonal dash.
+5. Press **Q** three times quickly. Expected: the first dashes, the others do nothing until 1.2 s after the
+   first. Then **Server** context: `ReplicatedStorage.Remotes.ActionRequest` > Attributes: `Executed` and
+   `Refused` add up to the presses (`Executed` 1 for the burst of three, `Refused` 2, if the other steps
+   were not run in this Play session).
+6. Walk up to a wall (a 2 stud gap) and press **Q** toward it: nothing happens; walk back 6 studs and press
+   **Q** toward it: a shorter dash that stops before the wall.
+7. Click to attack and press **Q** at once: the dash waits for the attack's end (it is refused while
+   attacking). It never launches, lifts or spins you.
+8. Report how it feels: too far, too short, too fast, any snap or rubber-banding at the end (the server may
+   be pulling you back if the check at the end fired: report that exactly), and any difference between a
+   run in Studio's local server and one with 2 players.
+
+Failure: a dash that goes much farther than 14 studs, flings the character, lifts it or leaves it moving after
+the end; a dash through a wall; rubber-banding at every dash.
+
+**S10-6. Not observable in Studio.** That a dash cannot be used to leave the map or cross a wall by an
+exploiting client (the sweep and the end check are server-side; a general anti-exploit review is later work),
+and the dash under real network latency (a Studio local server has none: test it from a published place with
+a second device before calling the feel final). Animation, camera and sound: none exist yet.
 
 ## Performance procedures (P1-P3)
 

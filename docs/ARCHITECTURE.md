@@ -53,6 +53,8 @@ Rules:
 | `Shared/Net/Sequence` | shared | Per-player sequence gate with a bounded lockout (T1.2) | `Sequence.spec` |
 | `Shared/InputMap`, `Shared/Config/Input` | shared | Physical input to semantic action to request; bindings as data (T1.2) | `InputMap.spec` |
 | `Shared/LightCombo`, `Shared/Config/LightCombo` | shared | One fighter's combo: which stage a request starts, the held request, when a hit lands; stage data (Temporary) | `LightCombo.spec` |
+| `Shared/Dash`, `Shared/Config/Dash` | shared | The dash's rules: its Fighter action, direction, plan (distance and speed from how far the way is clear), overshoot correction; numbers (Temporary) | `Dash.spec` |
+| `Server/Movement` | server | The Roblox half of the dash: the sweep for walls, one bounded `LinearVelocity`, stop on stun or death, the check at the end | Studio S10 |
 | `Shared/Hit` | shared | Who a melee wedge reaches: range, angle, height, nearest first | `Hit.spec` |
 | `Server/HitDebug` | server | Studio-only drawing of hit wedges; never read by combat | Studio S9 |
 | `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
@@ -126,9 +128,11 @@ finite components and magnitude. Strings are enums, never free text.
 **Reliability.** Gameplay requests use reliable `RemoteEvent`. `UnreliableRemoteEvent` is reserved for
 cosmetic, high-frequency server-to-client updates where a lost packet does not matter.
 
-**Declared now:** `ActionRequest { action: LightAttack | BlockStart | BlockEnd | Dash | Ability, seq }`,
-20/s, burst 10 (Temporary values). Phase 1 adds direction/aim fields and server-to-client remotes when the
-features that need them exist.
+**Declared now:** `ActionRequest { action: LightAttack | BlockStart | BlockEnd | Dash | Ability, seq,
+dx?, dz? }`, 20/s, burst 10 (Temporary values). `dx` and `dz` (each from -1 to 1, together, and only on a
+`Dash`) are the direction the player is moving in; the validator rejects them anywhere else, as NaN,
+infinite, out of range, or alone. Phase 1 adds server-to-client remotes when a feature that needs one
+exists; the dash needs none (it publishes the character attribute `CombatDashDirection`).
 
 ## 6. Combat state (built: rules and the fighter lifecycle; design: the actions)
 
@@ -242,6 +246,30 @@ Rules for the runtime (Phase 1):
 - **Debug.** `HitDebug` draws the wedge in Studio only when `workspace` has the attribute `ShowHitboxes`
   set; it creates short-lived, non-colliding parts and nothing reads them.
 
+**Built in T1.4 (`Shared/Dash`, `Shared/Config/Dash`, `Server/Movement`, `Server/Combat`).**
+
+- **Request.** `Dash` carries the direction of the player's movement input (camera-relative, so a world
+  direction) and nothing else: no distance, no time. The server normalizes it on the ground plane; with no
+  usable aim (standing still, a stick at rest, anything malformed) it dashes the way the character faces.
+- **Rules.** A dash is a Fighter action: `Dashing` for `durationSeconds`, then `Recovering`, on its own cooldown
+  that runs from the start. It starts only from `Idle`: not while attacking, recovering from an attack,
+  stunned, dead or already dashing (the transition table is unchanged: dash-cancels stay a Phase 2 decision).
+  A light attack may follow a dash as it recovers (the table lets `Recovering` go to `Attacking`) and is
+  stage 1: starting a dash ends the combo. Death, stun and a character leaving stop the movement.
+- **Distance.** Before it starts, the server sweeps a body-sized box ahead (other characters never block
+  it). A wall shortens the dash to stop `wallSkinStuds` short, at the same duration and so a lower speed; a
+  wall that leaves less than `minDistanceStuds` refuses the dash with no state change and no cooldown.
+- **Movement.** One `LinearVelocity` on the root, created by the server and simulated by the character's
+  owner (the engine's own collisions still apply). Force is bounded to `mass * speed / forceRampSeconds`,
+  horizontal only; constant speed, a linear ease to zero over `exitSeconds`, then the constraint is
+  destroyed. No impulse, no leftover momentum. If a stun interrupts, the same ease-out runs from where it is.
+- **Check.** At the end the server compares the character's position with its start and puts it back if it
+  is farther than the plan plus `overshootToleranceStuds`. -- shortcut: one check at the end, not along the
+  way; a general anti-exploit pass is later work.
+- **Presentation.** Nothing in the authoritative dash depends on it. While `Dashing`, the character attribute
+  `CombatDashDirection` (a unit Vector3) and the replicated `CombatState` tell a client what to show.
+  -- shortcut: no animation, camera or sound yet; those read these attributes when they exist.
+
 ## 7. Elements and kits (built: data; design: runtime)
 
 An element is data (`Config/Elements`): id, display name, identity, palette, kit (passive, 4 abilities,
@@ -277,9 +305,9 @@ Lessons from the previous project, recorded so they are not repeated (its code i
 driven by an unbounded force launched players across the map when it hit rigs or props, and kept
 momentum after an airborne hit.
 
-- **Dash:** bounded force (scaled by character mass), sweep ahead with a body-sized shape so walls stop
-  it short, other characters never block the sweep, an eased exit into walking speed, and the server
-  caps distance and duration.
+- **Dash (built in T1.4, section 6):** bounded force (scaled by character mass), sweep ahead with a
+  body-sized shape so walls stop it short, other characters never block the sweep, an eased exit, and the
+  server caps distance and duration.
 - **Knockback:** server applied, bounded speed and duration, never stacks beyond a cap.
 - **Props:** only designated props are physical. Decorative parts are anchored.
 - **Debris and cosmetic physics:** client-only, never affect gameplay, own collision group, lifetime

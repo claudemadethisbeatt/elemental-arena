@@ -111,6 +111,7 @@ awaiting human approval (Q-08).
 | T1.8 | Minimal HUD from replicated state | D1 or D2 | T1.1 | Criterion 9; readable without color | todo |
 | T1.9 | Arena blockout imported into the dev place (WP-A) | D2 | T0.3, T0.9 (or Q-08) | Spec in GEMINI_HANDOFF WP-A | todo |
 | T1.10 | Two-player playtest and findings | H | T1.3-T1.9 | Notes recorded; go/no-go for Phase 2 | todo |
+| T1.11 | Studio self-test harness: the server-side checks of S7-1, S9, S10 and S11 in one Studio command, reported by id | D1 | T1.5 | Studio-only, manual trigger, isolated and cleaned-up tests, destructive tests last; passed, failed, skipped and inconclusive reported separately (never counted as passes); manual scripts kept as the fallback; Codex review of the harness | PR open on `go/selftest` (stacked on `go/overnight-docs`); the harness is written and the Lune tests of its pure part pass, but it has not run in Studio yet |
 
 ### Phase 1 planning (proposal for Developer 1 to approve, 2026-12-19)
 

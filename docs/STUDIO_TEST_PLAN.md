@@ -2,7 +2,7 @@
 
 Agents cannot run Roblox Studio. Every check here is run by a human, who reports the result (pass,
 fail, notes) in the task or pull request. Results of runs are kept in the "Studio verification log" in
-[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`). **S8 conditionally passed on 2026-12-19** (developer-reported, `go/input-system` at `c8ddbb8`; S8-R1 to R5 and S4 reported completed without Output; see the verification log). S9 has not been run yet. S9 and S10 have not been run yet. S9 to S11 have not been run yet.
+[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`). **S8 conditionally passed on 2026-12-19** (developer-reported, `go/input-system` at `c8ddbb8`; S8-R1 to R5 and S4 reported completed without Output; see the verification log). S9 to S11 have not been run yet. The automated self-test (SA) has not been run yet.
 
 | Kind | Who | Examples |
 |---|---|---|
@@ -11,6 +11,70 @@ fail, notes) in the task or pull request. Results of runs are kept in the "Studi
 | Manual Studio | A human in Studio | S0-S3 |
 | Multiplayer | A human, Studio local server with 2+ clients | S4, Phase 1 tests |
 | Performance | A human, MicroProfiler / Developer Console | P1-P3 (Phase 8, sooner if something feels slow) |
+
+## SA. Automated self-test (Studio only, one command, about 8 minutes)
+
+`ServerStorage.CombatDebug` (Studio only) has the command `selftest`. It runs the server-side checks of S7-1,
+S9, S10 and S11 in one go, in a fixed order, and reports every check by id. It is **manual** (nothing runs it
+on its own; a live server never loads it) and **Studio only** (it refuses to run anywhere else). It changes
+only the characters of the players in the test server, temporary Parts in the Workspace and the hook itself;
+nothing is saved, published or sent. The scripts above stay valid as the fallback, and are the way to look
+closer at anything the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: written, not
+yet run in Studio (see the verification log).
+
+**Setup.** Rojo connected (S1) and a flat place with 20 studs free around the spawn (an empty baseplate is
+ideal; the dash checks measure distances). Test > Clients and Servers: **3 Players**, Start. Three players
+let the three destructive checks (a player leaving mid-swing, mid-dash, while blocking) all run; with two the
+last one is reported as skipped. Touch nothing in the client windows while it runs.
+
+**Run** in the **Server** context (Test tab, Current: button), pasting this one line:
+
+```lua
+game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true })
+```
+
+Options (all optional), as keys of the table: `only = { "S9", "S10-1" }` runs only the tests whose id starts
+with one of them (an id boundary counts: `S1` does not select `S10-1`, and `S10-4` does not select `S10-4d`);
+`destructive = true` also runs the three tests that kick a player, last; `verbose = true` prints every check.
+
+**Reading it.** Every line starts with `[selftest]`. A test line is `[ok]`, `[SKIP]`, `[INCONCLUSIVE]` or `[FAIL]`
+(its worst check), followed by indented lines for each check that was not a pass: its id (`S9-1.damage_sequence`)
+and the numbers it saw. The last line is the verdict:
+
+| Verdict | Meaning |
+|---|---|
+| `PASS` | Every check ran and passed. Only this counts as a pass. |
+| `FAIL` | At least one check failed: a project defect until shown otherwise. |
+| `INCOMPLETE` | Nothing failed, but some checks were skipped (too few players, destructive tests not requested) or inconclusive (a timing window was missed, the engine did not deliver an event, an error line that names no project script). **Skipped and inconclusive checks are never passes.** Re-run just those with `only`, or use the manual script. |
+
+Each test also records a `.log` check: any error line the engine logged while the test ran. One that names
+project code (`ServerScriptService.Server`, `ReplicatedStorage.Shared`) is a failure; one that names neither
+is inconclusive until a human classifies it as a project defect or a Roblox internal message, and the
+classification is written down (TASKS, Studio verification log). It is never silently ignored. Warnings are not errors.
+
+**What to send back:** the last line, and every `[selftest]` line that is not `[ok]`.
+
+| Self-test id | Replaces (still valid as the manual fallback) |
+|---|---|
+| `S7-1` | S7-1 step 2 (server lines: damage, death, respawn, an action's states and cooldown, no cooldown across lives, external deaths) |
+| `S9-1`, `S9-2`, `S9-3`, `S9-4` | S9-1 to S9-4 parts 1 to 5 |
+| `S9-4f` (destructive) | S9-4 part 6: the attacker leaves before the hit moment |
+| `S10-1`, `S10-2`, `S10-3`, `S10-3b`, `S10-4`, `S10-4d` | S10-1 to S10-4 |
+| `S10-4e` (destructive) | a player leaves in the middle of a dash (new) |
+| `S11-1`, `S11-2`, `S11-3`, `S11-4` | S11-1 to S11-4 |
+| `S11-4f` (destructive) | S11-4's second part: a player leaves while holding a block |
+
+**Not covered, still manual** (they need a real client or a person): S7-1 step 1 (what a client sees
+replicated), S7-2 (passed on `go/combat-core`; `S11-4f` covers leaving during the new block timer), S8-2 to S8-4
+and S8-R (the request pipeline needs client requests), S4 step 3 (movement replication), S10-5, S10-6 and
+S11-5 (real keys, a real dash in the air, a real `F` hold with two clients), and everything about how the game
+feels. The `S9-5`, `S10-7` and `S11-6` items remain code review.
+
+**Limits.** Studio timers are frame-sized, so a check that sits 0.05 to 0.2 s from a timing edge can flip;
+re-run it with `only` before judging it, and report both runs. The kick tests depend on the engine removing
+the player quickly (the plan's own limit: before the hit moment, 0.10 s): when it does not, they say
+inconclusive and carry the measured time. The self-test respawns players with `Player:LoadCharacterAsync`.
+Its own pure part (`Report`) is covered by Lune tests; the Studio part is checked by running it.
 
 ## S0. Create the development experience (once, T0.3)
 

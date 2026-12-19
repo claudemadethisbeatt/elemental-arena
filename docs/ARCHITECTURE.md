@@ -197,7 +197,10 @@ Rules for the runtime (Phase 1):
 - One `task.delay` for the whole server, armed for the soonest moment anything is due and re-armed after
   every change (built in T1.3, section 6). No per-frame loop.
 - Not built when T1.1 was written (built since: combos and one held request in T1.3, blocking in T1.5). In Studio only, `ServerStorage.CombatDebug` (a BindableFunction) lets a
-  human call `damage` and `act` from the server Command Bar (STUDIO_TEST_PLAN S7).
+  human call `damage` and `act` from the server Command Bar (STUDIO_TEST_PLAN S7). Its command `selftest`
+  runs the Studio-only harness in `src/server/SelfTest/` (STUDIO_TEST_PLAN SA): `Report` (pure, tested in Lune)
+  tallies passed, failed, skipped and inconclusive checks; `Fixture` gives each test an isolated, cleaned-up
+  Context; the `*Checks` modules hold the checks. The harness is required only when a human invokes it.
 
 **Built in T1.2 (`Shared/Net/Sequence`, `Shared/InputMap`, `Server/Actions`, `Client/Input`, `Client/Requests`).**
 

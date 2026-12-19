@@ -1,0 +1,538 @@
+--!strict
+--[[
+	Studio self-test checks of the directional dash (docs/STUDIO_TEST_PLAN.md S10-1 to S10-4). This is the part
+	that depends on the engine's physics: the character must be unanchored, on open flat ground with 20 studs
+	free on every side (an empty baseplate), and nothing may touch it while a test runs.
+
+	The numbers are the Temporary values of Shared/Config/Dash: 14 studs in 0.25 s (the last 0.08 s easing to a
+	stop), 0.15 s recovery, 1.2 s cooldown from the start, at least 1.5 studs of room, 0.5 stud short of a wall.
+	Distances allow 3 studs either way for the engine and replication, as the plan does; every check puts the
+	numbers it saw in its detail, because they decide the tuning.
+]]
+
+local RunService = game:GetService("RunService")
+
+local Fixture = require(script.Parent.Fixture)
+
+-- Temporary: how long a dashed character has to settle on the ground before a measurement.
+local SETTLE_SECONDS = 2
+
+local function flat(v: Vector3): Vector3
+	return Vector3.new(v.X, 0, v.Z)
+end
+
+local function dashDirectionAttribute(character: Model): Vector3?
+	local value = character:GetAttribute("CombatDashDirection")
+	return if typeof(value) == "Vector3" then value else nil
+end
+
+-- A fresh, settled, unanchored character of the player and where it stands, for a dash.
+local function standing(ctx: Fixture.Context, player: Player): (Model, BasePart, CFrame)
+	local character = ctx.fresh(player, false)
+	task.wait(SETTLE_SECONDS)
+	return character, ctx.root(character), character:GetPivot()
+end
+
+type DirectionCase = {
+	id: string,
+	label: string,
+	aim: { dx: number, dz: number }?,
+	-- The unit direction the dash must go: nil means the way the character faces.
+	expected: Vector3?,
+}
+
+type WallCase = {
+	id: string,
+	label: string,
+	distance: number,
+	starts: boolean,
+	least: number,
+	most: number,
+}
+
+local tests: { Fixture.Test } = {
+	{
+		id = "S10-1",
+		title = "Directions and the dash itself (one player)",
+		players = 1,
+		run = function(ctx: Fixture.Context)
+			local a = ctx.players[1]
+			local character, root, home = standing(ctx, a)
+			local cases: { DirectionCase } = {
+				{
+					id = "aim_neg_z",
+					label = "aim -Z",
+					aim = { dx = 0, dz = -1 },
+					expected = Vector3.new(0, 0, -1),
+				},
+				{
+					id = "aim_pos_x",
+					label = "aim +X",
+					aim = { dx = 1, dz = 0 },
+					expected = Vector3.new(1, 0, 0),
+				},
+				{
+					id = "aim_not_unit",
+					label = "aim diagonal (0.6, 0.8), not unit",
+					aim = { dx = 0.3, dz = 0.4 },
+					expected = Vector3.new(0.6, 0, 0.8),
+				},
+				{
+					id = "aim_too_small",
+					label = "aim too small: faces instead",
+					aim = { dx = 0.03, dz = 0.02 },
+				},
+				{ id = "no_aim", label = "no aim: faces" },
+			}
+			for _, case in cases do
+				character:PivotTo(home)
+				task.wait(0.6)
+				local start = root.Position
+				local expected = case.expected or flat(root.CFrame.LookVector).Unit
+				local started = ctx.invoke("dash", a.Name, case.aim)
+				local t0 = os.clock()
+				local dashingFor, peak, rise = 0, 0, 0
+				local published: Vector3? = nil
+				local last = t0
+				while os.clock() - t0 < 0.8 do
+					task.wait()
+					local now = os.clock()
+					if character:GetAttribute("CombatState") == "Dashing" then
+						dashingFor += now - last
+						published = dashDirectionAttribute(character) or published
+					end
+					last = now
+					peak = math.max(peak, flat(root.AssemblyLinearVelocity).Magnitude)
+					rise = math.max(rise, math.abs(root.Position.Y - start.Y))
+				end
+				local moved = flat(root.Position - start)
+				local along = moved:Dot(expected)
+				local sideways = (moved - expected * along).Magnitude
+				local residual = flat(root.AssemblyLinearVelocity).Magnitude
+				local ok = started == true
+					and along > 11
+					and along < 17
+					and sideways < 2
+					and dashingFor > 0.15
+					and dashingFor < 0.4
+					and residual < 5
+					and peak < 100
+					and rise < 1
+					and root:FindFirstChild("DashVelocity") == nil
+					and dashDirectionAttribute(character) == nil
+					and published ~= nil
+					and (flat(published) - expected).Magnitude < 0.05
+				ctx.check(
+					case.id,
+					ok,
+					string.format(
+						"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f (<5) constraint gone=%s published=%s",
+						case.label,
+						tostring(started),
+						along,
+						sideways,
+						dashingFor,
+						peak,
+						rise,
+						residual,
+						tostring(root:FindFirstChild("DashVelocity") == nil),
+						tostring(published)
+					)
+				)
+				task.wait(0.5)
+			end
+		end,
+	},
+	{
+		id = "S10-2",
+		title = "What refuses a dash (one player)",
+		players = 1,
+		run = function(ctx: Fixture.Context)
+			local a = ctx.players[1]
+			local character, _, home = standing(ctx, a)
+			-- The pauses are the plan's pace; its margins are 0.05 to 0.2 s, and Studio timers are frame-sized.
+			local count = 0
+			local function dash(label: string, expected: boolean)
+				count += 1
+				local got = ctx.invoke("dash", a.Name, { dx = 0, dz = -1 })
+				ctx.check(
+					string.format("%02d_dash", count),
+					got == expected,
+					string.format(
+						"%s: expected %s, got %s",
+						label,
+						tostring(expected),
+						tostring(got)
+					)
+				)
+				character:PivotTo(home)
+			end
+			local function light(label: string, expected: boolean)
+				count += 1
+				local got = ctx.invoke("light", a.Name)
+				ctx.check(
+					string.format("%02d_light", count),
+					got == expected,
+					string.format(
+						"%s: expected %s, got %s",
+						label,
+						tostring(expected),
+						tostring(got)
+					)
+				)
+			end
+			dash("first dash", true)
+			task.wait(0.1)
+			dash("while dashing (+0.1 s)", false)
+			light("light attack while dashing (+0.1 s)", false)
+			task.wait(0.2)
+			light("light attack as the dash recovers (+0.3 s)", true)
+			task.wait(0.7)
+			dash("Idle again but cooling down (+1.0 s)", false)
+			task.wait(0.4)
+			dash("after the cooldown (+1.4 s)", true)
+			task.wait(1.5)
+			light("light attack (starts)", true)
+			dash("while attacking", false)
+			task.wait(0.3)
+			dash("while recovering from the attack", false)
+			task.wait(1)
+			ctx.invoke("stun", a.Name, 1)
+			dash("while stunned", false)
+			task.wait(1.3)
+			dash("after the stun", true)
+			task.wait(1.5)
+			ctx.invoke("damage", a.Name, 500)
+			dash("dead", false)
+		end,
+	},
+	{
+		id = "S10-3",
+		title = "Walls stop the dash short (one player)",
+		players = 1,
+		run = function(ctx: Fixture.Context)
+			local a = ctx.players[1]
+			local character, root, home = standing(ctx, a)
+			-- `distance` is how far the wall's near face is (negative: behind the character).
+			local cases: { WallCase } = {
+				{
+					id = "no_wall",
+					label = "no wall in reach",
+					distance = 30,
+					starts = true,
+					least = 11,
+					most = 17,
+				},
+				{
+					id = "wall_10",
+					label = "wall 10 studs away",
+					distance = 10,
+					starts = true,
+					least = 5,
+					most = 9.5,
+				},
+				{
+					id = "wall_5",
+					label = "wall 5 studs away",
+					distance = 5,
+					starts = true,
+					least = 1.2,
+					most = 4.5,
+				},
+				{
+					id = "wall_1_8",
+					label = "wall 1.8 studs away (too close)",
+					distance = 1.8,
+					starts = false,
+					least = 0,
+					most = 0.5,
+				},
+				{
+					id = "wall_1_1",
+					label = "wall 1.1 studs away (touching the box)",
+					distance = 1.1,
+					starts = false,
+					least = 0,
+					most = 0.5,
+				},
+				{
+					id = "wall_behind",
+					label = "wall 1.1 studs behind (dashing away)",
+					distance = -1.1,
+					starts = true,
+					least = 11,
+					most = 17,
+				},
+			}
+			for _, case in cases do
+				character:PivotTo(home)
+				task.wait(0.6)
+				local start = root.Position
+				local forward = flat(root.CFrame.LookVector).Unit
+				local centre = case.distance + (if case.distance < 0 then -0.5 else 0.5)
+				local wall = ctx.wall(
+					CFrame.lookAt(start + forward * centre, start + forward * (centre + 1)),
+					Vector3.new(14, 12, 1)
+				)
+				local started = ctx.invoke("dash", a.Name)
+				task.wait(0.8)
+				local moved = flat(root.Position - start):Dot(forward)
+				ctx.check(
+					case.id,
+					started == case.starts and moved >= case.least and moved <= case.most,
+					string.format(
+						"%s: started=%s (expected %s), moved %.1f (want %.1f to %.1f)",
+						case.label,
+						tostring(started),
+						tostring(case.starts),
+						moved,
+						case.least,
+						case.most
+					)
+				)
+				if not case.starts then
+					-- A refused dash spends nothing: the other way is open and the cooldown never started.
+					local again = ctx.invoke("dash", a.Name, { dx = -forward.X, dz = -forward.Z })
+					ctx.check(
+						case.id .. "_other_way",
+						again == true,
+						"a dash the other way right after: " .. tostring(again)
+					)
+					task.wait(0.8)
+				end
+				wall:Destroy()
+				task.wait(0.6)
+			end
+		end,
+	},
+	{
+		id = "S10-3b",
+		title = "Walls at a shallow angle: never through them (one player)",
+		players = 1,
+		run = function(ctx: Fixture.Context)
+			local a = ctx.players[1]
+			local character, root, home = standing(ctx, a)
+			-- { lean in degrees, c: the face's perpendicular distance from the character's centre line at the start }.
+			local cases = { { lean = 0, c = 1.1 }, { lean = 5, c = 1.05 }, { lean = 10, c = 1.1 } }
+			for _, case in cases do
+				local lean, c = case.lean, case.c
+				local id = string.format("lean_%d", lean)
+				character:PivotTo(home)
+				task.wait(0.6)
+				local start = root.Position
+				local fwd = flat(root.CFrame.LookVector).Unit
+				local right = fwd:Cross(Vector3.yAxis)
+				local t = math.rad(lean)
+				local along = fwd * math.cos(t) - right * math.sin(t) -- along the face, toward the dash line
+				local out = -right * math.cos(t) - fwd * math.sin(t) -- out of the face, toward the character
+				local level = start + right * (c / math.cos(t)) -- the point of the face level with the start
+				local wall = ctx.wall(
+					CFrame.lookAt(level + along * 10 - out * 0.5, level + along * 11 - out * 0.5),
+					Vector3.new(1, 12, 40)
+				)
+				local function clearance(point: Vector3): number
+					return out:Dot(point - level)
+				end
+				-- Config/Dash (Temporary): the box is 2.4 wide and is cast from 2.4 behind the character.
+				local function overlapsNow(): (boolean, Vector3)
+					local facing = flat(root.CFrame.LookVector).Unit
+					local sideways = facing:Cross(Vector3.yAxis)
+					local halfWidth = 1.2
+						* (math.abs(out:Dot(sideways)) + math.abs(out:Dot(facing)))
+					return clearance(root.Position - facing * 2.4) < halfWidth, facing
+				end
+				local expected = overlapsNow()
+				task.wait(0.4)
+				local settled = clearance(root.Position)
+				local overlaps, facingNow = overlapsNow()
+				if settled < 0.9 or overlaps ~= expected or facingNow:Dot(fwd) < 0.999 then
+					ctx.inconclusive(
+						id,
+						string.format(
+							"the wall moved the character or turned it (clearance %.2f, overlap %s, was %s)",
+							settled,
+							tostring(overlaps),
+							tostring(expected)
+						)
+					)
+				else
+					local lowest, travelled = math.huge, 0
+					local from = root.Position
+					local connection = RunService.Heartbeat:Connect(function()
+						lowest = math.min(lowest, clearance(root.Position))
+						travelled = math.max(travelled, flat(root.Position - from):Dot(fwd))
+					end)
+					local started = ctx.invoke("dash", a.Name)
+					task.wait(1)
+					connection:Disconnect()
+					local detail = string.format(
+						"box overlaps the wall %s, started=%s, moved %.1f forward, closest to the face %.2f (an ordinary collision keeps it near 1; 0.4 or less is inside the wall)",
+						tostring(overlaps),
+						tostring(started),
+						travelled,
+						lowest
+					)
+					if lowest <= 0.4 then
+						ctx.check(id, false, "the character got into the wall: " .. detail)
+					elseif overlaps and started ~= true then
+						ctx.inconclusive(
+							id,
+							"the dash was refused although the box overlaps the wall, so nothing was exercised: "
+								.. detail
+						)
+					else
+						ctx.check(id, true, detail)
+					end
+				end
+				wall:Destroy()
+				task.wait(1.5)
+			end
+		end,
+	},
+	{
+		id = "S10-4",
+		title = "A dash interrupted by a stun, a death or a removed character (one player)",
+		players = 1,
+		run = function(ctx: Fixture.Context)
+			local a = ctx.players[1]
+
+			-- a. Stunned in the middle of the dash: it stops early, easing out.
+			do
+				local _, root = standing(ctx, a)
+				local start = root.Position
+				local dashed = ctx.invoke("dash", a.Name, { dx = 0, dz = -1 })
+				task.wait(0.1)
+				local stunned = ctx.invoke("stun", a.Name, 0.5)
+				task.wait(0.8)
+				local moved = flat(root.Position - start).Magnitude
+				local residual = flat(root.AssemblyLinearVelocity).Magnitude
+				ctx.check(
+					"stunned_mid_dash",
+					dashed == true
+						and stunned == true
+						and moved > 4
+						and moved < 12
+						and residual < 5
+						and root:FindFirstChild("DashVelocity") == nil,
+					string.format(
+						"dash %s, stun %s, moved %.1f (4 to 12), residual speed %.1f (<5), constraint gone %s",
+						tostring(dashed),
+						tostring(stunned),
+						moved,
+						residual,
+						tostring(root:FindFirstChild("DashVelocity") == nil)
+					)
+				)
+			end
+
+			-- b. Killed in the middle of the dash.
+			do
+				local _, root = standing(ctx, a)
+				local dashed = ctx.invoke("dash", a.Name, { dx = 0, dz = -1 })
+				task.wait(0.1)
+				ctx.invoke("damage", a.Name, 500)
+				task.wait(0.6)
+				ctx.check(
+					"killed_mid_dash",
+					dashed == true and root:FindFirstChild("DashVelocity") == nil,
+					string.format(
+						"dash %s, constraint gone %s",
+						tostring(dashed),
+						tostring(root:FindFirstChild("DashVelocity") == nil)
+					)
+				)
+			end
+
+			-- c. The character is removed in the middle of the dash: the cleanup must not raise (the
+			-- per-test log check, S10-4.log, is what fails if it does).
+			do
+				local character = standing(ctx, a)
+				local dashed = ctx.invoke("dash", a.Name, { dx = 0, dz = -1 })
+				task.wait(0.1)
+				character:Destroy()
+				task.wait(1)
+				ctx.expect("removed_mid_dash_started", dashed, true)
+			end
+		end,
+	},
+	{
+		id = "S10-4d",
+		title = "Another player stands in the way (two players)",
+		players = 2,
+		run = function(ctx: Fixture.Context)
+			local a = ctx.players[1]
+			local _, root = standing(ctx, a)
+			local cb = ctx.fresh(ctx.players[2], false)
+			task.wait(1)
+			local forward = flat(root.CFrame.LookVector).Unit
+			cb:PivotTo(CFrame.new(root.Position + forward * 6))
+			task.wait(0.5)
+			local rb = ctx.root(cb)
+			local startA, startB = root.Position, rb.Position
+			local peakB, peakUp, peakSpin, rose = 0, 0, 0, 0
+			ctx.track(RunService.Heartbeat:Connect(function()
+				peakB = math.max(peakB, flat(rb.AssemblyLinearVelocity).Magnitude)
+				peakUp = math.max(peakUp, math.abs(rb.AssemblyLinearVelocity.Y))
+				peakSpin = math.max(peakSpin, rb.AssemblyAngularVelocity.Magnitude)
+				rose = math.max(rose, rb.Position.Y - startB.Y)
+			end))
+			local dashed = ctx.invoke("dash", a.Name)
+			task.wait(1.5)
+			local after = flat(rb.AssemblyLinearVelocity).Magnitude
+			ctx.check(
+				"other_player_not_launched",
+				dashed == true
+					and peakB < 80
+					and peakUp < 25
+					and peakSpin < 20
+					and rose < 3
+					and after < 5,
+				string.format(
+					"dash %s; A moved %.1f, B moved %.1f; B peak horizontal %.0f (<80), vertical %.0f (<25), spin %.1f (<20), rose %.1f (<3), speed afterwards %.1f (<5)",
+					tostring(dashed),
+					flat(root.Position - startA).Magnitude,
+					flat(rb.Position - startB).Magnitude,
+					peakB,
+					peakUp,
+					peakSpin,
+					rose,
+					after
+				)
+			)
+		end,
+	},
+	{
+		id = "S10-4e",
+		title = "A player leaves in the middle of a dash (destructive, one player)",
+		players = 1,
+		destructive = true,
+		run = function(ctx: Fixture.Context)
+			local leaver = ctx.players[#ctx.players]
+			standing(ctx, leaver)
+			local dashed = ctx.invoke("dash", leaver.Name, { dx = 0, dz = -1 })
+			task.wait(0.1)
+			local removedAt = ctx.leave(leaver)
+			task.wait(1)
+			if dashed ~= true then
+				ctx.check(
+					"leaves_mid_dash",
+					false,
+					"dash " .. tostring(dashed) .. " (expected true)"
+				)
+			elseif removedAt == nil then
+				ctx.inconclusive(
+					"leaves_mid_dash",
+					"the server did not remove the kicked player in time: investigate the engine before blaming the project"
+				)
+			else
+				ctx.expect(
+					"leaves_mid_dash",
+					ctx.invoke("damage", leaver.Name, 10),
+					"no such player"
+				)
+			end
+		end,
+	},
+}
+
+return tests

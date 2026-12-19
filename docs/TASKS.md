@@ -25,9 +25,9 @@ human developer. Assignments are provisional until both developers confirm them 
 | T0.3 | Create the Elemental Arena **development** experience and place (STUDIO_TEST_PLAN S0) | H | — | Experience exists in the agreed group or account; R15; max players set; IDs recorded in the PR or a private note, not invented | done 2026-12-18 (developer-reported: private, Max Players 12, R15). IDs are not in the repo; keep them in a private note | — |
 | T0.4 | Connect Rojo to Studio and run S1-S3 (S6 recommended) | H | T0.1, T0.3 | S1-S3 results reported by a human; S6 too if run | done 2026-12-18 (developer-reported): S1-S3 and S6 passed; S1 was reported in aggregate, see Studio verification log | — |
 | T0.5 | Two-player local server test S4 | H | T0.4 | S4 result reported | done 2026-12-18 (developer-reported, see Studio verification log) | — |
-| T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | todo | — |
-| T0.7 | Confirm Developer 2's branch prefix and preferred responsibilities (Q-05, Q-06) | H | — | Prefix recorded in AGENTS.md; ownership table updated | todo | — |
-| T0.8 | Decide whether to enable branch protection on `main` (Q-07) | H | — | Decision recorded in DECISIONS.md | todo | — |
+| T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | todo. Not verified on Developer 2's machine. Their branch `dev2/steam-design` passes `lune run check` (30 tests) and `lune run build` in an isolated copy on Developer 1's machine (2026-12-19); that says nothing about their own toolchain, and no CI ran on it (no PR) | — |
+| T0.7 | Confirm Developer 2's branch prefix and preferred responsibilities (Q-05, Q-06) | H | — | Prefix recorded in AGENTS.md; ownership table updated | doing: Q-05 decided (D-016); Q-06 proposed by Developer 1, awaiting Developer 2 (DECISIONS Q-06); ownership table not updated yet | — |
+| T0.8 | Decide whether to enable branch protection on `main` (Q-07) | H | — | Decision recorded in DECISIONS.md | decided 2026-12-19 (D-017); not applied, a human must enable it or tell an agent to | — |
 | T0.9 | Human sign-off of Phase 0 | H | T0.1-T0.6 | Recorded here with date | todo | — |
 
 ## Studio verification log
@@ -69,27 +69,46 @@ State on 2026-12-18. T0.9 (human sign-off) is the last step; agents do not merge
 - [x] T0.4 S1-S3 and S6. [x] T0.5 S4.
 - [x] No place files, secrets or credentials tracked in Git.
 
+**Audit on 2026-12-19:** CI passed on every commit pushed to the PR branch; no review comments or
+requested changes on PR #1; Codex's four rounds are resolved; the PR is mergeable with no conflicts;
+no place files, binaries or secrets are tracked; `main` has no protection yet (D-017).
+
 **Remaining, all human decisions or actions**
 - [ ] **Review PR #1** (a human reads the diff and CI; nothing is merged by an agent).
-- [ ] **T0.6** Developer 2 runs `rokit install` and `lune run check` on their machine and reports the result. (Their branch `dev2/steam-design` shows they can push; it does not show the toolchain works for them.)
-- [ ] **T0.7** Confirm Developer 2's branch prefix (they used `dev2/`; Q-05) and preferred responsibilities (Q-06), then update AGENTS.md and the ownership table.
-- [ ] **T0.8** Decide whether to enable branch protection on `main` (Q-07). Needs a human; agents do not change it.
-- [ ] **Merge PR #1** (human), then **T0.9** record the sign-off date here.
+- [ ] **T0.6** Developer 2 runs `rokit install` and `lune run check` on their machine and reports the result. Not verified yet.
+- [ ] **T0.7** Developer 2 confirms the Q-06 split (Q-05 is decided); then update the ownership table.
+- [ ] **T0.8** Apply branch protection on `main` as in D-017 (decided, not applied).
+- [ ] **Merge PR #1** (human), then **T0.9** record the sign-off date here. Developer 2's branch is based on this PR's branch: merge with a merge commit and nothing changes for them; with a squash they must rebase onto the new `main`.
 - [ ] After the merge, an agent updates "Current phase" in `AGENTS.md` and `README.md` to Phase 1 only when a human says Phase 1 may start.
 
 **Not required for Phase 0, but decided before or during Phase 1**
-- Q-01 Steam's effect (Developer 2's Provisional draft is the starting point), Q-02 match structure, Q-03 element selection, Q-08 whether WP-A/WP-C/WP-D start early.
-- Keep a private note of the experience and place IDs. Do not put them in the repo until code needs them.
+- Q-01 Steam's effect (see T1.0 review notes), Q-02 match structure, Q-03 element selection, Q-08 the early start for WP-C and WP-D.
+- Developer 2 needs edit access to a place before WP-A can start (D-018). Keep a private note of the experience and place IDs; do not put them in the repo until code needs them.
+
+## T1.0 review notes (Developer 1's agent, 2026-12-19, on branch `dev2/steam-design` commit `8f3e6fe`)
+
+A review of Developer 2's Provisional WP-B draft. This is a review, not a decision. The draft labels
+everything Provisional, changes no code, config or contract, and merges cleanly. Mechanic B (Scald) is a
+reasonable first choice. These gaps must be closed before T1.0 can be marked Confirmed:
+
+1. **Order of effects.** Tidal Pulse says Soaked removes Burning, and the reaction table says a Water hit on a Burning target makes Steam and consumes Burning. If Soaked is applied first, the reaction never fires. State that the reaction is checked before statuses are applied, and whether the triggering hit then still applies its own status (otherwise Soaked and Burning can chain Steam every hit).
+2. **Contract gap.** `ActionRequest` carries only `action` and `seq`. An ability needs a slot and an aim direction. Phase 1 must extend `Net/Contract.luau` (a shared interface: both developers see that PR). The server derives the origin from its own character; the client sends intent only, validated for finite values and length.
+3. **Steam ownership.** Who owns a Steam made by a reaction? The limit of 2 per player, cleanup on leave or death, and kill credit all depend on it. Suggested: the player whose hit triggered it.
+4. **Check order at limits.** Define: dedupe within 1 s, then refresh within 6 studs, then the per-player limit, then the global limit of 8. A refresh must not be refused at the global limit.
+5. **Patches.** Ember Patch and Wet Patch only carry an element tag. Say what they do, and whether overlap is checked once at creation or continuously. Suggested for the first slice: drop the patch-overlap reaction and keep the status-based reaction plus the Steam zone, which removes a third zone type.
+6. **Scope.** The draft needs systems that do not exist yet: statuses (Burning, Soaked, slow), server-ticked zones, projectile and wave hit detection, and knockback. Knockback on a player-owned character needs a Studio check. These follow the combat core (T1.1).
+7. **Numbers.** Health and melee damage are not defined, so every damage figure is relative. No Studio check of feel, readability or pacing has run.
+8. **Dependencies.** The draft assumes one element per player (Q-03) and the 120 x 120 arena of WP-A.
 
 ## Phase 1: Vertical slice (implementation sequence, not started)
 
-Do not start before T0.9, except T1.0 and WP-B (design documents). Starting WP-C and WP-D (also
-documents only) before T0.9 is an agent proposal awaiting human approval. WP-A (T1.9) builds in
-Studio, so it waits for T0.9 unless both humans approve an early start. All three: Q-08.
+Do not start before T0.9, except T1.0 and WP-B (design documents) and WP-A under D-018 once its
+conditions are met. Starting WP-C and WP-D (also documents only) before T0.9 is an agent proposal
+awaiting human approval (Q-08).
 
 | ID | Task | Owner | Depends on | Acceptance (summary) | Status |
 |---|---|---|---|---|---|
-| T1.0 | Specify Steam's gameplay effect; pick the one Fire and one Water ability for Phase 1, with numbers (damage, cooldown, range, duration) | H (D2 drafts) | — | Spec in GAME_DESIGN.md, marked Confirmed by both developers | doing: Developer 2 pushed a Provisional WP-B draft on branch `dev2/steam-design` (commit `8f3e6fe`, no PR yet, not reviewed by Developer 1) |
+| T1.0 | Specify Steam's gameplay effect; pick the one Fire and one Water ability for Phase 1, with numbers (damage, cooldown, range, duration) | H (D2 drafts) | — | Spec in GAME_DESIGN.md, marked Confirmed by both developers | doing: Developer 2 pushed a Provisional WP-B draft on `dev2/steam-design` (commit `8f3e6fe`, no PR yet). Developer 1's agent reviewed it: see T1.0 review notes; not yet reviewed by Developer 1 or confirmed |
 | T1.1 | Server `Combat` core: per-player CombatState, death/respawn reset, cleanup on leave | D1 | T0.9 | Lune tests for rules; Studio S4 still passes | todo |
 | T1.2 | Client input map and `ActionRequest` sending with `seq`; server `seq` replay check | D1 | T1.1 | Lune tests for seq rule; malformed requests dropped | todo |
 | T1.3 | Light-attack combo with server hit validation | D1 | T1.2 | Phase 1 criterion 3; Studio test written | todo |

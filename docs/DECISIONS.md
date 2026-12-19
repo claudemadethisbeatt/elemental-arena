@@ -46,9 +46,9 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 
 - Decision: `main` is reviewed code only; feature branches (`go/<feature>` for Developer 1); pull
   requests merged by a human; no force-push or history rewrite.
-- Consequence: Developer 2's prefix is still Open (TASKS T0.7). Branch protection is not configured;
+- Consequence: Developer 2's prefix is D-016. Branch protection is decided (D-017) but not configured;
   enabling it needs a human.
-- Status: **Confirmed** (Phase 0 brief), except Developer 2's prefix.
+- Status: **Confirmed** (Phase 0 brief).
 
 ### D-006 Combat state model
 
@@ -122,6 +122,36 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
   sources go in `art/` once they exist; large binaries wait for a human decision on Git LFS.
 - Status: **Recommended** (agent).
 
+### D-016 Branch prefixes (Q-05)
+
+- Decision: Developer 1 uses `go/<feature>`; Developer 2 uses `dev2/<feature>`.
+- Status: **Confirmed by Developer 1** (2026-12-19). Developer 2 already uses `dev2/`
+  (`dev2/steam-design`); an explicit acknowledgement from Developer 2 is not recorded.
+
+### D-017 Protection of `main` (Q-07)
+
+- Decision: protect `main` by requiring a pull request and a passing `check` status before merge.
+  No required approving review, because this is a two-person team and nobody can approve their own PR.
+- Not decided: blocking force-push and deletion of `main` (recommended, since AGENTS.md already forbids
+  force-push), whether administrators are exempt, and whether branches must be up to date before merge.
+- Status: **Confirmed by Developer 1** (2026-12-19). **Not applied.** Changing repository settings
+  needs a human or an explicit instruction; agents do not do it on their own (AGENTS.md).
+
+### D-018 Early arena blockout (Q-08, WP-A only)
+
+- Decision: Developer 2 may start WP-A (the arena blockout) on a separate `dev2/` branch before Phase 0
+  sign-off, once the relevant design constraints are agreed.
+- Proposed constraints (awaiting both developers): the WP-A spec in GEMINI_HANDOFF.md is the constraint
+  list (flat area about 120 x 120 studs, 2-4 spawns at least 60 studs apart, no scripts or remotes in the
+  map, original parts only); WP-A changes nothing in `src/`, `Config` or shared interfaces; place files
+  are never committed, so the map lives in a Studio place and the PR carries only notes and a top-down
+  screenshot.
+- Open prerequisite: Developer 2 needs edit access to a place. The experience owner can invite them
+  (Team Create) or they work in their own copy. That is a Roblox action for a human; it is not done.
+- Not decided: an early start for WP-C and WP-D (still Q-08).
+- Status: **Confirmed by Developer 1 in principle** (2026-12-19). The condition "constraints agreed" is
+  not met yet.
+
 ---
 
 ## Open questions (need a human decision)
@@ -132,7 +162,7 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 | Q-02 | Match structure (free-for-all, 1v1 rounds, teams)? | Phase 1 arena flow |
 | Q-03 | Element selection rules (lobby pick, swap on respawn, one per match)? | Phase 1 spawn flow |
 | Q-04 | Progression and rewards model | Phase 9 |
-| Q-05 | Developer 2's branch prefix | T0.7 |
-| Q-06 | Developer 2's preferred responsibilities | Work package split |
-| Q-07 | Enable branch protection on `main`? | Repository settings |
-| Q-08 | May WP-A (Studio blockout), WP-C and WP-D start before Phase 0 sign-off? | Developer 2 start |
+| Q-05 | Developer 2's branch prefix. **Decided: D-016.** | none |
+| Q-06 | Developer 2's preferred responsibilities. **Proposed 2026-12-19 by Developer 1, not final until Developer 2 agrees:** Developer 1 leads combat architecture, networking, security and elemental reaction systems; Developer 2 leads arena development, environmental design and HUD development; ability design, animations, VFX, balancing and playtesting are shared. If confirmed, the TASKS ownership table must give Developer 2 the HUD code paths under `src/client` (T1.8), which Developer 1 owns today. | Work package split |
+| Q-07 | Protect `main`? **Decided: D-017, not applied.** | Repository settings |
+| Q-08 | May WP-A, WP-C and WP-D start before Phase 0 sign-off? **WP-A decided on conditions: D-018.** WP-C and WP-D are still open. | WP-C, WP-D start |

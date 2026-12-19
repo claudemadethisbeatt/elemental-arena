@@ -42,8 +42,9 @@ None of these overlap with Developer 1's implementation tasks.
 
 ### WP-A: The Confluence blockout (T1.9)
 
-Starts after Phase 0 sign-off (T0.9), unless both developers approve an early start (Q-08).
-WP-B can start now; WP-C and WP-D can start now only if Q-08 approves it.
+Starts after Phase 0 sign-off (T0.9). Developer 1 approved an early start on conditions (D-018): you
+accept this spec as the constraint list, you work on a `dev2/` branch, and you have edit access to a
+place (ask Developer 1). WP-B can start now; WP-C and WP-D can start now only if Q-08 approves it.
 
 Build in the **development place** (Workspace), not in Git.
 
@@ -83,7 +84,7 @@ A short playtest script and feedback form for T1.10 (what to try, what to ask) i
 
 ## Branches and pull requests
 
-- Your branch prefix is not confirmed yet (Q-05). Until it is, use `dev2/<feature>`.
+- Your branch prefix is `dev2/<feature>` (D-016, confirmed by Developer 1; say so if you want another).
 - Never push to `main`, never force-push, never merge your own PR.
 - One work package per branch. PR description: task ID, what and why, the results of
   `lune run check` and `lune run build` (always, even for docs-only PRs), the Studio checks you ran
@@ -97,8 +98,8 @@ A short playtest script and feedback form for T1.10 (what to try, what to ask) i
 
 ## Unresolved questions
 
-Q-01 Steam effect, Q-02 match structure, Q-03 element selection, Q-05 your branch prefix,
-Q-06 your preferred responsibilities ([DECISIONS.md](DECISIONS.md), "Open questions").
+Q-01 Steam effect, Q-02 match structure, Q-03 element selection,
+Q-06 your preferred responsibilities, with Developer 1's proposed split awaiting your confirmation ([DECISIONS.md](DECISIONS.md), "Open questions").
 
 ## Prompt to paste into Gemini
 

@@ -138,8 +138,7 @@ Everything else in the place (Workspace, Lighting, StarterGui, ServerStorage, So
 
 - `main` holds reviewed code only. **Never push to `main`, never force-push, never rewrite shared
   history, never merge your own pull request.**
-- Branches: `go/<feature>` for Developer 1. Developer 2's prefix is not confirmed yet (TASKS T0.7);
-  until then use `dev2/<feature>`.
+- Branches: `go/<feature>` for Developer 1, `dev2/<feature>` for Developer 2 (DECISIONS D-016).
 - One task per branch. Small commits with clear messages saying why.
 - Before editing a file another developer owns (TASKS "Ownership"), coordinate in the task or PR.
   Shared interfaces (`src/shared/Net/Contract.luau`, `src/shared/CombatState.luau`, `Config` schemas)

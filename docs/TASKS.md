@@ -25,15 +25,16 @@ human developer. Assignments are provisional until both developers confirm them 
 | T0.3 | Create the Elemental Arena **development** experience and place (STUDIO_TEST_PLAN S0) | H | — | Experience exists in the agreed group or account; R15; max players set; IDs recorded in the PR or a private note, not invented | done 2026-12-18 (developer-reported: private, Max Players 12, R15). IDs are not in the repo; keep them in a private note | — |
 | T0.4 | Connect Rojo to Studio and run S1-S3 (S6 recommended) | H | T0.1, T0.3 | S1-S3 results reported by a human; S6 too if run | done 2026-12-18 (developer-reported): S1-S3 and S6 passed; S1 was reported in aggregate, see Studio verification log | — |
 | T0.5 | Two-player local server test S4 | H | T0.4 | S4 result reported | done 2026-12-18 (developer-reported, see Studio verification log) | — |
-| T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | todo. Not verified on Developer 2's machine. Their branch `dev2/steam-design` passes `lune run check` (30 tests) and `lune run build` in an isolated copy on Developer 1's machine (2026-12-19); that says nothing about their own toolchain, and no CI ran on it (no PR) | — |
+| T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | done 2026-12-19, reported by Developer 2 in pull request #2 (rokit install, `lune run check` 30 tests, `lune run build` all passed on their machine). Not independently reproduced; their branch content also passes in an isolated copy on Developer 1's machine | — |
 | T0.7 | Confirm Developer 2's branch prefix and preferred responsibilities (Q-05, Q-06) | H | — | Prefix recorded in AGENTS.md; ownership table updated | doing: Q-05 decided (D-016); Q-06 proposed by Developer 1, awaiting Developer 2 (DECISIONS Q-06); ownership table not updated yet | — |
 | T0.8 | Decide whether to enable branch protection on `main` (Q-07) | H | — | Decision recorded in DECISIONS.md | done 2026-12-19 (D-017 applied: PR and passing `check` required, 0 reviewers, admins included) | — |
 | T0.9 | Human sign-off of Phase 0 | H | T0.1-T0.6 | Recorded here with date | done 2026-12-19 on Developer 1's instruction at merge, with exceptions listed in Phase 0 closure | — |
 
 ## Studio verification log
 
-Every entry is what the developer reported from Roblox Studio on 2026-12-18 (Studio 0.751.0.7511598, Rojo
-plugin and server 7.7.1). Agents cannot run Studio; "reported" means a human saw it. Nothing not listed
+Every entry from S0 to S6 is what the developer reported from Roblox Studio on 2026-12-18 (Studio
+0.751.0.7511598, Rojo plugin and server 7.7.1). The S7 entry is what the developer reported on 2026-12-19
+(Studio and plugin versions not reported). Agents cannot run Studio; "reported" means a human saw it. Nothing not listed
 here has been run. Studio's own local log was read as corroboration where noted.
 
 | Check | Result | Reported evidence | Not reported |
@@ -45,6 +46,7 @@ here has been run. Studio's own local log was read as corroboration where noted.
 | R15 (part of S4 step 3) | Passed | `Humanoid.RigType` printed `Enum.HumanoidRigType.R15` in a single-player Play session (player count 1, as expected) | — |
 | S4 two-player test | Passed | Studio Clients and Servers, 2 players: server initialized; both clients printed `[Client] ready`; both clients printed `2 Enum.HumanoidRigType.R15`; walking and jumping replicated between clients; closing one client produced no server errors | — |
 | S6 network pipeline | Passed | Command Bar script from STUDIO_TEST_PLAN S6 in one Play session. Printed `start Accepted=0 Invalid=0 Throttled=0 Unhandled=0`; `after part 1 Accepted=0 Invalid=3 Throttled=0 Unhandled=2`; `after part 2 Accepted=0 Invalid=3 Throttled=40 Unhandled=12`. All 55 requests accounted for (3 malformed rejected; 2 valid unhandled; the burst of 10 passed and 40 of 50 rapid requests throttled); no red script errors | Not testable in Phase 0: `Accepted` (needs a Phase 1 handler) and rate-limiter bucket cleanup on player leave (code review only until Phase 1 adds inspectable per-player state) |
+| S7 combat core (T1.1) | Passed (developer-reported 2026-12-19, on `go/combat-core` at `3621461`) | **S7-1** (one Play session): start `Idle 100 100`; damage 30 left 70 health; lethal damage gave `Dead 0 100`; damage to a dead player was 0; respawn `Idle 100 100`; overlapping actions `true false`; `Attacking` at +0.0 s, `Recovering` at +2.1 s, `Idle` at +4.0 s; action during cooldown refused (`false`); action after the cooldown `true`; cooldown not carried into a new life (`true`); two external death and respawn cycles passed; the client saw the attribute changes; no script errors. **S7-2** (2 players): `G starting a 40 s action for Player2 true`; Player2's window was closed about 6 s in; `G after leave no such player`; `G finished` printed at 42 s; no server script errors. **S7-3**: `start Accepted=0 Invalid=0 Throttled=0 Unhandled=0`, `after part 1 Accepted=0 Invalid=3 Throttled=0 Unhandled=2`, `after part 2 Accepted=0 Invalid=3 Throttled=40 Unhandled=12`; sync boundaries passed; two-player regression passed | The report summarizes S7-1 and does not quote every Output line. Not testable in Studio: the cancellation of a leaving player's timer (a leaked timer is silent by design, so S7-2 shows only that leaving mid-action raises no error; the cancellation itself is checked by code review). `Accepted` and rate-limiter bucket cleanup on leave are still not observable until T1.2 registers a handler. S7-3 item 1 holds only before T1.2 (from `go/input-system` on, use S8-4). The stock Roblox health bar does not follow `CombatHealth` (D-019). Respawn time and spawn protection are not decided |
 
 Incidents, with the fix:
 
@@ -66,7 +68,7 @@ passing on every commit of the PR, the Codex review (4 rounds, approve), and the
 (no open review findings, no conflicts, no secrets or place files tracked).
 
 **Closed with these exceptions, carried into Phase 1** (nothing here blocks T1.1 to T1.5):
-- **T0.6 not verified.** Developer 2 has not reported running `rokit install` and `lune run check` on their machine.
+- **T0.6 reported, not reproduced.** Developer 2 reported the toolchain results in pull request #2; no one has reproduced them on their machine.
 - **T0.7 half done.** Q-05 is decided (D-016). Q-06 is a proposal until Developer 2 agrees; then update the ownership table.
 - Studio check S1 was reported in aggregate, not item by item. S5 waits for the arena blockout.
 - Keep a private note of the experience and place IDs; do not put them in the repo until code needs them.
@@ -86,6 +88,8 @@ reasonable first choice. These gaps must be closed before T1.0 can be marked Con
 7. **Numbers.** Health and melee damage are not defined, so every damage figure is relative. No Studio check of feel, readability or pacing has run.
 8. **Dependencies.** The draft assumes one element per player (Q-03) and the 120 x 120 arena of WP-A.
 
+A second review of the draft, against the combat systems built since (T1.1 on `main`, T1.2 to T1.5 on unmerged branches), and the list of decisions both developers must make, is in [DEVELOPER2_REVIEWS.md](DEVELOPER2_REVIEWS.md) section 3 and 4.
+
 ## Phase 1: Vertical slice (implementation sequence, not started)
 
 Do not start before T0.9, except T1.0 and WP-B (design documents) and WP-A under D-018 once its
@@ -94,8 +98,8 @@ awaiting human approval (Q-08).
 
 | ID | Task | Owner | Depends on | Acceptance (summary) | Status |
 |---|---|---|---|---|---|
-| T1.0 | Specify Steam's gameplay effect; pick the one Fire and one Water ability for Phase 1, with numbers (damage, cooldown, range, duration) | H (D2 drafts) | — | Spec in GAME_DESIGN.md, marked Confirmed by both developers | doing: Developer 2 pushed a Provisional WP-B draft on `dev2/steam-design` (commit `8f3e6fe`, no PR yet). Developer 1's agent reviewed it: see T1.0 review notes; not yet reviewed by Developer 1 or confirmed |
-| T1.1 | Server `Combat` core: per-player CombatState, death/respawn reset, cleanup on leave | D1 | T0.9 | Lune tests for rules; Studio S4 still passes | todo |
+| T1.0 | Specify Steam's gameplay effect; pick the one Fire and one Water ability for Phase 1, with numbers (damage, cooldown, range, duration) | H (D2 drafts) | — | Spec in GAME_DESIGN.md, marked Confirmed by both developers | doing: Developer 2 pushed a Provisional WP-B draft on `dev2/steam-design` (commit `8f3e6fe`, pull request #2, whose base must be changed to `main`). Developer 1's agent reviewed it: see T1.0 review notes; not yet reviewed by Developer 1 or confirmed |
+| T1.1 | Server `Combat` core: per-player CombatState, death/respawn reset, cleanup on leave | D1 | T0.9 | Lune tests for rules; Studio S4 still passes | done on merge of PR #5 (`go/combat-core`): Codex review passed after 3 rounds; Studio S7 passed (developer-reported 2026-12-19, on `3621461`; see the Studio verification log) |
 | T1.2 | Client input map and `ActionRequest` sending with `seq`; server `seq` replay check | D1 | T1.1 | Lune tests for seq rule; malformed requests dropped | todo |
 | T1.3 | Light-attack combo with server hit validation | D1 | T1.2 | Phase 1 criterion 3; Studio test written | todo |
 | T1.4 | Directional dash with bounded force and wall sweep (ARCHITECTURE §9) | D1 | T1.2 | Criterion 4; Studio test written | todo |

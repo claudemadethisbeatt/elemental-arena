@@ -212,6 +212,8 @@ Keep it short and current. When you change behavior, update the doc that describ
 | Visual direction | [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md) |
 | Phases and exit criteria | [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) |
 | Manual Studio checks | [docs/STUDIO_TEST_PLAN.md](docs/STUDIO_TEST_PLAN.md) |
-| Developer 2 onboarding | [docs/GEMINI_HANDOFF.md](docs/GEMINI_HANDOFF.md) |
+| Developer 2 entry point and orientation | [GEMINI.md](GEMINI.md), [docs/GEMINI_HANDOFF.md](docs/GEMINI_HANDOFF.md) |
+| Developer 2 setup, work packages, workflow, contracts | [docs/DEVELOPER2_ONBOARDING.md](docs/DEVELOPER2_ONBOARDING.md), [docs/DEVELOPER2_TASKS.md](docs/DEVELOPER2_TASKS.md), [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md), [docs/INTEGRATION_CONTRACTS.md](docs/INTEGRATION_CONTRACTS.md) |
+| Paste-ready Gemini session prompt | [docs/prompts/GEMINI_START_HERE.md](docs/prompts/GEMINI_START_HERE.md) |
 
 Never present an agent proposal as a confirmed human decision. Label status explicitly.

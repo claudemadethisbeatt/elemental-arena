@@ -1,0 +1,205 @@
+--!strict
+--[[
+	The combat state of one fighter: health, the current action state, its timers and cooldowns.
+	Pure: no Roblox APIs and no clock of its own. Every function that depends on time takes `now`
+	in seconds from any monotonic source (the server passes os.clock()), so tests control time.
+
+	The server holds one Fighter per living character. A new life is a new Fighter, so nothing from
+	the previous life can survive (docs/ARCHITECTURE.md, "Combat state").
+
+	Time rules. Functions that take `now` first settle every timer that has elapsed, so a read never
+	sees a stale state. Settling is idempotent. `now` never runs backwards: an earlier value is
+	treated as the latest one already seen.
+
+	This module decides only what the state model allows. It invents no gameplay numbers: durations
+	and cooldowns arrive in an ActionSpec built from Config data. It does not check combo windows;
+	LightAttack combos (Attacking -> Attacking, Recovering -> Attacking) are legal here and the
+	window check arrives with T1.3.
+]]
+
+local CombatState = require("./CombatState")
+
+export type State = CombatState.State
+
+-- The time an action costs. Only the timed action states can be started this way: Attacking,
+-- Dodging, Dashing and Casting. Blocking has no end time and arrives with T1.5.
+export type ActionSpec = {
+	state: State,
+	activeSeconds: number,
+	recoverySeconds: number,
+	-- A cooldown starts when the action starts. Both fields are set, or neither.
+	cooldownKey: string?,
+	cooldownSeconds: number?,
+}
+
+export type Refusal = "dead" | "state" | "cooldown"
+
+export type Fighter = {
+	health: number,
+	maxHealth: number,
+	state: State,
+	-- When the current timed state ends. nil in Idle and Dead.
+	stateEndsAt: number?,
+	-- Time spent in Recovering after the current action's active phase ends. Only read during
+	-- that phase; every start sets it, so a stale value elsewhere is never used.
+	recoverySeconds: number,
+	cooldownEnds: { [string]: number },
+	-- The latest `now` seen.
+	at: number,
+}
+
+local ACTION_STATES: { [State]: boolean } = table.freeze({
+	Attacking = true,
+	Dodging = true,
+	Dashing = true,
+	Casting = true,
+})
+
+local Fighter = {}
+
+local function isFinite(value: unknown): boolean
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function checkSpec(spec: ActionSpec)
+	assert(ACTION_STATES[spec.state], "not a timed action state: " .. tostring(spec.state))
+	assert(isFinite(spec.activeSeconds) and spec.activeSeconds > 0, "activeSeconds must be > 0")
+	assert(
+		isFinite(spec.recoverySeconds) and spec.recoverySeconds >= 0,
+		"recoverySeconds must be >= 0"
+	)
+	assert(
+		(spec.cooldownKey == nil) == (spec.cooldownSeconds == nil),
+		"cooldownKey and cooldownSeconds go together"
+	)
+	if spec.cooldownKey ~= nil then
+		assert(
+			type(spec.cooldownKey) == "string" and spec.cooldownKey ~= "",
+			"cooldownKey must be a non-empty string"
+		)
+	end
+	if spec.cooldownSeconds ~= nil then
+		assert(
+			isFinite(spec.cooldownSeconds) and spec.cooldownSeconds >= 0,
+			"cooldownSeconds must be >= 0"
+		)
+	end
+end
+
+function Fighter.new(maxHealth: number): Fighter
+	assert(isFinite(maxHealth) and maxHealth >= 1, "maxHealth must be a finite number >= 1")
+	return {
+		health = maxHealth,
+		maxHealth = maxHealth,
+		state = "Idle",
+		stateEndsAt = nil,
+		recoverySeconds = 0,
+		cooldownEnds = {},
+		at = 0,
+	}
+end
+
+-- Settle every timer that ended by `now`: an action's active phase becomes Recovering (measured
+-- from the real end, so a late call does not stretch recovery), then Recovering or Stunned
+-- becomes Idle. Dead never changes here.
+function Fighter.update(fighter: Fighter, now: number)
+	assert(isFinite(now), "now must be a finite number")
+	now = math.max(now, fighter.at)
+	fighter.at = now
+	while true do
+		local endsAt = fighter.stateEndsAt
+		if endsAt == nil or endsAt > now then
+			return
+		end
+		local state: State = fighter.state
+		if ACTION_STATES[state] then
+			fighter.state = "Recovering"
+			fighter.stateEndsAt = endsAt + fighter.recoverySeconds
+		else
+			assert(state == "Recovering" or state == "Stunned", "timer on a state that has none")
+			fighter.state = "Idle"
+			fighter.stateEndsAt = nil
+		end
+	end
+end
+
+-- Whether the action may start now, and if not, why. Refusals are checked in the order
+-- dead, state, cooldown. Never changes the fighter except by settling elapsed timers.
+function Fighter.canStart(fighter: Fighter, spec: ActionSpec, now: number): (boolean, Refusal?)
+	checkSpec(spec)
+	Fighter.update(fighter, now)
+	if fighter.state == "Dead" then
+		return false, "dead"
+	end
+	if not CombatState.canTransition(fighter.state, spec.state) then
+		return false, "state"
+	end
+	local key = spec.cooldownKey
+	if key ~= nil and (fighter.cooldownEnds[key] or 0) > fighter.at then
+		return false, "cooldown"
+	end
+	return true, nil
+end
+
+-- Start the action if it is allowed. Returns whether it started.
+function Fighter.start(fighter: Fighter, spec: ActionSpec, now: number): boolean
+	if not Fighter.canStart(fighter, spec, now) then
+		return false
+	end
+	fighter.state = spec.state
+	fighter.stateEndsAt = fighter.at + spec.activeSeconds
+	fighter.recoverySeconds = spec.recoverySeconds
+	if spec.cooldownKey ~= nil then
+		fighter.cooldownEnds[spec.cooldownKey] = fighter.at + (spec.cooldownSeconds :: number)
+	end
+	return true
+end
+
+-- Interrupt into Stunned for `seconds`. Cancels the current action and its recovery. A stun on an
+-- already stunned fighter extends it and never shortens it. Returns false when the state model
+-- does not allow it (a dodge cannot be stunned, and the dead stay dead).
+function Fighter.stun(fighter: Fighter, seconds: number, now: number): boolean
+	assert(isFinite(seconds) and seconds > 0, "stun seconds must be > 0")
+	Fighter.update(fighter, now)
+	if not CombatState.canTransition(fighter.state, "Stunned") then
+		return false
+	end
+	local endsAt = fighter.at + seconds
+	if fighter.state == "Stunned" then
+		endsAt = math.max(endsAt, fighter.stateEndsAt :: number)
+	end
+	fighter.state = "Stunned"
+	fighter.stateEndsAt = endsAt
+	return true
+end
+
+-- End the fighter's life from any state: timers and cooldowns are dropped and nothing
+-- brings it back. Returns false if it was already dead.
+function Fighter.kill(fighter: Fighter): boolean
+	if fighter.state == "Dead" then
+		return false
+	end
+	fighter.health = 0
+	fighter.state = "Dead"
+	fighter.stateEndsAt = nil
+	table.clear(fighter.cooldownEnds)
+	return true
+end
+
+-- Remove health. Returns the health actually removed and whether this hit killed the fighter.
+-- The dead take no damage.
+function Fighter.damage(fighter: Fighter, amount: number): (number, boolean)
+	assert(isFinite(amount) and amount >= 0, "damage must be a finite number >= 0")
+	if fighter.state == "Dead" then
+		return 0, false
+	end
+	local applied = math.min(amount, fighter.health)
+	fighter.health -= applied
+	if fighter.health <= 0 then
+		Fighter.kill(fighter)
+		return applied, true
+	end
+	return applied, false
+end
+
+return table.freeze(Fighter)

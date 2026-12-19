@@ -26,6 +26,14 @@ local SETTLE_SECONDS = 2
 -- fighter in the dash's way may end up from where it stood.
 local MAX_DISPLACEMENT = 2
 
+-- The flat surface S10-1 stands on (far from the arena and from the parked players), and how long it watches a
+-- dash: the whole dash plus time for the character to come to rest (the first reruns showed the server seeing
+-- the movement up to 0.5 s late, so the old 0.8 s left under 0.3 s after the dash ended).
+local FLOOR_CENTRE = Vector3.new(2000, 300, 2000)
+local FLOOR_SIZE = 120
+local FLOOR_THICKNESS = 4
+local OBSERVE_SECONDS = 1.6
+
 -- Config/Dash durationSeconds (Temporary).
 local DASH_WINDOW = 0.25
 
@@ -52,7 +60,7 @@ type Sample = {
 -- How flat the ground is along the dash line, from just behind the character to just past the dash: the
 -- difference between the highest and the lowest surface found, and how many probes found none. Characters
 -- are ignored.
-local function groundProfile(root: BasePart, direction: Vector3): (number, number)
+local function groundProfile(root: BasePart, direction: Vector3): (number, number, string)
 	local params = RaycastParams.new()
 	local excluded: { Instance } = {}
 	for _, player in Players:GetPlayers() do
@@ -64,20 +72,27 @@ local function groundProfile(root: BasePart, direction: Vector3): (number, numbe
 	params.FilterDescendantsInstances = excluded
 	params.RespectCanCollide = true -- what the dash's own wall probe looks at (Server/Movement)
 	local lowest, highest, misses = math.huge, -math.huge, 0
+	local lowName, highName = "none", "none"
 	for distance = -2, 16, 2 do
 		local from = root.Position + direction * distance + Vector3.new(0, 1, 0)
 		local hit = Workspace:Raycast(from, Vector3.new(0, -20, 0), params)
 		if hit then
-			lowest = math.min(lowest, hit.Position.Y)
-			highest = math.max(highest, hit.Position.Y)
+			if hit.Position.Y < lowest then
+				lowest, lowName = hit.Position.Y, hit.Instance:GetFullName()
+			end
+			if hit.Position.Y > highest then
+				highest, highName = hit.Position.Y, hit.Instance:GetFullName()
+			end
 		else
 			misses += 1
 		end
 	end
 	if lowest == math.huge then
-		return math.huge, misses
+		return math.huge, misses, "no ground found"
 	end
-	return highest - lowest, misses
+	return highest - lowest,
+		misses,
+		string.format("highest %.2f on %s, lowest %.2f on %s", highest, highName, lowest, lowName)
 end
 
 -- The shape of a dash in one line: where the character was highest, and how fast it went when.
@@ -306,8 +321,13 @@ local tests: { Fixture.Test } = {
 		players = 1,
 		run = function(ctx: Fixture.Context)
 			local a = ctx.players[1]
-			local character, root, home = standing(ctx, a)
+			local character, root, spawnHome = standing(ctx, a)
 			local humanoid = character:FindFirstChildOfClass("Humanoid")
+			-- A flat surface of its own: the first run's character stood by the edge of a 1 stud thick spawn
+			-- pad, and every dash walked off it (a 1 stud drop, which the rise limit rightly counts).
+			ctx.wall(CFrame.new(FLOOR_CENTRE), Vector3.new(FLOOR_SIZE, FLOOR_THICKNESS, FLOOR_SIZE))
+			local home = CFrame.new(FLOOR_CENTRE + Vector3.new(0, FLOOR_THICKNESS / 2 + 3.2, 0))
+				* (spawnHome - spawnHome.Position)
 			local cases: { DirectionCase } = {
 				{
 					id = "aim_neg_z",
@@ -323,7 +343,7 @@ local tests: { Fixture.Test } = {
 				},
 				{
 					id = "aim_not_unit",
-					label = "aim diagonal (0.6, 0.8), not unit",
+					label = "aim (0.3, 0.4), length 0.5, must become (0.6, 0.8)",
 					aim = { dx = 0.3, dz = 0.4 },
 					expected = Vector3.new(0.6, 0, 0.8),
 				},
@@ -341,24 +361,40 @@ local tests: { Fixture.Test } = {
 				local expected = case.expected or flat(root.CFrame.LookVector).Unit
 				-- What the character stands on, before it moves: a dash measured over uneven ground, in the
 				-- air or while still settling says nothing about the dash (a fixture problem, not a defect).
-				local spread, misses = groundProfile(root, expected)
+				local spread, misses, ground = groundProfile(root, expected)
 				local grounded = humanoid ~= nil and humanoid.FloorMaterial ~= Enum.Material.Air
 				local still = root.AssemblyLinearVelocity.Magnitude < 1
 				local started = ctx.invoke("dash", a.Name, case.aim)
 				local t0 = os.clock()
-				local dashingFor, peak, rise = 0, 0, 0
+				local peak, rise = 0, 0
+				-- When the server published Dashing and stopped doing so: events, not frame samples, so a
+				-- stalled frame cannot stretch the duration (the first rerun showed a 0.5 s one).
+				local dashFrom: number?, dashTo: number? = nil, nil
+				local onset: number? = nil
+				local maxGap = 0
 				local published: Vector3? = nil
 				-- Every sample taken while Dashing must show the expected direction: a missing value, one of
 				-- another type or a vector that points elsewhere (vertical part included) is a defect.
 				local samples, badSamples = 0, 0
 				local trace: { Sample } = {}
 				local last = t0
-				while os.clock() - t0 < 0.8 do
+				local watch = character:GetAttributeChangedSignal("CombatState"):Connect(function()
+					local at = os.clock()
+					if character:GetAttribute("CombatState") == "Dashing" then
+						dashFrom = dashFrom or at
+					elseif dashFrom ~= nil and dashTo == nil then
+						dashTo = at
+					end
+				end)
+				if character:GetAttribute("CombatState") == "Dashing" then
+					dashFrom = t0
+				end
+				while os.clock() - t0 < OBSERVE_SECONDS do
 					task.wait()
 					local now = os.clock()
+					maxGap = math.max(maxGap, now - last)
 					local state = character:GetAttribute("CombatState")
 					if state == "Dashing" then
-						dashingFor += now - last
 						samples += 1
 						local raw = character:GetAttribute("CombatDashDirection")
 						if typeof(raw) == "Vector3" then
@@ -372,6 +408,9 @@ local tests: { Fixture.Test } = {
 					end
 					last = now
 					local speed = flat(root.AssemblyLinearVelocity).Magnitude
+					if onset == nil and speed > 5 then
+						onset = now
+					end
 					peak = math.max(peak, speed)
 					rise = math.max(rise, math.abs(root.Position.Y - start.Y))
 					table.insert(trace, {
@@ -383,6 +422,8 @@ local tests: { Fixture.Test } = {
 						humanoid = if humanoid then humanoid:GetState().Name else "none",
 					})
 				end
+				watch:Disconnect()
+				local dashingFor = if dashFrom and dashTo then dashTo - dashFrom else 0
 				local moved = flat(root.Position - start)
 				local along = moved:Dot(expected)
 				local sideways = (moved - expected * along).Magnitude
@@ -401,7 +442,7 @@ local tests: { Fixture.Test } = {
 					and samples > 0
 					and badSamples == 0
 				local detail = string.format(
-					"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f (<5) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing) | %s | ground: spread %.2f (<0.3), %d misses, grounded %s, still %s",
+					"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f (<5, %.1f s after the dash ended) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing) | observed: movement seen %.2f s after the request, longest frame %.2f s | %s | ground: spread %.2f (<0.3), %d misses, grounded %s, still %s (%s)",
 					case.label,
 					tostring(started),
 					along,
@@ -410,15 +451,19 @@ local tests: { Fixture.Test } = {
 					peak,
 					rise,
 					residual,
+					OBSERVE_SECONDS - (if dashTo then dashTo - t0 else OBSERVE_SECONDS),
 					tostring(root:FindFirstChild("DashVelocity") == nil),
 					tostring(published),
 					badSamples,
 					samples,
+					if onset then onset - t0 else -1,
+					maxGap,
 					describeTrace(trace),
 					spread,
 					misses,
 					tostring(grounded),
-					tostring(still)
+					tostring(still),
+					ground
 				)
 				if spread >= 0.3 or misses > 0 or not grounded or not still then
 					ctx.inconclusive(

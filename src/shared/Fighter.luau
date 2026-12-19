@@ -72,6 +72,12 @@ local function checkSpec(spec: ActionSpec)
 		(spec.cooldownKey == nil) == (spec.cooldownSeconds == nil),
 		"cooldownKey and cooldownSeconds go together"
 	)
+	if spec.cooldownKey ~= nil then
+		assert(
+			type(spec.cooldownKey) == "string" and spec.cooldownKey ~= "",
+			"cooldownKey must be a non-empty string"
+		)
+	end
 	if spec.cooldownSeconds ~= nil then
 		assert(
 			isFinite(spec.cooldownSeconds) and spec.cooldownSeconds >= 0,

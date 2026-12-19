@@ -38,6 +38,8 @@ type Entry = {
 local Combat = {}
 
 local entries: { [Player]: Entry } = {}
+-- A character whose Humanoid has not arrived yet: the listener that waits for it.
+local waiting: { [Player]: RBXScriptConnection } = {}
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
 local started = false
 
@@ -75,7 +77,16 @@ function settle(player: Player, entry: Entry)
 	schedule(player, entry)
 end
 
+local function stopWaiting(player: Player)
+	local connection = waiting[player]
+	if connection then
+		waiting[player] = nil
+		connection:Disconnect()
+	end
+end
+
 local function remove(player: Player)
+	stopWaiting(player)
 	local entry = entries[player]
 	if not entry then
 		return
@@ -96,20 +107,15 @@ local function die(player: Player, entry: Entry)
 	schedule(player, entry)
 end
 
-local function onCharacter(player: Player, character: Model)
-	remove(player) -- belt and braces: CharacterRemoving normally did this already
-	local humanoid = character:WaitForChild("Humanoid", 5)
-	-- The wait yields: the player may have left, or respawned again, or another call may have won.
-	if
-		humanoid == nil
-		or not humanoid:IsA("Humanoid")
-		or playerConnections[player] == nil
-		or player.Character ~= character
-		or entries[player] ~= nil
-	then
-		return
+-- Humanoid.Died can be delivered after the Health write that caused it (deferred events), so an
+-- entry point must not trust the Fighter alone: a dead Humanoid means a dead Fighter.
+local function reconcile(player: Player, entry: Entry)
+	if entry.humanoid.Health <= 0 then
+		die(player, entry)
 	end
+end
 
+local function adopt(player: Player, character: Model, humanoid: Humanoid)
 	local entry: Entry = {
 		fighter = Fighter.new(CombatConfig.maxHealth),
 		character = character,
@@ -124,11 +130,25 @@ local function onCharacter(player: Player, character: Model)
 			die(player, entry)
 		end)
 	)
-	if humanoid.Health <= 0 then
-		die(player, entry) -- already dead before we connected
-	else
-		publish(entry)
+	reconcile(player, entry) -- already dead before we connected
+	publish(entry)
+end
+
+local function onCharacter(player: Player, character: Model)
+	remove(player) -- belt and braces: CharacterRemoving normally did this already
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		adopt(player, character, humanoid)
+		return
 	end
+	-- The Humanoid can arrive after the character. Wait for it with a listener that remove() ends
+	-- when the character goes away or the player leaves.
+	waiting[player] = character.ChildAdded:Connect(function(child)
+		if child:IsA("Humanoid") then
+			stopWaiting(player)
+			adopt(player, character, child)
+		end
+	end)
 end
 
 local function onPlayer(player: Player)
@@ -172,6 +192,7 @@ function Combat.damage(player: Player, amount: number): number
 	if not entry then
 		return 0
 	end
+	reconcile(player, entry)
 	local applied, died = Fighter.damage(entry.fighter, amount)
 	if died then
 		entry.humanoid.Health = 0 -- Humanoid.Died then runs die() again: harmless
@@ -187,6 +208,7 @@ function Combat.startAction(player: Player, spec: Fighter.ActionSpec): boolean
 	if not entry then
 		return false
 	end
+	reconcile(player, entry)
 	local began = Fighter.start(entry.fighter, spec, os.clock())
 	publish(entry)
 	schedule(player, entry)

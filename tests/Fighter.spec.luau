@@ -179,6 +179,19 @@ suite["an action cannot start while another is active"] = function()
 	TestKit.equal(f.stateEndsAt, 1)
 end
 
+-- Written out by hand, not derived from CombatState, so a wrong table entry cannot hide here.
+-- A fighter in `from` may start an action in `to` only if the entry is true.
+local EXPECTED_START: { [string]: { [string]: boolean } } = {
+	Idle = { Attacking = true, Dodging = true, Dashing = true, Casting = true },
+	Attacking = { Attacking = true }, -- the next combo hit
+	Recovering = { Attacking = true }, -- a buffered combo hit
+	Dodging = {},
+	Dashing = {},
+	Casting = {},
+	Stunned = {},
+	Dead = {},
+}
+
 suite["eligibility follows the transition table in every state"] = function()
 	-- Put a fighter in each state, then ask about each action state, and compare with CombatState.
 	local targets: { Fighter.State } = { "Attacking", "Dodging", "Dashing", "Casting" }
@@ -217,7 +230,13 @@ suite["eligibility follows the transition table in every state"] = function()
 				TestKit.falsy(ok, "dead fighter allowed " .. to)
 				TestKit.equal(reason, "dead")
 			else
-				TestKit.equal(ok, CombatState.canTransition(from, to), from .. " -> " .. to)
+				local expected = EXPECTED_START[from][to] == true
+				TestKit.equal(ok, expected, from .. " -> " .. to)
+				TestKit.equal(
+					ok,
+					CombatState.canTransition(from, to),
+					from .. " -> " .. to .. " vs table"
+				)
 				TestKit.equal(
 					reason,
 					if ok then nil else "state",
@@ -233,13 +252,13 @@ suite["a buffered combo hit is legal from Recovering"] = function()
 	Fighter.start(f, spec(), 0)
 	Fighter.update(f, 1)
 	TestKit.equal(f.state, "Recovering")
-	TestKit.truthy(Fighter.start(f, spec(), 1.1), "Recovering -> Attacking is in the table")
+	-- Checked while still Recovering, before the combo hit starts.
+	local dashOk, dashReason = Fighter.canStart(f, spec({ state = "Dashing" }), 1.05)
+	TestKit.falsy(dashOk, "Recovering -> Dashing must be refused")
+	TestKit.equal(dashReason, "state")
+	TestKit.truthy(Fighter.start(f, spec(), 1.1), "Recovering -> Attacking is a buffered combo")
 	TestKit.equal(f.state, "Attacking")
 	TestKit.equal(f.stateEndsAt, 2.1)
-	TestKit.falsy(
-		Fighter.start(f, spec({ state = "Dashing" }), 1.2),
-		"Recovering -> Dashing is not"
-	)
 end
 
 suite["canStart settles timers before it decides"] = function()
@@ -347,6 +366,9 @@ suite["canStart rejects malformed specs"] = function()
 		{ cooldownSeconds = 1 },
 		{ cooldownKey = "k", cooldownSeconds = -1 },
 		{ cooldownKey = "k", cooldownSeconds = math.huge },
+		{ cooldownKey = 123, cooldownSeconds = 1 },
+		{ cooldownKey = true, cooldownSeconds = 1 },
+		{ cooldownKey = "", cooldownSeconds = 1 },
 	}
 	for index, overrides in bad do
 		TestKit.truthy(
@@ -546,11 +568,17 @@ suite["invariants hold across random sequences"] = function()
 			cooldownSeconds = 4,
 		}),
 	}
+	-- Coverage: the run must actually reach every branch it claims to exercise.
+	local started: { [string]: number } = {}
+	local refusals: { [string]: number } = {}
+	local deaths, stuns = 0, 0
+
 	for seed = 1, 20 do
-		-- A small deterministic generator (LCG) keeps failures reproducible.
+		-- Park-Miller (multiplier 16807, modulus 2^31 - 1). Every product stays below 2^53, so the
+		-- sequence is exact in doubles and the same on every machine.
 		local value = seed * 7919
 		local function roll(n: number): number
-			value = (value * 1103515245 + 12345) % 2147483648
+			value = (value * 16807) % 2147483647
 			return value % n
 		end
 		local f = fresh()
@@ -560,9 +588,22 @@ suite["invariants hold across random sequences"] = function()
 			local op = roll(10)
 			now += roll(5) * 0.17
 			if op <= 4 then
-				Fighter.start(f, actions[roll(#actions) + 1], now)
+				local chosen = actions[roll(#actions) + 1]
+				local ok, reason = Fighter.canStart(f, chosen, now)
+				if ok then
+					TestKit.truthy(
+						Fighter.start(f, chosen, now),
+						"canStart said yes, start said no"
+					)
+					started[chosen.state] = (started[chosen.state] or 0) + 1
+				else
+					local key = tostring(reason)
+					refusals[key] = (refusals[key] or 0) + 1
+				end
 			elseif op == 5 then
-				Fighter.stun(f, 0.2 + roll(5) * 0.2, now)
+				if Fighter.stun(f, 0.2 + roll(5) * 0.2, now) then
+					stuns += 1
+				end
 			elseif op == 6 then
 				Fighter.damage(f, roll(8) * 3)
 			elseif op == 7 then
@@ -589,12 +630,25 @@ suite["invariants hold across random sequences"] = function()
 			if f.state == "Dead" then
 				TestKit.equal(f.stateEndsAt, nil, where .. ": dead with a timer")
 				TestKit.equal(next(f.cooldownEnds), nil, where .. ": dead with cooldowns")
+				deaths += 1
+				-- A new life is a new Fighter, exactly as the server does it.
+				f = fresh()
+				lastAt = 0
 			elseif f.state == "Idle" then
 				TestKit.equal(f.stateEndsAt, nil, where .. ": Idle with a timer")
 			else
 				TestKit.truthy(f.stateEndsAt ~= nil, where .. ": " .. f.state .. " has no end time")
 			end
 		end
+	end
+
+	for _, action in actions do
+		TestKit.truthy((started[action.state] or 0) >= 20, action.state .. " was barely exercised")
+	end
+	TestKit.truthy(deaths >= 20, "too few deaths: " .. deaths)
+	TestKit.truthy(stuns >= 20, "too few stuns: " .. stuns)
+	for _, reason in { "state", "cooldown" } do
+		TestKit.truthy((refusals[reason] or 0) >= 20, "too few '" .. reason .. "' refusals")
 	end
 end
 

@@ -164,8 +164,10 @@ Rules for the runtime (Phase 1):
 - Timed states: an action's active phase ends in `Recovering`, then `Idle`. A stun ends in `Idle`. All
   timers are settled lazily by `update`, which every time-taking function calls first; it is idempotent
   and `now` never runs backwards.
-- Refusals are `dead`, then `state` (the transition table), then `cooldown`. A refused start changes
-  nothing.
+- Refusals are `dead`, then `state` (the transition table), then `cooldown`. A refused start begins no
+  action and no cooldown; it still settles timers that already ended.
+- `Server/Combat` never trusts the Fighter alone: `Humanoid.Died` can arrive after the Health write that
+  caused it, so `damage` and `startAction` first treat a dead Humanoid as a dead Fighter.
 - `Server/Combat` holds one `Fighter` per player with a living character, created when the character
   appears, killed on `Humanoid.Died`, dropped on `CharacterRemoving` and `PlayerRemoving` with its
   connections and its timer. Respawn is Roblox's own; a new character means a new `Fighter`.

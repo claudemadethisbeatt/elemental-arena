@@ -1167,7 +1167,7 @@ press. A hit from inside the front 160 degrees (80 either side of the way the de
 its damage and none of its stun; a hit from outside does full damage and stun, and a stun breaks the guard.
 The numbers are the Temporary values in `Config/Block`.
 `ServerStorage.CombatDebug` has two new commands: `block` (raise) and `unblock` (lower), each returning whether
-it did anything. S11-1 needs one player; S11-2 and S11-3 need two (Test > Clients and Servers: 2 Players).
+it did anything. S11-1 and S11-4 need one player; S11-2, S11-3 and S11-5 need two (Test > Clients and Servers: 2 Players).
 All scripts run in the **Server** context and respawn the players they use. Do not touch a character while a
 script runs.
 
@@ -1313,10 +1313,12 @@ The edge itself (80 degrees) is not tried: it is a floating-point boundary, test
 Failure: any `FAIL`; red text. A `raised false` or `taken false` makes that line meaningless (report it). A
 turn of 79 degrees that takes full damage, or 85 that is blocked, is a real finding: report the line.
 
-**S11-3. A full combo against a block, and a guard break (two players, about 22 s).**
+**S11-3. A full combo against a block, a guard break, and a block between swings (two players, about 30 s).**
 
-Player 1 lands the whole four-hit combo on player 2. First player 2 blocks while facing player 1, then
-player 2 blocks with their back turned. The script sends each request as soon as the server will take it.
+Part 1 and 2: player 1 lands the whole four-hit combo on player 2, first while player 2 blocks facing player 1,
+then while player 2 blocks with their back turned. The script sends each request as soon as the server will
+take it, and refuses to count a part whose block was not up. Part 3: the combo is forgotten when a block is
+raised between two swings.
 
 ```lua
 local hook = game.ServerStorage.CombatDebug
@@ -1332,12 +1334,21 @@ local function fresh(player)
 	player.Character.HumanoidRootPart.Anchored = true
 	return player.Character
 end
-local function run(label, turn)
+local function setup(turn)
 	local ca, cb = fresh(a), fresh(b)
 	task.wait(1)
 	cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4) * CFrame.Angles(0, math.pi + math.rad(turn), 0))
 	task.wait(0.3)
-	print(label, "raised", hook:Invoke("block", b.Name))
+	return ca, cb
+end
+local function run(label, turn)
+	local ca, cb = setup(turn)
+	local raised = hook:Invoke("block", b.Name)
+	task.wait(0.1)
+	if raised ~= true or cb:GetAttribute("CombatState") ~= "Blocking" then
+		print(label .. ": INCONCLUSIVE, the block was not up (raised " .. tostring(raised) .. ", state " .. tostring(cb:GetAttribute("CombatState")) .. "): run again")
+		return
+	end
 	local accepted, start = 0, os.clock()
 	while accepted < 4 and os.clock() - start < 4 do
 		if hook:Invoke("light", a.Name) == true then
@@ -1359,17 +1370,53 @@ local function run(label, turn)
 end
 run("blocked, facing the attacker", 0)
 run("not blocked, back turned", 180)
+
+-- Part 3: stage 1 and 2 land (6 + 6), A goes Idle, raises and lowers a block, and attacks again inside the
+-- combo's continue window (0.5 s after the swing ended). If the block did not end the combo this attack is
+-- stage 3 (7 damage); it must be stage 1 (6).
+local ca, cb = setup(0)
+local landed = 0
+local t0 = os.clock()
+while landed < 2 and os.clock() - t0 < 4 do
+	if hook:Invoke("light", a.Name) == true then
+		landed += 1
+	end
+	task.wait(0.03)
+end
+local sawAttack = false
+repeat
+	task.wait(0.02)
+	local state = ca:GetAttribute("CombatState")
+	sawAttack = sawAttack or state == "Attacking"
+until (sawAttack and state == "Idle") or os.clock() - t0 > 6
+local idleAt = os.clock()
+local raised = hook:Invoke("block", a.Name)
+local lowered = hook:Invoke("unblock", a.Name)
+local before = cb:GetAttribute("CombatHealth")
+local accepted = hook:Invoke("light", a.Name)
+local late = os.clock() - idleAt
+task.wait(0.6)
+local lost = before - cb:GetAttribute("CombatHealth")
+if late > 0.18 or raised ~= true or lowered ~= true or accepted ~= true then
+	print(string.format("block between swings: INCONCLUSIVE (raised %s, lowered %s, attack %s, %.2f s after Idle; it must be under 0.18): run again", tostring(raised), tostring(lowered), tostring(accepted), late))
+else
+	print(string.format("block between swings: the next attack did %s damage %s", tostring(lost), lost == 6 and "ok (stage 1)" or "FAIL (7 would mean the combo continued)"))
+end
+ca.HumanoidRootPart.Anchored = false
+cb.HumanoidRootPart.Anchored = false
 print("S11-3 finished; check Output for red text")
 ```
 
 Expected: the first line `4 requests accepted, B health 92.75, B state Blocking, B was stunned: false` (1.5, 1.5,
 1.75 and 2.5 damage, and the finisher's 0.5 s stun ignored). The second `4 requests accepted, B health 71,
-B state Idle, B was stunned: true` (6, 6, 7 and 10 damage; the finisher stuns, which breaks the guard).
+B state Idle, B was stunned: true` (6, 6, 7 and 10 damage; the finisher stuns, which breaks the guard). The
+third `the next attack did 6 damage ok (stage 1)`.
 
 Failure: red text; fewer than 4 requests accepted (report it: the combo timing is S9's); health values that
-differ; a blocked finisher that stuns; an unblocked one that does not.
+differ; a blocked finisher that stuns; an unblocked one that does not; a third part that says `FAIL`.
+`INCONCLUSIVE` is not a failure: run the script again.
 
-**S11-4. Lifecycle (one player, about 12 s).**
+**S11-4. Lifecycle (one player, about 15 s).**
 
 ```lua
 local hook = game.ServerStorage.CombatDebug
@@ -1390,38 +1437,119 @@ print("block", hook:Invoke("block", a.Name))
 task.wait(0.2)
 print("state", ca:GetAttribute("CombatState"), "(expect Blocking)")
 local cb = fresh(a)
-task.wait(0.5)
+task.wait(0.2)
 print("new life, state", cb:GetAttribute("CombatState"), "(expect Idle)")
+
+print("-- a block cooldown does not survive a life")
+-- A debug block action with a long cooldown on the same key the real block uses ("Block").
+local long = { state = "Blocking", activeSeconds = 1, recoverySeconds = 0, cooldownKey = "Block", cooldownSeconds = 60 }
+print("act with a 60 s Block cooldown", hook:Invoke("act", a.Name, long), "(expect true)")
+print("a real block now", hook:Invoke("block", a.Name), "(expect false: the cooldown is running)")
+hook:Invoke("damage", a.Name, 500)
+local cc = fresh(a)
+print("new life, state", cc:GetAttribute("CombatState"), "(expect Idle)")
 print("block at once on the new life", hook:Invoke("block", a.Name), "(expect true: nothing survives a respawn)")
 task.wait(0.2)
-print("state", cb:GetAttribute("CombatState"), "(expect Blocking)")
+print("state", cc:GetAttribute("CombatState"), "(expect Blocking)")
 print("damage", hook:Invoke("damage", a.Name, 500))
 task.wait(0.3)
-print("state when dead", cb:GetAttribute("CombatState"), "(expect Dead)")
+print("state when dead", cc:GetAttribute("CombatState"), "(expect Dead)")
 print("S11-4 finished; check Output for red text")
 ```
 
-Expected: the values in each line's parentheses, no red text. Then press Stop and run again with a second
-player who leaves (Test > Clients and Servers, close the second window) while holding a block: no red text in
-the server Output.
+Expected: the values in each line's parentheses, no red text. Note that the block of the first life was never
+released: the point is that the next life starts `Idle`. Then press Stop and run again with a second
+player who leaves (Test > Clients and Servers, close the second window) while holding a block (use `block` on
+that player first): no red text in the server Output.
 
-**S11-5. Real input (Play, 2 players: two client windows).**
+**S11-5. Real input (Play, 2 players: two client windows, one script).**
 
-1. Press **Play**; in each window click once to focus it.
-2. Window 1: hold **F**. In the server's Explorer (Server context), `Workspace > <player 1> > Attributes`:
-   `CombatState` is `Blocking` while held and `Idle` when you let go.
-3. Window 1: hold **F** and, while holding it, alt-tab to another program. The block should lower at once
-   (the client sends a release when the window loses focus). If it lasts until 5 s instead, report it.
-4. Window 2: stand in front of player 1 facing them and click to attack three times (about one per second);
-   window 1 holds **F** and faces window 2's character. Player 1 takes 1.5, 1.5, 1.75. Then window 1 turns away
-   (still holding **F**) and window 2 attacks again: full damage (6, 6, 7).
-5. Mash **F** (about 8 presses a second for 3 s). Expected: it raises at most once per 0.6 s and never gets
-   stuck up; the server Output stays free of red text. In the `ActionRequest` remote's attributes, `Executed`
-   and `Refused` account for the presses and releases together, `Throttled` stays at 0 or small.
-6. Report how it feels: the arc too wide or narrow (you cannot see it: report what blocks and what does not),
-   a release that lags, any block that stays up.
+Switching between client windows (or to the Studio window) takes focus away from a window, and the client
+then releases everything held, including the block: so **a held F cannot be tested while you also click
+in another window**. The attacker here is therefore driven by the server script, and you only touch window 1.
 
-Failure: a block that stays up past 5 s or after letting go; damage that does not match the facing; red text.
+1. Start a 2-player local server (Test > Clients and Servers: 2 Players, Start). Do not touch window 2.
+2. In the **Server** context, paste and run:
+
+```lua
+local hook = game.ServerStorage.CombatDebug
+local a, b = game.Players:GetPlayers()[1], game.Players:GetPlayers()[2]
+local function fresh(player)
+	local old = player.Character
+	player:LoadCharacter()
+	repeat
+		task.wait()
+	until player.Character
+		and player.Character ~= old
+		and player.Character:GetAttribute("CombatHealth")
+	return player.Character
+end
+local ca, cb = fresh(a), fresh(b)
+task.wait(1)
+cb.HumanoidRootPart.Anchored = true
+local here = ca.HumanoidRootPart.Position
+cb:PivotTo(CFrame.lookAt(here + Vector3.new(0, 0, -4), here)) -- player 2, 4 studs north of player 1, facing them
+ca:PivotTo(CFrame.lookAt(here, here + Vector3.new(0, 0, -4))) -- and player 1 facing player 2
+print("READY: click into window 1 now. Do not move the character. Press and hold F for 4 seconds, then let go.")
+local function attack(label)
+	local accepted, start = 0, os.clock()
+	while accepted < 3 and os.clock() - start < 3 do
+		if hook:Invoke("light", b.Name) == true then
+			accepted += 1
+		end
+		task.wait(0.03)
+	end
+	task.wait(1.2)
+	print(label, "accepted", accepted, "player 1 health", ca:GetAttribute("CombatHealth"))
+end
+local function waitFor(state, seconds)
+	local limit = os.clock() + seconds
+	repeat
+		task.wait(0.05)
+	until ca:GetAttribute("CombatState") == state or os.clock() > limit
+	return ca:GetAttribute("CombatState") == state
+end
+-- 1. While you hold F facing the attacker: three blocked hits.
+if waitFor("Blocking", 60) then
+	task.wait(0.3)
+	local before = ca:GetAttribute("CombatHealth")
+	attack("1 holding F, facing the attacker")
+	print("   lost", before - ca:GetAttribute("CombatHealth"), "(expect 4.75: 1.5, 1.5 and 1.75)")
+else
+	print("1 you did not press F within 60 s: nothing tested")
+	return
+end
+-- 2. Let go of F: three clean hits.
+print("2 you should have let go of F by now (keep still, do not press F). The attack follows in 4 s.")
+waitFor("Idle", 30)
+task.wait(4)
+local before = ca:GetAttribute("CombatHealth")
+attack("2 not blocking")
+print("   lost", before - ca:GetAttribute("CombatHealth"), "(expect 19: 6, 6 and 7)")
+-- 3. Focus loss: hold F, then alt-tab to Studio while holding it.
+print("3 press and hold F, then alt-tab to the Studio window while still holding it (not before 8 s after step 2 began)")
+if waitFor("Blocking", 60) then
+	local raisedAt = os.clock()
+	waitFor("Idle", 10)
+	print(string.format("3 the block lasted %.1f s (expect under 3: the client releases when the window loses focus; 5.0 means it did not)", os.clock() - raisedAt))
+end
+cb.HumanoidRootPart.Anchored = false
+print("S11-5 finished; check Output for red text")
+```
+
+3. Click window 1 and, without moving the character, press and hold **F** for 4 s, then let go (step 1 runs by itself
+   once the script sees the block up, and step 2 four seconds after it sees you let go). Keep still and do not
+   press F for 10 s more. Then press and hold **F** and, while still holding it, alt-tab to Studio (step 3). You can
+   read the printed results afterwards: the Output is not visible while window 1 has focus.
+4. Then, in window 1, **mash F** (about 8 presses a second for 3 s) and read the server Output and the
+   `ReplicatedStorage.Remotes.ActionRequest` attributes. Expected: the block raises at most once per 0.6 s and
+   never gets stuck up, `Throttled` stays 0 or small, no red text.
+5. Report how it feels: the arc too wide or narrow (report what blocks and what does not), a release that lags,
+   any block that stays up.
+
+Expected: the `lost` values in the parentheses and a step 3 time under 3 s.
+
+Failure: a block that stays up past 5 s or after letting go; damage that does not match; red text.
 
 **S11-6. Not observable in Studio.** Animation, sound and hit feedback (none exist yet); behavior under real
 network latency (a local server has none, so the effect of a press that reaches the server late is only

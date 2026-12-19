@@ -71,6 +71,10 @@ local function checkSpec(spec: ActionSpec)
 		"recoverySeconds must be >= 0"
 	)
 	assert(
+		spec.state ~= "Blocking" or spec.recoverySeconds == 0,
+		"a block has no recovery: the table sends Blocking to Idle, never to Recovering"
+	)
+	assert(
 		(spec.cooldownKey == nil) == (spec.cooldownSeconds == nil),
 		"cooldownKey and cooldownSeconds go together"
 	)

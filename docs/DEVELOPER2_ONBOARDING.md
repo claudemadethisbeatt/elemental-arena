@@ -136,8 +136,8 @@ Rules for B:
 
 Your agent cannot run Studio. Never write "tested in Studio" unless a human ran it and gave you the
 result. State what was run, on which branch, and what happened. The procedures are in
-[STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md) and the combined morning list in
-[OVERNIGHT_STUDIO_CHECKLIST.md](OVERNIGHT_STUDIO_CHECKLIST.md).
+[STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md). Developer 1 keeps a combined list of the pending Studio checks
+for the combat branches (it arrives with pull request #11).
 
 ## 9. Stuck?
 

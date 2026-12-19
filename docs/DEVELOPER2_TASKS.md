@@ -22,12 +22,12 @@ Terms used below. *Coordination files* are files you may change only after the r
 | ID | Package | Status | Evidence or what is missing |
 |---|---|---|---|
 | D2-01 | Steam and ability design | **REVIEW** | Pull request #2 (`dev2/steam-design`, commit `8f3e6fe`). Developer 1's agent reviewed it: [TASKS.md](TASKS.md), "T1.0 review notes". Its base branch is stale; see the package. Not yet reviewed by Developer 1. |
-| D2-02 | The Confluence arena blockout | **READY** | Needs you to accept the constraints in D-018, and a Studio place (own copy, or Team Create after Developer 1's owner steps). A no-Studio fallback exists. |
-| D2-03 | Arena environment asset plan | **READY** | Documentation only. Depends on nothing. |
-| D2-04 | Visual effects | **READY** (concepts and demo scenes); integration **BLOCKED** | Presentation events do not exist yet (see [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md)). |
-| D2-05 | Combat HUD | **READY** (design and mock-up); integration **BLOCKED** | The health and state attributes (T1.1) are on `main` and passed Studio S7 (developer-reported 2026-12-19). Wiring a HUD in `src/client/` still needs the Q-06 decision. |
+| D2-02 | The Confluence arena blockout | **SPEC SUBMITTED** (pull request #12, under review) | The Studio blockout itself is not started. It needs you to accept the constraints in D-018, and a Studio place (own copy, or Team Create after Developer 1's owner steps). A no-Studio fallback exists. |
+| D2-03 | Arena environment asset plan | **SUBMITTED** (pull request #13, under review) | Documentation only. Depends on nothing. |
+| D2-04 | Visual effects | **SPEC SUBMITTED** (pull request #14, under review); integration **BLOCKED** | Presentation events do not exist yet (see [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md)). |
+| D2-05 | Combat HUD | **SPEC SUBMITTED** (pull request #15, under review); integration of health and state waits for Q-06 | The health and state attributes (T1.1) are on `main` and passed Studio S7 (developer-reported 2026-12-19). Wiring a HUD in `src/client/` still needs the Q-06 decision. |
 | D2-06 | Original animations | **BLOCKED** | Needs real combat timings (T1.3, T1.4 on unmerged branches) and a human to upload. Requirements and naming can be written now. |
-| D2-07 | Playtest preparation | **READY** | Documentation only. |
+| D2-07 | Playtest preparation | **SUBMITTED** (pull request #16, under review) | Documentation only. |
 
 COMPLETE: none yet.
 IN PROGRESS: none recorded. Add your branch here when you start.

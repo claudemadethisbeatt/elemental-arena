@@ -319,3 +319,42 @@ addStroke(ult, "#64748B", 1.5, true)
 
 print("[D2-05 HUD Mockup Rev 2] Created StarterGui.CombatHudMockup (500x92 + 28px strip = 128px).")
 ```
+
+---
+
+## 7. Client Presentation Ownership Split (`src/client/Hud/` vs `src/client/Feedback/`) & Stage 1A Integration Contract
+
+> **Status: Provisional / Coordinated Interface Proposal (Aligned with PR #18 Review)**
+
+To honor `AGENTS.md` Rule 5 (*"One owner per concern"*) and keep 2D HUD overlays isolated from 3D world-space combat feedback, Developer 1 (Claude Code) and Developer 2 agree to the following directory and responsibility boundary:
+
+### 7.1 Ownership Split
+
+| Directory / File | Owner | Scope & Permitted Responsibilities | Explicit Non-Responsibilities |
+| :--- | :--- | :--- | :--- |
+| `src/client/Hud/` (`HudModel.luau`, `HudController.luau`, future Stage 1B slots) | **Developer 2** | All 2D `PlayerGui` / `ScreenGui` HUD presentation (`CombatHud`): Stage 1A health bar, numeric HP readout, 9-state pill, low-HP shape/prefix cues, viewport `UIScale`, touch vs desktop placement, stock `CoreGuiType.Health` suppression/restoration; future Stage 1B element badge, cooldown slots, target/HUD numbers once contracts land on `main`. | No 3D world-space parts/highlights on rigs, no remotes/network calls, no combat state mutations, no edits to `src/client/init.client.luau` while PR #7 is open. |
+| `src/client/Feedback/` | **Developer 1 (Claude Code)** | 3D character/world hit-feedback presentation (e.g., brief character hit-flash / highlight driven by observed `CombatHealth` drops on characters in `Workspace`), bounded in duration and instance count, cleaned up on character removal. | No `ScreenGui` / 2D HUD elements inside `PlayerGui`, no modifications to `StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, ...)`, no new remotes or unapproved shared contracts. |
+| `src/client/init.client.luau` | **Developer 1 (Claude Code)** | Single client bootstrap entry point; wires `InputController` (PR #7), `Feedback`, and `HudController.start()` once PR #7 and PR #18 merge. | Must not duplicate character attribute listeners already encapsulated inside `HudController`. |
+
+### 7.2 Stage 1A `HudController` Integration Contract (Implemented in PR #18)
+
+1. **Startup Call (`HudController.start(): ()`):**
+   - Takes **zero arguments** and returns nothing.
+   - Safe to call **once** at client startup in `src/client/init.client.luau` after PR #7 (`go/input-system`) merges:
+     ```luau
+     local HudController = require(script.Hud.HudController)
+     HudController.start()
+     ```
+   - **Non-blocking startup:** If `LocalPlayer:FindFirstChildOfClass("PlayerGui")` is already present, `CombatHud` mounts synchronously; if `PlayerGui` is delayed, `HudController` waits asynchronously (up to `15 s`) in a tracked startup thread cancelled on `stop()` without blocking `init.client.luau`.
+2. **Stock Roblox Health Bar Lifecycle (`Enum.CoreGuiType.Health`):**
+   - `HudController.start()` reads and remembers the prior `StarterGui:GetCoreGuiEnabled(Enum.CoreGuiType.Health)` boolean via `pcall` (defaulting to `true` if CoreScripts have not registered `Health` yet) and calls `SetCoreGuiEnabled(Enum.CoreGuiType.Health, false)`.
+   - If CoreScripts have not registered `CoreGuiType.Health` yet at startup, a tracked background loop retries up to `20` times every `0.25 s` (`5.0 s` bound) and exits immediately once registered or if `stop()` is called.
+   - If mounting errors or `HudController.stop()` is called, the remembered `CoreGuiType.Health` boolean is restored via `pcall`.
+3. **Replicated Data Read (Read-Only, `main` T1.1 Contract):**
+   - Reads only `CombatHealth` (`number`), `CombatMaxHealth` (`number`), and `CombatState` (`string`) on `LocalPlayer.Character` via immediate `GetAttribute` on character bind plus `GetAttributeChangedSignal` for each attribute.
+   - Missing, `nil`, `NaN`, infinite, or non-positive `CombatMaxHealth` renders `"HP  -- / --"` (`0` fill width, `low = false`). Missing or unrecognized `CombatState` renders `"[?] --"`.
+4. **Teardown & Respawn Lifecycle (`HudController.stop(): ()`):**
+   - Per-character connections (`characterScope`) disconnect automatically on `Player.CharacterRemoving`, when a new `CharacterAdded` fires, or when `character.AncestryChanged` leaves `game`, resetting the view to unavailable (`"-- / --"`, `"[?] --"`) until the new character's attributes replicate.
+   - `Players.PlayerRemoving` automatically calls `HudController.stop()` when `LocalPlayer` leaves.
+   - `HudController.stop()` is **idempotent**: it cancels any pending `PlayerGui` or `CoreGui` retry threads, restores `Enum.CoreGuiType.Health`, disconnects `characterScope`, `permanentScope`, and `cameraConnection`, and destroys `CombatHud`. Normal gameplay in `init.client.luau` does **not** need to call `stop()`, though test harnesses can `start()` -> `stop()` -> `start()` cleanly.
+

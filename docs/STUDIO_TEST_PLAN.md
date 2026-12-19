@@ -246,7 +246,7 @@ dropped it), `NoExecutor` (valid, but nothing implements that action yet). `Acce
 what passed the rate limit and the payload check, before the handler. Use a fresh **Play** for S8-1, S8-2
 and S8-4; S8-3 continues the session of S8-2 without restarting. Paste each script whole.
 
-Revision note: the procedure was first issued for `c8ddbb8`. After that commit only this document changed
+Revision note: the procedure was first issued for `c8ddbb8`. After that commit only documentation changed
 (source identical): S8-1 now waits for the character, starts its clock at the first `Attacking`, and has
 a focus-loss step 5; its failure criterion counts only eligible clicks. The changed S8-1 script has been
 compile-checked only. Record the commit and the script revision a result was produced with.
@@ -289,7 +289,8 @@ compile-checked only. Record the commit and the script revision a result was pro
    2 s, and click once in the 3D view. Expected: one cycle for the held press, no `Attacking` line from
    the window switch or the release, and the click after returning starts a normal cycle (`Attacking`,
    `Recovering` about 0.30 s later, `Idle` about 0.40 s after that). `LightAttack` sends only on press, so
-   this shows that nothing sticks; it does not show a release being delivered. The release flush in
+   this shows no repeated attacks and that later presses still work; it does not show a release being
+   delivered or a stale entry being cleared. The release flush in
    `Client/Input` exists for hold actions (T1.5) and has no automated test (it needs
    `UserInputService`), so it is covered by code review and, here, only as far as press-only input
    allows.

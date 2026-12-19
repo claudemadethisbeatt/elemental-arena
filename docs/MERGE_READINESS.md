@@ -65,10 +65,15 @@ The one-line wiring of the HUD into `src/client/init.client.luau` can only be wr
 
 ## 3. Recommended order and mechanics (not executed)
 
-Recommended conditions before the batch authorization (unchanged from
-[PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 2): Developer 2's agreement to DC-1 and the threshold change it allows, a full
-`selftest` run on the head to be merged, S10-5, S10-6 and S11-5 reported, S8-R1 to R5 reported (retained with adaptations) or waived with a written reason, the one comment-only nit
-decided, nothing found in the playtest that is a defect.
+**Merge hold (Developer 1, 2026-12-19).** No PR merges yet. #7 to #11 and #20 stay open until all of these are true, in
+this order: (1) Developer 2 agrees to DC-1; (2) the approved Studio-only change is made and reviewed by Codex, with
+`lune run check`, `lune run build` and CI green on the exact final head; (3) the final regression
+([PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 1, including S8-R1 to R5 with their documented R1 and R2
+adaptations; they are not waived) is completed and evaluated. Then the agent returns a concise pass/fail report and the
+exact list of PRs ready to merge, and **waits for Developer 1's explicit authorization naming each PR**.
+PR #18 stays unmerged until the failed-restart health-bar defect is fixed, its tests are strengthened, and the revised HUD
+passes review (automated regression, the targeted Studio checks, and a focused Codex re-review). It does not depend
+on the stack. The one comment-only nit is decided before the batch, and nothing found in the playtest may be a defect.
 
 Exact sequence. Run it only after a developer has authorized each named PR in chat. For each PR `N` in the order 7, 8,
 9, 10, 11, 20 (PowerShell, repository root):
@@ -114,7 +119,7 @@ No code blocker is known. Every gate left is a human decision or a manual check.
 | Merge authorization naming #20 | human decision | a developer authorizes the batch |
 | DC-1 ([DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0): Developer 1 accepted it as provisional | Developer 2's agreement, then the Studio-only threshold change, its Codex review and CI on the final head | Developer 2 answers |
 | A full `selftest` run on the head to be merged (about 10 min; the last full run was before the fixes) | manual Studio action | a human reports it |
-| S10-5, S10-6, S11-5 (about 20 min; S11-5 needs two windows) and S8-R1 to R5 (reported done without Output) | manual Studio action, or a waiver with a reason | a human reports or waives |
+| S10-5, S10-6, S11-5 (about 20 min; S11-5 needs two windows) and S8-R1 to R5 (reported done without Output) | manual Studio action (S8-R1 to R5 stay in the regression) | a human reports the Output |
 | The two-player session ([PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 1) | manual, two people | both developers play it; it is also the joint playtest |
 
 ### Private development playtest versus public release
@@ -133,5 +138,5 @@ No code blocker is known. Every gate left is a human decision or a manual check.
 ## 5. Recommendation
 
 Ready for further Studio testing and for a private playtest once the blockers above are cleared: yes. Ready for a merge
-authorization: after DC-1 is agreed and implemented and the Studio checks are reported or waived; the gap is evidence and decisions,
+authorization: after DC-1 is agreed and implemented and the Studio checks are reported; the gap is evidence and decisions,
 not code. Ready for a public release: no (H1, M1, M2).

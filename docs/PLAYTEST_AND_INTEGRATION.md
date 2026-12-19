@@ -80,7 +80,7 @@ clicks, and any red text, as S8-R asks. The adaptations, each with its reason:
 
 Any other number is a failure to report, not to round. The adapted expectations of R2, R4 and R5 were derived by reading
 the current configuration, not observed; a different number is a finding about the adaptation as well as about the
-code, and is reported as such. A developer may still waive R1 to R5 with the reason written in TASKS.
+code, and is reported as such.
 
 **S8 evidence reused, with the reason (Recommended; Developer 1 decides).** The S8 pass on `c8ddbb8` is
 developer-reported (conditional pass). Source changed since then, in `src/client` and the request path only here:
@@ -99,7 +99,9 @@ aim. `Input.luau`, `InputMap.luau` and `Network.luau` are unchanged. The light-a
 whole S10-8 series (closed), S8-1 (above), S7-2 (passed on `go/combat-core`).
 
 **Report back as:** the whole `[selftest]` output of step 1, then for steps 2 to 6 the pass or failure line of each
-numbered step, then the feel notes. Anything unexpected: report it exactly, do not interpret it.
+numbered step, then the feel notes. Anything unexpected: report it exactly, do not interpret it. The agent then returns a
+concise pass or fail table and the exact list of PRs ready to merge; nothing merges until Developer 1 authorizes each PR
+by number.
 
 ---
 
@@ -133,7 +135,7 @@ review and approval, and #19 (the T1.0 decision sheet, docs only). PR #18 (HUD, 
 **Recommended conditions before asking for the merge authorization:**
 1. The dash investigation is closed (S10-8 Parts A to E, 2026-12-19): no defect in the movement was shown, and the one zero-movement result is unexplained and watched in the playtest. The dash calibration is DC-1 in [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md) section 0: Developer 1 accepted it as provisional for the private playtest on 2026-12-19, subject to Developer 2's agreement. It keeps 14 as the planned distance, records about 12 as the observed one and re-centers the unobstructed-dash window to 9 to 15; the alternative is to raise the plan speed (option A).
 2. S10-5, S10-6 and S11-5 reported (section 1).
-3. S8-R1 to R5 reported, or explicitly waived by a developer with the reason written in TASKS.
+3. S8-R1 to R5 reported (they stay in the regression, with the adaptations of section 1, step 6).
 4. One decision on the open nit: the stale header comment in `src/server/Combat.luau` (comment only).
 5. Nothing found in steps 5 and 6 of the session that is a defect rather than a feel note.
 

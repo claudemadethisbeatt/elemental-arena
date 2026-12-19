@@ -29,7 +29,7 @@ nothing in production changes. The two-player duel is the joint playtest, not pa
 |---|---|---|---|
 | 1 | Developer 2's agreement to DC-1, which Developer 1 accepted as provisional on 2026-12-19 (keep the mechanism and automatic ownership, no constant change, the unobstructed-dash window 9 to 15 in S10-1, S10-3 and the S10-6 script); until then nothing is implemented | merge authorization, Developer 2's PT-05a criterion | [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0 |
 | 2 | Merge authorization for the batch, naming #20 | merge | [MERGE_READINESS.md](MERGE_READINESS.md) |
-| 3 | Run S8-R1 to R5 (retained, with the adaptations and reasons in PLAYTEST_AND_INTEGRATION section 1, step 6), or waive them with a written reason | merge | PLAYTEST_AND_INTEGRATION section 1 |
+| 3 | Run S8-R1 to R5 (they stay in the regression, with the R1 and R2 adaptations and reasons in PLAYTEST_AND_INTEGRATION section 1, step 6) | merge | PLAYTEST_AND_INTEGRATION section 1 |
 | 4 | Confirm or change the T1.0 rows | the elemental slice | [ABILITY_ARCHITECTURE.md](ABILITY_ARCHITECTURE.md), section 7 |
 | 5 | Which items of [COMBAT_AUDIT.md](COMBAT_AUDIT.md) become tasks (M2, L1, L2 are cheap; H1 and M1 only matter for a public release) | before any public release | the same |
 
@@ -37,7 +37,7 @@ nothing in production changes. The two-player duel is the joint playtest, not pa
 
 1. **Combat reliability verified.** Decision 1, the threshold change with its focused Codex review and CI on the final head, then the regression of Part 2. The goal is met when no manual check is open
    and every failed result has a known cause or an accepted explanation.
-2. **Authorize the combat merge.** After 1 (or an explicit waiver for any item), a developer authorizes the batch (#7,
+2. **Authorize the combat merge.** After 1, a developer authorizes the batch (#7,
    #8, #9, #10, #11, #20, in that order). The mechanics are in MERGE_READINESS section 3.
 3. **Joint playtest in Team Create.** After the merge (or on one branch both agree on): the preconditions and the
    session plan in [TEAM_CREATE_PREPARATION.md](TEAM_CREATE_PREPARATION.md), done by humans, never an agent. The

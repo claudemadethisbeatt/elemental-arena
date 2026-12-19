@@ -20,9 +20,9 @@ human developer. Assignments are provisional until both developers confirm them 
 
 | ID | Task | Owner | Depends on | Acceptance | Status | Review |
 |---|---|---|---|---|---|---|
-| T0.1 | Repository foundation: toolchain pins, Rojo project, check/test/build scripts, CI, tests, agent files, docs | D1 | — | `lune run check` and `lune run build` pass locally and in CI; PR open | review | passed (Codex, T0.2); CI pending |
+| T0.1 | Repository foundation: toolchain pins, Rojo project, check/test/build scripts, CI, tests, agent files, docs | D1 | — | `lune run check` and `lune run build` pass locally and in CI; PR open | review (waiting for human review and merge) | passed (Codex, T0.2); CI passed |
 | T0.2 | Independent review of T0.1 | Codex / H | T0.1 | Review completed; legitimate findings fixed or answered in the PR | done (2026-12-18: 4 Codex rounds; 14 + 3 findings fixed, Selene std drift accepted as a documented limit; final disposition approve) | passed |
-| T0.3 | Create the Elemental Arena **development** experience and place (STUDIO_TEST_PLAN S0) | H | — | Experience exists in the agreed group or account; R15; max players set; IDs recorded in the PR or a private note, not invented | doing: created and R15 confirmed (see Studio verification log); max players and private status not reported | — |
+| T0.3 | Create the Elemental Arena **development** experience and place (STUDIO_TEST_PLAN S0) | H | — | Experience exists in the agreed group or account; R15; max players set; IDs recorded in the PR or a private note, not invented | done 2026-12-18 (developer-reported: private, Max Players 12, R15). IDs are not in the repo; keep them in a private note | — |
 | T0.4 | Connect Rojo to Studio and run S1-S3 (S6 recommended) | H | T0.1, T0.3 | S1-S3 results reported by a human; S6 too if run | done 2026-12-18 (developer-reported): S1-S3 and S6 passed; S1 was reported in aggregate, see Studio verification log | — |
 | T0.5 | Two-player local server test S4 | H | T0.4 | S4 result reported | done 2026-12-18 (developer-reported, see Studio verification log) | — |
 | T0.6 | Developer 2 setup: `rokit install`, `lune run check` passes on their machine | D2 | T0.1 | Developer 2 reports the result | todo | — |
@@ -38,7 +38,7 @@ here has been run. Studio's own local log was read as corroboration where noted.
 
 | Check | Result | Reported evidence | Not reported |
 |---|---|---|---|
-| S0 create dev experience | Reported done | Place saved as `dev.rbxl` in a backup folder outside the repo; Studio opened it. R15 confirmed by S4 pre-check below | Max Players value, that the experience is private, exact experience name |
+| S0 create dev experience | Passed | Place saved as `dev.rbxl` in a backup folder outside the repo and opened in Studio. Developer reported configuring the experience **private** and **Max Players 12**; R15 confirmed by the `Humanoid.RigType` check below | Exact experience name; experience and place IDs (kept privately by design, none are in the repo) |
 | S1 connect Rojo | Passed (aggregate report) | Sync list matched Phase 0 files (`CombatState`, `Config/Elements`, `Config/Reactions`, `Net/Check`, `Net/Contract`, `Net/RateLimiter`, `ReactionRules`, `Server/Network`, `Client`); Baseplate and SpawnLocation intact | Item-by-item Explorer tree; Workspace change-list wording |
 | S2 server boots | Passed | `[Server] ready`; Command Bar `workspace:GetAttribute("ServerReady")` printed `true`; `ReplicatedStorage.Remotes.ActionRequest` is a `RemoteEvent`. Studio log also shows `[Server] ready` in two Play sessions | — |
 | S3 client boots | Passed | `[Client] ready`; `Players.LocalPlayer:GetAttribute("ClientReady")` printed `true`; no red script errors seen. Studio log shows `[Client] ready` in two Play sessions | — |
@@ -58,6 +58,29 @@ Incidents, with the fix:
   shows it 18 s after Studio starts, before any sync. Likely a default of the Baseplate template (cause
   not confirmed). Ignore it unless it appears with a script error.
 
+## Phase 0 sign-off checklist
+
+State on 2026-12-18. T0.9 (human sign-off) is the last step; agents do not merge or sign off.
+
+**Done, with evidence** (details in the Studio verification log above)
+- [x] T0.1 foundation committed on `go/phase-0-foundation`; `lune run check` and `lune run build` pass locally and CI passes on every pushed commit so far.
+- [x] T0.2 independent Codex review: 4 rounds, final disposition approve.
+- [x] T0.3 dev experience (private, Max Players 12, R15).
+- [x] T0.4 S1-S3 and S6. [x] T0.5 S4.
+- [x] No place files, secrets or credentials tracked in Git.
+
+**Remaining, all human decisions or actions**
+- [ ] **Review PR #1** (a human reads the diff and CI; nothing is merged by an agent).
+- [ ] **T0.6** Developer 2 runs `rokit install` and `lune run check` on their machine and reports the result. (Their branch `dev2/steam-design` shows they can push; it does not show the toolchain works for them.)
+- [ ] **T0.7** Confirm Developer 2's branch prefix (they used `dev2/`; Q-05) and preferred responsibilities (Q-06), then update AGENTS.md and the ownership table.
+- [ ] **T0.8** Decide whether to enable branch protection on `main` (Q-07). Needs a human; agents do not change it.
+- [ ] **Merge PR #1** (human), then **T0.9** record the sign-off date here.
+- [ ] After the merge, an agent updates "Current phase" in `AGENTS.md` and `README.md` to Phase 1 only when a human says Phase 1 may start.
+
+**Not required for Phase 0, but decided before or during Phase 1**
+- Q-01 Steam's effect (Developer 2's Provisional draft is the starting point), Q-02 match structure, Q-03 element selection, Q-08 whether WP-A/WP-C/WP-D start early.
+- Keep a private note of the experience and place IDs. Do not put them in the repo until code needs them.
+
 ## Phase 1: Vertical slice (implementation sequence, not started)
 
 Do not start before T0.9, except T1.0 and WP-B (design documents). Starting WP-C and WP-D (also
@@ -66,7 +89,7 @@ Studio, so it waits for T0.9 unless both humans approve an early start. All thre
 
 | ID | Task | Owner | Depends on | Acceptance (summary) | Status |
 |---|---|---|---|---|---|
-| T1.0 | Specify Steam's gameplay effect; pick the one Fire and one Water ability for Phase 1, with numbers (damage, cooldown, range, duration) | H (D2 drafts) | — | Spec in GAME_DESIGN.md, marked Confirmed by both developers | todo |
+| T1.0 | Specify Steam's gameplay effect; pick the one Fire and one Water ability for Phase 1, with numbers (damage, cooldown, range, duration) | H (D2 drafts) | — | Spec in GAME_DESIGN.md, marked Confirmed by both developers | doing: Developer 2 pushed a Provisional WP-B draft on branch `dev2/steam-design` (commit `8f3e6fe`, no PR yet, not reviewed by Developer 1) |
 | T1.1 | Server `Combat` core: per-player CombatState, death/respawn reset, cleanup on leave | D1 | T0.9 | Lune tests for rules; Studio S4 still passes | todo |
 | T1.2 | Client input map and `ActionRequest` sending with `seq`; server `seq` replay check | D1 | T1.1 | Lune tests for seq rule; malformed requests dropped | todo |
 | T1.3 | Light-attack combo with server hit validation | D1 | T1.2 | Phase 1 criterion 3; Studio test written | todo |

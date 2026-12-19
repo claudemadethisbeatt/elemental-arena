@@ -106,7 +106,8 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 
 - Decision: R15 rigs; a small development arena; 8-12 player target; separate development and
   production experiences. Max players is set when the experience is created (T0.3).
-- Status: **Provisional** (Phase 0 brief). No experience exists yet; no IDs are recorded.
+- Status: **Provisional** (Phase 0 brief). A private development experience exists with Max Players 12
+  and R15 (developer-reported, 2026-12-18). No production experience exists; no IDs are recorded here.
 
 ### D-014 Toolchain
 

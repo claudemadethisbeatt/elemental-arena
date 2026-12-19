@@ -386,6 +386,7 @@ local tests: { Fixture.Test } = {
 						dashTo = at
 					end
 				end)
+				ctx.track(watch) -- the test may end early; the explicit disconnect below is the normal path
 				if character:GetAttribute("CombatState") == "Dashing" then
 					dashFrom = t0
 				end
@@ -428,6 +429,18 @@ local tests: { Fixture.Test } = {
 				local along = moved:Dot(expected)
 				local sideways = (moved - expected * along).Magnitude
 				local residual = flat(root.AssemblyLinearVelocity).Magnitude
+				-- Also well before the end of the window: a velocity that decays slowly must not pass because
+				-- the window was long. The server may see the movement late, so the deadline counts from when
+				-- it first saw it move (0.8 s later; the constraint is gone at the end of the dash).
+				local earlyResidual = residual
+				if onset then
+					for _, sample in trace do
+						if sample.at >= onset - t0 + 0.8 then
+							earlyResidual = sample.speed
+							break
+						end
+					end
+				end
 				local ok = started == true
 					and along > 11
 					and along < 17
@@ -435,6 +448,7 @@ local tests: { Fixture.Test } = {
 					and dashingFor > 0.15
 					and dashingFor < 0.4
 					and residual < 5
+					and earlyResidual < 5
 					and peak < 100
 					and rise < 1
 					and root:FindFirstChild("DashVelocity") == nil
@@ -442,7 +456,7 @@ local tests: { Fixture.Test } = {
 					and samples > 0
 					and badSamples == 0
 				local detail = string.format(
-					"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f (<5, %.1f s after the dash ended) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing) | observed: movement seen %.2f s after the request, longest frame %.2f s | %s | ground: spread %.2f (<0.3), %d misses, grounded %s, still %s (%s)",
+					"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f at the end (<5, %.1f s after the dash ended) and %.1f 0.8 s after movement was first seen (<5) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing) | observed: movement seen %.2f s after the request, longest frame %.2f s | %s | ground: spread %.2f (<0.3), %d misses, grounded %s, still %s (%s)",
 					case.label,
 					tostring(started),
 					along,
@@ -451,7 +465,8 @@ local tests: { Fixture.Test } = {
 					peak,
 					rise,
 					residual,
-					OBSERVE_SECONDS - (if dashTo then dashTo - t0 else OBSERVE_SECONDS),
+					if dashTo then os.clock() - dashTo else -1,
+					earlyResidual,
 					tostring(root:FindFirstChild("DashVelocity") == nil),
 					tostring(published),
 					badSamples,

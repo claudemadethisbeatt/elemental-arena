@@ -1,0 +1,64 @@
+# Team Create integration: preparation (no integration performed)
+
+Status: **Recommended / Provisional.** Preparation for the shared-place session between the two developers. The
+procedure itself is [PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md) section 3 and is not repeated here.
+This file adds what has to be true first, what can go wrong, how to undo it, and who does what. No agent opened,
+changed, invited anyone to, or published any Roblox place or experience, and none will (AGENTS.md). Every step in
+Roblox is a human action. No experience, universe or place ID is written in the repository.
+
+## 1. Preconditions (all must hold before the first Team Create step)
+
+| # | Condition | How to check | Who |
+|---|---|---|---|
+| 1 | The code to be tested is on `main`, or on one named branch both developers agreed on | `git log -1` on the branch; the combat stack merge is authorized and done, or the developers choose a branch for the session on purpose | Developer 1 |
+| 2 | `lune run check` and `lune run build` pass on that commit | run both | Developer 1 |
+| 3 | A backup copy of the development place exists outside the repository | a `.rbxl` file in a private folder, never committed (the ignore rule covers it) | Developer 1 |
+| 4 | Developer 2's art and arena work is in a state they want shared | Developer 2 says so; their PRs #2 and #12 to #16 are documents and art only, and #18 adds client HUD code and a test (checked at their heads) | Developer 2 |
+| 5 | The place is private to the two developers | Studio's Team Create permission panel | Developer 1 |
+| 6 | Both have `rokit install` done on the same pinned versions | `rojo --version` equal on both | both |
+| 7 | One person is named as the only one who runs Rojo for the session | agree out loud | both |
+
+## 2. Risks and mitigations
+
+| Risk | Why it exists | Mitigation |
+|---|---|---|
+| Two Rojo servers writing the same script folders into the shared place | Team Create replicates edits from both | Only one developer runs `rojo serve`, only for the code under test; the other works in Studio-owned content only (PLAYTEST_AND_INTEGRATION, section 3). Confirm in the first 10 minutes (its step 6). |
+| A divergent branch synced into the shared place | the two checkouts are on different commits | Never sync a branch the other developer has not agreed on. If in doubt, sync nothing and use a private copy. |
+| Studio-owned content overwritten by a sync | Rojo only owns the three script folders; everything else is Studio's | The project file maps only those folders. Check after the first connect that the Workspace edit made by the other developer is still there. |
+| Edits to Rojo-managed scripts made inside Studio | Team Create allows it | Rule: nobody edits them in Studio; the next sync would overwrite them. |
+| A published experience changed by mistake | Team Create sits beside the live experience settings | Nothing here publishes. Experience settings, privacy and publishing stay with the developers. |
+| The harness run in the shared place changes the world | the Studio self-test builds floors and respawns characters | Run the harness in a private copy, not in the shared place, until its cleanup is checked there. The harness builds only parts it names and removes them. |
+
+## 3. What an agent can prepare, and what it cannot
+
+| Agent (done or doable now) | Human only |
+|---|---|
+| This preparation, the procedure, the checks below | opening Studio, turning Team Create on, inviting, accepting an invitation |
+| Making sure `lune run build` produces a clean place file | opening or saving the shared place, any publishing |
+| A list of expected scripts and where they land | placing and tuning the arena, checking traversal and the camera |
+| Reading logs a human sends | physical playtest, two-player tests, mobile notch padding |
+
+Deferred by agreement, listed so they are not forgotten: physical traversal and camera checks (joint playtest),
+two-player testing (the Team Create session), mobile notch padding, the arena export after Block 3 and its physical
+verification.
+
+## 4. Checks for the first joint session (after procedure step 6)
+
+1. Script folders appear **once**: `ReplicatedStorage.Shared`, `ServerScriptService.Server`,
+   `StarterPlayer.StarterPlayerScripts.Client`. Two copies mean two Rojo servers; stop.
+2. A Part moved by Developer 2 in Workspace is still where they put it after Developer 1 connects and disconnects.
+3. `Workspace` attribute `ServerReady` and the player's `ClientReady` become `true` on Play (boot flags).
+4. `ServerStorage.CombatDebug` exists in Studio only (it must not exist on a live server).
+5. The Studio self-test (`CombatDebug:Invoke("selftest", ...)`) is **not** run here until a human decides it is safe in the
+   shared place.
+
+## 5. Rollback
+
+1. Developer 1 stops `rojo serve`.
+2. If a script folder is wrong: The place's version history in Studio may restore it to a time before the sync (a
+   human action; availability is not verified here). The backup from precondition 3 is the second line.
+3. The repository is not touched by any of this. Code is never fixed in Studio; fix it in git and sync again.
+
+## 6. Not done
+
+No Roblox action of any kind was taken by an agent. This file records a plan only.

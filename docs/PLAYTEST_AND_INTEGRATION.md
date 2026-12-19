@@ -71,6 +71,10 @@ step, then the feel notes. Anything unexpected: report it exactly, do not interp
 
 Nothing is merged. Merging PRs 7 to 11 and 20 needs explicit authorization from a developer for each batch.
 
+The fuller matrix (evidence per PR, production code that exists only in a later PR, mechanics, blockers) is
+[MERGE_READINESS.md](MERGE_READINESS.md); the ordered path back to Studio and on to the merge is
+[RETURN_CHECKLIST.md](RETURN_CHECKLIST.md).
+
 State on 2026-12-19: every PR below is open, mergeable, and has a passing `check` CI job at its head. Heads:
 `#7 067108d, #8 d47da2c, #9 00cfcd2, #10 483458f, #11 a303fd6, #20` (see the PR for its current head).
 
@@ -78,7 +82,7 @@ State on 2026-12-19: every PR below is open, mergeable, and has a passing `check
 |---|---|---|---|---|
 | #7 | T1.2 input system (base `main`) | unit tests, Codex review gate passed | S8: conditional pass | S8-R1 to R5 (client-side input checks), movement replication |
 | #8 | T1.3 light combo | unit tests, Codex gate passed; harness S9-1 to S9-4f passed in Studio | developer-reported harness runs | S9-5 is not observable in Studio (code review only) |
-| #9 | T1.4 directional dash | unit tests, Codex gate passed | harness S10-2, S10-3, S10-3b, S10-4, S10-4d, S10-4w, S10-4e passed; S10-1v: 12 dashes on a flat floor, 10.5 to 11.8 studs (mean 11.4, sd 0.3), constraint life 0.250 to 0.267 s, all client-owned | **Two open dash issues.** Reliability: in S10-1, two accepted dashes right after the long move onto the floor moved 0.0 and 0.4 studs (seen twice now in the first cases after that move). Calibration: a working dash goes about 11.4 studs, not the nominal 14, so S10-1's minimum of 11 sits inside the spread. S10-8 part A passed (six clean dashes move at once on the client; the server sees them 0.4 to 0.9 s late), part B's first attempt was settled-ground only (mean 11.2), the scheduled retry S10-8b (first dash 0.58 s after a long move, real Q key) moved the character in all five accepted dashes, so the zero-movement failure was not reproduced in that run (one run, not a proof), and two of its dashes were under 11 studs; S10-8c (temporary server-owned physics) is next; **S10-5 and S10-6 manual, not run** |
+| #9 | T1.4 directional dash | unit tests, Codex gate passed | harness S10-2, S10-3, S10-3b, S10-4, S10-4d, S10-4w, S10-4e passed; S10-1v: 12 dashes on a flat floor, 10.5 to 11.8 studs (mean 11.4, sd 0.3), constraint life 0.250 to 0.267 s, all client-owned | **Two open dash issues.** Reliability: in S10-1, two accepted dashes right after the long move onto the floor moved 0.0 and 0.4 studs (seen twice now in the first cases after that move). Calibration: a working dash goes about 11.4 studs, not the nominal 14, so S10-1's minimum of 11 sits inside the spread. S10-8 part A passed (six clean dashes move at once on the client; the server sees them 0.4 to 0.9 s late), part B's first attempt was settled-ground only (mean 11.2), the scheduled retry S10-8b (first dash 0.58 s after a long move, real Q key) moved the character in all five accepted dashes, so the zero-movement failure was not reproduced in that run (one run, not a proof), and two of its dashes were under 11 studs; S10-8c (temporary server-owned physics), S10-8d (first dash after a respawn) and S10-8e (optional) are scripted and not yet run; **S10-5 and S10-6 manual, not run** |
 | #10 | T1.5 blocking | unit tests, Codex gate passed; harness S11-1 to S11-4f passed | developer-reported harness runs | **S11-5 manual, not run** |
 | #11 | overnight docs, checklists | docs only | none needed | none |
 | #20 | T1.11 harness **and the dash force-bound fix** (`Dash.maxForce` in `Server/Movement`, found by the harness) | unit tests, Codex review (rounds 1 to 9) | Studio runs, see TASKS T1.11 | S10-1 rerun |

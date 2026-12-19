@@ -51,8 +51,8 @@ pure rules are well specified and tested. Five findings, two of them conditions 
   movement 0.414 to 0.932 s after it made the constraint, and at the end of the constraint (0.25 s) it had seen 0 to
   1.6 studs of 11.7 to 12.3. S10-1v: 0.5 to 1.2 studs seen at the end. So for a client-owned character in Studio the
   correction compares an early position with the allowed line.
-- What this does not show: that any dash exceeded its allowed distance. The dashes were fine. It shows the check
-  cannot catch one that does.
+- What this does not show: that any dash exceeded its allowed distance. The dashes were fine. It shows that the check only sees overshoot that is already visible when it
+  runs; movement that arrives later escapes it.
 - Existing coverage: `Dash.spec` checks `overshoot` given a finished displacement. It cannot test when the engine
   delivers it.
 - Remediation (proposal): separate "the constraint ended" from "the position is reconciled": a bounded reconciliation
@@ -80,9 +80,11 @@ pure rules are well specified and tested. Five findings, two of them conditions 
 
 ### L1. Every processed action republishes every fighter (Low)
 
-`settle()` writes four attributes for every registered fighter on every request, even a refused one. Upper bound at
-12 players, 20 requests per second each, 12 entries, 4 attributes: 11,520 `SetAttribute` calls per second. That is a
-bound on calls, not on replication: unchanged values are not sent. Estimated cost (an estimate, not measured) is
+`settle()` writes four attributes for every registered fighter on every request that reaches the combat code for a
+registered player, even one the combat code refuses (requests the pipeline drops earlier, and requests from a player
+without an entry, do not get that far). Sustained-rate figure at 12 players, 20 requests per second each (the burst of
+10 can briefly exceed it), 12 entries, 4 attributes: 11,520 `SetAttribute` calls per second, plus a few for timer
+wake-ups and deaths. That counts calls, not replication: unchanged values are not sent. Estimated cost (an estimate, not measured) is
 about 1 percent of a core. Remediation: write only changed attributes (a per-entry snapshot) and keep the global,
 chronological `sync`. Measure first (section 5).
 
@@ -98,7 +100,7 @@ fighter is already dead, keeping the first publish of a lethal hit.
 - A throw inside `refresh` (the timer callback) skips `settle`, so the timer is not re-armed until the next entry
   point. Only reachable by an unexpected error; the next request restores it. Handlers are not wrapped in `pcall`: an
   error ends that event's thread only.
-- `Ability` has no executor: it is counted as `NoExecutor` and dropped. By design until the first ability (T1.0).
+- `Ability` has no executor: it is counted as `NoExecutor` and dropped. By design until the first ability (T1.6; T1.0 is its specification).
 - NPC models are not excluded from the dash sweep (deliberate: dummies stop dashes like fighters, D-020).
 - The sequence gate accepts an old number after 30 s without an accepted request (documented resync). State
   validation and the rate limiter still apply.
@@ -140,12 +142,12 @@ Established by reading the code:
 
 | Concern | Finding |
 |---|---|
-| Unbounded tables | None: combat entries, rate-limiter buckets, sequence state and per-character dash state are removed on character removal and `PlayerRemoving` (except M2's ghost, bounded to one per player). |
+| Unbounded tables | None: combat entries and per-character dash state are removed on character removal and `PlayerRemoving` (except M2's ghost, bounded to one per player); rate-limiter buckets and sequence state are per player and forgotten on `PlayerRemoving`. |
 | Connections | Entry, waiting-listener and per-player connections are disconnected in `remove` and `onPlayerRemoving`. |
 | Delayed tasks outliving a character | One shared timer, cancelled and re-armed; the dash exit timer and tween are cancelled by `Movement.stop`. |
 | Per-frame work | None in production code; the harness loops run only in Studio on request. |
 | Instance creation | Per dash: one constraint and one attachment, both destroyed on every exit path. Per hit: none. |
-| Spatial queries | One blockcast per dash start (at most one per 1.2 s per player); `Hit.select` over the fighter list per light-attack hit moment. |
+| Spatial queries | One blockcast per dash attempt (an attempt refused for lack of room does not start the cooldown, so the request rate limit of 20 per second is the bound there); `Hit.select` over the fighter list per light-attack hit moment. |
 | Network | Inbound: at most 20 requests per second per player. Outbound: attribute changes only plus the constraint's replicated properties during a dash. |
 | Redundant writes | L1. |
 | Logging | Studio-only counters; the production path logs nothing per request. |

@@ -1,7 +1,8 @@
 # Studio test plan
 
 Agents cannot run Roblox Studio. Every check here is run by a human, who reports the result (pass,
-fail, notes) in the task or pull request. **Nothing in this file has been run yet.**
+fail, notes) in the task or pull request. Results of runs are kept in the "Studio verification log" in
+[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`).
 
 | Kind | Who | Examples |
 |---|---|---|
@@ -91,6 +92,144 @@ A production experience is created later (before Phase 10), never by an agent.
    roughly 10.
 5. Not observable yet: `Accepted` (needs a Phase 1 handler) and bucket cleanup on leave (code
    review only until Phase 1 adds per-player state that can be inspected).
+
+## S7. Combat core: health, death, respawn, leave (T1.1)
+
+`Server/Combat` mirrors each fighter to attributes on the character (`CombatState`, `CombatHealth`,
+`CombatMaxHealth`) and, in Studio only, creates `ServerStorage.CombatDebug`, a BindableFunction the
+server Command Bar can call. Each script below is self-contained: paste it whole into one Command Bar
+run. Use a fresh **Play** session for S7-1, and a 2-player local server for S7-2. The Command Bar context
+(Client or Server) is the **Current:** button on the Test tab. Output shows both sides; filter it if needed.
+
+**S7-1. One player (Play).**
+
+1. Context **Client**. Paste and run. It prints what the client sees as the server changes things:
+   ```lua
+   local player = game.Players.LocalPlayer
+   local function watch(c)
+   	for _, n in { "CombatState", "CombatHealth" } do
+   		c:GetAttributeChangedSignal(n):Connect(function()
+   			print("client sees", n, c:GetAttribute(n))
+   		end)
+   	end
+   end
+   local c = player.Character
+   print("client start", c:GetAttribute("CombatState"), c:GetAttribute("CombatHealth"), c:GetAttribute("CombatMaxHealth"))
+   watch(c)
+   player.CharacterAdded:Connect(watch)
+   ```
+   Expected: `client start Idle 100 100`.
+2. Context **Server**. Paste and run; it takes about 40 seconds and prints one line per check:
+   ```lua
+   local hook = game.ServerStorage.CombatDebug
+   local player = game.Players:GetPlayers()[1]
+   local name = player.Name
+   local function snap()
+   	local c = player.Character
+   	return string.format("%s %s %s", tostring(c:GetAttribute("CombatState")), tostring(c:GetAttribute("CombatHealth")), tostring(c:GetAttribute("CombatMaxHealth")))
+   end
+   local function newLife(old)
+   	local deadline = os.clock() + 20
+   	repeat task.wait(0.25) until (player.Character ~= old and player.Character and player.Character:GetAttribute("CombatState") == "Idle") or os.clock() > deadline
+   end
+
+   print("A start        ", snap())
+   print("B damage 30    ", hook:Invoke("damage", name, 30), snap())
+   task.wait(0.5) -- let the client receive 70 before the lethal hit
+   local old = player.Character
+   print("B lethal       ", hook:Invoke("damage", name, 500), snap())
+   print("C dead takes 0 ", hook:Invoke("damage", name, 10))
+   newLife(old)
+   print("B respawned    ", snap())
+
+   local spec = { state = "Attacking", activeSeconds = 2, recoverySeconds = 2, cooldownKey = "Test", cooldownSeconds = 6 }
+   local t0 = os.clock()
+   print("D act, act     ", hook:Invoke("act", name, spec), hook:Invoke("act", name, spec))
+   local last
+   while os.clock() - t0 < 4.6 do
+   	local state = player.Character:GetAttribute("CombatState")
+   	if state ~= last then
+   		last = state
+   		print(string.format("D state         %s at +%.1fs", state, os.clock() - t0))
+   	end
+   	task.wait(0.05)
+   end
+   print("D cooldown     ", hook:Invoke("act", name, spec))
+   task.wait(1.8)
+   print("D after 6s     ", hook:Invoke("act", name, spec))
+   task.wait(4.6)
+
+   local long = { state = "Dashing", activeSeconds = 1, recoverySeconds = 1, cooldownKey = "Long", cooldownSeconds = 60 }
+   print("E act          ", hook:Invoke("act", name, long))
+   local old2 = player.Character
+   hook:Invoke("damage", name, 500)
+   newLife(old2)
+   print("E new life act ", hook:Invoke("act", name, long))
+   task.wait(2.2)
+
+   for i = 1, 2 do
+   	local before = player.Character
+   	before.Humanoid.Health = 0
+   	task.wait(0.2)
+   	print("F external death", snap())
+   	newLife(before)
+   	print("F respawned    ", snap())
+   end
+   print("S7-1 finished; check Output for red text")
+   ```
+3. Expected server lines:
+
+   | Line | Expected |
+   |---|---|
+   | A | `Idle 100 100` |
+   | B damage 30 | `30 Idle 70 100` |
+   | B lethal | `70 Dead 0 100` |
+   | C | `0` |
+   | B respawned | `Idle 100 100` |
+   | D act, act | `true false` (the second is refused: the `Test` cooldown, which starts with the action) |
+   | D state | `Attacking at +0.0s`, `Recovering at +2.0s`, `Idle at +4.0s` (each within about 0.2 s) |
+   | D cooldown | `false` (Idle, but the 6 s cooldown, counted from the start, is not over) |
+   | D after 6s | `true` |
+   | E act, E new life act | `true`, `true` (the 60 s cooldown did not carry into the new life) |
+   | F, twice | `Dead 0 100`, then `Idle 100 100` |
+
+   Expected client lines: `client sees CombatHealth 70`, `CombatHealth 0` and `CombatState Dead`
+   after the lethal hit, then `CombatState` `Attacking`, `Recovering`, `Idle` during D. No red text anywhere.
+
+**S7-2. Leaving mid-action (2-player local server: Test > Clients and Servers: 2, Start).**
+
+1. Context **Server**. Paste and run:
+   ```lua
+   local hook = game.ServerStorage.CombatDebug
+   local other = game.Players:GetPlayers()[2].Name
+   local t0 = os.clock()
+   print("G starting a 40 s action for", other, hook:Invoke("act", other, { state = "Casting", activeSeconds = 40, recoverySeconds = 1 }))
+   print("G close the window of", other, "now (within 30 seconds)")
+   local deadline = t0 + 30
+   repeat task.wait(0.25) until not game.Players:FindFirstChild(other) or os.clock() > deadline
+   if game.Players:FindFirstChild(other) then
+   	print("G FAILED TO RUN: the player was still connected after 30 s, so nothing was tested")
+   	return
+   end
+   print("G after leave  ", hook:Invoke("damage", other, 10))
+   task.wait(math.max(0, 42 - (os.clock() - t0))) -- until after the original 40 s timer would have fired
+   print("G finished; check Output for red text")
+   ```
+2. Expected: `true` for the action, then after the window closes `no such player`, and no red text in the
+   server Output through the 42 s mark, when the action's original timer would have fired. A leaked
+   timer is silent by design (it checks that its life is still current), so this proves only that
+   leaving mid-action raises no error; the timer's cancellation itself is checked by code review.
+
+**S7-3. Unchanged by T1.1.**
+
+1. The network pipeline: repeat S6 steps 1 to 3. Expected `Invalid = 3`, `Unhandled = 2`, no
+   `Accepted`, no `Throttled`.
+2. Sync boundaries: after `rojo serve` connects, `ServerScriptService.Server.Combat`,
+   `ReplicatedStorage.Shared.Fighter` and `ReplicatedStorage.Shared.Config.Combat` appear and nothing in
+   Workspace changes. `ServerStorage.CombatDebug` exists only while a Studio test is running.
+3. S4 (two players, close one) still shows no server errors.
+
+Known: the stock Roblox health bar above a character does not follow `CombatHealth` (D-019).
 
 ## Performance procedures (P1-P3)
 

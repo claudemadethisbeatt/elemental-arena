@@ -191,7 +191,7 @@ function Fixture.settle(): string?
 				changed = true
 			end
 		end
-		if not ready or changed then
+		if not ready or changed or outstanding > 0 then -- a respawn call still running is not settled
 			quietSince = nil
 		else
 			local since = quietSince or os.clock()

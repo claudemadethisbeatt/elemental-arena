@@ -26,6 +26,7 @@ local LEAVE_TIMEOUT = 3
 -- long everything stays quiet after, so that no automatic respawn lands in the middle of the next test.
 local SETTLE_TIMEOUT = 15
 local SETTLE_QUIET = 0.4
+local SETTLE_GRACE = 1.5
 -- How long Studio takes to remove a kicked player, measured (S9-4f and S10-4e of the first run: +1.03 s,
 -- twice). Updated by every kick of the run.
 local DEFAULT_KICK_LATENCY = 1.03
@@ -130,11 +131,16 @@ end
 -- Before a test: every player in the server has a living character with its combat state published, and
 -- none is waiting to respawn (the engine respawns a dead player on its own after a few seconds, which would
 -- otherwise land in the middle of the next test). All of them must stay that way, with the same characters,
--- for SETTLE_QUIET seconds, within SETTLE_TIMEOUT seconds in all. Returns what is wrong, or nil.
+-- for SETTLE_QUIET seconds, within SETTLE_TIMEOUT seconds in all. A player with no character at all (one a
+-- test destroyed: the engine only respawns a player whose character died, not one whose character was
+-- destroyed) is respawned once, after SETTLE_GRACE seconds so that a load already under way is not doubled.
+-- Returns what is wrong, or nil.
 function Fixture.settle(): string?
 	local deadline = os.clock() + SETTLE_TIMEOUT
 	local quietSince: number? = nil
 	local seen: { [Player]: Model } = {}
+	local missingSince: { [Player]: number } = {}
+	local respawned: { [Player]: boolean } = {}
 	local waitingFor = ""
 	while os.clock() < deadline do
 		local players = Players:GetPlayers() -- looked up again every time: players come and go
@@ -150,6 +156,19 @@ function Fixture.settle(): string?
 		for _, player in players do
 			local character = player.Character
 			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+			if character == nil or character.Parent == nil then
+				local since = missingSince[player] or os.clock()
+				missingSince[player] = since
+				if os.clock() - since >= SETTLE_GRACE and not respawned[player] then
+					respawned[player] = true
+					local failure = Fixture.respawn(player)
+					if failure then
+						return "could not respawn " .. player.Name .. ": " .. failure
+					end
+				end
+			else
+				missingSince[player] = nil
+			end
 			if
 				character == nil
 				or character.Parent == nil

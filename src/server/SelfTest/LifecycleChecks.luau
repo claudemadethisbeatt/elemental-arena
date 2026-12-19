@@ -51,7 +51,9 @@ local tests: { Fixture.Test } = {
 			ctx.check(
 				"respawn_idle",
 				respawned,
-				"no new Idle character within " .. LIFE_TIMEOUT .. " s"
+				if respawned
+					then "a new Idle character appeared"
+					else "no new Idle character within " .. LIFE_TIMEOUT .. " s"
 			)
 			if not respawned then
 				return
@@ -133,7 +135,9 @@ local tests: { Fixture.Test } = {
 			ctx.check(
 				"second_life",
 				secondLife,
-				"no new Idle character within " .. LIFE_TIMEOUT .. " s"
+				if secondLife
+					then "a new Idle character appeared"
+					else "no new Idle character within " .. LIFE_TIMEOUT .. " s"
 			)
 			if not secondLife then
 				return
@@ -156,7 +160,9 @@ local tests: { Fixture.Test } = {
 				ctx.check(
 					"external_life_" .. round,
 					lived,
-					"no new Idle character within " .. LIFE_TIMEOUT .. " s"
+					if lived
+						then "a new Idle character appeared"
+						else "no new Idle character within " .. LIFE_TIMEOUT .. " s"
 				)
 				if not lived then
 					return

@@ -323,7 +323,7 @@ local function runTest(
 			string.format("needs %d player(s), %d present", test.players, #present)
 		)
 	else
-		local problem = if test.players > 0 then Fixture.settle(present) else nil
+		local problem = if test.players > 0 then Fixture.settle() else nil
 		if problem then
 			-- Nothing was changed yet: the test is reported as not run, not as passed.
 			report.record(test.id .. ".settle", "inconclusive", "not run: " .. problem)

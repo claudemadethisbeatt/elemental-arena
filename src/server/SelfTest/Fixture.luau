@@ -131,21 +131,27 @@ end
 -- none is waiting to respawn (the engine respawns a dead player on its own after a few seconds, which would
 -- otherwise land in the middle of the next test). All of them must stay that way, with the same characters,
 -- for SETTLE_QUIET seconds, within SETTLE_TIMEOUT seconds in all. Returns what is wrong, or nil.
-function Fixture.settle(players: { Player }): string?
+function Fixture.settle(): string?
 	local deadline = os.clock() + SETTLE_TIMEOUT
 	local quietSince: number? = nil
 	local seen: { [Player]: Model } = {}
 	local waitingFor = ""
 	while os.clock() < deadline do
+		local players = Players:GetPlayers() -- looked up again every time: players come and go
 		local ready = true
 		local changed = false
 		waitingFor = ""
+		for known in seen do
+			if known.Parent ~= Players then
+				seen[known] = nil
+				changed = true
+			end
+		end
 		for _, player in players do
 			local character = player.Character
 			local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
 			if
-				player.Parent ~= Players
-				or character == nil
+				character == nil
 				or character.Parent == nil
 				or humanoid == nil
 				or humanoid.Health <= 0

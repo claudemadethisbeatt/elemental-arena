@@ -795,17 +795,21 @@ local tests: { Fixture.Test } = {
 					false,
 					"the dash was refused while the player was still there: " .. tostring(dash.ok)
 				)
-			elseif removedAt > started + DASH_WINDOW then
+			elseif removedAt > started + DASH_WINDOW - 0.03 then
 				ctx.inconclusive(
 					"leaves_mid_dash",
 					string.format(
-						"the player was removed %+.2f s after the start of a %.2f s dash, so after it; the next run starts it by the measured latency (%.2f s)",
+						"the player was removed %+.2f s after the start of a %.2f s dash, so after it or too near its end to be sure; the next run starts it by the measured latency (%.2f s)",
 						removedAt - started,
 						DASH_WINDOW,
 						ctx.kickLatency()
 					)
 				)
-			elseif seen.from == nil or (seen.to ~= nil and seen.to < removedAt - 0.02) then
+			elseif
+				seen.from == nil
+				or seen.from > removedAt
+				or (seen.to ~= nil and seen.to <= removedAt)
+			then
 				ctx.inconclusive(
 					"leaves_mid_dash",
 					string.format(

@@ -130,3 +130,28 @@ in `Config` data and are not built into those systems.
 **For Developer 2, in parallel** (no `src/` changes): T1.0 revisions after the review notes, WP-A arena blockout (T1.9) once D-018 is met, and T1.8 HUD if Q-06 is confirmed.
 
 **Before T1.10:** run the Studio checks a task adds (each task writes its own in `STUDIO_TEST_PLAN.md`), and have a human run S5 once the blockout exists.
+
+### Working process for the playable slice (approved by Developer 1 in chat, 2026-12-19)
+
+This records a working agreement. It does not change `AGENTS.md`; any change to the rules there still needs
+a human decision.
+
+- **Verification.** Every pull request still passes its own automated checks (`lune run check`, `lune run build`,
+  CI). Studio verification is combined: the self-test harness (T1.11) runs the server-side checks of the
+  stack head in one command, and one two-player session covers what needs real clients (input, replication,
+  feel). Skipped and inconclusive checks are never counted as passes, and the manual scripts stay as the fallback.
+- **Merging.** Developer 1 authorizes merges explicitly. After the combined verification the stack may be
+  presented for one batch authorization, merged in stack order with merge commits. Nothing is merged before that.
+- **Pull requests** are sized by milestone, not by file. Reviews by Codex are risk-based: a first review for
+  every pull request that changes code, a follow-up round only for fixes that change logic or behaviour,
+  none for documentation-only changes.
+- **Blockers and trackable items.** A runtime error in project code, a failed acceptance criterion and a
+  security or authority flaw block a merge. A documentation wording issue does not block an otherwise valid
+  implementation: it is listed and fixed in the next pull request that touches the file. An error that comes
+  from Roblox itself is investigated, classified (project or Roblox) and written down; it is neither treated
+  as a project defect without evidence nor ignored.
+- **Ownership.** Developer 2 owns `src/client/Hud/` (stated by Developer 1, 2026-12-19; this answers Q-06).
+  Hit feedback is a separate presentation-only client module that Developer 1's agent writes only after
+  Developer 2 agrees on the split (comment on pull request #18).
+- **Elemental mechanics.** Nothing for Fire, Water or Steam is implemented before both developers confirm the
+  "needed first" rows of [T1_0_DECISION_SHEET.md](T1_0_DECISION_SHEET.md) and the contract change is reviewed.

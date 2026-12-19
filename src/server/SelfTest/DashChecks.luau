@@ -405,6 +405,16 @@ local tests: { Fixture.Test } = {
 				ground ..= ", humanoid " .. standingState .. (if ready
 					then ""
 					else " (never stood still)")
+				-- The constraint is made inside the call, so the watch comes first. It only labels the failure
+				-- (below): whether the server ever made a dash constraint is what tells a refusal from a dash
+				-- that was accepted and then did not move.
+				local constraintSeen = false
+				local constraintWatch = root.ChildAdded:Connect(function(child)
+					if child.Name == "DashVelocity" then
+						constraintSeen = true
+					end
+				end)
+				ctx.track(constraintWatch)
 				local started = ctx.invoke("dash", a.Name, case.aim)
 				local t0 = os.clock()
 				local peak, rise = 0, 0
@@ -465,6 +475,7 @@ local tests: { Fixture.Test } = {
 					})
 				end
 				watch:Disconnect()
+				constraintWatch:Disconnect()
 				local dashingFor = if dashFrom and dashTo then dashTo - dashFrom else 0
 				local moved = flat(root.Position - start)
 				local along = moved:Dot(expected)
@@ -496,9 +507,25 @@ local tests: { Fixture.Test } = {
 					and character:GetAttribute("CombatDashDirection") == nil
 					and samples > 0
 					and badSamples == 0
+				-- A label for the reader, never a condition: the single `ok` above decides. It separates what the
+				-- one failure used to lump together (the S10-1 rerun: two dashes accepted but never seen to move).
+				-- "No movement seen" is what the server saw: a client-owned character may have moved (S10-8
+				-- compares both sides).
+				local class = if ok
+					then "OK"
+					elseif started == "no such player" then "FIXTURE FAILURE: NO SUCH PLAYER"
+					elseif started ~= true then "REFUSED"
+					elseif not constraintSeen then "ACCEPTED, NO CONSTRAINT SEEN"
+					elseif
+						onset == nil and moved.Magnitude < 1
+					then "CONSTRAINT, NO MOVEMENT SEEN BY THE SERVER"
+					elseif along <= 11 then "TOO SHORT"
+					elseif along >= 17 then "TOO LONG"
+					else "DISTANCE OK, ANOTHER CONDITION FAILED"
 				local detail = string.format(
-					"%s: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f at the end (<5, %s after the dash ended) and %.1f 0.8 s after movement was first seen (<5; the end value if it never was) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing) | observed: movement %s, longest frame %.2f s | %s | ground: spread %.2f (<0.3), %d misses, grounded %s, still %s (%s)",
+					"%s [%s]: started=%s along=%.1f (11 to 17) sideways=%.1f (<2) dashing=%.2fs (0.15 to 0.4) peak=%.0f (<100) rise=%.2f (<1) residual=%.1f at the end (<5, %s after the dash ended) and %.1f 0.8 s after movement was first seen (<5; the end value if it never was) constraint gone=%s published=%s (wrong or missing in %d of %d samples while Dashing) | observed: constraint %s, movement %s, longest frame %.2f s | %s | ground: spread %.2f (<0.3), %d misses, grounded %s, still %s (%s)",
 					case.label,
+					class,
 					tostring(started),
 					along,
 					sideways,
@@ -514,6 +541,7 @@ local tests: { Fixture.Test } = {
 					tostring(published),
 					badSamples,
 					samples,
+					if constraintSeen then "seen" else "never seen",
 					if onset
 						then string.format("seen %.2f s after the request", onset - t0)
 						else "never seen",

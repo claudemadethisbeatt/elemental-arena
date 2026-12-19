@@ -599,8 +599,8 @@ task.wait(0.15)
 local heldAt = elapsed()
 print("held", hook:Invoke("light", a.Name), "(expect true)")
 task.wait(0.03)
-local stunAt = elapsed()
 print("stun", hook:Invoke("stun", a.Name, 1))
+local stunAt = elapsed()
 if heldAt < 0.10 or stunAt >= 0.25 then
 	inconclusive(string.format("held at +%.2f s, stunned at +%.2f s", heldAt, stunAt))
 end

@@ -714,7 +714,10 @@ suite["random play: hits land exactly when the fixture's swings say, and never a
 	local function audit(w: World, m: Model, label: string)
 		table.sort(m.expected)
 		TestKit.equal(#w.hits, #m.expected, label .. ": number of hits")
+		local seen: { [number]: boolean } = {}
 		for index, hit in w.hits do
+			TestKit.falsy(seen[hit.attackId], label .. ": attack " .. hit.attackId .. " hit twice")
+			seen[hit.attackId] = true
 			TestKit.truthy(
 				math.abs(hit.at - m.expected[index]) < 1e-9,
 				label .. ": hit " .. index .. " at " .. hit.at .. ", expected " .. m.expected[index]

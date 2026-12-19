@@ -1,99 +1,127 @@
 # Playtest Report Template (`D2-07` / `T1.10`)
 
-> Copy this template into a dated report note or pull request comment for each human playtest session. Keep **Section A (Observed Defects)** strictly factual and reproducible, and keep **Section B (Subjective Feedback)** strictly about game feel, readability, and tuning. Never mark an unrun scenario as passed.
+> **Public Repository Privacy Notice (`AGENTS.md`):**
+> Never include Roblox usernames, UserIds, Universe/Place IDs, file paths containing OS account names, tokens, IP addresses, or unredacted screenshots/chat logs in this report. Identify participants only as `Tester A`, `Tester B`, etc., describe hardware coarsely (`"Windows Desktop, Mid-Range GPU, 1920x1080"`), and sanitize any error summary (`<redacted>`).
 
 ---
 
-## Session Metadata
+## 1. Session Metadata
 
-| Field | Value |
+| Field | Recorded Value |
 |---|---|
-| **Date (YYYY-MM-DD)** | |
-| **Git Branch & Commit SHA** | `branch-name` @ `commit-sha` |
-| **Arena Version** | e.g., `The Confluence Blockout v1 (39 anchored parts)` or `Baseplate` |
-| **Environment** | `Studio Local Server (N clients)` / `Private Dev Cloud Server` |
-| **Testers & Devices** | Tester 1: (OS / GPU / Resolution / Input) <br> Tester 2: (OS / GPU / Resolution / Input) |
-| **Observed Ping / FPS (Only if measured)** | Ping: `___ ms` | Client FPS / Frame time (`P1`): `___` |
+| **Date (`YYYY-MM-DD`)** | |
+| **Playtest Path (`Path A: Smoke/Branch` or `Path B: Formal T1.10`)** | |
+| **Git Branch & Short Commit SHA** | `branch-name` @ `commit-sha` |
+| **Arena Configuration** | e.g., `The Confluence Rev 2 (53 anchored parts)` or `Default Baseplate` |
+| **Server Mode & Player Count** | `Studio Local Server (2 players)` / `Private Dev Server (__ players, target 8–12)` |
+| **Participant Hardware & Input Modes** | `Tester A`: (OS class / GPU tier / Resolution / Input mode)<br>`Tester B`: (OS class / GPU tier / Resolution / Input mode)<br>*(Add `Tester C+` rows for 8–12 player sessions)* |
+| **Input Modes Untested This Session** | e.g., `Touch UNTESTED, Gamepad UNTESTED` (never leave implicit) |
+| **Observed Network Ping (or Studio Replication Lag)** | `___ ms` (or `Not measured`) |
+| **Output Windows Inspected** | `Server: [Yes/Not inspected]` \| `Client 1: [Yes/Not inspected]` \| `Client 2: [Yes/Not inspected]` |
 
 ---
 
-## Scenario Execution Matrix (`docs/PLAYTEST.md`)
+## 2. Subtest Execution Matrix (`docs/PLAYTEST.md` §3)
 
-Mark each row **`PASS`**, **`DEFECT`** (link Defect ID below), or **`SKIPPED (Prerequisite Missing)`**.
+Allowed statuses (every status other than `PASS` **must** state a reason in the final column; never mark an unobserved check `PASS`):
+- **`PASS`** — Prerequisite present and objective criteria observed.
+- **`DEFECT (DEF-XX)`** — Prerequisite present; reproducible failure logged in Section 4.
+- **`PARTIAL`** — Some sub-steps passed, others blocked/untested (explain).
+- **`INCONCLUSIVE`** — Frame-edge timing or conflicting observation requiring re-run (explain).
+- **`SKIPPED (Prerequisite Missing)`** — Feature/branch/decision does not exist on tested build (name missing item).
+- **`NOT RUN`** — Prerequisite existed, but testers did not execute this drill during the session.
 
-| Scenario | Prerequisite Met? (`Yes` / `No`) | Status (`PASS` / `DEFECT` / `SKIPPED`) | Short Factual Note |
+| Subtest ID | Prerequisite Present on Build? (`Yes` / `No`) | Status (`PASS` / `DEFECT` / `PARTIAL` / `INCONCLUSIVE` / `SKIPPED` / `NOT RUN`) | Factual Observation or Skip/Partial Reason |
 |---|---|---|---|
-| `PT-01` Basic Movement | | | |
-| `PT-02` Arena Navigation | | | |
-| `PT-03` Spawn Fairness | | | |
-| `PT-04` Light Combos | | | |
-| `PT-05` Dash Interactions | | | |
-| `PT-06` Blocking | | | |
-| `PT-07` Death and Respawn | | | |
-| `PT-08` Fire versus Water | | | |
-| `PT-09` Steam Reaction | | | |
-| `PT-10` Network Latency & Rate Limits | | | |
-| `PT-11` HUD Readability | | | |
-| `PT-12` Effect Readability | | | |
+| `PT-01a` Movement & R15 Sync | | | |
+| `PT-01b` Fighter Attributes (`T1.1`) | | | |
+| `PT-01c` Mid-Session Leave *(run last)* | | | |
+| `PT-02` Arena Traversal & Collision | | | |
+| `PT-03` Spawn Geometry & Assignment | | | |
+| `PT-04` Combo Consistency (`6,6,7,10`) | | | |
+| `PT-05a` Dash Reliability (Flat/Rig) | | | |
+| `PT-05b` Dash vs Arena Geometry | | | |
+| `PT-06` Blocking (`80°`, `25%`, `5.0 s`) | | | |
+| `PT-07a` Combat Death & Respawn | | | |
+| `PT-07b` Mid-Action Death Reset | | | |
+| `PT-07c` Out-of-Bounds / `KillPlane` *(Cond.)* | | | |
+| `PT-08` Fire vs Water Abilities *(Cond.)* | | | |
+| `PT-09` Steam Reaction & Cap `8` *(Cond.)* | | | |
+| `PT-10` Multiplayer Sync & Counters | | | |
+| `PT-11` HUD Clarity, Grayscale & Input *(Cond.)* | | | |
+| `PT-12` VFX Readability & Motion Comfort *(Cond.)* | | | |
 
 ---
 
-## Section A — Observed Defects (Objective Facts Only)
+## 3. Performance Measurements (`STUDIO_TEST_PLAN.md` `P1–P3`)
 
-*Record broken behavior, physics snags, replication desyncs, leaked instances, or script errors here. Do not mix balance opinions into defect entries.*
+Record **only measured values** (write `Not measured` for any procedure not run).
 
-### Defect `DEF-01`: `<Short factual title>`
+| Procedure | Player Count | Fight Duration | Source Tool | Baseline (Before Fight) | Peak / During Fight | Post-Fight (`After 2 min` Ceasefire) | Notes / Heaviest Labels |
+|---|---|---|---|---|---|---|---|
+| **`P1` Frame Time (`ms`)** | | `2 min` (or `10 min` @ 8–12p) | Studio MicroProfiler (`Ctrl+F6`) | `___ ms` (`Not measured`) | `___ ms` (`Not measured`) | `___ ms` (`Not measured`) | Heaviest labels: `___` *(Exploratory ref: `<= 16.6 ms`)* |
+| **`P2` Network Rate (`events/s`)** | | `2 min` | Dev Console (`F9`) > Network | `___ /s` | `___ /s` (`___ KB/s`) | `___ /s` | |
+| **`P3` Memory (`MB`) & Effect Instances** | | `2 min` | Dev Console Memory + Explorer count | `___ MB` / `___ inst` | `___ MB` / `___ inst` | `___ MB` / `___ inst` *(Must equal baseline)* | Settle time: `___ s` |
 
-- **Scenario ID:** `PT-__`
+---
+
+## 4. Section A — Measurable & Reproducible Defects (Objective Facts Only)
+
+*Log broken mechanics, health/state mismatches against `Config`, collision snags, leftover instances, or sanitized script errors here. Do not put balance preferences in Section A.*
+
+### Defect `DEF-01`: `<Short factual summary>`
+
+- **Subtest ID:** `PT-__`
 - **Severity:** `Blocker` / `Major` / `Minor`
-- **Frequency:** `__ / __` attempts (e.g., `3 / 3` deterministic, or `1 / 6` intermittent)
-- **Expected Behavior:**
-- **Actual Observed Behavior:**
-- **Exact Reproduction Steps:**
+- **Reproduction Rate:** `__ / __` attempts
+- **Expected Observable State:**
+- **Actual Observable State:**
+- **Deterministic Reproduction Steps:**
   1.
   2.
   3.
-- **Server / Client Output Log or Counter Attributes (`Accepted` / `Throttled` / `Invalid`):**
+- **Sanitized Error / Counter Excerpt (`No usernames, IDs, or local paths`):**
   ```text
-  (Paste exact red/yellow Output lines or attribute values here, or write "No Output errors")
+  (e.g., "ActionRequest Attributes: Invalid=0 Throttled=0; no red Output errors" or sanitized 1-line error)
   ```
 
-*(Duplicate the `DEF-XX` block for additional defects.)*
-
 ---
 
-## Section B — Subjective Feedback (Feel, Readability & Balance Tuning)
+## 5. Section B — Subjective Gameplay & Accessibility Feedback
 
-*Record player impressions separately per human tester so disagreements are visible rather than averaged away. Scale: `1 = Poor / Frustrating`, `3 = Acceptable Prototype`, `5 = Crisp & Satisfying` (`N/A` if prerequisite not in build).*
+*Record per-tester perceptions separately (`1 = Frustrating / Unclear`, `3 = Playable Prototype`, `5 = Crisp & Responsive`, `N/A = Not in Build / Untested`). Add columns `Tester C+` for 8–12 player sessions.*
 
-### 1. Structured Feel Ratings
-
-| Dimension | Tester 1 (`1–5` or `N/A`) | Tester 2 (`1–5` or `N/A`) | Specific Notes (What felt too slow, fast, unclear, or unfair?) |
+| Dimension | `Tester A` (`1–5` / `N/A`) | `Tester B` (`1–5` / `N/A`) | Specific Notes (Timing, Clarity, Discomfort, Kiting) |
 |---|---|---|---|
-| **Close-range melee combo rhythm & hit weight** | | | |
-| **Directional dash responsiveness & distance** | | | |
-| **Defensive timing (block angle, hold, punish)** | | | |
-| **Arena scale, platform ramps & sightlines** | | | |
-| **Spawn spacing & opening engagement fairness** | | | |
+| **Input & action onset responsiveness** | | | |
+| **4-hit light combo rhythm & finisher stun feel** | | | |
+| **Dash speed, distance & post-dash control** | | | |
+| **Block angle fairness & 5 s hold pacing** | | | |
+| **Arena scale, ramp traversal & escape routes** | | | |
+| **Spawn spacing & random-pad fairness** | | | |
 | **Fire vs Water ability distinctness & counterplay** | | | |
-| **Steam reaction strategic value & clarity** | | | |
-| **HUD glanceability while moving (incl. non-color)** | | | |
-| **VFX clarity (opponent silhouette never hidden)** | | | |
+| **Steam hazard tactical value & readability** | | | |
+| **HUD glanceability (small screen & grayscale)** | | | |
+| **VFX clarity, flash comfort & motion comfort** | | | |
 
-### 2. Qualitative Prompts
+### Qualitative Prompts
 
-1. **Best moment in the session:** What sequence of movement, defense, or elemental interaction felt most rewarding?
-2. **Biggest frustration or confusion:** Was there any moment where you could not tell why you took damage, why an action was refused, or where an attack would land?
-3. **Provisional number tuning requests:** Which specific provisional numbers (cooldowns, ranges, dash speed, platform height, Steam radius/duration) should we try changing next?
+1. **Most rewarding combat interaction observed:**
+2. **Most confusing moment (unclear hit, refusal, camera angle, or hazard border):**
+3. **Specific `Temporary` / `Provisional` numbers proposed for tuning:**
 
 ---
 
-## Phase 1 Go / No-Go Assessment (`T1.10`)
+## 6. Formal `T1.10` Readiness & Joint Human Developer Decision
 
-- **Core question (`docs/GAME_DESIGN.md`):** *Is the core combat enjoyable enough to justify expansion into Phase 2?*
-  - **Tester 1 Vote:** `GO` / `ITERATE IN PHASE 1` / `NOT READY (Prerequisites Incomplete)`
-  - **Tester 2 Vote:** `GO` / `ITERATE IN PHASE 1` / `NOT READY (Prerequisites Incomplete)`
-- **Agreed Top 3 Action Items Before Next Session:**
-  1.
-  2.
-  3.
+> **Mandatory Gate Rule:** If **any** formal `Path B` prerequisite (`T1.0`, `Q-02`, `Q-03`, `D-018`, `T1.1`–`T1.9`, `S4`, `S5`, `S7`–`S11`) is unconfirmed or unmerged on the tested build, the Formal `T1.10` Status below **must** be marked **`NOT READY (Prerequisites Incomplete)`**.
+
+- **Individual Tester Impressions (Advisory Only):**
+  - `Tester A`: `NOT READY (Prerequisites Incomplete)` / `ITERATE IN PHASE 1` / `RECOMMEND PHASE 2`
+  - `Tester B`: `NOT READY (Prerequisites Incomplete)` / `ITERATE IN PHASE 1` / `RECOMMEND PHASE 2`
+- **Formal `T1.10` Status & Joint Decision (Developer 1 + Developer 2 Only):**
+  - **Joint Disposition:** `NOT READY (Prerequisites Incomplete)` / `ITERATE IN PHASE 1` / `CONFIRMED GO TO PHASE 2`
+  - **Agreed Next Actions:**
+    1.
+    2.
+    3.

@@ -16,9 +16,9 @@ decision (Part 3, number 1).
 
 ## Part 2. Final combat regression (the shortest defensible set, Recommended)
 
-The procedure is [PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 1: about 45 minutes, run once on the
+The procedure is [PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 1: about 50 minutes, run once on the
 exact head to be merged (check, build and CI on that SHA first; then the full 3-player `selftest`, S10-5, S10-6, S11-5,
-the replication look, five client-input observations and the feel notes). It also states which S8 evidence is reused and
+the replication look, S8-R1 to R5 and the feel notes). It also states which S8 evidence is reused and
 why, and what is not repeated. If a production constant changes (dash option A or C), steps 1 to 3 run again; with DC-1
 nothing in production changes. The two-player duel is the joint playtest, not part of this regression
 ([TEAM_CREATE_PREPARATION.md](TEAM_CREATE_PREPARATION.md), section 6).
@@ -29,7 +29,7 @@ nothing in production changes. The two-player duel is the joint playtest, not pa
 |---|---|---|---|
 | 1 | Developer 2's agreement to DC-1, which Developer 1 accepted as provisional on 2026-12-19 (keep the mechanism and automatic ownership, no constant change, the unobstructed-dash window 9 to 15 in S10-1, S10-3 and the S10-6 script); until then nothing is implemented | merge authorization, Developer 2's PT-05a criterion | [DASH_INVESTIGATION.md](DASH_INVESTIGATION.md), section 0 |
 | 2 | Merge authorization for the batch, naming #20 | merge | [MERGE_READINESS.md](MERGE_READINESS.md) |
-| 3 | Waive S8-R1 to R5 (Recommended: reason and the five replacement observation lines are in PLAYTEST_AND_INTEGRATION section 1) or run them unchanged | merge | PLAYTEST_AND_INTEGRATION section 1 |
+| 3 | Run S8-R1 to R5 (retained, with the adaptations and reasons in PLAYTEST_AND_INTEGRATION section 1, step 6), or waive them with a written reason | merge | PLAYTEST_AND_INTEGRATION section 1 |
 | 4 | Confirm or change the T1.0 rows | the elemental slice | [ABILITY_ARCHITECTURE.md](ABILITY_ARCHITECTURE.md), section 7 |
 | 5 | Which items of [COMBAT_AUDIT.md](COMBAT_AUDIT.md) become tasks (M2, L1, L2 are cheap; H1 and M1 only matter for a public release) | before any public release | the same |
 

@@ -67,17 +67,30 @@ The one-line wiring of the HUD into `src/client/init.client.luau` can only be wr
 
 Recommended conditions before the batch authorization (unchanged from
 [PLAYTEST_AND_INTEGRATION.md](PLAYTEST_AND_INTEGRATION.md), section 2): Developer 2's agreement to DC-1 and the threshold change it allows, a full
-`selftest` run on the head to be merged, S10-5, S10-6 and S11-5 reported, S8-R1 to R5 reported or waived with a reason, the one comment-only nit
+`selftest` run on the head to be merged, S10-5, S10-6 and S11-5 reported, S8-R1 to R5 reported (retained with adaptations) or waived with a written reason, the one comment-only nit
 decided, nothing found in the playtest that is a defect.
 
-1. Merge #7 with `gh pr merge 7 --merge` (a merge commit, never squash or rebase: the later branches contain these
-   commits). Wait for `check` on `main` if a developer wants it.
-2. `gh pr edit 8 --base main`. Wait for its `check`. `gh pr merge 8 --merge`. Repeat for #9, #10, #11, #20, one at a
-   time, six CI waits in all.
-3. Do not delete any of the six branches until the last is in: each is the base of the next.
-4. After #7 is in, the HUD wiring PR (one line) can be opened. After #20 is in, move the stack's attribute and binding
-   entries in `INTEGRATION_CONTRACTS.md` to "on `main`".
-5. Dev 2's documents merge on their owner's schedule and do not depend on the stack.
+Exact sequence. Run it only after a developer has authorized each named PR in chat. For each PR `N` in the order 7, 8,
+9, 10, 11, 20 (PowerShell, repository root):
+
+```powershell
+gh pr view N --json baseRefName,headRefOid,mergeable,mergeStateStatus
+gh pr edit N --base main
+gh pr checks N --watch
+gh pr merge N --merge
+gh pr view N --json state,mergeCommit
+```
+
+- Before the first merge, compare #20's `headRefOid` with the head the regression ran on (the heads of #7 to #11 are its
+  ancestors); a different SHA means the regression is stale and runs again. `gh pr edit N --base main` is skipped for #7 (its base is already `main`); for the others it runs
+  only after the previous PR shows `"state":"MERGED"`.
+- `gh pr checks N --watch` must end with `check` passing. After it, the merge uses a merge commit, never squash or
+  rebase: the later branches contain these commits.
+- Stop at the first red check or `mergeable` other than `MERGEABLE` and report; do not continue down the stack.
+- Do not delete any of the six branches until the last is in: each is the base of the next.
+- After #7 is in, the HUD wiring PR (one line) can be opened. After #20 is in, move the stack's attribute and binding
+  entries in `INTEGRATION_CONTRACTS.md` to "on `main`".
+- Dev 2's documents merge on their owner's schedule and do not depend on the stack.
 
 Alternative with fewer waits: retarget #20, which holds every commit of the stack, to `main` and merge it once. GitHub
 may then show #7 to #11 as merged because their commits arrive in `main`, but that is **unverified here**; it is an

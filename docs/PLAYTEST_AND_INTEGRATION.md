@@ -8,7 +8,7 @@ environment (Team Create). 4. HUD and hit feedback coordination with Developer 2
 
 ---
 
-## 1. Final combat regression and two-player session (about 45 minutes)
+## 1. Final combat regression and two-player session (about 50 minutes)
 
 Status: **Recommended** consolidated procedure (2026-12-19). It replaces the earlier session list and is the only
 Studio regression to run before a merge authorization. Run it **once, on the exact head to be merged**; if any
@@ -37,8 +37,23 @@ Studio window and the client windows in the foreground (Studio throttles an unfo
 | 3 | S10-6 a dash in the air (recorder, then keys) | Play, one client window | 3 min | every dash line `ok` |
 | 4 | S11-5 real block input against a scripted attacker | Test > Clients and Servers: 2 Players | 8 min | the lines S11-5 states |
 | 5 | Replication look: what the second client sees | 2 Players, both windows visible | 5 min | the questions below |
-| 6 | Client-input observations (replace S8-R, below) | one client window | 5 min | each line below |
+| 6 | S8-R1 to R5, retained with the adaptations below | Play, one client window (R5 in a fresh Play) | 12 min | the "Expected" lines of S8-R, as adapted |
 | 7 | Feel notes | any | 3 min | none (findings, T1.10) |
+
+**Exact commands.** Agent side, in the repository root on the head to be merged (the head's SHA is named in the report):
+
+```powershell
+git fetch origin; git rev-parse HEAD origin/go/selftest
+lune run check
+lune run build
+gh run list --branch go/selftest --limit 1 --json headSha,status,conclusion
+```
+
+The last line must show the same `headSha` as the first and `"conclusion":"success"`. Human side, in Studio with Rojo
+connected: the harness line of step 1 (Server context, 3 Players, `destructive = true`), then the scripts named in
+steps 2 to 4 and 6. If DC-1 is agreed, the unobstructed-dash window in steps 1 to 3 is 9 to 15; if it is not, it is
+still 11 to 17 and S10-1 may fail on its known limit (a dash of 10.0 to 10.9), which is reported, not rerun until it
+passes.
 
 Steps 2 to 4 are the scripts of `docs/STUDIO_TEST_PLAN.md` S10-5, S10-6 and S11-5, unchanged; follow them exactly
 and report what they ask for. Step 5:
@@ -50,13 +65,22 @@ and report what they ask for. Step 5:
    character (state changes only; there is no animation or sound yet).
 3. Swap the roles (drive client 2, look at client 1) once.
 
-**Step 6, client-input observations** (one client window, Play; the counters are the attributes of
-`ReplicatedStorage.Remotes.ActionRequest`, read in the Server context before and after each line):
-a. Click the Command Bar and the Explorer panel and type `q` and `f`: no dash, no block, `Executed` unchanged.
-b. Click 8 times in about 3 s: report `Executed`, `Refused`, `Throttled`; the sum is the clicks that reached the game.
-c. In the Server context run `game.Players:GetPlayers()[1].Character.Humanoid.Health = 0`, then click and press Q at once (the respawn takes a few seconds): nothing executes while dead.
-d. Hold F, Alt+Tab away, release, return, wait 2 s: the block has ended (`CombatState` not `Blocking`).
-e. Hold the left mouse button, Alt+Tab away, release, return, wait 2 s, click once: one attack, nothing stuck.
+**Step 6, S8-R1 to R5 (retained).** A replacement list would drop acceptance criteria (the click counts, the dead-click
+counters, the focus-loss counters, the lockout end state), so the five original checks in `docs/STUDIO_TEST_PLAN.md`
+S8-R stay, and only what the current code makes impossible changes. Report each step's printed lines, the number of
+clicks, and any red text, as S8-R asks. The adaptations, each with its reason:
+
+| Check | Adaptation | Reason | Criteria kept |
+|---|---|---|---|
+| R1 | Do not press Q or F in the 3D view; keep E, 1, 2, 3, 4, Shift, right-click and middle-click there. Also type `q` and `f` in the Command Bar and the Explorer. | Q is Dash and F is Block now (`Config/Input`), so a press in the 3D view legitimately sends a request. Q and F in the 3D view are exercised by S10-5 and S11-5 | no `state` line, no `click` line with `gameProcessed=false`, every counter 0 |
+| R2 | The "fewer `Attacking` lines than clicks, at least 0.65 s apart, `Executed` equals the `Attacking` lines" criterion is not applied | The 0.70 s cooldown it measured is gone (T1.3 combo: stages, a 0.5 s continue window, a 0.4 s final cooldown). Its timing is checked by S9 in the harness, not by counting state lines | `Accepted` equals the number of unprocessed clicks; `Executed + Refused` equals it; `Stale` 0; `Throttled` 0 (8 clicks are inside the burst of 10) |
+| R3 | none | | no `Attacking` line between `Dead` and the respawn; `Executed` unchanged; `Refused` and `Accepted` each 3 higher |
+| R4 | none | The click 2 s after returning starts a fresh combo (the continue window is 0.5 s), so it still executes | `Executed` and `Accepted` each 2 higher, `Refused` unchanged |
+| R5 | none, but run it as written and compare the end state | `Ability` still has no executor, so `NoExecutor` is still 1; the combo does not refuse clicks 1 s apart | `Executed 5`, `Refused 1`, `Stale 2`, `NoExecutor 1` |
+
+Any other number is a failure to report, not to round. The adapted expectations of R2, R4 and R5 were derived by reading
+the current configuration, not observed; a different number is a finding about the adaptation as well as about the
+code, and is reported as such. A developer may still waive R1 to R5 with the reason written in TASKS.
 
 **S8 evidence reused, with the reason (Recommended; Developer 1 decides).** The S8 pass on `c8ddbb8` is
 developer-reported (conditional pass). Source changed since then, in `src/client` and the request path only here:
@@ -66,13 +90,13 @@ aim. `Input.luau`, `InputMap.luau` and `Network.luau` are unchanged. The light-a
 
 | S8 check | Reused? | Why |
 |---|---|---|
-| S8-2 sequence rules, S8-3 lockout, S8-4 counters, S8-M two players | **Reused** | sequence and rate-limit code is unchanged, a payload without `dx` and `dz` validates exactly as before, and real client presses of Q (15 dashes in S10-8 parts A to D) went through the same pipeline and were accepted; the request counters of S10-8c and S10-8d read `Executed`, with no further requests |
+| S8-2 sequence rules, S8-3 lockout, S8-4 counters, S8-M two players | **Reused** (the `Stale` and `NoExecutor` columns; `Executed` and `Refused` depend on combat timing and are observed again in R5) | sequence and rate-limit code is unchanged, a payload without `dx` and `dz` validates exactly as before, and real client presses of Q (15 dashes in S10-8 parts A to D) went through the same pipeline and were accepted; the request counters of S10-8c and S10-8d read `Executed`, with no further requests |
 | S8-1 click timing and the 0.70 s cooldown | **Not reused** | the light attack is now the combo; S9 (harness) replaces it |
 | S8-1b respawn | **Reused** | `Input.luau` unchanged; the server side is covered again by S7-1 and S11-4f in the harness |
-| S8-R1 to R5 | **Not reused as evidence**: reported complete without Output, so nothing from them is recorded as observed | step 6 replaces them with five lines that fit the current bindings (Q and F are now bound, so "an unbound key" needs another key; the click count now includes combo timing). If Developer 1 prefers, run S8-R1 to R5 unchanged instead |
+| S8-R1 to R5 | **Not reused as evidence**: reported complete without Output, so nothing from them is recorded as observed | step 6 runs them again as originally written, with the adaptations in its table |
 
 **Not repeated, with the reason.** S9 and S10-2 to S10-4e and S11-1 to S11-4 manual scripts (step 1 runs them), the
-whole S10-8 series (closed), S8-1 and S8-R as separate scripts (above), S7-2 (passed on `go/combat-core`).
+whole S10-8 series (closed), S8-1 (above), S7-2 (passed on `go/combat-core`).
 
 **Report back as:** the whole `[selftest]` output of step 1, then for steps 2 to 6 the pass or failure line of each
 numbered step, then the feel notes. Anything unexpected: report it exactly, do not interpret it.

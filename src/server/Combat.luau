@@ -510,7 +510,7 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	local combo = styleOf(attacker).combo
 	local stage = combo.stages[event.stage]
 	local root = rootOf(attacker)
-	if not root then
+	if not (root and stage) then
 		return
 	end
 	local origin, look = root.Position, root.CFrame.LookVector
@@ -1246,16 +1246,14 @@ function Combat.awaken(player: Player): boolean
 end
 
 -- Studio self-test only: choose the style every fighter has now and every new one will have ("duo" is the Fire and
--- Water pair). Switch at rest: a combo or a cast in progress was started under the old style. False for an unknown id.
-function Combat.useStyle(id: string): boolean
-	if StylesConfig.defs[id] == nil then
-		return false
-	end
+-- Water pair). Switch at rest: a combo or a cast in progress was started under the old style (a hit whose stage the new
+-- combo lacks is dropped by resolveHit). An unknown id is an error (the caller is the self-test or a human at the Command Bar).
+function Combat.useStyle(id: string)
+	assert(StylesConfig.defs[id] ~= nil, "unknown style " .. tostring(id))
 	defaultStyle = id
 	for _, entry in entries do
 		entry.style = id
 	end
-	return true
 end
 
 -- A LightAttack request: start the next stage of the combo, or hold it for the end of the swing.
@@ -1453,7 +1451,8 @@ function Combat.start()
 				return Combat.steamZones()
 			end
 			if name == "style" then
-				return Combat.useStyle(argument) -- a key of Config/Styles; `playerName` is ignored
+				Combat.useStyle(argument) -- a key of Config/Styles; `playerName` is ignored
+				return true
 			end
 			-- Training dummies (docs/STUDIO_TEST_PLAN.md S18). `playerName` is ignored by these three.
 			if name == "dummyreset" then

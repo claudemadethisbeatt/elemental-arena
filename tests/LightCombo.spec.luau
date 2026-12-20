@@ -662,6 +662,43 @@ suite["a stun that lands between two pending hits cancels the later one"] = func
 	TestKit.equal(d.byId[1].combo.stage, 0, "fighter 1's combo was interrupted")
 end
 
+suite["advanceAll gives each fighter its own combo"] = function()
+	local quick: LightCombo.Config = {
+		stages = { stage(0), stage(0), stage(1) },
+		continueWindowSeconds = 1,
+		bufferSeconds = 0.25,
+		maxTargets = 2,
+		finalCooldownSeconds = 1,
+	}
+	local fastStage = table.clone(quick.stages[1])
+	fastStage.startupSeconds = 0.125
+	quick.stages = { fastStage, fastStage, fastStage }
+	local slots: { LightCombo.Slot } = {}
+	local configs: { [number]: LightCombo.Config } = { [1] = F, [2] = quick }
+	for id = 1, 2 do
+		slots[id] = { id = id, fighter = Fighter.new(100), combo = LightCombo.new() }
+		TestKit.equal(
+			(LightCombo.request(slots[id].fighter, slots[id].combo, configs[id], 0)),
+			"started"
+		)
+	end
+	local resolved: { string } = {}
+	LightCombo.advanceAll(
+		slots,
+		function(slot)
+			return configs[slot.id]
+		end,
+		1,
+		function(slot, event)
+			table.insert(resolved, slot.id .. "@" .. event.at)
+		end
+	)
+	TestKit.equal(
+		table.concat(resolved, " "),
+		"2@0.125 1@0.25",
+		"each hit lands at its own combo's time"
+	)
+end
 suite["advanceAll brings every fighter to the same time and handles nothing, or nobody"] = function()
 	local d = duel(100, { 1, 2 })
 	d.advance(5)

@@ -71,6 +71,12 @@ suite["the self-test pair is Fire and Water, with the Brawler's combo and no fla
 	end
 	TestKit.equal(duo.combo.maxTargets, LightComboData.maxTargets, "maxTargets")
 	TestKit.equal(
+		duo.combo.continueWindowSeconds,
+		LightComboData.continueWindowSeconds,
+		"continueWindow"
+	)
+	TestKit.equal(duo.combo.bufferSeconds, LightComboData.bufferSeconds, "buffer")
+	TestKit.equal(
 		duo.combo.finalCooldownSeconds,
 		LightComboData.finalCooldownSeconds,
 		"finalCooldown"

@@ -529,8 +529,8 @@ world = {
 	push = function(id, from, def)
 		local victim = entryById(id)
 		local root = if victim then rootOf(victim) else nil
-		-- Only a fighter the hit stunned is pushed: one that dodged it (a dash cannot be stunned) keeps its dash,
-		-- and nothing here may replace a run that is already moving the character.
+		-- Only a fighter the hit left stunned is pushed. One that was dashing or lunging was stopped by the stun
+		-- (hurt) and is pushed instead: Movement.begin ends the older run cleanly.
 		if not (victim and root) or victim.slot.fighter.state ~= "Stunned" then
 			return
 		end

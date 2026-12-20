@@ -232,8 +232,8 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 - Knockback (built): an ability with `knockbackStuds` pushes a fighter it hit, did not kill and did not have
   blocked, away from where the ability left, along the ground, over `knockbackSeconds`. Infernal Roar: 6 studs over
   0.3 s. It reuses the dash's server movement (`Server/Movement`, the same bounded constraint, wall sweep and end
-  check) and changes no network ownership. A fighter that dodged the hit (a dash cannot be stunned) is not pushed,
-  and nothing replaces a movement that is already running. Block stops the push (Proposed; the earlier steam draft
+  check) and changes no network ownership. Only a fighter the hit left stunned is pushed; one that
+  was dashing or lunging is pushed instead of finishing that movement (the older run ends cleanly). Block stops the push (Proposed; the earlier steam draft
   left it open).
 - Light attacks and abilities: the light combo keeps 6 / 6 / 7 / 10 (29), 0.10 s startup and 100 health;
   roughly 10 s of kill pressure is a target, not an acceptance criterion. Light attacks must stay useful once

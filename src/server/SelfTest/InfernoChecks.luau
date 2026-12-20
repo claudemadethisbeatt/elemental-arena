@@ -25,6 +25,18 @@ local function useShippedLoadout(ctx: Fixture.Context)
 	end)
 end
 
+-- A caster and a target 4 studs ahead of them. The target is NOT anchored: a push cannot move an anchored
+-- character (Movement.prepare refuses it), so Fixture.duel cannot be used here.
+local function placeTarget(ctx: Fixture.Context, facingCaster: boolean): (Model, Model)
+	local caster = ctx.fresh(ctx.players[1], true)
+	local target = ctx.fresh(ctx.players[2], false)
+	task.wait(0.5)
+	local turn = if facingCaster then CFrame.Angles(0, math.pi, 0) else CFrame.identity
+	target:PivotTo(caster:GetPivot() * CFrame.new(0, 0, -4) * turn)
+	task.wait(1) -- the target lands and comes to rest
+	return caster, target
+end
+
 local tests: { Fixture.Test } = {
 	{
 		id = "S15-1",
@@ -116,7 +128,7 @@ local tests: { Fixture.Test } = {
 		run = function(ctx: Fixture.Context)
 			useShippedLoadout(ctx)
 			local a = ctx.players[1]
-			local ca, cb = ctx.duel()
+			local ca, cb = placeTarget(ctx, false)
 			local from = ctx.root(cb).Position
 			local facing = ctx.root(ca).CFrame.LookVector * Vector3.new(1, 0, 1)
 			local accepted = ctx.invoke("ability", a.Name, { slot = 3 })
@@ -143,20 +155,22 @@ local tests: { Fixture.Test } = {
 		run = function(ctx: Fixture.Context)
 			useShippedLoadout(ctx)
 			local a, b = ctx.players[1], ctx.players[2]
-			local _, cb = ctx.duel(0)
+			local _, cb = placeTarget(ctx, true)
 			local raised = ctx.invoke("block", b.Name)
 			task.wait(0.2)
 			local from = ctx.root(cb).Position
 			local accepted = ctx.invoke("ability", a.Name, { slot = 3 })
 			task.wait(1.5)
 			local moved = ((ctx.root(cb).Position - from) * Vector3.new(1, 0, 1)).Magnitude
+			local health = healthOf(cb)
 			local detail = string.format(
-				"block raised %s, Infernal Roar accepted %s; target moved %.1f studs (expected under 1.5)",
+				"block raised %s, Infernal Roar accepted %s; target health %s (expected under 100: the cut hit and its burn landed), moved %.1f studs (expected under 1.5)",
 				tostring(raised),
 				tostring(accepted),
+				tostring(health),
 				moved
 			)
-			if raised ~= true or accepted ~= true then
+			if raised ~= true or accepted ~= true or health >= 100 then
 				ctx.inconclusive("blocked", detail)
 			else
 				ctx.check("blocked", moved < 1.5, detail)

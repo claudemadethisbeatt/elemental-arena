@@ -13,7 +13,6 @@
 ]]
 
 local Debris = game:GetService("Debris")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
@@ -28,6 +27,8 @@ local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 
 local CameraFeel = require(script.Parent.CameraFeel)
+local Fighters = require(script.Parent.Fighters)
+local Imbue = require(script.Parent.Imbue)
 
 local MAX_EFFECTS = 60 -- at once; past it new bursts are skipped, never queued
 local MELEE_COLOR = Color3.fromRGB(255, 205, 130)
@@ -74,10 +75,7 @@ local function track(instance: Instance, lifetime: number)
 	Debris:AddItem(instance, lifetime)
 end
 
-local function characterOf(userId: number): Model?
-	local player = Players:GetPlayerByUserId(userId)
-	return player and player.Character
-end
+local characterOf = Fighters.characterOf
 
 -- The definition of an ability as cast: the activation cast is not in `defs`, and an Awakened caster casts the
 -- awakened form (longer wind-up, wider wave), so the effect must match what the server does.
@@ -498,13 +496,7 @@ end
 local function watchCharacter(character: Model)
 	watchTimed(character, Presentation.statusAttribute("Burning"), FLAME, buildFlame, burnWatchers)
 	watchTimed(character, Presentation.awakeningUntilAttribute(), AURA, buildAura, auraWatchers)
-end
-
-local function watchPlayer(player: Player)
-	remember(player.CharacterAdded:Connect(watchCharacter))
-	if player.Character then
-		watchCharacter(player.Character)
-	end
+	Imbue.attach(character)
 end
 
 function FeedbackController.start(remote: RemoteEvent)
@@ -517,17 +509,17 @@ function FeedbackController.start(remote: RemoteEvent)
 		if handle then
 			handle(event :: Presentation.Event)
 		end
+		Imbue.onEvent(event :: Presentation.Event)
 		CameraFeel.onEvent(event :: Presentation.Event)
 	end))
-	for _, player in Players:GetPlayers() do
-		watchPlayer(player)
-	end
-	remember(Players.PlayerAdded:Connect(watchPlayer))
+	Fighters.watch(watchCharacter)
 	CameraFeel.start()
 end
 
 function FeedbackController.stop()
 	CameraFeel.stop()
+	Fighters.stop()
+	Imbue.stop()
 	for _, connection in connections do
 		connection:Disconnect()
 	end
@@ -546,10 +538,13 @@ function FeedbackController.stop()
 	table.clear(auraWatchers)
 	session += 1
 	-- What a character carries is not under the folder: remove it by name.
-	for _, player in Players:GetPlayers() do
-		local character = player.Character
-		local root = character and rootPart(character)
-		for _, holder in { character, root } do
+	for _, character in Fighters.all() do
+		local holders: { Instance } = { character }
+		local root = rootPart(character)
+		if root then
+			table.insert(holders, root)
+		end
+		for _, holder in holders do
 			for _, child in holder:GetChildren() do
 				local ours = (child.Name == FLASH and child:IsA("Highlight"))
 					or (

@@ -1,0 +1,130 @@
+--!strict
+--[[
+	Elemental imbuement, pure: which limbs of a fighter carry its element, how strongly and for how long, given
+	something the server said happened (Shared/Presentation events). Config/Imbuement holds the cues; the client's
+	Feedback/Imbue draws them. Presentation only: nothing here decides an outcome.
+
+	The element comes from what was done, not from a fixed Fire: an ability glows in its own element, and the light
+	combo in the element of the status its finisher sets (Fire for the Inferno Brawler). A future style with other
+	abilities gets its own colors with no change here.
+]]
+
+local AbilitiesConfig = require("./Config/Abilities")
+local AwakeningConfig = require("./Config/Awakening")
+local Elements = require("./Config/Elements")
+local ImbuementConfig = require("./Config/Imbuement")
+local LightComboConfig = require("./Config/LightCombo")
+local Presentation = require("./Presentation")
+local Statuses = require("./Config/Statuses")
+
+export type Phase = "Strike" | "Charge" | "Release" | "Fizzle" | "Activate"
+
+export type Plan = {
+	phase: Phase,
+	limbs: { ImbuementConfig.Limb },
+	level: ImbuementConfig.Level,
+	seconds: number,
+	-- nil: no element (a plain melee hit), drawn neutral.
+	element: Elements.ElementId?,
+}
+
+local STRONGER: { [ImbuementConfig.Level]: ImbuementConfig.Level } = {
+	Ember = "Flare",
+	Flare = "Blaze",
+	Blaze = "Blaze",
+}
+
+local Imbuement = {}
+
+-- The element of the light combo: that of the first stage that sets a status. nil if none does.
+function Imbuement.meleeElement(): Elements.ElementId?
+	for _, stage in LightComboConfig.stages do
+		local status = if stage.status then Statuses[stage.status] else nil
+		if status then
+			return status.element
+		end
+	end
+	return nil
+end
+
+-- The definition the server casts: the activation cast is not in `defs`, and an Awakened fighter casts the
+-- awakened form (a longer wind-up).
+local function defOf(ability: string, awakened: boolean): AbilitiesConfig.AbilityDef?
+	if ability == AwakeningConfig.cast.id then
+		return AwakeningConfig.cast
+	end
+	local base = AbilitiesConfig.defs[ability]
+	if base and awakened then
+		return AbilitiesConfig.awakened[ability] or base
+	end
+	return base
+end
+
+local function plan(
+	phase: Phase,
+	cue: ImbuementConfig.Cue,
+	seconds: number,
+	element: Elements.ElementId?,
+	awakened: boolean
+): Plan
+	return {
+		phase = phase,
+		limbs = cue.limbs,
+		level = if awakened then STRONGER[cue.level] else cue.level,
+		seconds = seconds,
+		element = element,
+	}
+end
+
+-- What `event` lights up on the fighter it names (`event.who`). `awakened`: that fighter is Awakened now. nil
+-- for an event that lights nothing, or one that is not a well-formed event.
+function Imbuement.forEvent(event: unknown, awakened: boolean): Plan?
+	if not Presentation.check(event) then
+		return nil
+	end
+	local e = event :: Presentation.Event
+	if e.kind == "Swing" then
+		local stages = ImbuementConfig.swings
+		local stage = math.clamp(math.floor(e.stage :: number), 1, #stages)
+		local cue = stages[stage]
+		return plan("Strike", cue, cue.seconds, Imbuement.meleeElement(), awakened)
+	elseif e.kind == "Cast" then
+		local ability = e.ability :: string
+		local cue = ImbuementConfig.casts[ability]
+		local def = defOf(ability, awakened)
+		if cue == nil or def == nil then
+			return nil
+		end
+		-- The glow lasts the whole wind-up of the form the server casts.
+		return plan("Charge", cue, def.castSeconds, def.element, awakened)
+	elseif e.kind == "Launch" then
+		local ability = e.ability :: string
+		local cue = ImbuementConfig.releases[ability]
+		local def = defOf(ability, awakened)
+		if cue == nil or def == nil then
+			return nil
+		end
+		return plan("Release", cue, cue.seconds, def.element, awakened)
+	elseif e.kind == "Interrupted" then
+		local def = defOf(e.ability :: string, awakened)
+		local cue = ImbuementConfig.fizzle
+		return plan("Fizzle", cue, cue.seconds, if def then def.element else nil, false)
+	elseif e.kind == "Awakened" then
+		local cue = ImbuementConfig.casts[AwakeningConfig.cast.id]
+		return plan("Activate", cue, 0.5, AwakeningConfig.cast.element, false)
+	end
+	return nil
+end
+
+-- What an Awakened fighter carries for as long as it lasts, and the flare when it runs out.
+function Imbuement.sustained(): Plan
+	local cue = ImbuementConfig.sustained
+	return plan("Activate", cue, cue.seconds, AwakeningConfig.cast.element, false)
+end
+
+function Imbuement.expired(): Plan
+	local cue = ImbuementConfig.expire
+	return plan("Fizzle", cue, cue.seconds, AwakeningConfig.cast.element, false)
+end
+
+return table.freeze(Imbuement)

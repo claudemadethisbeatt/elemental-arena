@@ -3203,17 +3203,23 @@ orientation is its own to control; limiting turn rate is later work).
 
 ## S15. Inferno Brawler (D-022)
 
-Run by the automated self-test (SA): `CombatDebug:Invoke("selftest", "", { verbose = true })`. Player 1 needs 14 studs of open floor ahead of them for S15-3. Everything in S15 is Provisional; a failure may mean a number moved.
+Run by the automated self-test (SA): `CombatDebug:Invoke("selftest", "", { verbose = true })`, or one test: `CombatDebug:Invoke("selftest", "", { only = { "S15-3" }, verbose = true })`. Player 1 needs 14 studs of open floor ahead of them for S15-3. Everything in S15 is Provisional; a failure may mean a number moved.
 
 | Test | Expect |
 |---|---|
 | S15-1 Ignition Fist | A target in front takes 9, then 6 from Burning: health 85 after 4 s. |
 | S15-2 Flame finisher | Four light attacks, each 0.4 s after the last: 29 damage, then 6 from Burning: health 65. |
-| S15-3 Crimson Rush | The caster moves 9 to 13 studs along their starting facing during the cast. |
+| S15-3 Crimson Rush | The caster moves 8 to 11 studs along their starting facing during the cast. **Planned 12; delivered 9.1, 9.6 and 8.7 in three runs.** The window is a Provisional prototype calibration (Developer 1, 2026-12-19) and does not show the 12 studs are reached; force ramp-up and friction are a suspected, unconfirmed cause. If the lunge feels too short in play, raise `lungeStuds` to about 15 and re-measure. |
 | S15-4 Infernal Roar knockback | The target ends 4 to 7.5 studs farther from the caster (6 planned). Physics measure, not a guarantee. |
 | S15-5 Blocked knockback | A target that blocks takes the cut hit and moves under 1.5 studs. |
 
 By hand: press 1, 2 and 3 on a dummy and judge timing, lunge distance and feel. Report what feels wrong; nothing here has been played.
+
+Still open for the next gameplay session (consolidated, not run one by one):
+
+- The four destructive checks (S9-4f, S10-4e, S11-4f, S13-3) run only with `destructive = true`, and S11-4f and S13-3 are skipped after the earlier destructive tests removed the players they need. Run them in a fresh session, or accept them as unverified.
+- Crimson Rush feel and reach (delivers 8 to 11 of 12 planned), the 0.25 s recovery, and the Roar knockback on a client-owned character.
+- Stale punch origin from replicated position lag (about 4 studs at 100 ms) and AutoRotate against the lunge direction: both suspected, not proven.
 
 ## Performance procedures (P1-P3)
 

@@ -242,6 +242,7 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
   - **Selective recovery canceling:** Ignition Fist may cancel a light attack's recovery after a confirmed hit.
     Crimson Rush and Infernal Roar may not. Today an ability starts only from Idle (`CombatState`), so this needs a
     shared-interface change that Developer 2 sees in a pull request. Open until the balance simulation reports.
+  - **Crimson Rush distance:** `lungeStuds` stays 12. Three Studio runs delivered 9.1, 9.6 and 8.7 studs, so the 12 is not reached and the self-test window (S15-3) was set to 8 to 11 as a Provisional prototype calibration (2026-12-19). Force ramp-up and friction are a suspected, unconfirmed cause, as with the dash (planned 14, about 11 delivered). If it feels too short as a gap closer in real multiplayer play, raise `lungeStuds` to about 15 and re-measure.
   - **Crimson Rush:** the recovery stays 0.25 s until Developer 1 has played it. A longer recovery on a miss is
     open. No dash cancel yet.
   - **Infernal Roar cast 0.25 s** (shipped 0.40 s) is the preferred provisional change, subject to the balance

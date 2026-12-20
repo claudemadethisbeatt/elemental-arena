@@ -437,9 +437,13 @@ local function strike(
 		end
 	end
 	-- A damaging hit ends a charge (into its recovery, which a stun then cuts). Damage over time does not.
-	if cause and damage > 0 and victim.slot.fighter.state == "Charging" then
-		victim.chargeEnd = "Interrupted"
-		Fighter.release(victim.slot.fighter, at, "Charging")
+	if cause and damage > 0 then
+		if victim.slot.fighter.state == "Charging" then
+			victim.chargeEnd = "Interrupted"
+			Fighter.release(victim.slot.fighter, at, "Charging")
+		end
+		-- Also when the charge has just ended: a blow of the same late frame that was earlier in time, but is
+		-- resolved after a later one (melee first), moves the end of the charge back to its own moment.
 		Energy.stopCharging(victim.energy, EnergyConfig, at)
 	end
 	local applied = hurt(victim, damage, stunSeconds, at)

@@ -178,4 +178,26 @@ suite["a charge stopped at a moment earlier than the last update ends exactly th
 	)
 end
 
+suite["two blows of one late frame processed latest first: the charge ends at the earlier one"] = function()
+	local energy = at(20, 0)
+	Energy.startCharging(energy, C, 0)
+	local first, second = C.chargeStartupSeconds + 1.2, C.chargeStartupSeconds + 1
+	TestKit.truthy(
+		Energy.stopCharging(energy, C, first),
+		"the later blow, processed first, stops it"
+	)
+	TestKit.falsy(Energy.stopCharging(energy, C, second), "the earlier one is not a second stop")
+	near(
+		energy.value,
+		20 + C.chargePerSecond + 0.2 * C.passivePerSecond,
+		"one second charged, then passive to the later blow"
+	)
+	TestKit.falsy(Energy.stopCharging(energy, C, first + 1), "a later call corrects nothing")
+	near(energy.value, 20 + C.chargePerSecond + 1.2 * C.passivePerSecond, "it only regenerates")
+	Energy.reward(energy, C, 1, first + 1)
+	local value = energy.value
+	Energy.stopCharging(energy, C, second)
+	near(energy.value, value, "after any other change, an old blow changes nothing")
+end
+
 return suite

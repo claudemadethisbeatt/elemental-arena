@@ -21,6 +21,9 @@ export type Energy = {
 	-- value (no action is allowed), so it is a function of time alone and a stop can be placed exactly.
 	chargingSince: number?,
 	chargeFrom: number?,
+	-- The charge that ended last, until anything else changes the value: a blow processed after another one of
+	-- the same late frame, but earlier in time, still moves the stop back to its own moment.
+	lastCharge: { since: number, from: number, stoppedAt: number }?,
 	-- The latest `now` seen.
 	at: number,
 }
@@ -37,6 +40,7 @@ function Energy.new(config: EnergyConfig.EnergyConfig, now: number): Energy
 		value = math.clamp(config.spawn, 0, config.max),
 		chargingSince = nil,
 		chargeFrom = nil,
+		lastCharge = nil,
 		at = now,
 	}
 end
@@ -81,6 +85,7 @@ function Energy.startCharging(
 	end
 	energy.chargingSince = energy.at
 	energy.chargeFrom = energy.value
+	energy.lastCharge = nil
 	return true
 end
 
@@ -93,21 +98,31 @@ function Energy.stopCharging(
 	now: number
 ): boolean
 	assert(isFinite(now), "now must be a finite number")
-	local since = energy.chargingSince
-	if since == nil then
-		Energy.update(energy, config, now)
-		return false
+	local since: number, from: number
+	local charging = energy.chargingSince
+	if charging ~= nil then
+		since, from = charging, energy.chargeFrom or energy.value
+	else
+		local last = energy.lastCharge
+		if last == nil or now >= last.stoppedAt then
+			Energy.update(energy, config, now)
+			return false
+		end
+		-- An earlier blow than the one that stopped the charge: stop it there instead.
+		since, from = last.since, last.from
 	end
 	local stopAt = math.max(now, since)
 	local charged = math.max(0, stopAt - (since + config.chargeStartupSeconds))
 		* config.chargePerSecond
-	local atStop = math.min(config.max, (energy.chargeFrom or energy.value) + charged)
+	local atStop = math.min(config.max, from + charged)
 	local latest = math.max(energy.at, stopAt)
 	energy.value = math.min(config.max, atStop + (latest - stopAt) * config.passivePerSecond)
 	energy.at = latest
+	local wasCharging = energy.chargingSince ~= nil
 	energy.chargingSince = nil
 	energy.chargeFrom = nil
-	return true
+	energy.lastCharge = { since = since, from = from, stoppedAt = stopAt }
+	return wasCharging
 end
 
 -- When a charge in progress fills the bar, for the server's timer. nil when not charging.
@@ -146,6 +161,7 @@ function Energy.spend(
 		return false
 	end
 	energy.value -= cost
+	energy.lastCharge = nil
 	return true
 end
 
@@ -160,6 +176,7 @@ function Energy.reward(
 	local rewards = config.meleeRewards
 	local index = math.clamp(math.floor(if isFinite(stage) then stage else 1), 1, #rewards)
 	energy.value = math.min(config.max, energy.value + rewards[index])
+	energy.lastCharge = nil
 end
 
 -- What a client shows from the published attributes (Shared/Presentation): `value` at server time `at`, and

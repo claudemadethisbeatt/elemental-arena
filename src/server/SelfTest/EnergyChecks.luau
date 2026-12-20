@@ -100,6 +100,7 @@ local tests: { Fixture.Test } = {
 			local gainAt = ca:GetAttribute(Presentation.chargeGainAtAttribute())
 			task.wait(Config.chargeStartupSeconds - 0.1)
 			local inStartup = energyOf(ctx, a)
+			local sampledAt = os.clock() - startedAt
 			task.wait(1.1)
 			local held = os.clock() - startedAt
 			local gained = energyOf(ctx, a)
@@ -122,8 +123,12 @@ local tests: { Fixture.Test } = {
 				recovering,
 				stateOf(ca)
 			)
-			if began ~= true then
-				ctx.inconclusive("charge", detail)
+			if began ~= true or sampledAt >= Config.chargeStartupSeconds then
+				-- A hitch that let the startup sample fall after the startup says nothing about the startup.
+				ctx.inconclusive(
+					"charge",
+					detail .. string.format(" (startup sampled at +%.2f s)", sampledAt)
+				)
 			else
 				ctx.check(
 					"charge",

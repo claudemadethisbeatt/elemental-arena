@@ -156,4 +156,26 @@ suite["a client's prediction from the published value adds the regeneration the 
 	TestKit.equal(Energy.predict(C, "50", 100, nil, 105), 0, "a string shows 0")
 end
 
+suite["a charge stopped at a moment earlier than the last update ends exactly then, the rest is passive"] = function()
+	local energy = at(20, 0)
+	Energy.startCharging(energy, C, 0)
+	near(Energy.get(energy, C, C.chargeStartupSeconds + 2), 50, "two seconds of charging read")
+	-- The hit that ended it was at startup + 1, processed after the read above.
+	TestKit.truthy(Energy.stopCharging(energy, C, C.chargeStartupSeconds + 1), "stops")
+	near(
+		energy.value,
+		20 + C.chargePerSecond + C.passivePerSecond,
+		"one second charged, then one passive"
+	)
+	near(Energy.get(energy, C, C.chargeStartupSeconds + 3), 39, "and passive from there")
+	local early = at(20, 0)
+	Energy.startCharging(early, C, 5)
+	Energy.stopCharging(early, C, 4)
+	near(
+		early.value,
+		20 + 5 * C.passivePerSecond,
+		"a stop before the start is the start: nothing charged"
+	)
+end
+
 return suite

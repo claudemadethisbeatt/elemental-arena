@@ -17,8 +17,10 @@ local EnergyConfig = require("./Config/Energy")
 
 export type Energy = {
 	value: number,
-	-- When charging began; nil when not charging.
+	-- When charging began, and the value then; nil when not charging. While charging nothing else changes the
+	-- value (no action is allowed), so it is a function of time alone and a stop can be placed exactly.
 	chargingSince: number?,
+	chargeFrom: number?,
 	-- The latest `now` seen.
 	at: number,
 }
@@ -31,7 +33,12 @@ end
 
 function Energy.new(config: EnergyConfig.EnergyConfig, now: number): Energy
 	assert(isFinite(now), "now must be a finite number")
-	return { value = math.clamp(config.spawn, 0, config.max), chargingSince = nil, at = now }
+	return {
+		value = math.clamp(config.spawn, 0, config.max),
+		chargingSince = nil,
+		chargeFrom = nil,
+		at = now,
+	}
 end
 
 -- Bring the value up to `now`.
@@ -73,20 +80,33 @@ function Energy.startCharging(
 		return false
 	end
 	energy.chargingSince = energy.at
+	energy.chargeFrom = energy.value
 	return true
 end
 
--- End charging (released, interrupted, full, or the life ended). False if it was not charging.
+-- End charging (released, interrupted, full, or the life ended) at `now`. `now` may be earlier than a moment the
+-- value was already brought up to (a hit processed after a later event in the same late frame): the charge still
+-- ends exactly at `now`, and the time after it counts as passive. False if it was not charging.
 function Energy.stopCharging(
 	energy: Energy,
 	config: EnergyConfig.EnergyConfig,
 	now: number
 ): boolean
-	Energy.update(energy, config, now)
-	if energy.chargingSince == nil then
+	assert(isFinite(now), "now must be a finite number")
+	local since = energy.chargingSince
+	if since == nil then
+		Energy.update(energy, config, now)
 		return false
 	end
+	local stopAt = math.max(now, since)
+	local charged = math.max(0, stopAt - (since + config.chargeStartupSeconds))
+		* config.chargePerSecond
+	local atStop = math.min(config.max, (energy.chargeFrom or energy.value) + charged)
+	local latest = math.max(energy.at, stopAt)
+	energy.value = math.min(config.max, atStop + (latest - stopAt) * config.passivePerSecond)
+	energy.at = latest
 	energy.chargingSince = nil
+	energy.chargeFrom = nil
 	return true
 end
 

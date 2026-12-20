@@ -3227,8 +3227,9 @@ Run by the automated self-test (SA): `CombatDebug:Invoke("selftest", "", { verbo
 | S15-3 Crimson Rush | The caster moves 8 to 11 studs along their starting facing during the cast. **Planned 12; delivered 9.1, 9.6 and 8.7 in three runs.** The window is a Provisional prototype calibration (Developer 1, 2026-12-19) and does not show the 12 studs are reached; force ramp-up and friction are a suspected, unconfirmed cause. If the lunge feels too short in play, raise `lungeStuds` to about 15 and re-measure. |
 | S15-4 Infernal Roar knockback | The target ends 4 to 7.5 studs farther from the caster (6 planned). Physics measure, not a guarantee. |
 | S15-5 Blocked knockback | A target that blocks takes the cut hit and moves under 1.5 studs. |
+| S15-6 Ignition Fist cancel | Control first: a light attack that misses (target 12 studs behind), then the Fist asked 0.4 s later is refused. Then a light attack that hits (target 4 studs ahead) and the Fist asked 0.4 s later is accepted, and the target ends at 79 health (6 light, 9 fist, 6 burn). The window is the light attack's recovery, 0.25 to 0.55 s after it; a request outside it is reported inconclusive, not failed. |
 
-By hand: press 1, 2 and 3 on a dummy and judge timing, lunge distance and feel. Report what feels wrong; nothing here has been played.
+By hand: press 1, 2 and 3 on a dummy and judge timing, lunge distance and feel, including the Fist pressed right after a light attack that hits (it should come out at once) and after one that misses (it should not). Report what feels wrong; nothing here has been played.
 
 Still open for the next gameplay session (consolidated, not run one by one):
 

@@ -238,22 +238,29 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 - Light attacks and abilities: the light combo keeps 6 / 6 / 7 / 10 (29), 0.10 s startup and 100 health;
   roughly 10 s of kill pressure is a target, not an acceptance criterion. Light attacks must stay useful once
   abilities exist; the design avoids ability-cooldown spam.
+- Selective recovery cancel (built, Provisional, 2026-12-19): a light attack of stage 1, 2 or 3 that connects (damage
+  applied to a target, not blocked) opens a one-shot window for the rest of that attack's recovery. In it, Ignition
+  Fist (`cancelsRecovery` in `Config/Abilities`) starts at once and skips the rest of the recovery; every other cast
+  rule holds (cooldown, stun, death, a new life). No window after a miss, a blocked hit or the stage 4 finisher (the
+  balance simulation found that a cancel after the finisher makes an unavoidable link; after stages 1 to 3 it stays
+  avoidable). Crimson Rush and Infernal Roar never cancel. The window is used once and closes on use, at the end of
+  that recovery, and on a stun, death, respawn, block, dash or any other state change. The server decides it: the
+  client request is unchanged and `Net/Contract` and the transition table are untouched. New shared surface, for
+  Developer 2 to see in the pull request: the `cancelsRecovery` field of the ability schema, `LightCombo.connected` and
+  `cancelRecovery`, `Fighter.startFromRecovery`. Studio check: S15-6. Nobody has felt it in play.
+- Infernal Roar's cast is 0.25 s (it shipped at 0.40 s), Provisional: a balance simulation (an agent analysis, not a
+  playtest) found no unavoidable follow-up. Its other numbers did not change.
 - Recorded as Proposed, not built or decided:
-  - **Selective recovery canceling:** Ignition Fist may cancel a light attack's recovery after a confirmed hit.
-    Crimson Rush and Infernal Roar may not. Today an ability starts only from Idle (`CombatState`), so this needs a
-    shared-interface change that Developer 2 sees in a pull request. Open until the balance simulation reports.
   - **Crimson Rush distance:** `lungeStuds` stays 12. Three Studio runs delivered 9.1, 9.6 and 8.7 studs, so the 12 is not reached and the self-test window (S15-3) was set to 8 to 11 as a Provisional prototype calibration (2026-12-19). Force ramp-up and friction are a suspected, unconfirmed cause, as with the dash (planned 14, about 11 delivered). If it feels too short as a gap closer in real multiplayer play, raise `lungeStuds` to about 15 and re-measure.
   - **Crimson Rush:** the recovery stays 0.25 s until Developer 1 has played it. A longer recovery on a miss is
     open. No dash cancel yet.
-  - **Infernal Roar cast 0.25 s** (shipped 0.40 s) is the preferred provisional change, subject to the balance
-    simulation. The aim is that Roar can follow a stunned target without becoming an unavoidable chain.
   - **Inferno Awakening (G), a future empowered state:** a meter earned in combat; about 20 s; about 10% more
     damage; about 50% longer Burning; no cooldown reduction at first; a distinct flame aura and effects; empowered
     variants of the three abilities on the same slots. Not built until the standard style is enjoyable.
   - **Second fighting style: Tidal Vanguard** (Elemental, Water): Tidal Lance, Current Shift, Crushing Wave.
     Lightning and non-elemental styles can follow. Players will eventually pick a style, not an element (Q-03), and
     several styles can share an attribute. None of this is built.
-- Not built: the ultimate, a second style, style selection, ability recovery canceling.
+- Not built: the ultimate, a second style, style selection, any cancel other than Ignition Fist's.
 - Known minor defects, documented and deferred: an elemental stun starts about one frame late; a hit due the
   instant a fighter is removed can be lost; a melee hit and a Crimson Rush punch due in the same late frame can
   cancel the punch; the code lets a dead caster's in-flight ability land while two older docs say it is dropped;

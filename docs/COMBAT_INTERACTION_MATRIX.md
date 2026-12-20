@@ -153,5 +153,6 @@ Notes on the rows:
 ## Deferred (not built in Phase 1)
 
 Heavy attack, dodge, counters, parry, perfect block, guard meter, guard break by damage, aerial actions,
-dash-cancels and any other cancel out of `Recovering` (a Phase 2 decision, ARCHITECTURE section 4), abilities
+dash-cancels and any other cancel out of `Recovering` (a Phase 2 decision, ARCHITECTURE section 4; the one
+exception is Ignition Fist after a light attack that connected, D-022), abilities
 and casting (T1.6), reactions (T1.7), ultimate. Each would be a new row here and a new rule in `src/shared`.

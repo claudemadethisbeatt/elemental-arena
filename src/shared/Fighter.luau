@@ -161,6 +161,27 @@ function Fighter.start(fighter: Fighter, spec: ActionSpec, now: number): boolean
 	return true
 end
 
+-- Start the action straight out of Recovering, skipping what is left of the recovery. Every other rule of
+-- `start` holds (the spec, the cooldown). The transition table does not allow it (Recovering never goes to
+-- Casting): whoever calls this has already decided that a cancel is legal, which is Shared/LightCombo's
+-- window. Returns whether it started; on false the fighter is exactly as it was.
+function Fighter.startFromRecovery(fighter: Fighter, spec: ActionSpec, now: number): boolean
+	Fighter.update(fighter, now)
+	if fighter.state ~= "Recovering" then
+		return false
+	end
+	-- Asked of a copy that is already Idle, so the real fighter changes only once the start is certain.
+	local idle = table.clone(fighter)
+	idle.state = "Idle"
+	idle.stateEndsAt = nil
+	if not Fighter.canStart(idle, spec, now) then
+		return false
+	end
+	fighter.state = "Idle"
+	fighter.stateEndsAt = nil
+	return Fighter.start(fighter, spec, now)
+end
+
 -- End a block early (the player let go). Returns whether the fighter was blocking. Any other state is
 -- left alone: a release that arrives late, twice, or after a stun changes nothing.
 function Fighter.release(fighter: Fighter, now: number): boolean

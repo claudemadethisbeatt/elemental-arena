@@ -323,6 +323,7 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	local source: Elemental.Source? = if status
 		then { element = Statuses[status].element, status = status }
 		else nil
+	local connected = false
 	for _, id in ids do
 		local victim = byId[id]
 		if victim then
@@ -338,6 +339,7 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 				true,
 				{ by = attacker.slot.id, ability = nil }
 			)
+			connected = connected or (applied > 0 and not blocked)
 			if source then
 				Elemental.landed(
 					victim.elemental,
@@ -350,6 +352,10 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 				)
 			end
 		end
+	end
+	-- A hit that did damage and was not blocked opens the attacker's cancel window (Shared/LightCombo).
+	if connected then
+		LightCombo.connected(attacker.slot.fighter, attacker.slot.combo, LightComboConfig, event)
 	end
 end
 
@@ -760,7 +766,8 @@ function Combat.startAction(player: Player, spec: Fighter.ActionSpec): boolean
 	return began
 end
 
--- An Ability request: the Fighter decides whether the cast may start (alive, Idle, the ability off cooldown); a
+-- An Ability request: the Fighter decides whether the cast may start (alive, Idle, the ability off cooldown; or,
+-- for an ability that cancels, an open window after a light attack that connected); a
 -- cast that started ends the combo, like a dash. The ability leaves when the cast ends, unless a stun or a
 -- death came first. `payload.slot` names the ability in the player's own list and `dx`, `dz` are the aim hint,
 -- normalized when it leaves. Returns whether the cast started.
@@ -790,7 +797,11 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 			end
 		end
 	end
-	local began = Fighter.start(fighter, spec, now)
+	-- Ignition Fist may also start out of the recovery of a light attack that connected (D-022); the rest need Idle.
+	local began = if def.cancelsRecovery
+			and LightCombo.cancelRecovery(fighter, entry.slot.combo, spec, now)
+		then true
+		else Fighter.start(fighter, spec, now)
 	if run then
 		if began then
 			Movement.begin(entry.character, run, fighter.stateEndsAt :: number)

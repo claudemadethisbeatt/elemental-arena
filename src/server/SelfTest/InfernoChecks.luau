@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Studio self-test checks of the Inferno Brawler (docs/STUDIO_TEST_PLAN.md S15, DECISIONS D-022): Ignition Fist,
-	Crimson Rush's lunge and the flame finisher of the light combo. These run with the shipped loadout; the rest of
+	Crimson Rush's lunge, the flame finisher of the light combo and Ignition Fist's cancel of a light attack's recovery. These run with the shipped loadout; the rest of
 	the harness runs with the Fire and Water pair, so each test switches and restores it. Numbers are Provisional:
 	a failure here may mean the number moved, so read the detail before calling it a defect.
 ]]
@@ -12,6 +12,11 @@ local Fixture = require(script.Parent.Fixture)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
 local BURN_OVER = 4 -- the cast and the hit, then Burning's 3 s
+-- A stage 1 light attack (Config/LightCombo): its swing ends 0.25 s after the request and its recovery 0.30 s
+-- after that. A request asked 0.4 s after it is outside the swing and inside the recovery, with 0.15 s to spare.
+local RECOVERY_STARTS = 0.25
+local RECOVERY_ENDS = 0.55
+local PROBE_AFTER = 0.4
 
 local function healthOf(character: Model): number
 	local value = character:GetAttribute("CombatHealth")
@@ -178,6 +183,77 @@ local tests: { Fixture.Test } = {
 				ctx.inconclusive("blocked", detail)
 			else
 				ctx.check("blocked", moved < 1.5, detail)
+			end
+		end,
+	},
+	{
+		id = "S15-6",
+		title = "Ignition Fist cuts the recovery of a light attack that hit, and of none that missed (two players)",
+		players = 2,
+		run = function(ctx: Fixture.Context)
+			useShippedLoadout(ctx)
+			local a = ctx.players[1]
+			local ca, cb = ctx.duel()
+
+			-- The control comes first, while the Fist is off cooldown: the target stands 12 studs behind the
+			-- caster, out of reach, so the swing misses, no window opens and the Fist must be refused.
+			cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, 12))
+			task.wait(0.3)
+			local missAt = os.clock()
+			local missTaken = ctx.invoke("light", a.Name)
+			task.wait(PROBE_AFTER)
+			local missElapsed = os.clock() - missAt
+			local missFist = ctx.invoke("ability", a.Name, { slot = 1 })
+			local missDetail = string.format(
+				"light attack taken %s; the Fist asked %.2f s later (expected between %.2f and %.2f) was accepted %s (expected false); target health %s (expected 100)",
+				tostring(missTaken),
+				missElapsed,
+				RECOVERY_STARTS,
+				RECOVERY_ENDS,
+				tostring(missFist),
+				tostring(healthOf(cb))
+			)
+			if
+				missTaken ~= true
+				or healthOf(cb) < 100
+				or missElapsed < RECOVERY_STARTS
+				or missElapsed >= RECOVERY_ENDS
+			then
+				ctx.inconclusive("miss", missDetail)
+			else
+				ctx.check("miss", missFist == false, missDetail)
+			end
+			if missFist == true then
+				ctx.inconclusive(
+					"cancel",
+					"the control cast the Fist, so its cooldown would hide this check"
+				)
+				return
+			end
+
+			-- Now the target in reach: the same request, 0.4 s into the recovery of a light attack that hits.
+			task.wait(1) -- past the combo's continue window, so this light attack is stage 1 again
+			cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4))
+			task.wait(0.3)
+			local hitAt = os.clock()
+			local hitTaken = ctx.invoke("light", a.Name)
+			task.wait(PROBE_AFTER)
+			local hitElapsed = os.clock() - hitAt
+			local accepted = ctx.invoke("ability", a.Name, { slot = 1 })
+			task.wait(BURN_OVER)
+			local detail = string.format(
+				"light attack taken %s; the Fist asked %.2f s later (expected between %.2f and %.2f) was accepted %s (expected true); target health %s (expected 79 = 100 - 6 light - 9 fist - 6 burn ticks)",
+				tostring(hitTaken),
+				hitElapsed,
+				RECOVERY_STARTS,
+				RECOVERY_ENDS,
+				tostring(accepted),
+				tostring(healthOf(cb))
+			)
+			if hitTaken ~= true or hitElapsed < RECOVERY_STARTS or hitElapsed >= RECOVERY_ENDS then
+				ctx.inconclusive("cancel", detail)
+			else
+				ctx.check("cancel", accepted == true and healthOf(cb) == 79, detail)
 			end
 		end,
 	},

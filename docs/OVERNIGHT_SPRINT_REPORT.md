@@ -78,6 +78,7 @@ All of it is paper simulation (perfect timing, no latency) except three Studio m
 
 ## Developer 2 handoff
 
+[DEVELOPER2_SPRINT_HANDOFF.md](DEVELOPER2_SPRINT_HANDOFF.md) is the short version of what changed.
 [INFERNO_BRAWLER_ANIMATION_BRIEF.md](INFERNO_BRAWLER_ANIMATION_BRIEF.md) lists the clips, their time budgets from the config,
 readability rules and the visual direction. [INFERNO_BRAWLER_HANDOFF.md](INFERNO_BRAWLER_HANDOFF.md) and
 [INTEGRATION_CONTRACTS.md](INTEGRATION_CONTRACTS.md) list every signal. The Stage 1B HUD can read the ability, dash and block

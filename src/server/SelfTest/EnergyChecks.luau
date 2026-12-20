@@ -92,18 +92,19 @@ local tests: { Fixture.Test } = {
 			local ca = ctx.fresh(a, true)
 			task.wait(0.5)
 			ctx.invoke("energy", a.Name, 40)
-			local began = ctx.invoke("charge", a.Name)
-			local startedAt = os.clock()
-			local base = energyOf(ctx, a)
-			local twice = ctx.invoke("charge", a.Name)
-			local charging = stateOf(ca)
-			local gainAt = ca:GetAttribute(Presentation.chargeGainAtAttribute())
 			local humanoid = ca:FindFirstChildOfClass("Humanoid")
 			local function jumpOf(): string
 				return if humanoid
 					then string.format("%.1f/%.1f", humanoid.JumpHeight, humanoid.JumpPower)
 					else "none"
 			end
+			local jumpBefore = jumpOf()
+			local began = ctx.invoke("charge", a.Name)
+			local startedAt = os.clock()
+			local base = energyOf(ctx, a)
+			local twice = ctx.invoke("charge", a.Name)
+			local charging = stateOf(ca)
+			local gainAt = ca:GetAttribute(Presentation.chargeGainAtAttribute())
 			local jumpCharging = jumpOf()
 			task.wait(Config.chargeStartupSeconds - 0.1)
 			local inStartup = energyOf(ctx, a)
@@ -116,20 +117,24 @@ local tests: { Fixture.Test } = {
 			local recovering = stateOf(ca)
 			task.wait(Config.chargeRecoverySeconds + 0.15)
 			local jumpAfter = jumpOf()
-			ctx.check(
-				"planted",
-				began ~= true
-					or (
-						jumpCharging == "0.0/0.0"
-						and jumpAfter ~= "0.0/0.0"
-						and jumpAfter ~= "none"
-					),
-				string.format(
-					"jump height/power while charging %s (expected 0.0/0.0), after the release %s (expected back)",
-					jumpCharging,
-					jumpAfter
-				)
+			local plantedDetail = string.format(
+				"jump height/power before %s, while charging %s (expected 0.0/0.0), after the release %s (expected as before)",
+				jumpBefore,
+				jumpCharging,
+				jumpAfter
 			)
+			if began ~= true or jumpBefore == "none" or jumpBefore == "0.0/0.0" then
+				ctx.inconclusive(
+					"planted",
+					plantedDetail .. " (no charge, or nothing to take away)"
+				)
+			else
+				ctx.check(
+					"planted",
+					jumpCharging == "0.0/0.0" and jumpAfter == jumpBefore,
+					plantedDetail
+				)
+			end
 			local detail = string.format(
 				"charge %s, second press %s (expected false), state %s, gain-at published %s; at the press %.2f, in the startup %.2f (expected the same: no passive either); after %.2f s %.1f (expected %.1f); release %s, then %s, then %s",
 				tostring(began),

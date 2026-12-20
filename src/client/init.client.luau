@@ -80,15 +80,14 @@ local function retryRelease(release: string)
 	task.spawn(function()
 		for _ = 1, RELEASE_RETRIES do
 			task.wait(RELEASE_RETRY_SECONDS)
-			local character = Players.LocalPlayer.Character
-			if
-				heldInput[release] ~= mine
-				or not character
-				or character:GetAttribute("CombatState") ~= state
-			then
+			if heldInput[release] ~= mine then
 				return
 			end
-			Requests.send(release)
+			-- The state can lag the release by more than one wait: keep looking through the window, send on a match.
+			local character = Players.LocalPlayer.Character
+			if character and character:GetAttribute("CombatState") == state then
+				Requests.send(release)
+			end
 		end
 	end)
 end

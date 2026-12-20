@@ -108,13 +108,11 @@ local function publish(entry: Entry)
 	write(entry, "CombatDashDirection", entry.dashDirection)
 	local now, serverNow = os.clock(), workspace:GetServerTimeNow()
 	for kind in Statuses do
-		local until_ = Presentation.statusUntil(
-			entry.statusUntil,
-			kind,
-			Status.endsAt(entry.elemental.statuses, kind),
-			now,
-			serverNow
-		)
+		-- A dead fighter shows no status: nothing ticks on a corpse. The set stays for a hit of the same instant.
+		local endsAt = if fighter.state == "Dead"
+			then nil
+			else Status.endsAt(entry.elemental.statuses, kind)
+		local until_ = Presentation.statusUntil(entry.statusUntil, kind, endsAt, now, serverNow)
 		write(entry, Presentation.statusAttribute(kind), until_)
 	end
 end
@@ -436,6 +434,23 @@ local world: Elemental.World = {
 		local free = if wall then math.max(0, wall.Distance - DashConfig.wallSkinStuds) else range
 		return { origin = toVec(origin), direction = { x = x, y = 0, z = z }, freeStuds = free }
 	end,
+	reachable = function(from, id)
+		local entry = entryById(id)
+		local root = if entry then rootOf(entry) else nil
+		if not root then
+			return false
+		end
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.RespectCanCollide = true
+		local characters: { Instance } = {}
+		for _, other in entries do
+			table.insert(characters, other.character)
+		end
+		params.FilterDescendantsInstances = characters
+		local origin = Vector3.new(from.x, from.y, from.z)
+		return workspace:Raycast(origin, root.Position - origin, params) == nil
+	end,
 	reacted = function(owner, victim, reaction, at)
 		local entry = entryById(victim)
 		local root = if entry then rootOf(entry) else nil
@@ -501,6 +516,7 @@ local function sync(now: number)
 	-- Casts that leave, effects that arrive and Burning ticks that are due, in time order across all fighters (a
 	-- late frame must not let a later stun cancel a cast that had already left), equal moments lowest id first.
 	-- Each pass brings one fighter up to its own soonest moment, so that moment is consumed.
+	-- Not the melee hits above: those all resolve first (shortcut, see Elemental).
 	while true do
 		local next: Entry? = nil
 		local nextAt = math.huge

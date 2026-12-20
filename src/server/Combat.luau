@@ -48,6 +48,8 @@ local Contract = require(ReplicatedStorage.Shared.Net.Contract)
 local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
 local DashRules = require(ReplicatedStorage.Shared.Dash)
 local Elemental = require(script.Parent.Elemental)
+local Energy = require(ReplicatedStorage.Shared.Energy)
+local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
 local Fighter = require(ReplicatedStorage.Shared.Fighter)
 local Hit = require(ReplicatedStorage.Shared.Hit)
 local HitDebug = require(script.Parent.HitDebug)
@@ -80,6 +82,15 @@ type Entry = {
 	statusUntil: Presentation.Cache,
 	-- The last light combo attack id announced to clients as a Swing, so each stage is announced once.
 	swingSeen: number,
+	-- Elemental Energy, one per life (a new life starts at the spawn value).
+	energy: Energy.Energy,
+	-- Bumped by every change to the energy other than regenerating; published when it moved since the last write.
+	energyVersion: number,
+	energyWritten: number,
+	-- While charging: the WalkSpeed to give back when the charge ends (the fighter stands still meanwhile).
+	chargeWalk: number?,
+	-- Why the charge in progress is ending, set by whoever ends it; nil means a stun or a death did.
+	chargeEnd: string?,
 }
 
 local Combat = {}
@@ -180,6 +191,19 @@ local function publish(entry: Entry)
 		Presentation.awakeningMeterAttribute(),
 		if awake then Awakening.publicMeter(awake, AwakeningConfig) else 0
 	)
+	-- Energy is written only when it changed other than by regenerating: clients add the regeneration
+	-- (Shared/Energy.predict), so a fighter regenerating writes nothing.
+	if entry.energyWritten ~= entry.energyVersion then
+		entry.energyWritten = entry.energyVersion
+		write(entry, Presentation.energyAttribute(), Energy.get(entry.energy, EnergyConfig, now))
+		write(entry, Presentation.energyAtAttribute(), serverNow)
+		local since = entry.energy.chargingSince
+		write(
+			entry,
+			Presentation.chargeGainAtAttribute(),
+			if since then serverNow + (since + EnergyConfig.chargeStartupSeconds - now) else nil
+		)
+	end
 	for kind in Statuses do
 		-- A dead fighter shows no status: nothing ticks on a corpse. The set stays for a hit of the same instant.
 		local endsAt = if fighter.state == "Dead"
@@ -211,6 +235,10 @@ local function rearm()
 		local elementalDue = Elemental.nextEventAt(entry.elemental)
 		if elementalDue ~= nil and (soonest == nil or elementalDue < soonest) then
 			soonest = elementalDue
+		end
+		local full = Energy.fullAt(entry.energy, EnergyConfig)
+		if full ~= nil and (soonest == nil or full < soonest) then
+			soonest = full
 		end
 	end
 	local steamDue = SteamField.nextEventAt(steam, STEAM)
@@ -369,6 +397,11 @@ local function strike(
 			stunSeconds = fullStun -- Breaker Fist: the block cut the damage, not the stun
 		end
 	end
+	-- A damaging hit ends a charge (into its recovery, which a stun then cuts). Damage over time does not.
+	if cause and damage > 0 and victim.slot.fighter.state == "Charging" then
+		victim.chargeEnd = "Interrupted"
+		Fighter.release(victim.slot.fighter, at, "Charging")
+	end
 	local applied = hurt(victim, damage, stunSeconds, at)
 	-- Hits fill the meter, damage over time and Steam do not (they have no cause). The victim of a lethal hit
 	-- gains nothing: defeat has just capped their meter.
@@ -482,6 +515,12 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	-- A hit that did damage and was not blocked opens the attacker's cancel window (Shared/LightCombo).
 	if connected then
 		LightCombo.connected(attacker.slot.fighter, attacker.slot.combo, LightComboConfig, event)
+		-- A melee hit that landed and did damage earns energy by its stage, once per swing (not per target). A
+		-- dead attacker's trade earns nothing.
+		if attacker.slot.fighter.state ~= "Dead" then
+			Energy.reward(attacker.energy, EnergyConfig, event.stage, event.at)
+			attacker.energyVersion += 1
+		end
 	end
 end
 
@@ -503,11 +542,20 @@ local function updateSlow()
 				STEAM,
 				AbilitiesConfig.heightStuds
 			)
+		-- A charging fighter stands still: its slow applies to the speed it gets back when the charge ends.
+		local walk = entry.chargeWalk or entry.humanoid.WalkSpeed
+		local function setWalk(value: number)
+			if entry.chargeWalk ~= nil then
+				entry.chargeWalk = value
+			else
+				entry.humanoid.WalkSpeed = value
+			end
+		end
 		if inside and entry.slowBase == nil then
-			entry.slowBase = entry.humanoid.WalkSpeed
-			entry.humanoid.WalkSpeed = entry.humanoid.WalkSpeed * (1 - STEAM.slowFraction)
+			entry.slowBase = walk
+			setWalk(walk * (1 - STEAM.slowFraction))
 		elseif not inside and entry.slowBase ~= nil then
-			entry.humanoid.WalkSpeed = entry.slowBase
+			setWalk(entry.slowBase :: number)
 			entry.slowBase = nil
 		end
 	end
@@ -755,8 +803,41 @@ local function sync(now: number)
 	end
 end
 
+-- End a charge the Fighter has left (let go, the time limit, a stun, a death) or that has filled the bar.
+local function settleCharge(entry: Entry, now: number)
+	local energy = entry.energy
+	if not Energy.isCharging(energy) then
+		return
+	end
+	local fighter = entry.slot.fighter
+	Fighter.update(fighter, now)
+	local reason: string? = nil
+	if fighter.state ~= "Charging" then
+		reason = entry.chargeEnd
+			or (if fighter.state == "Recovering" then "Released" else "Interrupted")
+	elseif Energy.get(energy, EnergyConfig, now) >= EnergyConfig.max then
+		Fighter.release(fighter, now, "Charging")
+		reason = "Full"
+	end
+	if reason == nil then
+		return
+	end
+	Energy.stopCharging(energy, EnergyConfig, now)
+	entry.chargeEnd = nil
+	if entry.chargeWalk ~= nil then
+		entry.humanoid.WalkSpeed = entry.chargeWalk :: number
+		entry.chargeWalk = nil
+	end
+	entry.energyVersion += 1
+	emit(Presentation.chargeEnd(entry.slot.id, reason :: string))
+end
+
 -- Everything that follows an entry point: publish what clients read, and arm the timer.
 local function settle()
+	local now = os.clock()
+	for _, entry in entries do
+		settleCharge(entry, now)
+	end
 	for _, entry in entries do
 		local dummy = dummies[entry.slot.id]
 		if dummy and dummy.guard then
@@ -793,6 +874,11 @@ local function adopt(key: Instance, id: number, character: Model, humanoid: Huma
 		statusUntil = {},
 		swingSeen = 0,
 		elemental = Elemental.new(),
+		energy = Energy.new(EnergyConfig, os.clock()),
+		energyVersion = 1,
+		energyWritten = 0,
+		chargeWalk = nil,
+		chargeEnd = nil,
 	}
 	entries[key] = entry
 	-- Clients find a fighter's character from an event's `who` by this, players and dummies alike.
@@ -1013,6 +1099,13 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 		else slotDef
 	local fighter = entry.slot.fighter
 	local spec = Abilities.spec(def)
+	-- Energy first: a cast that cannot be paid for is refused with nothing spent and nothing prepared. The cost
+	-- is the slot's base id, so an Awakened form costs the same.
+	local cost = Energy.costOf(EnergyConfig, def.id)
+	if not Energy.canSpend(entry.energy, EnergyConfig, cost, now) then
+		settle()
+		return false
+	end
 	-- A lunge is prepared before the Fighter commits, like a dash, so a failure leaves nothing behind. One that
 	-- cannot be made (a wall right ahead, a character that cannot be driven) is skipped: the cast still goes.
 	local run: Movement.Run? = nil
@@ -1042,6 +1135,11 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 		end
 	end
 	if began then
+		-- Paid only now that the cast started, at the same instant it was checked, so it cannot fail.
+		Energy.spend(entry.energy, EnergyConfig, cost, now)
+		if cost > 0 then
+			entry.energyVersion += 1
+		end
 		LightCombo.interrupt(entry.slot.combo)
 		entry.dashDirection = nil
 		Elemental.beginCast(entry.elemental, def, fighter.at, payload.dx, payload.dz)
@@ -1139,6 +1237,57 @@ function Combat.blockEnd(player: Player): boolean
 	local lowered = Fighter.release(entry.slot.fighter, now)
 	settle()
 	return lowered
+end
+
+-- The charge: an action like a block (held, from Idle, ended by letting go), with no cooldown. It ends by itself
+-- at a full bar or after chargeMaxSeconds, and a damaging hit ends it. Refused at full energy.
+local CHARGE_SPEC: Fighter.ActionSpec = {
+	state = "Charging" :: Fighter.State,
+	activeSeconds = EnergyConfig.chargeMaxSeconds,
+	recoverySeconds = EnergyConfig.chargeRecoverySeconds,
+}
+table.freeze(CHARGE_SPEC)
+
+-- A ChargeStart request (R pressed). Returns whether a charge began.
+function Combat.chargeStart(player: Player): boolean
+	local entry = entries[player]
+	if not entry then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local fighter = entry.slot.fighter
+	local began = Energy.get(entry.energy, EnergyConfig, now) < EnergyConfig.max
+		and Fighter.start(fighter, CHARGE_SPEC, now)
+	if began then
+		Energy.startCharging(entry.energy, EnergyConfig, fighter.at)
+		LightCombo.interrupt(entry.slot.combo)
+		entry.dashDirection = nil
+		entry.chargeWalk = entry.humanoid.WalkSpeed
+		entry.humanoid.WalkSpeed = 0
+		entry.energyVersion += 1
+		emit(Presentation.chargeStart(entry.slot.id))
+	end
+	settle()
+	return began
+end
+
+-- A ChargeEnd request (R let go). Returns whether there was a charge to end: a release that arrives late, twice
+-- or after a hit is refused and changes nothing.
+function Combat.chargeEnd(player: Player): boolean
+	local entry = entries[player]
+	if not entry then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local released = entry.slot.fighter.state == "Charging"
+	if released then
+		entry.chargeEnd = "Released"
+		Fighter.release(entry.slot.fighter, now, "Charging")
+	end
+	settle()
+	return released
 end
 
 -- A Dash request: the Fighter decides whether it may start (alive, Idle, off cooldown), the sweep decides
@@ -1322,6 +1471,27 @@ function Combat.start()
 				return { meter = state.meter, active = Awakening.isActive(state, os.clock()) }
 			elseif name == "awaken" then
 				return Combat.awaken(player)
+			elseif name == "energy" then
+				-- argument: nil reads { value, charging }; a number sets the value (clamped), for the self-test
+				local entry = entries[player]
+				if not entry then
+					return "no fighter"
+				end
+				local now = os.clock()
+				if type(argument) == "number" and argument == argument then
+					Energy.update(entry.energy, EnergyConfig, now)
+					entry.energy.value = math.clamp(argument, 0, EnergyConfig.max)
+					entry.energyVersion += 1
+					settle()
+				end
+				return {
+					value = Energy.get(entry.energy, EnergyConfig, now),
+					charging = Energy.isCharging(entry.energy),
+				}
+			elseif name == "charge" then
+				return Combat.chargeStart(player)
+			elseif name == "uncharge" then
+				return Combat.chargeEnd(player)
 			elseif name == "light" then
 				return Combat.lightAttack(player)
 			elseif name == "stun" then

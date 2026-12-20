@@ -142,6 +142,26 @@ function Energy.reward(
 	energy.value = math.min(config.max, energy.value + rewards[index])
 end
 
+-- What a client shows from the published attributes (Shared/Presentation): `value` at server time `at`, and
+-- `gainAt` while charging (the server time energy starts coming in). The server's own value is the truth;
+-- this only adds the regeneration it does not publish. Bad inputs show 0.
+function Energy.predict(
+	config: EnergyConfig.EnergyConfig,
+	value: unknown,
+	at: unknown,
+	gainAt: unknown,
+	now: number
+): number
+	if not (isFinite(value) and isFinite(at)) then
+		return 0
+	end
+	local v, t = value :: number, at :: number
+	local gained = if isFinite(gainAt)
+		then math.max(0, now - math.max(t, gainAt :: number)) * config.chargePerSecond
+		else math.max(0, now - t) * config.passivePerSecond
+	return math.clamp(v + gained, 0, config.max)
+end
+
 -- Check a configuration: programmer errors only.
 function Energy.check(config: EnergyConfig.EnergyConfig)
 	assert(isFinite(config.max) and config.max > 0, "max must be > 0")

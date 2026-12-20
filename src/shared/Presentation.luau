@@ -13,6 +13,10 @@
 	  CombatAwakeningUntil         present while the fighter is Awakened (Inferno Awakening); cleared once it
 	                               ends, by defeat or by time, at the next write
 	  CombatAwakeningMeter         the meter in coarse steps (Config/Awakening publicStep), written when a step changes
+	  CombatEnergy, CombatEnergyAt Elemental Energy: its exact value at server time CombatEnergyAt, written only when it
+	                               changes other than by regenerating (spent, earned, charging started or stopped, a new
+	                               life); clients add the regeneration themselves with Shared/Energy.predict
+	  CombatChargeGainAt           present while charging: the server time energy starts to come in (after the startup)
 	  CombatStatus<kind>Until      present while the status is active at the last write; cleared when it ends
 	                               or is used up by a reaction (a status that simply runs out keeps its past time
 	                               until it is applied again or used up)
@@ -32,6 +36,7 @@ export type Event = {
 	amount: number?, -- health a hit removed
 	blocked: boolean?,
 	reaction: string?,
+	reason: string?, -- why a charge ended: "Released", "Full" or "Interrupted"
 	id: number?, -- a cloud's id
 	stage: number?, -- a light combo stage, 1 up
 	seconds: number?,
@@ -71,6 +76,10 @@ local KINDS: { [string]: Kind } = {
 	CloudEnd = { required = { "id" }, optional = {} },
 	-- `who` became Awakened (the end of the activation cast).
 	Awakened = { required = { "who" }, optional = {} },
+	-- `who` began charging Elemental Energy (its startup runs first: CombatChargeGainAt says when energy comes in).
+	ChargeStart = { required = { "who" }, optional = {} },
+	-- `who`'s charge ended, for `reason`.
+	ChargeEnd = { required = { "who", "reason" }, optional = {} },
 }
 
 local NUMBER_FIELDS: { [string]: boolean } = {
@@ -87,7 +96,7 @@ local NUMBER_FIELDS: { [string]: boolean } = {
 	dz = true,
 	range = true,
 }
-local STRING_FIELDS: { [string]: boolean } = { ability = true, reaction = true }
+local STRING_FIELDS: { [string]: boolean } = { ability = true, reaction = true, reason = true }
 
 local Presentation = {}
 
@@ -113,6 +122,18 @@ end
 
 function Presentation.awakeningMeterAttribute(): string
 	return "CombatAwakeningMeter"
+end
+
+function Presentation.energyAttribute(): string
+	return "CombatEnergy"
+end
+
+function Presentation.energyAtAttribute(): string
+	return "CombatEnergyAt"
+end
+
+function Presentation.chargeGainAtAttribute(): string
+	return "CombatChargeGainAt"
 end
 
 local function round(value: number): number
@@ -280,6 +301,14 @@ end
 
 function Presentation.awakened(who: number): Event
 	return make("Awakened", { who = who })
+end
+
+function Presentation.chargeStart(who: number): Event
+	return make("ChargeStart", { who = who })
+end
+
+function Presentation.chargeEnd(who: number, reason: string): Event
+	return make("ChargeEnd", { who = who, reason = reason })
 end
 
 return Presentation

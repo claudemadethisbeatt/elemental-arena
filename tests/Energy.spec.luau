@@ -145,4 +145,15 @@ suite["a bad config is a programmer error"] = function()
 	TestKit.truthy(bad({ meleeRewards = {} }), "no rewards")
 end
 
+suite["a client's prediction from the published value adds the regeneration the server does not publish"] = function()
+	near(Energy.predict(C, 50, 100, nil, 105), 60, "passive: 50 at 100, 5 s later")
+	near(Energy.predict(C, 50, 100, 100.35, 100.2), 50, "charging, inside the startup")
+	near(Energy.predict(C, 50, 100, 100.35, 101.35), 65, "charging, a second after the startup")
+	near(Energy.predict(C, 90, 100, nil, 1000), C.max, "capped")
+	near(Energy.predict(C, 50, 100, nil, 90), 50, "a clock behind the write gains nothing")
+	TestKit.equal(Energy.predict(C, nil, 100, nil, 105), 0, "nothing published shows 0")
+	TestKit.equal(Energy.predict(C, 0 / 0, 100, nil, 105), 0, "NaN shows 0")
+	TestKit.equal(Energy.predict(C, "50", 100, nil, 105), 0, "a string shows 0")
+end
+
 return suite

@@ -40,6 +40,11 @@ local InputConfig: InputConfig = {
 		Awaken = table.freeze({
 			table.freeze({ device = "Keyboard", code = "G" } :: Binding),
 		}),
+		-- Elemental Energy: hold to charge (Provisional, the project lead's 2026-12-20 brief). A touch button
+		-- sends the same press and release (InputMap's phases), so mobile needs no other request.
+		Charge = table.freeze({
+			table.freeze({ device = "Keyboard", code = "R" } :: Binding),
+		}),
 		-- The number row, Provisional (decision sheet row 4).
 		Ability1 = table.freeze({
 			table.freeze({ device = "Keyboard", code = "One" } :: Binding),
@@ -56,6 +61,7 @@ local InputConfig: InputConfig = {
 		Dash = table.freeze({ press = "Dash" } :: Requests),
 		Block = table.freeze({ press = "BlockStart", release = "BlockEnd" } :: Requests),
 		Awaken = table.freeze({ press = "Awaken" } :: Requests),
+		Charge = table.freeze({ press = "ChargeStart", release = "ChargeEnd" } :: Requests),
 		Ability1 = table.freeze({ press = "Ability" } :: Requests),
 		Ability2 = table.freeze({ press = "Ability" } :: Requests),
 		Ability3 = table.freeze({ press = "Ability" } :: Requests),

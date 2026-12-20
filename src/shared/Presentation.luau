@@ -8,12 +8,14 @@
 	cooldown or a status icon without any per-frame replication. A value is computed once, when the cooldown
 	or status starts, and written only then; a time in the past means "ready" or "ended".
 	  CombatAbility<slot>ReadyAt   absent before the first cast of that slot; a new life is a new character
+	  CombatDashReadyAt            the same for the dash and the block, written when their cooldown starts
+	  CombatBlockReadyAt           (a block's starts when it is raised, so it can be past before it is lowered)
 	  CombatStatus<kind>Until      present while the status is active at the last write; cleared when it ends
 	                               or is used up by a reaction (a status that simply runs out keeps its past time
 	                               until it is applied again or used up)
 
 	Events, on one server-to-client remote (Contract: CombatHappened): something happened that a client wants to
-	show once (a cast, a launch, a hit, a reaction, a cloud). Small flat tables; `check` says whether a table
+	show once (a cast, a swing, a dash, a launch, a hit, a reaction, a cloud). Small flat tables; `check` says whether a table
 	is a well-formed event, for clients that want to trust nothing and for tests.
 
 	Provisional (docs/INTEGRATION_CONTRACTS.md): Developer 2 builds against it; changes go through a PR both see.
@@ -28,6 +30,7 @@ export type Event = {
 	blocked: boolean?,
 	reaction: string?,
 	id: number?, -- a cloud's id
+	stage: number?, -- a light combo stage, 1 up
 	seconds: number?,
 	x: number?,
 	y: number?,
@@ -43,6 +46,12 @@ type Kind = { required: { string }, optional: { string } }
 local KINDS: { [string]: Kind } = {
 	-- `who` started casting `ability`.
 	Cast = { required = { "who", "ability" }, optional = {} },
+	-- `who`'s cast of `ability` was cancelled before it left (a stun or a death).
+	Interrupted = { required = { "who", "ability" }, optional = {} },
+	-- `who` began light combo stage `stage`.
+	Swing = { required = { "who", "stage" }, optional = {} },
+	-- `who`'s dash began, along (dx, dz).
+	Dash = { required = { "who", "dx", "dz" }, optional = {} },
 	-- `who`'s ability left from (x, y, z) along (dx, dz) for at most `range` studs. Speed and width are Config.
 	Launch = {
 		required = { "who", "ability", "x", "y", "z", "dx", "dz", "range" },
@@ -64,6 +73,7 @@ local NUMBER_FIELDS: { [string]: boolean } = {
 	by = true,
 	amount = true,
 	id = true,
+	stage = true,
 	seconds = true,
 	x = true,
 	y = true,
@@ -82,6 +92,14 @@ end
 
 function Presentation.statusAttribute(kind: string): string
 	return "CombatStatus" .. kind .. "Until"
+end
+
+function Presentation.dashReadyAttribute(): string
+	return "CombatDashReadyAt"
+end
+
+function Presentation.blockReadyAttribute(): string
+	return "CombatBlockReadyAt"
 end
 
 local function round(value: number): number
@@ -174,6 +192,18 @@ end
 
 function Presentation.cast(who: number, ability: string): Event
 	return make("Cast", { who = who, ability = ability })
+end
+
+function Presentation.interrupted(who: number, ability: string): Event
+	return make("Interrupted", { who = who, ability = ability })
+end
+
+function Presentation.swing(who: number, stage: number): Event
+	return make("Swing", { who = who, stage = stage })
+end
+
+function Presentation.dash(who: number, dx: number, dz: number): Event
+	return make("Dash", { who = who, dx = dx, dz = dz })
 end
 
 function Presentation.launch(

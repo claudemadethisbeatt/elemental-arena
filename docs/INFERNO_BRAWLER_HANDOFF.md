@@ -28,9 +28,11 @@ name a key.
 | `CombatHealth`, `CombatMaxHealth` | health of record (not `Humanoid.Health`); max is 100 |
 | `CombatDashDirection` | unit `Vector3` on the ground while `Dashing`, else absent |
 | `CombatAbility1ReadyAt`, `CombatAbility2ReadyAt`, `CombatAbility3ReadyAt` | server time (`workspace:GetServerTimeNow()`) the slot can be cast again; absent before its first cast this life; a past time means ready |
+| `CombatDashReadyAt`, `CombatBlockReadyAt` | same meaning as the ability ones, for the dash and the block; absent before first use this life. Written once when the cooldown starts. A block's cooldown starts when it is **raised** (not released), so its time can already be past while the block is still held. Provisional |
 | `CombatStatusBurningUntil`, `CombatStatusSoakedUntil` | server time the status ends; absent when none or used up |
 
-A new life is a new character: rebind on `Player.CharacterAdded`. There is **no ready time for the dash or block yet**.
+A new life is a new character: rebind on `Player.CharacterAdded`. Helper names: `Presentation.readyAttribute(slot)`,
+`dashReadyAttribute()`, `blockReadyAttribute()`, `statusAttribute(kind)`.
 
 ## Cooldown lengths
 
@@ -46,6 +48,9 @@ fire it). `Shared/Presentation.check(event)` tells whether a table is well forme
 | `kind` | Fields | When |
 |---|---|---|
 | `Cast` | `who`, `ability` | the cast began |
+| `Interrupted` | `who`, `ability` | a cast was cancelled before it left, by a stun or a death (Provisional). Serves: stop the cast animation and its wind-up effect, play a flinch. Not sent for a cast that launched |
+| `Swing` | `who`, `stage` (1 to 4) | a light combo stage began, whether requested or held and started when the previous swing ended (Provisional). Serves: start the matching swing animation at the right moment; the hit lands later (see `startupSeconds` in `Config/LightCombo`). If a late frame began several stages, only the latest is sent. Not sent if the swing was cancelled before the event went out |
+| `Dash` | `who`, `dx`, `dz` | a dash started, along the unit direction (`dx`, `dz`) on the ground plane (Provisional). Serves: start the dash animation and its burst. The same direction is the `CombatDashDirection` attribute while `Dashing` |
 | `Launch` | `who`, `ability`, `x`, `y`, `z`, `dx`, `dz`, `range` | the ability left; speed and width are in Config |
 | `Hit` | `who`, `amount`, `blocked`, optional `by`, `ability` | `who` lost `amount` health. No `by` for burn ticks; no `ability` for melee |
 | `Reaction` | `reaction`, `who`, `by`, `x`, `y`, `z` | Fire + Water made `Steam` |
@@ -63,21 +68,32 @@ merges. Your spec's older names (`Ability<N>ReadyAt`, `Ability<N>Duration`, `Com
 
 ## Presentation hooks that exist, and what is still missing
 
-Exist: cast start, launch (origin, direction, range), hit with blocked flag, reaction, cloud life, cooldown and
-status end times, dash direction.
+Exist: cast start, cast cancelled, swing start with its stage, dash start with its direction, launch (origin,
+direction, range), hit with blocked flag, reaction, cloud life, cooldown ready times for abilities, the dash and the
+block, status end times, dash direction. The swing, dash and cancelled-cast events and the dash and block ready times
+are new and **Provisional**: they are additive (nothing existing changed), sent by the server only, and need no new
+remote. A blocked hit, a death and a stun already show in `Hit.blocked` and the `CombatState` attribute (`Stunned`,
+`Dead`); there is no separate event for them.
 
 Drawn today by `src/client/Feedback/FeedbackController.luau` (Developer 1, Provisional, never seen in play): a
-wind-up glow while casting, a flying wave of the element's color, a flash and sparks on the fighter hit (smaller and
-pale blue when blocked), a heavier burst when Infernal Roar shoves, a flame on a Burning fighter, a steam burst and
-cloud. Parts and emitters only. HUD code should not draw these world effects again; it keeps to the 2D panel.
-Sound and animation are not built (no uploaded assets).
+wind-up glow while casting (stopped at once on `Interrupted`, with a small grey puff), a thin streak at the attacker
+on each `Swing` (the 4th clearly longer, wider and with sparks), a small burst and streak behind a dasher, a flying
+wave of the element's color, a flash and sparks on the fighter hit (smaller and pale blue when blocked), a heavier
+burst when Infernal Roar shoves, a flame on a Burning fighter, a steam burst and cloud. Parts and emitters only. HUD
+code should not draw these world effects again; it keeps to the 2D panel. Sound and animation are not built (no
+uploaded assets).
 
-Missing (Proposed, each needs a contract pull request both developers see): a swing-start event with the combo
-stage 1 to 4 (animation sync), a dash-started and a block-ready time, a cast-cancelled event, a refusal signal
-(pressed but refused), and any animation, sound or effect identifier. An identifier enters `Config` only after you
-uploaded the asset and reported the ID; none is invented.
+`src/client/Feedback/CameraFeel.luau` nudges only the local player's `Humanoid.CameraOffset` when that player is hit
+(more when open, much less when blocked) and by a very small amount when their own hit lands. Bounded: at most about
+0.35 studs, gone within 0.15 s of the last bump, restored on respawn. It does nothing while the local player's
+`ReducedMotion` attribute is `true` (a settings screen would set it with `LocalPlayer:SetAttribute`). There is no
+camera owner yet, so it never sets the camera's CFrame. Numbers are in `Shared/FeedbackLook`.
+
+Missing (Proposed, each needs a contract pull request both developers see): a refusal signal (pressed but refused),
+and any animation, sound or effect identifier. An identifier enters `Config` only after you uploaded the asset and
+reported the ID; none is invented.
 
 ## Known minor defects (deferred)
 
 An elemental stun starts about one frame late; a hit due the instant a fighter is removed can be lost; a melee hit
-and a Crimson Rush punch due in the same late frame can cancel the punch; a cancelled cast sends no event.
+and a Crimson Rush punch due in the same late frame can cancel the punch.

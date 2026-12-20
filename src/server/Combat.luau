@@ -73,6 +73,8 @@ type Entry = {
 	slowBase: number?,
 	-- The server times last written for each status (Shared/Presentation), so an unchanged status writes nothing.
 	statusUntil: Presentation.Cache,
+	-- The last light combo attack id announced to clients as a Swing, so each stage is announced once.
+	swingSeen: number,
 }
 
 local Combat = {}
@@ -111,6 +113,15 @@ local function publish(entry: Entry)
 	local fighter = entry.slot.fighter
 	if fighter.state ~= "Dashing" then
 		entry.dashDirection = nil -- a direction belongs to its dash only
+	end
+	-- A combo stage began since the last publish (a request, or a held one starting): tell clients once, if its
+	-- swing still runs. If a late frame began several, only the latest is told.
+	local combo = entry.slot.combo
+	if combo.attackId ~= entry.swingSeen then
+		entry.swingSeen = combo.attackId
+		if combo.stage > 0 and fighter.state == "Attacking" then
+			emit(Presentation.swing(entry.slot.id, combo.stage))
+		end
 	end
 	write(entry, "CombatState", fighter.state)
 	write(entry, "CombatHealth", fighter.health)
@@ -185,9 +196,18 @@ local function remove(player: Player)
 	rearm() -- nothing of this fighter is due any more
 end
 
+-- A cast that is cancelled before it leaves (a stun or a death): tell clients, so its wind-up can stop.
+local function interruptCast(entry: Entry)
+	local casting = entry.elemental.casting
+	if casting then
+		emit(Presentation.interrupted(entry.slot.id, casting.def.id))
+	end
+end
+
 local function die(entry: Entry)
 	Fighter.kill(entry.slot.fighter)
 	LightCombo.interrupt(entry.slot.combo)
+	interruptCast(entry)
 	Elemental.onDeath(entry.elemental)
 	Movement.stop(entry.character, false)
 	publish(entry)
@@ -227,11 +247,13 @@ local function hurt(entry: Entry, amount: number, stunSeconds: number, at: numbe
 	local applied, died = Fighter.damage(fighter, amount)
 	if died then
 		LightCombo.interrupt(entry.slot.combo)
+		interruptCast(entry)
 		Elemental.onDeath(entry.elemental)
 		Movement.stop(entry.character, false)
 		entry.humanoid.Health = 0
 	elseif stunSeconds > 0 and Fighter.stun(fighter, stunSeconds, at) then
 		LightCombo.interrupt(entry.slot.combo)
+		interruptCast(entry)
 		Elemental.cancelCast(entry.elemental) -- a stunned caster's ability never leaves
 		Movement.stop(entry.character, true)
 	end
@@ -634,6 +656,7 @@ local function adopt(player: Player, character: Model, humanoid: Humanoid)
 		dashDirection = nil,
 		published = Published.new(),
 		statusUntil = {},
+		swingSeen = 0,
 		elemental = Elemental.new(),
 	}
 	entries[player] = entry
@@ -737,6 +760,7 @@ function Combat.stun(player: Player, seconds: number): boolean
 	local stunned = Fighter.stun(entry.slot.fighter, seconds, now)
 	if stunned then
 		LightCombo.interrupt(entry.slot.combo)
+		interruptCast(entry)
 		Elemental.cancelCast(entry.elemental)
 		Movement.stop(entry.character, true)
 	end
@@ -846,6 +870,14 @@ function Combat.blockStart(player: Player): boolean
 	local now = os.clock()
 	sync(now)
 	local raised = BlockRules.raise(entry.slot.fighter, entry.slot.combo, BlockConfig, now)
+	if raised then
+		-- Written once, like an ability's: the cooldown runs from the raise, so it can be over before the release.
+		write(
+			entry,
+			Presentation.blockReadyAttribute(),
+			Presentation.after(workspace:GetServerTimeNow(), BlockConfig.cooldownSeconds)
+		)
+	end
 	settle()
 	return raised
 end
@@ -894,6 +926,12 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 					LightCombo.interrupt(entry.slot.combo)
 					entry.dashDirection = Vector3.new(x, 0, z)
 					Movement.begin(entry.character, run, fighter.stateEndsAt :: number)
+					write(
+						entry,
+						Presentation.dashReadyAttribute(),
+						Presentation.after(workspace:GetServerTimeNow(), DashConfig.cooldownSeconds)
+					)
+					emit(Presentation.dash(entry.slot.id, x, z))
 				else
 					-- Cannot happen (canStart passed on this very reading), but a constraint must never be
 					-- left behind by a future change that lets the two disagree.

@@ -1,13 +1,15 @@
 --!strict
 --[[
 	Combat feedback in the world (docs/ARCHITECTURE.md, Client presentation): what a player SEES of a cast, a
-	flying ability, a hit, a burning fighter, a reaction and a cloud. It reads two things the server already
-	publishes (Shared/Presentation): the CombatHappened events and the Combat* attributes on characters. It
-	never sends anything and never changes an outcome. 3D only: the 2D HUD is src/client/Hud (Developer 2).
+	flying ability, a hit, a swing, a dash, a burning fighter, a reaction and a cloud. It reads two things the
+	server already publishes (Shared/Presentation): the CombatHappened events and the Combat* attributes on
+	characters. It never sends anything and never changes an outcome. 3D only: the 2D HUD is src/client/Hud
+	(Developer 2).
 
 	Every effect is built from parts and emitters with no asset IDs (none exist yet), lives under one local
-	folder, is capped in number, and is removed with its character or on stop(). Sound and camera shake are not
-	here: sound needs uploaded assets, the camera has its own owner. All of it is Provisional; nobody has seen it.
+	folder, is capped in number, and is removed with its character or on stop(). Sound is not here: it needs
+	uploaded assets. The camera has no owner yet, so Feedback/CameraFeel only nudges the local Humanoid's
+	CameraOffset. All of it is Provisional; nobody has seen it.
 ]]
 
 local Debris = game:GetService("Debris")
@@ -19,13 +21,19 @@ local Workspace = game:GetService("Workspace")
 local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
 local Elements = require(ReplicatedStorage.Shared.Config.Elements)
 local FeedbackLook = require(ReplicatedStorage.Shared.FeedbackLook)
+local LightComboConfig = require(ReplicatedStorage.Shared.Config.LightCombo)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
+local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
+
+local CameraFeel = require(script.Parent.CameraFeel)
 
 local MAX_EFFECTS = 60 -- at once; past it new bursts are skipped, never queued
 local MELEE_COLOR = Color3.fromRGB(255, 205, 130)
 local BLOCK_COLOR = Color3.fromRGB(175, 215, 255)
 local STEAM_COLOR = Color3.fromRGB(235, 245, 250)
+local DASH_COLOR = Color3.fromRGB(230, 235, 245)
+local SMOKE_COLOR = Color3.fromRGB(150, 150, 155)
 -- The effects a character carries, by name, so stop() can remove exactly these.
 local FLASH, WIND, FLAME = "HitFlash", "CastWind", "BurnFlame"
 
@@ -83,10 +91,11 @@ local function characterOf(userId: number): Model?
 	return player and player.Character
 end
 
-local function emitter(color: Color3, speed: number, size: number): ParticleEmitter
+-- `glow` is how much the particles shine: 1 for fire and sparks, 0 for smoke.
+local function emitter(color: Color3, speed: number, size: number, glow: number?): ParticleEmitter
 	local made = Instance.new("ParticleEmitter")
 	made.Color = ColorSequence.new(color)
-	made.LightEmission = 1
+	made.LightEmission = glow or 1
 	made.Speed = NumberRange.new(speed * 0.5, speed)
 	made.Lifetime = NumberRange.new(0.25, 0.5)
 	made.SpreadAngle = Vector2.new(180, 180)
@@ -99,7 +108,14 @@ local function emitter(color: Color3, speed: number, size: number): ParticleEmit
 end
 
 -- A one-off spray of sparks at `position`.
-local function burst(position: Vector3, color: Color3, count: number, speed: number, size: number)
+local function burst(
+	position: Vector3,
+	color: Color3,
+	count: number,
+	speed: number,
+	size: number,
+	glow: number?
+)
 	if live >= MAX_EFFECTS then
 		return
 	end
@@ -111,7 +127,7 @@ local function burst(position: Vector3, color: Color3, count: number, speed: num
 	anchor.Transparency = 1
 	anchor.Size = Vector3.one
 	anchor.Position = position
-	local sparks = emitter(color, speed, size)
+	local sparks = emitter(color, speed, size, glow)
 	sparks.Parent = anchor
 	anchor.Parent = effects()
 	track(anchor, 1.5)
@@ -149,6 +165,95 @@ local function flash(character: Model, color: Color3, seconds: number)
 	local tween = TweenService:Create(glow, TweenInfo.new(seconds), { FillTransparency = 1 })
 	flashTweens[glow] = tween
 	tween:Play()
+end
+
+-- A thin flat ribbon of light from `from` along the unit direction `way`, which fades as it goes: a swing's or a
+-- dash's streak. It is a translucent line, not a wall, so it cannot hide the fighter in front of it.
+local function streak(
+	from: Vector3,
+	way: Vector3,
+	color: Color3,
+	length: number,
+	width: number,
+	seconds: number
+)
+	if live >= MAX_EFFECTS then
+		return
+	end
+	local ribbon = Instance.new("Part")
+	ribbon.Anchored = true
+	ribbon.CanCollide = false
+	ribbon.CanQuery = false
+	ribbon.CanTouch = false
+	ribbon.Material = Enum.Material.Neon
+	ribbon.Color = color
+	ribbon.Transparency = 0.4
+	ribbon.Size = Vector3.new(width, 0.2, length)
+	ribbon.CFrame = CFrame.lookAt(from + way * (length / 2), from + way * length)
+	ribbon.Parent = effects()
+	track(ribbon, seconds + 0.3)
+	TweenService
+		:Create(ribbon, TweenInfo.new(seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Transparency = 1,
+			Size = Vector3.new(width * 0.3, 0.2, length),
+		})
+		:Play()
+end
+
+-- The direction an attacker or dasher faces or moves, flat and unit; nil if it points nowhere.
+local function flatUnit(vector: Vector3): Vector3?
+	local flat = Vector3.new(vector.X, 0, vector.Z)
+	return if flat.Magnitude > 0.1 then flat.Unit else nil
+end
+
+-- A melee stage's color: the element of the status it leaves (the flame finisher is fire), else plain.
+local function stageColor(stage: LightComboConfig.Stage): Color3
+	local status = if stage.status then Statuses[stage.status] else nil
+	return if status then Color3.fromHex(Elements[status.element].palette[1]) else MELEE_COLOR
+end
+
+local function onSwing(event: Presentation.Event)
+	local character = characterOf(event.who :: number)
+	local root = character and rootPart(character)
+	local way = if root then flatUnit(root.CFrame.LookVector) else nil
+	if root == nil or way == nil then
+		return
+	end
+	local stages = #LightComboConfig.stages
+	local look = FeedbackLook.swing(event.stage :: number, stages)
+	local stage = LightComboConfig.stages[math.clamp(math.floor(event.stage :: number), 1, stages)]
+	local color = stageColor(stage)
+	local from = root.Position + way * 1.5 + Vector3.new(0, 0.5, 0)
+	streak(from, way, color, look.length, look.width, look.seconds)
+	if look.sparks > 0 then
+		burst(from + way * look.length, color, look.sparks, 22, 0.9)
+	end
+end
+
+-- A short burst of dust and a thin streak behind the dasher, opposite the way it goes.
+local function onDash(event: Presentation.Event)
+	local character = characterOf(event.who :: number)
+	local root = character and rootPart(character)
+	local back = flatUnit(Vector3.new(-(event.dx :: number), 0, -(event.dz :: number)))
+	if root == nil or back == nil then
+		return
+	end
+	burst(root.Position + back * 2.5 - Vector3.new(0, 2, 0), DASH_COLOR, 10, 14, 0.8)
+	streak(root.Position, back, DASH_COLOR, 5, 0.5, 0.2)
+end
+
+-- A cast that never left: its wind-up stops at once, and a small grey puff marks it.
+local function onInterrupted(event: Presentation.Event)
+	local character = characterOf(event.who :: number)
+	local root = character and rootPart(character)
+	if root == nil then
+		return
+	end
+	local wind = root:FindFirstChild(WIND)
+	if wind and wind:IsA("ParticleEmitter") then
+		wind.Enabled = false
+	end
+	burst(root.Position + Vector3.new(0, 1.5, 0), SMOKE_COLOR, 8, 6, 1.4, 0)
 end
 
 local function onCast(event: Presentation.Event)
@@ -263,6 +368,9 @@ end
 
 local handlers: { [string]: (Presentation.Event) -> () } = {
 	Cast = onCast,
+	Interrupted = onInterrupted,
+	Swing = onSwing,
+	Dash = onDash,
 	Launch = onLaunch,
 	Hit = onHit,
 	Reaction = onReaction,
@@ -336,14 +444,17 @@ function FeedbackController.start(remote: RemoteEvent)
 		if handle then
 			handle(event :: Presentation.Event)
 		end
+		CameraFeel.onEvent(event :: Presentation.Event)
 	end))
 	for _, player in Players:GetPlayers() do
 		watchPlayer(player)
 	end
 	remember(Players.PlayerAdded:Connect(watchPlayer))
+	CameraFeel.start()
 end
 
 function FeedbackController.stop()
+	CameraFeel.stop()
 	for _, connection in connections do
 		connection:Disconnect()
 	end

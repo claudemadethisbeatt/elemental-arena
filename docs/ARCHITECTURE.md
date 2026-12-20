@@ -69,7 +69,7 @@ Rules:
 | `Server/Elemental` | server | Per fighter: the cast, effects in flight, statuses, Burning ticks; it asks `Combat` (a `World`) for positions, walls and the damage path (W3) | Studio S12 |
 | `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
 | `Client/Input`, `Client/Requests` | client | Read devices; number and send requests | Studio S8 |
-| `Client/Feedback/FeedbackController`, `Shared/FeedbackLook` | client, shared | Draw what the server publishes (CombatHappened events, Combat* attributes): wind-up, flying wave, hit flash and sparks, shove burst, Burning flame, steam burst and cloud. Local parts and emitters only (no asset IDs, no sound), capped at 60, removed with the character. The HUD (2D) is `Client/Hud`, Developer 2's | Studio S16 |
+| `Client/Feedback/FeedbackController`, `Client/Feedback/CameraFeel`, `Shared/FeedbackLook` | client, shared | Draw what the server publishes (CombatHappened events, Combat* attributes): wind-up, swing and dash streaks, flying wave, hit flash and sparks, shove burst, Burning flame, steam burst and cloud, a small grey puff for a cancelled cast. Local parts and emitters only (no asset IDs, no sound), capped at 60, removed with the character. CameraFeel nudges only the local `Humanoid.CameraOffset` (about 0.35 studs at most, gone within 0.15 s, off when the player's `ReducedMotion` attribute is true) and never the camera's CFrame. The HUD (2D) is `Client/Hud`, Developer 2's | Studio S14, S16 |
 | `Server` (init) / `Client` (init) | both | Entry points; set `ServerReady` / `ClientReady` | Studio S2-S3 |
 
 Planned module areas, added only when a task needs them: Movement, Elements (kit runtime),

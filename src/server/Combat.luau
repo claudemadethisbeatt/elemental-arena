@@ -51,7 +51,9 @@ local LightCombo = require(ReplicatedStorage.Shared.LightCombo)
 local LightComboConfig = require(ReplicatedStorage.Shared.Config.LightCombo)
 local Movement = require(script.Parent.Movement)
 local Published = require(ReplicatedStorage.Shared.Published)
+local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
+local SteamField = require(ReplicatedStorage.Shared.SteamField)
 
 type Entry = {
 	slot: LightCombo.Slot, -- the Fighter and the combo, with the player's UserId
@@ -64,6 +66,8 @@ type Entry = {
 	published: Published.Record,
 	-- The cast, the effects in flight and the statuses: one per life, dropped with the entry.
 	elemental: Elemental.State,
+	-- The character's WalkSpeed from before Steam slowed it, while it is slowed.
+	slowBase: number?,
 }
 
 local Combat = {}
@@ -96,6 +100,10 @@ end
 
 local refresh: () -> ()
 
+-- The Steam clouds of the whole server: one field, one tick for all of them (Shared/SteamField).
+local STEAM = Reactions.Steam
+local steam = SteamField.new()
+
 -- Arm the timer for the soonest moment anything about any fighter is due.
 local function rearm()
 	if timer then
@@ -112,6 +120,10 @@ local function rearm()
 		if elementalDue ~= nil and (soonest == nil or elementalDue < soonest) then
 			soonest = elementalDue
 		end
+	end
+	local steamDue = SteamField.nextEventAt(steam, STEAM)
+	if steamDue ~= nil and (soonest == nil or steamDue < soonest) then
+		soonest = steamDue
 	end
 	if soonest == nil then
 		return
@@ -270,6 +282,60 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	end
 end
 
+local NOWHERE: Hit.Vec = { x = 0, y = 0, z = 0 }
+
+-- A fighter is slowed while it stands in any cloud, by the cloud's slowFraction, never stacking across clouds.
+-- Checked when a cloud appears, ticks or goes, so the slow follows a fighter within one tick (0.5 s).
+local function updateSlow()
+	for _, entry in entries do
+		local root = rootOf(entry)
+		local alive = entry.slot.fighter.state ~= "Dead" and entry.humanoid.Health > 0
+		local inside = alive
+			and root ~= nil
+			and SteamField.anyInside(
+				steam,
+				root.Position.X,
+				root.Position.Y,
+				root.Position.Z,
+				STEAM,
+				AbilitiesConfig.heightStuds
+			)
+		if inside and entry.slowBase == nil then
+			entry.slowBase = entry.humanoid.WalkSpeed
+			entry.humanoid.WalkSpeed = entry.humanoid.WalkSpeed * (1 - STEAM.slowFraction)
+		elseif not inside and entry.slowBase ~= nil then
+			entry.humanoid.WalkSpeed = entry.slowBase
+			entry.slowBase = nil
+		end
+	end
+end
+
+-- One tick of one cloud: everyone alive inside it is hurt, its creator too (row 7). Not blockable.
+local function tickCloud(zone: SteamField.Zone, at: number)
+	local hit: { Entry } = {}
+	for _, entry in entries do
+		local root = rootOf(entry)
+		if
+			root
+			and entry.slot.fighter.state ~= "Dead"
+			and entry.humanoid.Health > 0
+			and SteamField.inside(
+				zone,
+				root.Position.X,
+				root.Position.Y,
+				root.Position.Z,
+				STEAM,
+				AbilitiesConfig.heightStuds
+			)
+		then
+			table.insert(hit, entry)
+		end
+	end
+	for _, entry in hit do
+		strike(entry, NOWHERE, STEAM.tickDamage, 0, at, false)
+	end
+end
+
 local function entryById(id: number): Entry?
 	for _, entry in entries do
 		if entry.slot.id == id then
@@ -326,6 +392,18 @@ local world: Elemental.World = {
 		local free = if wall then math.max(0, wall.Distance - DashConfig.wallSkinStuds) else range
 		return { origin = toVec(origin), direction = { x = x, y = 0, z = z }, freeStuds = free }
 	end,
+	reacted = function(owner, victim, reaction, at)
+		local entry = entryById(victim)
+		local root = if entry then rootOf(entry) else nil
+		if reaction.id ~= STEAM.id or not root then
+			return
+		end
+		local p = root.Position
+		if isFiniteVector(p) then
+			SteamField.admit(steam, owner, p.X, p.Y, p.Z, at, STEAM)
+			updateSlow()
+		end
+	end,
 	strike = function(id, from, damage, stunSeconds, at, blockable)
 		local victim = entryById(id)
 		if not victim then
@@ -358,6 +436,7 @@ local function sync(now: number)
 	while true do
 		local next: Entry? = nil
 		local nextAt = math.huge
+		local steamAt = SteamField.nextEventAt(steam, STEAM)
 		for _, entry in entries do
 			local at = Elemental.nextEventAt(entry.elemental)
 			if
@@ -368,10 +447,14 @@ local function sync(now: number)
 				next, nextAt = entry, at
 			end
 		end
-		if next == nil then
+		if steamAt ~= nil and steamAt <= now and steamAt < nextAt then
+			SteamField.advance(steam, STEAM, steamAt, tickCloud)
+			updateSlow()
+		elseif next ~= nil then
+			Elemental.advance(next.elemental, next.slot.id, world, nextAt)
+		else
 			return
 		end
-		Elemental.advance(next.elemental, next.slot.id, world, nextAt)
 	end
 end
 
@@ -461,6 +544,10 @@ end
 
 local function onPlayerRemoving(player: Player)
 	remove(player)
+	-- The owner left: their clouds go at once (a cloud outlives its owner's death, not their leaving).
+	SteamField.removeOwner(steam, player.UserId)
+	updateSlow()
+	rearm()
 	local connections = playerConnections[player]
 	if connections then
 		playerConnections[player] = nil
@@ -468,6 +555,11 @@ local function onPlayerRemoving(player: Player)
 			connection:Disconnect()
 		end
 	end
+end
+
+-- Studio-only reading of the Steam clouds, for the self-test.
+function Combat.steamZones(): { SteamField.Zone }
+	return table.clone(steam.zones)
 end
 
 -- Remove health from a player's fighter. Returns the health actually removed: 0 for the dead and
@@ -656,6 +748,9 @@ function Combat.start()
 				-- The self-test needs no target player and is loaded only here, on a human's explicit call
 				-- (docs/STUDIO_TEST_PLAN.md SA). `playerName` is ignored; `argument` holds its options.
 				return require(script.Parent.SelfTest).run(argument, command)
+			end
+			if name == "zones" then
+				return Combat.steamZones()
 			end
 			local player = Players:FindFirstChild(playerName)
 			if not player or not player:IsA("Player") then

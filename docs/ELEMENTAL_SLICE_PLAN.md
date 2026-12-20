@@ -1,9 +1,8 @@
 # Elemental slice plan: Fire, Water, Steam, presentation and arena
 
 Status: **Proposed** (agent proposal for Developer 1, 2026-12-19). M1 to M7 were accepted by Developer 1 on 2026-12-19 as
-**Provisional**; Developer 2 has not confirmed them (PR #19). W0 to W3 are written on local branches (`go/elemental-prep`,
-`-rules`, `-contract`, `-abilities`) and checked by Lune and Codex; the Studio harness group `S12` is written but **no human has run
-it**. W4 onward is not started. Every ability number is Provisional (Developer 2's revision 2 on `dev2/steam-design`, commit `ea2f343`, and
+**Provisional**; Developer 2 has not confirmed them (PR #19). W0 to W3 are on `main` (PR #21), W4 (Steam clouds, branch `go/elemental-steam`) is written; both are checked by Lune and Codex and
+the Studio harness groups `S12` and `S13` are written but **no human has run them**. W5 onward is not started. Every ability number is Provisional (Developer 2's revision 2 on `dev2/steam-design`, commit `ea2f343`, and
 `docs/T1_0_DECISION_SHEET.md` on PR #19 (not on this branch)) and lives in `Config`, so a number is one edit. The shapes and
 the order of effects come from [ABILITY_ARCHITECTURE.md](ABILITY_ARCHITECTURE.md); this file adds the order of work, the
 tests that make it safe, and the minimum decisions. It is the plan for Phase 1 criteria 6 to 9 and 11 to 13.

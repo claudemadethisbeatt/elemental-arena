@@ -63,7 +63,7 @@ Input.start(map.resolve, function(action, phase)
 			then moveAim()
 			elseif request == "Ability" then lookAim()
 			else nil
-		Requests.send(request, aim, map.slotFor(action))
+		Requests.send(request, aim, if request == "Ability" then map.slotFor(action) else nil)
 	end
 end)
 

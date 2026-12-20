@@ -530,10 +530,13 @@ world = {
 		local victim = entryById(id)
 		local root = if victim then rootOf(victim) else nil
 		-- Only a fighter the hit left stunned is pushed. One that was dashing or lunging was stopped by the stun
-		-- (hurt) and is pushed instead: Movement.begin ends the older run cleanly.
+		-- (hurt) and is pushed instead, once that movement is ended below.
 		if not (victim and root) or victim.slot.fighter.state ~= "Stunned" then
 			return
 		end
+		-- End the stunned fighter's own dash or lunge first (its end check may move the character), so the push
+		-- starts from where the character really is.
+		Movement.stop(victim.character, false)
 		local at = root.Position
 		if not isFiniteVector(at) then
 			return

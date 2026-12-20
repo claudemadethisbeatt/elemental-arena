@@ -19,6 +19,8 @@ export type InputMap = {
 	resolve: (device: string, code: string) -> string?,
 	-- The ActionRequest action to send for a semantic action on this phase, or nil if it sends none.
 	requestFor: (action: string, phase: Phase) -> string?,
+	-- The ability slot to send with an Ability request, or nil for every other action.
+	slotFor: (action: string) -> number?,
 }
 
 local DEVICES: { [string]: boolean } =
@@ -41,6 +43,23 @@ function InputMap.new(config: InputConfig.InputConfig): InputMap
 			sends += 1
 		end
 		assert(sends > 0, action .. ": sends no request on any phase")
+	end
+
+	for action, slot in config.slots do
+		local requests = config.actions[action]
+		assert(
+			requests and (requests.press == "Ability" or requests.release == "Ability"),
+			action .. ": a slot on an action that does not send an Ability"
+		)
+		assert(
+			type(slot) == "number" and slot % 1 == 0 and slot >= 1 and slot <= Contract.MAX_SLOT,
+			action .. ": slot must be an integer from 1 to " .. Contract.MAX_SLOT
+		)
+	end
+	for action, requests in config.actions do
+		if requests.press == "Ability" or requests.release == "Ability" then
+			assert(config.slots[action], action .. ": an Ability request needs a slot")
+		end
 	end
 
 	local lookup: { [string]: string } = {}
@@ -74,7 +93,11 @@ function InputMap.new(config: InputConfig.InputConfig): InputMap
 		return if requests then requests[phase] else nil
 	end
 
-	return { resolve = resolve, requestFor = requestFor }
+	local function slotFor(action: string): number?
+		return config.slots[action]
+	end
+
+	return { resolve = resolve, requestFor = requestFor, slotFor = slotFor }
 end
 
 return table.freeze(InputMap)

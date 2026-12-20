@@ -58,6 +58,13 @@ Rules:
 | `Server/Movement` | server | The Roblox half of the dash: the sweep for walls, one bounded `LinearVelocity`, stop on stun or death, the check at the end | Studio S10 |
 | `Shared/Hit` | shared | Who a melee wedge reaches: range, angle, height, nearest first | `Hit.spec` |
 | `Server/HitDebug` | server | Studio-only drawing of hit wedges; never read by combat | Studio S9 |
+| `Shared/Published` | shared | Which of a fighter's replicated attributes changed since the last write, so only those are written (W0) | `Published.spec` |
+| `Shared/Status`, `Shared/Config/Statuses` | shared | Timed statuses on a fighter (Burning, Soaked): apply, refresh, expire, consume; data (Provisional) | `Status.spec`, `Config.spec` |
+| `Shared/SteamRules` | shared | Whether a Steam zone is ignored, refreshed, created or refused, and which of its owner's zones goes (limits are Config) | `SteamRules.spec` |
+| `Shared/ReactionRules` (`applyHit`) | shared | One landed hit: reaction before status, a lethal hit still reacts | `ReactionHit.spec` |
+| `Shared/Abilities`, `Shared/Config/Abilities` | shared | Ability data and its check; slot to ability; the Fighter action a cast costs (Provisional, M5) | `Abilities.spec` |
+| `Shared/AbilitySweep` | shared | Where an ability is and who it reaches: equal slices checked when their far end arrives; a Projectile stops at the nearest fighter, a Wave reaches each once | `AbilitySweep.spec` |
+| `Server/Elemental` | server | Per fighter: the cast, effects in flight, statuses, Burning ticks; it asks `Combat` (a `World`) for positions, walls and the damage path (W3) | Studio S12 |
 | `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
 | `Client/Input`, `Client/Requests` | client | Read devices; number and send requests | Studio S8 |
 | `Server` (init) / `Client` (init) | both | Entry points; set `ServerReady` / `ClientReady` | Studio S2-S3 |
@@ -130,9 +137,11 @@ finite components and magnitude. Strings are enums, never free text.
 cosmetic, high-frequency server-to-client updates where a lost packet does not matter.
 
 **Declared now:** `ActionRequest { action: LightAttack | BlockStart | BlockEnd | Dash | Ability, seq,
-dx?, dz? }`, 20/s, burst 10 (Temporary values). `dx` and `dz` (each from -1 to 1, together, and only on a
-`Dash`) are the direction the player is moving in; the validator rejects them anywhere else, as NaN,
-infinite, out of range, or alone. Phase 1 adds server-to-client remotes when a feature that needs one
+dx?, dz?, slot? }`, 20/s, burst 10 (Temporary values). `dx` and `dz` (each from -1 to 1, together, and only on a
+`Dash` or an `Ability`) are the direction the player is moving or aiming in; the validator rejects them anywhere
+else, as NaN, infinite, out of range, or alone. `slot` (an integer from 1 to `Contract.MAX_SLOT`, Provisional) is
+required on an `Ability` and rejected on every other action; the slot-to-ability list is `Config/Abilities.loadout`.
+No executor is registered for `Ability` yet, so such a request is counted as `NoExecutor`. Phase 1 adds server-to-client remotes when a feature that needs one
 exists; the dash needs none (it publishes the character attribute `CombatDashDirection`).
 
 ## 6. Combat state (built: rules and the fighter lifecycle; design: the actions)

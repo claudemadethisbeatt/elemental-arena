@@ -20,6 +20,8 @@ export type Requests = { press: string?, release: string? }
 export type InputConfig = {
 	bindings: { [string]: { Binding } },
 	actions: { [string]: Requests },
+	-- The slot an action that sends an Ability names: its place in the player's ability list.
+	slots: { [string]: number },
 }
 
 local InputConfig: InputConfig = {
@@ -34,12 +36,22 @@ local InputConfig: InputConfig = {
 		Block = table.freeze({
 			table.freeze({ device = "Keyboard", code = "F" } :: Binding),
 		}),
+		-- The number row, Provisional (decision sheet row 4).
+		Ability1 = table.freeze({
+			table.freeze({ device = "Keyboard", code = "One" } :: Binding),
+		}),
+		Ability2 = table.freeze({
+			table.freeze({ device = "Keyboard", code = "Two" } :: Binding),
+		}),
 	}),
 	actions = table.freeze({
 		LightAttack = table.freeze({ press = "LightAttack" } :: Requests),
 		Dash = table.freeze({ press = "Dash" } :: Requests),
 		Block = table.freeze({ press = "BlockStart", release = "BlockEnd" } :: Requests),
+		Ability1 = table.freeze({ press = "Ability" } :: Requests),
+		Ability2 = table.freeze({ press = "Ability" } :: Requests),
 	}),
+	slots = table.freeze({ Ability1 = 1, Ability2 = 2 }),
 }
 
 return table.freeze(InputConfig)

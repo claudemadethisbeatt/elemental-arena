@@ -1,0 +1,258 @@
+--!strict
+--[[
+	The elemental half of combat on the server: casting an ability, the effect it sends out, the statuses it
+	leaves and the damage of Burning. One State per fighter, owned by its Combat entry and dropped with it, so
+	a new life starts with nothing. The rules are pure and tested (Shared/AbilitySweep, Status, ReactionRules);
+	this module only sequences them and asks the World, which Combat provides, for positions, walls and the
+	damage path (block, stun, death). It reads no Roblox state itself.
+
+	Time is events, not a per-frame loop: nextEventAt names the soonest moment anything here is due, and
+	Combat arms its one timer for it. A cast launches when its cast time ends; an effect is checked once per
+	slice, when the far end of the slice arrives (AbilitySweep); Burning ticks on its own moments.
+	-- shortcut: positions are read when a slice is resolved (a frame or so after its moment), and a slice
+	resolves after the light-combo hits due in the same pass, as the combo's own hits do; upgrade with
+	rewound positions if playtests show it.
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
+local AbilitySweep = require(ReplicatedStorage.Shared.AbilitySweep)
+local ReactionRules = require(ReplicatedStorage.Shared.ReactionRules)
+local Status = require(ReplicatedStorage.Shared.Status)
+local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
+
+type Def = AbilitiesConfig.AbilityDef
+
+export type Casting = { def: Def, launchAt: number, dx: number?, dz: number? }
+
+export type Effect = {
+	def: Def,
+	owner: number,
+	origin: AbilitySweep.Vec,
+	direction: AbilitySweep.Vec,
+	launchAt: number,
+	slices: { AbilitySweep.Slice },
+	index: number, -- the next slice to check
+	hit: { [number]: boolean },
+}
+
+export type State = {
+	statuses: Status.Set,
+	casting: Casting?,
+	effects: { Effect },
+	burnNextAt: number?, -- the next Burning tick, while Burning runs
+}
+
+export type Launch = { origin: AbilitySweep.Vec, direction: AbilitySweep.Vec, freeStuds: number }
+
+-- The health a hit removed, and whether the victim lives.
+export type Struck = { applied: number, survives: boolean }
+
+-- What Combat provides. Ids are the fighters' UserIds.
+export type World = {
+	targets: () -> { AbilitySweep.Target },
+	state: (id: number) -> State?,
+	-- Where an ability launched by `owner` starts, which way it goes (flat, unit) and how far it can go
+	-- before a wall, up to `range`. nil when the character is gone or broken.
+	launch: (owner: number, dx: number?, dz: number?, range: number) -> Launch?,
+	-- One hit through the damage path. A blockable hit is cut by a block; a damage-over-time tick is not and
+	-- has no origin. Returns the health removed and whether the victim lives, or nil if the victim is gone.
+	strike: (
+		victim: number,
+		from: AbilitySweep.Vec,
+		damage: number,
+		stunSeconds: number,
+		at: number,
+		blockable: boolean
+	) -> Struck?,
+}
+
+local Elemental = {}
+
+local NOWHERE: AbilitySweep.Vec = { x = 0, y = 0, z = 0 }
+
+-- Tick moments are summed from the start, so the last tick can land a hair past the end of the status.
+local TICK_SLACK_SECONDS = 1e-6
+
+function Elemental.new(): State
+	return { statuses = Status.new(), casting = nil, effects = {}, burnNextAt = nil }
+end
+
+-- The fighter began casting `def` at `now`. The Fighter's own state decided that it may.
+function Elemental.beginCast(state: State, def: Def, now: number, dx: number?, dz: number?)
+	state.casting = { def = def, launchAt = now + def.castSeconds, dx = dx, dz = dz }
+end
+
+-- A stun or a death during the cast: the ability never leaves. What is already in flight keeps going.
+function Elemental.cancelCast(state: State)
+	state.casting = nil
+end
+
+-- The fighter died: no cast, no Burning ticks. Statuses stay readable so a hit that lands at the same
+-- moment still reacts (a lethal hit on a Soaked fighter still makes Steam); the entry is dropped with them.
+function Elemental.onDeath(state: State)
+	state.casting = nil
+	state.burnNextAt = nil
+end
+
+-- The soonest moment something here is due, or nil.
+function Elemental.nextEventAt(state: State): number?
+	local soonest: number? = nil
+	local function consider(at: number?)
+		if at ~= nil and (soonest == nil or at < soonest) then
+			soonest = at
+		end
+	end
+	if state.casting then
+		consider(state.casting.launchAt)
+	end
+	for _, effect in state.effects do
+		local slice = effect.slices[effect.index]
+		if slice then
+			consider(effect.launchAt + slice.afterSeconds)
+		end
+	end
+	consider(state.burnNextAt)
+	return soonest
+end
+
+local tickBurning: (State, number, World, number) -> ()
+
+-- What a landed hit does to the victim's statuses, and the Burning clock that follows from it.
+local function applyHit(
+	victim: State,
+	def: Def,
+	survives: boolean,
+	at: number
+): ReactionRules.Outcome
+	local outcome =
+		ReactionRules.applyHit(victim.statuses, Statuses, def.element, def.status, survives, at)
+	if outcome.consumed == "Burning" then
+		victim.burnNextAt = nil
+	elseif outcome.applied == "Burning" and victim.burnNextAt == nil then
+		local burning = Statuses.Burning
+		victim.burnNextAt = at + (burning.tickSeconds or burning.seconds)
+	end
+	return outcome
+end
+
+local function launch(state: State, owner: number, world: World, now: number)
+	local casting = state.casting
+	if not casting or casting.launchAt > now then
+		return
+	end
+	state.casting = nil
+	local def = casting.def
+	local start = world.launch(owner, casting.dx, casting.dz, def.rangeStuds)
+	if not start then
+		return
+	end
+	local slices = AbilitySweep.plan(
+		math.min(def.rangeStuds, start.freeStuds),
+		def.speedStudsPerSecond,
+		def.slices
+	)
+	if #slices == 0 then
+		return -- a wall right in front: nothing to send
+	end
+	table.insert(state.effects, {
+		def = def,
+		owner = owner,
+		origin = start.origin,
+		direction = start.direction,
+		launchAt = casting.launchAt, -- the moment it left, even if this ran late
+		slices = slices,
+		index = 1,
+		hit = {},
+	})
+end
+
+-- Check every slice of `effect` that is due. Returns true when the effect is finished.
+local function advanceEffect(effect: Effect, world: World, now: number): boolean
+	local def = effect.def
+	local body: AbilitySweep.Body = {
+		widthStuds = def.widthStuds,
+		bodyRadiusStuds = AbilitiesConfig.bodyRadiusStuds,
+		heightStuds = AbilitiesConfig.heightStuds,
+	}
+	while true do
+		local slice = effect.slices[effect.index]
+		if slice == nil then
+			return true
+		end
+		local at = effect.launchAt + slice.afterSeconds
+		if at > now then
+			return false
+		end
+		effect.index += 1
+		local ids = AbilitySweep.pick(
+			def.shape,
+			effect.origin,
+			effect.direction,
+			slice,
+			body,
+			world.targets(),
+			effect.hit,
+			effect.owner
+		)
+		for _, id in ids do
+			effect.hit[id] = true
+			local victim = world.state(id)
+			if victim then
+				-- Burning ticks due before this hit belong to the old burn: settle them first, so a stale
+				-- tick time never carries over into a burn this hit starts.
+				tickBurning(victim, id, world, at)
+			end
+			local struck = if victim
+				then world.strike(id, effect.origin, def.damage, def.stunSeconds, at, true)
+				else nil
+			if victim and struck then
+				applyHit(victim, def, struck.survives, at)
+			end
+		end
+		if def.shape == "Projectile" and #ids > 0 then
+			return true -- it stops at the first fighter it reaches
+		end
+	end
+end
+
+function tickBurning(state: State, id: number, world: World, now: number)
+	local burning = Statuses.Burning
+	local tickSeconds, tickDamage = burning.tickSeconds, burning.tickDamage
+	assert(tickSeconds and tickDamage, "Burning is damage over time")
+	while state.burnNextAt ~= nil and state.burnNextAt <= now do
+		local at = state.burnNextAt
+		local endsAt = Status.endsAt(state.statuses, "Burning")
+		if endsAt == nil or at > endsAt + TICK_SLACK_SECONDS then
+			state.burnNextAt = nil -- it ended, or was used up by a reaction
+			return
+		end
+		local result = world.strike(id, NOWHERE, tickDamage, 0, at, false)
+		if result == nil then
+			state.burnNextAt = nil -- the victim is gone
+			return
+		end
+		if not result.survives then
+			state.burnNextAt = nil -- a lethal tick: nothing burns after death
+			return
+		end
+		state.burnNextAt = at + tickSeconds
+	end
+end
+
+-- Bring one fighter's elemental state up to `now`: launch a cast that is due, check the slices that are due,
+-- tick Burning. Combat calls it for every fighter, lowest id first, so equal moments resolve the same way.
+function Elemental.advance(state: State, id: number, world: World, now: number)
+	launch(state, id, world, now)
+	local kept: { Effect } = {}
+	for _, effect in state.effects do
+		if not advanceEffect(effect, world, now) then
+			table.insert(kept, effect)
+		end
+	end
+	state.effects = kept
+	tickBurning(state, id, world, now)
+end
+
+return Elemental

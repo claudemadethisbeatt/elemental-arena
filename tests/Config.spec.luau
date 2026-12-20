@@ -98,4 +98,27 @@ suite["config tables are frozen at every level"] = function()
 	end
 end
 
+suite["Steam's numbers are positive and its limits are ordered"] = function()
+	local steam = Reactions.Steam
+	for name, value in
+		{
+			radiusStuds = steam.radiusStuds,
+			durationSeconds = steam.durationSeconds,
+			tickSeconds = steam.tickSeconds,
+			tickDamage = steam.tickDamage,
+			dedupeSeconds = steam.dedupeSeconds,
+			dedupeRadiusStuds = steam.dedupeRadiusStuds,
+			refreshRadiusStuds = steam.refreshRadiusStuds,
+			refreshHeightStuds = steam.refreshHeightStuds,
+		} :: { [string]: number }
+	do
+		TestKit.truthy(value > 0 and value < math.huge, "Steam." .. name)
+	end
+	TestKit.truthy(steam.slowFraction >= 0 and steam.slowFraction < 1, "slowFraction")
+	TestKit.truthy(steam.maxPerOwner >= 1 and steam.maxPerOwner % 1 == 0, "maxPerOwner")
+	TestKit.truthy(steam.maxPerOwner <= steam.maxActive, "one owner cannot exceed the server")
+	TestKit.truthy(steam.dedupeRadiusStuds <= steam.refreshRadiusStuds, "dedupe is the inner ring")
+	TestKit.truthy(steam.tickSeconds <= steam.durationSeconds, "a cloud ticks at least once")
+end
+
 return suite

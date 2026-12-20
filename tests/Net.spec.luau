@@ -27,7 +27,11 @@ end
 
 suite["ActionRequest accepts every known action"] = function()
 	for action in Contract.ACTIONS do
-		TestKit.truthy(validate({ action = action, seq = 0 }), action .. " rejected")
+		local request: { [string]: unknown } = { action = action, seq = 0 }
+		if action == "Ability" then
+			request.slot = 1 -- an Ability always names its slot
+		end
+		TestKit.truthy(validate(request), action .. " rejected")
 	end
 	TestKit.truthy(validate({ action = "Dash", seq = 2147483647 }), "max seq rejected")
 end
@@ -61,6 +65,41 @@ suite["a Dash may carry its aim, as a pair of numbers from -1 to 1"] = function(
 	TestKit.truthy(validate({ action = "Dash", seq = 1, dx = 0, dz = 0 }), "zero aim")
 	TestKit.truthy(validate({ action = "Dash", seq = 1, dx = -1, dz = 1 }), "the corners")
 	TestKit.truthy(validate({ action = "Dash", seq = 1 }), "no aim")
+end
+
+suite["an Ability names its slot, 1 to MAX_SLOT, and may carry an aim"] = function()
+	TestKit.truthy(validate({ action = "Ability", seq = 1, slot = 1 }), "slot 1")
+	TestKit.truthy(validate({ action = "Ability", seq = 1, slot = Contract.MAX_SLOT }), "last slot")
+	TestKit.truthy(validate({ action = "Ability", seq = 1, slot = 2, dx = 0.5, dz = -1 }), "aimed")
+	TestKit.truthy(validate({ action = "Ability", seq = 1, slot = 1, dx = 0, dz = 0 }), "zero aim")
+end
+
+suite["a slot is rejected unless it is an Ability's integer in range"] = function()
+	local bad: { [string]: unknown } = {
+		noSlot = { action = "Ability", seq = 1 },
+		noSlotWithAim = { action = "Ability", seq = 1, dx = 0, dz = 1 },
+		zero = { action = "Ability", seq = 1, slot = 0 },
+		negative = { action = "Ability", seq = 1, slot = -1 },
+		past = { action = "Ability", seq = 1, slot = Contract.MAX_SLOT + 1 },
+		fractional = { action = "Ability", seq = 1, slot = 1.5 },
+		nan = { action = "Ability", seq = 1, slot = 0 / 0 },
+		infinite = { action = "Ability", seq = 1, slot = math.huge },
+		string = { action = "Ability", seq = 1, slot = "1" },
+		bool = { action = "Ability", seq = 1, slot = true },
+		table = { action = "Ability", seq = 1, slot = { 1 } },
+		onDash = { action = "Dash", seq = 1, slot = 1 },
+		onAttack = { action = "LightAttack", seq = 1, slot = 1 },
+		onBlockStart = { action = "BlockStart", seq = 1, slot = 1 },
+		onBlockEnd = { action = "BlockEnd", seq = 1, slot = 1 },
+		onDashWithNil = { action = "Dash", seq = 1, slot = 0 },
+		aimHalf = { action = "Ability", seq = 1, slot = 1, dx = 0.5 },
+		aimTooBig = { action = "Ability", seq = 1, slot = 1, dx = 2, dz = 0 },
+		aimNaN = { action = "Ability", seq = 1, slot = 1, dx = 0 / 0, dz = 0 },
+		extraKey = { action = "Ability", seq = 1, slot = 1, damage = 5 },
+	}
+	for name, payload in bad do
+		TestKit.falsy(validate(payload), "accepted " .. name)
+	end
 end
 
 suite["an aim is rejected unless it is a pair on a Dash and in range"] = function()

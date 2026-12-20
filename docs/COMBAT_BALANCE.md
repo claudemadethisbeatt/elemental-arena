@@ -1,0 +1,86 @@
+# Combat balance reference
+
+Status: **Provisional.** A lookup page for the numbers that decide combat in the Inferno Brawler's kit. It decides
+nothing, and nobody has playtested any of it. Analysis and open questions: [COMBAT_DESIGN_REVIEW.md](COMBAT_DESIGN_REVIEW.md).
+
+**Source of truth: the config files in `src/shared/Config/`** (`Combat`, `LightCombo`, `Abilities`, `Dash`, `Block`,
+`Statuses`, `Reactions`). If this page and a file disagree, the file wins; whoever changes a number updates this page in
+the same pull request. Checked against the sprint branch `go/inferno-sprint` (config as of the Fist cancel and Roar 0.25 s commits).
+
+Three kinds of number, kept apart:
+
+- **Configured**: quoted from the file.
+- **Studio**: measured in a Studio run. "Not measured" when nobody has.
+- **Sim**: estimated by the paper simulation (real pure rules, a throwaway harness, open flat floor, perfect timing, no
+  latency, no knockback). An estimate, never played. Limits are in the review, section 0.
+
+Two rules were new in the sprint and are now in the config and code (Provisional, never played). Where a number was
+estimated before they existed, the Sim column says so. (1) Ignition Fist may cancel the recovery of a light attack of stage 1 to 3
+that connected (applied, not blocked), once, and only slot 1; never after a miss, a block or the stage 4 finisher. (2) Infernal
+Roar cast is 0.25 s (it was 0.40 s). Crimson Rush keeps recovery 0.25 s and `lungeStuds` 12.
+
+## Baseline and light attacks
+
+| | Configured | Studio | Sim |
+|---|---|---|---|
+| Health (`Combat`) | 100 each life. Nothing heals: health only falls until the next life. | not measured | |
+| Walk speed | not set by this project (Roblox default, 16 studs/s) | not measured | assumed 16 |
+
+Light attacks (`LightCombo`), one swing per stage. Hit moment = startup. Active is the rest of the swing.
+
+| Stage | Damage | Startup / active / recovery (s) | Stun | Reach (studs) / half-angle | Status |
+|---|---|---|---|---|---|
+| 1 | 6 | 0.10 / 0.15 / 0.30 | none | 6.5 / 55° | |
+| 2 | 6 | 0.10 / 0.15 / 0.30 | none | 6.5 / 55° | |
+| 3 | 7 | 0.12 / 0.18 / 0.35 | none | 7 / 60° | |
+| 4 | 10 | 0.16 / 0.24 / 0.60 | 0.5 s | 7.5 / 65° | Burning |
+
+Also configured: next stage continues if pressed within 0.5 s of a swing's end; a press in the last 0.2 s of a swing is held
+and starts when it ends; 0.4 s cooldown after the stage 4 recovery; up to 3 targets, nearest first; height tolerance 5 studs.
+
+- **Studio:** light hit times within 0.05 s of plan. Four lights 0.4 s apart plus Burning left 65 of 100 health (S15-2: 29 + 6).
+- **Sim:** pressed without gaps, hits land 0.10, 0.35, 0.62 and 0.96 s after the first press. A string repeats every 2.2 s
+  (29 damage, up to 6 more from Burning), about 13 damage/s from lights plus 2/s Burning.
+
+## Abilities (`Abilities`; loadout order = slots 1, 2, 3)
+
+| | Ignition Fist (1) | Crimson Rush (2) | Infernal Roar (3) |
+|---|---|---|---|
+| Damage | 9 | 8 | 14 |
+| Cast / recovery | 0.15 / 0.20 s | 0.22 / 0.25 s | 0.25 / 0.35 s |
+| Cooldown (runs from cast start) | 4 s | 8 s | 11 s |
+| Reach / lane width | 8 / 5 studs | 4 after a 12-stud lunge / 4 | 24 / 9 studs |
+| Wave speed, checks | 70/s, 2 checks | 60/s, 1 check | 55/s, 3 checks |
+| Stun | 0.3 s | 0.4 s | 0.5 s |
+| Status | Burning | Burning | Burning |
+| Other | cancels a connected light's recovery, once (Provisional) | lunges along the camera aim during the cast | knockback 6 studs over 0.3 s (none if blocked or killed) |
+| Total if it lands (with 6 Burning) | 15 | 14 | 20 |
+| Press to hit, by arithmetic | 0.21 s (0 to 4 studs), 0.26 s (4 to 8) | 0.29 s | 0.40 / 0.54 / 0.69 s at 0 to 8, 8 to 16 and 16 to 24 studs (0.55 / 0.69 / 0.84 s at the old 0.40 s cast) |
+| **Studio** | Fist plus Burning left 85 of 100 (S15-1) | lunge delivered 9.1, 9.6, 8.7 of 12 (S15-3); cause unconfirmed; the 8 to 11 test window is a calibration | knockback delivered 5.6 to 5.8 of 6 (S15-4) |
+
+Also configured: a lane hits fighters within width/2 + 1.5 studs (body radius) of its line and within 5 studs in height; each
+check reads positions when its far end arrives; a stun cancels a cast and refunds no cooldown. Abilities start only from Idle
+(`CombatState`); a light attack may start from Recovering after an ability or a dash (D-021).
+
+## Movement and defence
+
+| | Configured | Studio | Sim |
+|---|---|---|---|
+| Dash (`Dash`) | 14 studs in 0.25 s, then 0.15 s recovery; cooldown 1.2 s from start; Idle only; stops at fighters and walls; not invulnerable | about 11 of 14 delivered | |
+| Block (`Block`) | front arc ±80° (160°); damage ×0.25; stun and knockback ignored; Idle only; cooldown 0.6 s from press; the server drops it after 5 s even if the key is held | not measured | a permanent blocker lives about 3× longer (review, scenario 4) |
+| Burning (`Statuses`) | 1 damage per 0.5 s for 3 s (6); a new hit refreshes it, never stacks; ignores block; a blocked hit that does not kill still applies it | S15-1: 6 observed | about 2 damage/s whatever the number of sources |
+| Steam cloud (`Reactions`) | needs Soaked then a Fire hit; radius 8, 5 s, 2 damage per 0.5 s, 20% slower, ≤2 per owner, ≤8 per server; hurts everyone inside, its creator too; ignores block | not measured in play | unreachable with the Brawler kit (no Water ability) |
+
+## Estimated by simulation (Sim; ±1 s, the search is a heuristic)
+
+| Question | Before the two new rules | With the two new rules |
+|---|---|---|
+| Fastest kill of a passive victim | 4.5 to 4.6 s (lights only: 6.4 s) | about 4.0 s |
+| Same, first 3 seconds, most damage | 70 | 76 |
+| Fastest kill of a victim who blocks all the time | about 14 s (lights only: 17.7 s) | 11 to 14 s |
+| Fastest kill of a runner who dashes away | about 6 to 7 s (lights only: never) | about 6 to 7.5 s |
+| Longest stun chain (Roar, Rush, Fist) | 3 stuns, 1.18 s, 43 damage inside it, margins 8 to 10 ms | the same 3 stuns, 1.18 s, 49 damage |
+| Three attackers on a passive victim | 1.1 to 2.0 s | 1.0 to 1.8 s |
+
+The old design target of "roughly 10 s of kill pressure" ([DECISIONS.md](DECISIONS.md) D-022) is a target, not a criterion.
+Against a passive victim the paper kit is faster than that; a victim who fights back or blocks is slower.

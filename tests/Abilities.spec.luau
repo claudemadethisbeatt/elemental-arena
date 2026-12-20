@@ -14,6 +14,8 @@ local function shipped(): Abilities.Config
 		loadout = table.clone(AbilitiesConfig.loadout),
 		statuses = table.clone(Statuses),
 		maxSlot = Contract.MAX_SLOT,
+		bodyRadiusStuds = AbilitiesConfig.bodyRadiusStuds,
+		heightStuds = AbilitiesConfig.heightStuds,
 	}
 end
 
@@ -66,6 +68,8 @@ suite["bad numbers are rejected"] = function()
 		{ "EmberBurst", "rangeStuds", 0 },
 		{ "EmberBurst", "speedStudsPerSecond", 0 },
 		{ "EmberBurst", "widthStuds", -3 },
+		{ "EmberBurst", "slices", 0 },
+		{ "EmberBurst", "slices", 1.5 },
 		{ "EmberBurst", "damage", -1 },
 		{ "EmberBurst", "damage", 0 / 0 },
 		{ "TidalPulse", "stunSeconds", -0.1 },

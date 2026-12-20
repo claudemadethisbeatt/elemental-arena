@@ -9,7 +9,8 @@
 	(recoverySeconds). The cooldown runs from the start of the cast.
 	shape "Projectile": a ball of widthStuds across that stops at the first fighter or wall.
 	shape "Wave": a lane widthStuds wide that hits everyone it passes.
-	Both travel rangeStuds at speedStudsPerSecond.
+	Both travel rangeStuds at speedStudsPerSecond, and are resolved in `slices` equal parts: each part is
+	checked once, at the moment the far end of it arrives, so nothing is stepped per frame.
 
 	loadout is the abilities in slot order: slot 1 is Fire's, slot 2 Water's, and every player has both
 	(a development harness, not the permanent rule: decision sheet row 3).
@@ -27,6 +28,7 @@ export type AbilityDef = {
 	rangeStuds: number,
 	speedStudsPerSecond: number,
 	widthStuds: number,
+	slices: number, -- whole number >= 1
 	damage: number,
 	stunSeconds: number,
 	status: string?, -- a key of Config/Statuses, applied unless the hit makes a reaction
@@ -35,6 +37,10 @@ export type AbilityDef = {
 export type AbilitiesConfig = {
 	defs: { [string]: AbilityDef },
 	loadout: { string },
+	-- A character is hit when its root is within widthStuds / 2 + bodyRadiusStuds of the path, and within
+	-- heightStuds above or below it: the character is a body, not a point.
+	bodyRadiusStuds: number,
+	heightStuds: number,
 }
 
 local defs: { [string]: AbilityDef } = {
@@ -48,6 +54,7 @@ local defs: { [string]: AbilityDef } = {
 		rangeStuds = 40,
 		speedStudsPerSecond = 80,
 		widthStuds = 3, -- 1.5 radius
+		slices = 2,
 		damage = 12,
 		stunSeconds = 0,
 		status = "Burning",
@@ -62,6 +69,7 @@ local defs: { [string]: AbilityDef } = {
 		rangeStuds = 30,
 		speedStudsPerSecond = 60,
 		widthStuds = 6,
+		slices = 2,
 		damage = 10,
 		stunSeconds = 0.25,
 		status = "Soaked",
@@ -74,4 +82,9 @@ end
 
 local loadout = table.freeze({ "EmberBurst", "TidalPulse" })
 
-return table.freeze({ defs = table.freeze(defs), loadout = loadout } :: AbilitiesConfig)
+return table.freeze({
+	defs = table.freeze(defs),
+	loadout = loadout,
+	bodyRadiusStuds = 1.5,
+	heightStuds = 5,
+} :: AbilitiesConfig)

@@ -15,6 +15,8 @@ export type Config = {
 	loadout: { string },
 	statuses: { [string]: Statuses.StatusDef },
 	maxSlot: number,
+	bodyRadiusStuds: number,
+	heightStuds: number,
 }
 
 local Abilities = {}
@@ -44,6 +46,10 @@ local function checkDef(key: string, def: Def, config: Config)
 		where .. "speedStudsPerSecond must be > 0"
 	)
 	assert(finite(def.widthStuds) and def.widthStuds > 0, where .. "widthStuds must be > 0")
+	assert(
+		finite(def.slices) and def.slices >= 1 and def.slices % 1 == 0,
+		where .. "slices must be a whole number >= 1"
+	)
 	assert(finite(def.damage) and def.damage >= 0, where .. "damage must be >= 0")
 	assert(finite(def.stunSeconds) and def.stunSeconds >= 0, where .. "stunSeconds must be >= 0")
 	if def.status ~= nil then
@@ -60,6 +66,11 @@ function Abilities.check(config: Config)
 	for key, def in config.defs do
 		checkDef(key, def, config)
 	end
+	assert(
+		finite(config.bodyRadiusStuds) and config.bodyRadiusStuds >= 0,
+		"bodyRadiusStuds must be >= 0"
+	)
+	assert(finite(config.heightStuds) and config.heightStuds > 0, "heightStuds must be > 0")
 	assert(#config.loadout >= 1, "the loadout needs at least one ability")
 	assert(#config.loadout <= config.maxSlot, "the loadout is longer than the number of slots")
 	local seen: { [string]: boolean } = {}

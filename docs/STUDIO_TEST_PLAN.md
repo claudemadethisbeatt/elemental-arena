@@ -3269,6 +3269,34 @@ Still open for the next gameplay session (consolidated, not run one by one):
 - Crimson Rush feel and reach (delivers 8 to 11 of 12 planned), the 0.25 s recovery, and the Roar knockback on a client-owned character.
 - Stale punch origin from replicated position lag (about 4 studs at 100 ms) and AutoRotate against the lunge direction: both suspected, not proven.
 
+## S18. Training dummy (Studio only, built 2026-12-20, never run in Studio)
+
+A practice target for one human: a default R15 body with no Player that the real combat rules treat as a fighter
+(same hits, block, stun, knockback, Burning, defeat, and the attacker's meter gain). It never attacks, dashes or
+gains meter. Commands, from the Command Bar of a running test (`local d = game.ServerStorage.CombatDebug`):
+
+- `d:Invoke("dummy", "<YourName>", { distance = 6 })`: a new dummy that many studs (2 to 50, default 6) in front of you, facing you. Returns its id (negative).
+- `d:Invoke("dummyreset", "")`: every dummy back to its spot at full health. Returns how many.
+- `d:Invoke("dummyblock", "", true)` / `false`: every dummy holds its block up (raised again after its 5 s limit and after a stun) or lowers it.
+- `d:Invoke("dummyclear", "")`: removes every dummy and the `Workspace.TrainingDummies` folder. Returns how many. The self-test runs this first.
+
+A defeated dummy is replaced at its spot after 3 s.
+
+Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S18" }, verbose = true })` (one player).
+
+| Check | What it expects |
+|---|---|
+| S18-1 spawned | The dummy is in `TrainingDummies`, its id is negative, health 100, state Idle, meter 0, and its root is server-owned. The player's own character has `CombatFighterId` = their UserId. |
+| S18-2 fist | Ignition Fist: dummy at 85 after the burn; the attacker's meter gains 4.5, as against a player (S17-1). |
+| S18-3 combo | Four light attacks: dummy at 65 (29 combo, 6 burn), as S15-2. |
+| S18-4 knockback | Infernal Roar moves the dummy 4 to 7.5 studs away, as S15-4. |
+| S18-5 pull | Awakened Hook Roar brings it closer by over 0.5 stud, as S17-7. |
+| S18-6 block | A held block cuts a stage 1 hit to 1.5 (98.5 left), is still up 5 s later, and `false` lowers it. |
+| S18-7 respawn | Health 0 makes it Dead; after 3 s a new body is at its spot (within 1 stud) at 100, Idle; `dummyclear` leaves no folder. |
+
+By hand (a human, not run): spawn one, fight it with every move, watch the hit feedback on it (it needs the client's
+`CombatFighterId` lookup), defeat it and see it come back; leave the server with a dummy up and check nothing errors.
+
 ## Performance procedures (P1-P3)
 
 Record numbers only from real measurements, with the date, device and player count.

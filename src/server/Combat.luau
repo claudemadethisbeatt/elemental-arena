@@ -11,7 +11,9 @@
 	a previous life survives. Humanoid.Died (a hit, a fall, a kill plane) kills the Fighter. Roblox
 	then respawns the player on its own, with its default respawn time. The Fighter is dropped when its
 	character is removed and when the player leaves, together with its connections; the shared timer
-	is then re-armed for whoever is left.
+	is then re-armed for whoever is left. A Studio training dummy (S18) is the same Fighter with no Player: its
+	Entry is keyed by its Model, its defeat runs the same die(), and a few seconds later the body is replaced by a
+	fresh one with a fresh Entry, at its home.
 
 	Time is events, not a per-frame loop: one task.delay for the whole server, armed for the next moment
 	anything is due (a state ending, a hit landing, a held attack starting) and re-armed after every
@@ -59,9 +61,10 @@ local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local Status = require(ReplicatedStorage.Shared.Status)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 local SteamField = require(ReplicatedStorage.Shared.SteamField)
+local TrainingDummy = require(script.Parent.TrainingDummy)
 
 type Entry = {
-	slot: LightCombo.Slot, -- the Fighter and the combo, with the player's UserId
+	slot: LightCombo.Slot, -- the Fighter and the combo, with the player's UserId (a dummy's own negative id)
 	character: Model,
 	humanoid: Humanoid,
 	connections: { RBXScriptConnection },
@@ -91,7 +94,8 @@ local brawler = true
 -- Declared here so a melee hit can use it; assigned below, with the other things the elemental rules ask of us.
 local world: Elemental.World
 
-local entries: { [Player]: Entry } = {}
+-- Keyed by the Player, or by a training dummy's Model (a dummy has no Player).
+local entries: { [Instance]: Entry } = {}
 -- A character whose Humanoid has not arrived yet: the listener that waits for it.
 local waiting: { [Player]: RBXScriptConnection } = {}
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
@@ -99,6 +103,22 @@ local playerConnections: { [Player]: { RBXScriptConnection } } = {}
 -- Dropped when the player leaves.
 local awakening: { [number]: Awakening.State } = {}
 local started = false
+
+-- Studio training dummies (CombatDebug "dummy"): a practice target that is an ordinary fighter to every rule here,
+-- with no Player, so it never acts and never has an Awakening state (awakeningOf finds no Player for its id). Ids
+-- count down from DUMMY_FIRST_ID, far below the negative UserIds of Studio's test players (-1, -2, ...).
+-- shortcut: Movement's sweep ignores player characters only, so a dash, lunge or push toward a dummy stops short of
+-- it where against a player it would run into them; exclude the dummies' folder there if that skews practice.
+type Dummy = {
+	home: CFrame, -- where every life of it starts, facing whoever it was placed in front of
+	guard: boolean, -- hold a block: raised again whenever the fighter is Idle
+	model: Model?, -- the current life's body; nil while it is being built or after it was removed
+	respawn: thread?, -- the pending respawn after a defeat
+}
+local DUMMY_FIRST_ID = -1000001
+local DUMMY_RESPAWN_SECONDS = 3 -- Temporary: long enough to see the defeat
+local dummies: { [number]: Dummy } = {}
+local nextDummyId = DUMMY_FIRST_ID
 -- The one timer: armed for the soonest moment anything is due. Owned here, replaced on every arm.
 local timer: thread? = nil
 
@@ -214,18 +234,22 @@ local function stopWaiting(player: Player)
 	end
 end
 
-local function remove(player: Player)
-	stopWaiting(player)
-	local entry = entries[player]
+local function drop(key: Instance)
+	local entry = entries[key]
 	if not entry then
 		return
 	end
-	entries[player] = nil
+	entries[key] = nil
 	for _, connection in entry.connections do
 		connection:Disconnect()
 	end
 	Movement.stop(entry.character, false)
 	rearm() -- nothing of this fighter is due any more
+end
+
+local function remove(player: Player)
+	stopWaiting(player)
+	drop(player)
 end
 
 -- A cast that is cancelled before it leaves (a stun or a death): tell clients, so its wind-up can stop.
@@ -734,6 +758,12 @@ end
 -- Everything that follows an entry point: publish what clients read, and arm the timer.
 local function settle()
 	for _, entry in entries do
+		local dummy = dummies[entry.slot.id]
+		if dummy and dummy.guard then
+			-- shortcut: a raise refused by the block cooldown (a stun shorter than 0.6 s broke it) waits for the
+			-- next event to be tried again; give the guard its own timer if a held block must never drop.
+			BlockRules.raise(entry.slot.fighter, entry.slot.combo, BlockConfig, os.clock())
+		end
 		publish(entry)
 	end
 	rearm()
@@ -744,13 +774,14 @@ function refresh()
 	settle()
 end
 
-local function adopt(player: Player, character: Model, humanoid: Humanoid)
+-- `key` is the Player, or a dummy's Model; `id` the fighter's slot id.
+local function adopt(key: Instance, id: number, character: Model, humanoid: Humanoid)
 	-- Everything due before this life began is settled first: a new fighter must not take a blow that
 	-- landed before it existed, even if the timer for it ran late.
 	sync(os.clock())
 	local entry: Entry = {
 		slot = {
-			id = player.UserId,
+			id = id,
 			fighter = Fighter.new(CombatConfig.maxHealth),
 			combo = LightCombo.new(),
 		},
@@ -763,9 +794,11 @@ local function adopt(player: Player, character: Model, humanoid: Humanoid)
 		swingSeen = 0,
 		elemental = Elemental.new(),
 	}
-	entries[player] = entry
+	entries[key] = entry
+	-- Clients find a fighter's character from an event's `who` by this, players and dummies alike.
+	write(entry, "CombatFighterId", id)
 	-- A life that ended without a Died event (a respawn on request) must not hand its Awakening to the next.
-	local carried = awakening[player.UserId]
+	local carried = awakening[id]
 	if carried then
 		carried.activeUntil = nil
 	end
@@ -783,7 +816,7 @@ local function onCharacter(player: Player, character: Model)
 	remove(player) -- belt and braces: CharacterRemoving normally did this already
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
-		adopt(player, character, humanoid)
+		adopt(player, player.UserId, character, humanoid)
 		return
 	end
 	-- The Humanoid can arrive after the character. Wait for it with a listener that remove() ends
@@ -794,7 +827,7 @@ local function onCharacter(player: Player, character: Model)
 		local found = character:FindFirstChildOfClass("Humanoid")
 		if found and player.Character == character then
 			stopWaiting(player)
-			adopt(player, character, found)
+			adopt(player, player.UserId, character, found)
 		end
 	end)
 end
@@ -838,6 +871,72 @@ local function onPlayerRemoving(player: Player)
 			connection:Disconnect()
 		end
 	end
+end
+
+-- End a dummy's current life now: its pending respawn, its entry (connections, movement) and its body.
+local function endDummyLife(dummy: Dummy)
+	if dummy.respawn then
+		task.cancel(dummy.respawn)
+		dummy.respawn = nil
+	end
+	local model = dummy.model
+	if model then
+		dummy.model = nil
+		drop(model)
+		model:Destroy()
+	end
+end
+
+-- A new life for dummy `id` at its home, at full health: a fresh Entry through adopt, as a respawned player gets.
+-- Building the body yields, so a dummy cleared or given another life meanwhile throws this body away.
+local function liveDummy(id: number)
+	local dummy = dummies[id]
+	if not dummy then
+		return
+	end
+	local model, humanoid = TrainingDummy.build()
+	if dummies[id] ~= dummy or dummy.model ~= nil then
+		model:Destroy()
+		return
+	end
+	dummy.model = model
+	TrainingDummy.place(model, dummy.home)
+	adopt(model, id, model, humanoid)
+	local entry = entries[model]
+	-- Defeat runs Combat's own die() (connected by adopt); the body then stays down a moment and is replaced.
+	table.insert(
+		entry.connections,
+		humanoid.Died:Connect(function()
+			if dummy.respawn == nil then
+				dummy.respawn = task.delay(DUMMY_RESPAWN_SECONDS, function()
+					dummy.respawn = nil -- this thread: endDummyLife must not cancel it
+					endDummyLife(dummy)
+					liveDummy(id)
+				end)
+			end
+		end)
+	)
+	-- Deleted by hand in Studio, or fallen out of the world: the fighter goes, like a removed character.
+	table.insert(
+		entry.connections,
+		model.AncestryChanged:Connect(function()
+			if dummy.model == model and not model:IsDescendantOf(workspace) then
+				dummy.model = nil
+				drop(model)
+			end
+		end)
+	)
+end
+
+local function clearDummies(): number
+	local count = 0
+	for _, dummy in dummies do
+		endDummyLife(dummy)
+		count += 1
+	end
+	table.clear(dummies)
+	TrainingDummy.removeFolder()
+	return count
 end
 
 -- Studio-only reading of the Steam clouds, for the self-test.
@@ -1138,9 +1237,72 @@ function Combat.start()
 				Combat.useLoadout(argument) -- "duo" or "default"
 				return true
 			end
+			-- Training dummies (docs/STUDIO_TEST_PLAN.md S18). `playerName` is ignored by these three.
+			if name == "dummyreset" then
+				-- every dummy back home at full health, now: a new life, as after a defeat
+				local ids: { number } = {}
+				for id in dummies do
+					table.insert(ids, id)
+				end
+				for _, id in ids do
+					local dummy = dummies[id] -- a clear can land while an earlier body is being built
+					if dummy then
+						endDummyLife(dummy)
+						liveDummy(id)
+					end
+				end
+				return #ids
+			elseif name == "dummyblock" then
+				-- argument: true holds every dummy's block up (raised again whenever it can be), false lowers it
+				if type(argument) ~= "boolean" then
+					return "the argument must be true or false"
+				end
+				local now = os.clock()
+				sync(now)
+				for _, dummy in dummies do
+					dummy.guard = argument
+					local entry = if dummy.model then entries[dummy.model] else nil
+					if entry and not argument then
+						Fighter.release(entry.slot.fighter, now)
+					end
+				end
+				settle()
+				return true
+			elseif name == "dummyclear" then
+				return clearDummies()
+			end
 			local player = Players:FindFirstChild(playerName)
 			if not player or not player:IsA("Player") then
 				return "no such player"
+			elseif name == "dummy" then
+				-- argument: nil or { distance = number }: a new dummy that many studs (default 6) in front of the
+				-- player, facing them. Returns its fighter id.
+				local distance = if type(argument) == "table" and argument.distance ~= nil
+					then argument.distance
+					else 6
+				if type(distance) ~= "number" or not (distance >= 2 and distance <= 50) then
+					return "distance must be 2 to 50 studs"
+				end
+				local entry = entries[player]
+				local root = if entry then rootOf(entry) else nil
+				if not root or not isFiniteVector(root.Position) then
+					return "the player has no character"
+				end
+				local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+				if look.Magnitude < 0.1 or not isFiniteVector(look) then
+					return "the player is not facing along the ground"
+				end
+				local at = root.Position + look.Unit * distance
+				local id = nextDummyId
+				nextDummyId -= 1
+				dummies[id] = {
+					home = CFrame.lookAt(at, Vector3.new(root.Position.X, at.Y, root.Position.Z)),
+					guard = false,
+					model = nil,
+					respawn = nil,
+				}
+				liveDummy(id)
+				return id
 			elseif name == "damage" then
 				return Combat.damage(player, argument)
 			elseif name == "act" then

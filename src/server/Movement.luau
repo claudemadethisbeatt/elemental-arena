@@ -8,7 +8,7 @@
 	write positions or velocities every frame (they would be overwritten). It creates one LinearVelocity
 	constraint on the character's root; the constraint replicates and the owner's physics honours it, with
 	collisions, so walls and floors still stop the character. The constraint is bounded on purpose: its
-	force is limited to mass * speed / forceRampSeconds on the horizontal axes only, so a dash can never
+	force is limited to mass * (the full dash's speed) / forceRampSeconds on the horizontal axes only, so a dash can never
 	push with more than it needs, never lifts anything, and leaves gravity and jumping alone. It runs at a
 	constant target speed, eases the target to zero over the last exitSeconds, and is destroyed at the end of
 	the dash: nothing is left pushing. The character's real speed follows the target within the force
@@ -71,8 +71,8 @@ local function isPositiveFinite(value: number): boolean
 end
 
 -- How far the way ahead is clear for a body-sized box, along (x, z) from the root: math.huge if nothing
--- blocks the whole dash plus its skin, and nil if the sweep could not be made. Characters never block: a
--- dash goes through other players. The sweep starts behind the root (Dash.sweep), so the distance is
+-- blocks the whole dash plus its skin, and nil if the sweep could not be made. Characters are ignored by the sweep: a
+-- dash stops at another fighter by collision (DECISIONS D-020), not by this distance. The sweep starts behind the root (Dash.sweep), so the distance is
 -- measured back from there; a wall that already touches the box in front comes out small or negative.
 function Movement.clearDistance(
 	character: Model,
@@ -187,7 +187,8 @@ function Movement.prepare(
 		return nil
 	end
 	local mass = root.AssemblyMass
-	local force = mass * plan.speed / config.forceRampSeconds
+	-- The bound is the full dash's, whatever this dash's own speed: see Dash.maxSpeed.
+	local force = Dash.maxForce(config, mass)
 	if not (isPositiveFinite(mass) and isPositiveFinite(force)) then
 		return nil
 	end

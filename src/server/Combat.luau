@@ -492,29 +492,35 @@ function Combat.start()
 	if RunService:IsStudio() then
 		local hook = Instance.new("BindableFunction")
 		hook.Name = "CombatDebug"
-		hook.OnInvoke = function(command: string, playerName: string, argument: any): any
+		local function command(name: string, playerName: string, argument: any): any
+			if name == "selftest" then
+				-- The self-test needs no target player and is loaded only here, on a human's explicit call
+				-- (docs/STUDIO_TEST_PLAN.md SA). `playerName` is ignored; `argument` holds its options.
+				return require(script.Parent.SelfTest).run(argument, command)
+			end
 			local player = Players:FindFirstChild(playerName)
 			if not player or not player:IsA("Player") then
 				return "no such player"
-			elseif command == "damage" then
+			elseif name == "damage" then
 				return Combat.damage(player, argument)
-			elseif command == "act" then
+			elseif name == "act" then
 				return Combat.startAction(player, argument)
-			elseif command == "light" then
+			elseif name == "light" then
 				return Combat.lightAttack(player)
-			elseif command == "stun" then
+			elseif name == "stun" then
 				return Combat.stun(player, argument)
-			elseif command == "block" then
+			elseif name == "block" then
 				return Combat.blockStart(player)
-			elseif command == "unblock" then
+			elseif name == "unblock" then
 				return Combat.blockEnd(player)
-			elseif command == "dash" then
+			elseif name == "dash" then
 				-- argument: nil (dash the way the character faces) or { dx = number, dz = number }
 				local aim = if type(argument) == "table" then argument else {}
 				return Combat.dash(player, { action = "Dash", seq = 0, dx = aim.dx, dz = aim.dz })
 			end
 			return "unknown command"
 		end
+		hook.OnInvoke = command
 		hook.Parent = ServerStorage
 	end
 end

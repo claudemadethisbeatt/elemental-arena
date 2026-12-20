@@ -197,7 +197,10 @@ Rules for the runtime (Phase 1):
 - One `task.delay` for the whole server, armed for the soonest moment anything is due and re-armed after
   every change (built in T1.3, section 6). No per-frame loop.
 - Not built when T1.1 was written (built since: combos and one held request in T1.3, blocking in T1.5). In Studio only, `ServerStorage.CombatDebug` (a BindableFunction) lets a
-  human call `damage` and `act` from the server Command Bar (STUDIO_TEST_PLAN S7).
+  human call `damage` and `act` from the server Command Bar (STUDIO_TEST_PLAN S7). Its command `selftest`
+  runs the Studio-only harness in `src/server/SelfTest/` (STUDIO_TEST_PLAN SA): `Report` (pure, tested in Lune)
+  tallies passed, failed, skipped and inconclusive checks; `Fixture` gives each test an isolated, cleaned-up
+  Context; the `*Checks` modules hold the checks. The harness is required only when a human invokes it.
 
 **Built in T1.2 (`Shared/Net/Sequence`, `Shared/InputMap`, `Server/Actions`, `Client/Input`, `Client/Requests`).**
 
@@ -259,8 +262,8 @@ Rules for the runtime (Phase 1):
   stunned, dead or already dashing (the transition table is unchanged: dash-cancels stay a Phase 2 decision).
   A light attack may follow a dash as it recovers (the table lets `Recovering` go to `Attacking`) and is
   stage 1: starting a dash ends the combo. Death, stun and a character leaving stop the movement.
-- **Distance.** Before it starts, the server sweeps a body-sized box ahead (other characters never block
-  it). The sweep starts one body width behind the character, because `Blockcast` ignores what its box
+- **Distance.** Before it starts, the server sweeps a body-sized box ahead (other characters never shorten the
+  planned distance: the dash stops at a fighter by the engine's collision, DECISIONS D-020, not by the sweep). The sweep starts one body width behind the character, because `Blockcast` ignores what its box
   already overlaps at the start, which would let a dash begin against a wall that only touches the front of
   the box. A wall shortens the dash to stop `wallSkinStuds` short, at the same duration and so a lower speed;
   a wall that leaves less than `minDistanceStuds` refuses the dash with no state change and no cooldown.
@@ -268,8 +271,10 @@ Rules for the runtime (Phase 1):
   moves the box only a little away from it; the engine's collisions stop the character at it and the end check
   bounds where it can finish. Studio S10-3 observes this; a directional overlap check is a later refinement.
 - **Movement.** One `LinearVelocity` on the root, created by the server and simulated by the character's
-  owner (the engine's own collisions still apply). Force is bounded to `mass * speed / forceRampSeconds`,
-  horizontal only, so the character's real speed lags the target by up to that ramp. The target is constant,
+  owner (the engine's own collisions still apply). Force is bounded to `mass * maxSpeed / forceRampSeconds`
+  (`maxSpeed` is the free dash's speed, for every dash: a dash that stops short of a wall has a lower target,
+  and a force bounded by that would lose to the Humanoid's ground friction), horizontal only, so the
+  character's real speed lags the target by up to that ramp. The target is constant,
   then eases linearly to zero over `exitSeconds`, aimed at the Fighter's own deadline (an absolute time, so
   the schedule cannot drift; the character's real speed still follows the target within the force bound, so a
   late scheduler or a resisting wall can delay the actual stop), and the constraint is destroyed. No impulse.
@@ -368,7 +373,7 @@ driven by an unbounded force launched players across the map when it hit rigs or
 momentum after an airborne hit.
 
 - **Dash (built in T1.4, section 6):** bounded force (scaled by character mass), sweep ahead with a
-  body-sized shape so walls stop it short, other characters never block the sweep, an eased exit, and the
+  body-sized shape so walls stop it short, other fighters stop the dash by collision, not by the sweep (D-020), an eased exit, and the
   server caps distance and duration.
 - **Knockback:** server applied, bounded speed and duration, never stacks beyond a cap.
 - **Props:** only designated props are physical. Decorative parts are anchored.

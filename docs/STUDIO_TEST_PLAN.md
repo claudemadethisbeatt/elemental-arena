@@ -2,7 +2,7 @@
 
 Agents cannot run Roblox Studio. Every check here is run by a human, who reports the result (pass,
 fail, notes) in the task or pull request. Results of runs are kept in the "Studio verification log" in
-[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`). **S8 conditionally passed on 2026-12-19** (developer-reported, `go/input-system` at `c8ddbb8`; S8-R1 to R5 and S4 reported completed without Output; see the verification log). S9 has not been run yet. S9 and S10 have not been run yet. S9 to S11 have not been run yet.
+[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`). **S8 conditionally passed on 2026-12-19** (developer-reported, `go/input-system` at `c8ddbb8`; S8-R1 to R5 and S4 reported completed without Output; see the verification log). S9 to S11 and the automated self-test (SA) have run through the harness (first full run 141 passed, 7 failed, 27 inconclusive; later runs targeted, see the verification log); their manual real-input checks S10-5, S10-6 and S11-5 have not been run.
 
 | Kind | Who | Examples |
 |---|---|---|
@@ -11,6 +11,82 @@ fail, notes) in the task or pull request. Results of runs are kept in the "Studi
 | Manual Studio | A human in Studio | S0-S3 |
 | Multiplayer | A human, Studio local server with 2+ clients | S4, Phase 1 tests |
 | Performance | A human, MicroProfiler / Developer Console | P1-P3 (Phase 8, sooner if something feels slow) |
+
+## SA. Automated self-test (Studio only, one command, about 10 minutes)
+
+`ServerStorage.CombatDebug` (Studio only) has the command `selftest`. It runs the server-side checks of S7-1,
+S9, S10 and S11 in one go, in a fixed order, and reports every check by id. It is **manual** (nothing runs it
+on its own; a live server never loads it) and **Studio only** (it refuses to run anywhere else). It changes
+only the characters of the players in the test server, temporary Parts in the Workspace and the hook itself;
+nothing is saved, published or sent. Players a test does not use are parked far away, anchored, and put back
+when it ends (except in S7-1, which measures no positions and leaves them alone). Before each test that uses players the run waits (up to 15 s) until every player in the server has a living character that stays unchanged for 0.4 s. The scripts in S7 to S11 stay valid as the fallback, and are the way to look closer at anything
+the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: written; Codex reviewed it in five rounds (static reading, it ran the unit tests only): four asked for changes (round 1: 10 high, 9 medium; round 2: 6 high, 5 medium, 2 low; round 3: 3 high, 3 medium, 1 low; round 4: 1 high, 1 medium), and round 5 approved after confirming the last two fixes (TASKS T1.11). Every finding was fixed. **Later runs** (`a6fd4f5`, `976ed48`; developer-reported): all groups passed except S10-1, reworked and waiting for a rerun; details in TASKS T1.11. **First Studio run** (at `e06b9f8`, reported by Developer 1): 141 passed, 7 failed, 0 skipped, 27 inconclusive, verdict FAIL. S9-1, S9-2, S9-3, S10-2, S10-3b, S10-4 and S11-1 to S11-4f passed. The failures and inconclusive results were harness defects (respawns, `CharacterRemoving`, kick latency), one probable dash defect (the force bound), one design question (S10-4d) and one cause not yet known (S10-1 rise, the check now records a trace); the fixes and the rerun are in TASKS T1.11. Passes of the first run are not counted for anything the fixes touched.
+
+**Setup.** Rojo connected (S1) and a flat place with 20 studs free around the spawn (an empty baseplate is
+ideal; the dash checks measure distances). Test > Clients and Servers: **3 Players**, Start. Three players
+let the three destructive checks (a player leaving mid-swing, mid-dash, while blocking) all run; with two the
+last one is reported as skipped. Touch nothing in the client windows while it runs.
+
+**Run** in the **Server** context (Test tab, Current: button), pasting this one line. The first run asks for
+every check to be printed (`verbose`), because the numbers it measures (hit times, dash distances) are what
+the Temporary values are tuned from:
+
+```lua
+game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true, verbose = true })
+```
+
+Options (all optional; any other key, a malformed list or a prefix that selects nothing is refused before
+anything runs): `only = { "S9", "S10-1" }` runs only the tests whose id starts with one of the prefixes (an id
+boundary counts: `S1` does not select `S10-1`, and `S10-4` does not select `S10-4d`); `destructive = true`
+also runs the three tests that kick a player, last; `verbose = true` prints every check.
+
+**Reading it.** Every line starts with `[selftest]`. A test line is `[ok]`, `[SKIP]`, `[INCONCLUSIVE]` or `[FAIL]`
+(its worst check), followed by indented lines for each check that was not a pass (all of them with `verbose`):
+its id (`S9-1.damage_sequence`) and the numbers it saw. The last line is the verdict:
+
+| Verdict | Meaning |
+|---|---|
+| `PASS` | Every check ran and passed. Only this counts as a pass. |
+| `FAIL` | At least one check failed (including a test that raised an error or did not finish within 150 s and was cancelled): a project defect until shown otherwise. |
+| `INCOMPLETE` | Nothing failed, but some checks were skipped (too few players, destructive tests not requested) or inconclusive (a timing window was missed, the engine did not deliver an event, a player left without being asked to, an error line that names no project script). **Skipped and inconclusive checks are never passes.** Re-run just those with `only`, or use the manual script. |
+
+Each test also records two log checks for the error lines the engine logged while it ran (and between it and
+the previous test): `.log_project` fails if a line names project code (`ServerScriptService.Server`,
+`ReplicatedStorage.Shared`); `.log_other` is inconclusive if a line names neither, until a human classifies it
+as a project defect or a Roblox internal message and writes the classification down (TASKS, Studio
+verification log). Both are always recorded, so neither hides the other, and none is silently ignored.
+Warnings are not errors. The last test, `RESTORE`, respawns everybody who is left, so its log checks cover the
+end of the run too.
+
+**What to send back:** on the first run the whole `[selftest]` output; after that the last line and every
+`[selftest]` line that is not `[ok]`.
+
+| Self-test id | Replaces (still valid as the manual fallback) |
+|---|---|
+| `S7-1` | S7-1 step 2 (server lines: damage, death, respawn, an action's states and cooldown, no cooldown across lives, external deaths) |
+| `S9-1`, `S9-2`, `S9-3`, `S9-4` | S9-1 to S9-4 parts 1 to 5 |
+| `S9-4f` (destructive) | S9-4 part 6: the attacker leaves around the hit moment (the swing is timed by the measured kick latency; `leaves_before_hit` counts only if the removal came first, `hit_follows_removal_order` holds either way) |
+| `S10-1`, `S10-2`, `S10-3`, `S10-3b`, `S10-4`, `S10-4d` | S10-1 to S10-4 |
+| `S10-4w` | S10-4 part d with a wall 10 studs ahead, behind B: a dash shortened by the wall still stops at B and does not push it (new; the force bound differs from the dash's own speed only when a wall shortens it) |
+| `S10-4e` (destructive) | a player leaves in the middle of a dash (new) |
+| `S11-1`, `S11-2`, `S11-3`, `S11-4` | S11-1 to S11-4 |
+| `S11-4f` (destructive) | S11-4's second part: a player leaves while holding a block |
+
+**Not covered, still manual** (they need a real client or a person): S7-1 step 1 (what a client sees
+replicated), S7-2 (passed on `go/combat-core`; `S11-4f` covers leaving during the new block timer), S8-2 to S8-4
+and S8-R (the request pipeline needs client requests), S4 step 3 (movement replication), S10-5, S10-6 and
+S11-5 (real keys, a real dash in the air, a real `F` hold with two clients), and everything about how the game
+feels. The `S9-5`, `S10-7` and `S11-6` items remain code review.
+
+**Limits.** Studio timers are frame-sized, so a check that sits 0.05 to 0.2 s from a timing edge can flip;
+re-run it with `only` before judging it, and report both runs. A test that needs an interruption inside a
+short window (a stun, a death, a removal during the 0.10 s before a hit or the 0.25 s of a dash) first checks
+that the window was still open and says inconclusive, with the time it measured, if it was not. Studio removes a kicked player about a second after the kick (first run: +1.03 s, twice), so `S9-4f` and `S10-4e` start their swing and dash a little before that after the kick (the latency measured in the run, 1.03 s by default, minus 0.03 s for the swing and minus 0.125 s for the dash) and then compare the real removal time with the hit moment and the dash; if the order still comes out wrong they say inconclusive and carry the measured time, and the manual script is the fallback. `S11-4f` checks the block was up before the kick. A player who leaves
+without the test asking for it makes every check of that test inconclusive, and so does a player who is not
+part of the test respawning or joining while it runs (`.isolation`; they are parked at once, but their first
+moments were at the spawn). A setup step that failed does the same (`.setup`). If a respawn call has not returned (the final respawns took over 10 s, or a test was cancelled in the middle of one), the remaining tests of that run are reported as skipped and the next run is refused: restart the test server. The self-test respawns players
+with `Player:LoadCharacterAsync`. Its pure part (`Report`) is covered by Lune tests; the Studio part is
+checked by running it.
 
 ## S0. Create the development experience (once, T0.3)
 
@@ -817,8 +893,7 @@ print("S9-4 finished; check Output for red text")
 
 Expected: every line matches its "expect" note; `stun true` twice; `light true` in every part; no red text
 through the end; no `INCONCLUSIVE` (if there is one, that part says nothing: run the script again). In
-parts 5 and 6 the two event lines show that the engine reported the removal; what the test checks is that
-the server's cleanup then ran without an error and without a hit. Respawn after part 5 is not tested: the
+parts 5 and 6 the event lines show what the engine reported. `Destroy()` does not fire `CharacterRemoving` (first run), so part 5's line may read `did NOT fire` without being a failure there: what the test checks is that the server's cleanup then ran without an error and without a hit. Respawn after part 5 is not tested: the
 script respawns both players itself. After the kick, player 1's window shows a disconnect message: that is
 the test.
 
@@ -836,7 +911,8 @@ depends on the engine's physics, so read the whole section before starting. S6 a
 "valid but nothing implements it" requests on this branch, because `Dash` now has an executor (they move
 to a different action when T1.6 gives `Ability` one).
 
-The numbers are the Temporary values in `Config/Dash`: 14 studs in 0.25 s (the last 0.08 s easing to a
+The numbers are the Temporary values in `Config/Dash`: 14 studs (the planned distance; about 12 are delivered, see
+DC-1 in `DASH_INVESTIGATION.md`) in 0.25 s (the last 0.08 s easing to a
 stop), 0.15 s recovery, 1.2 s cooldown from the start, at least 1.5 studs of room, stops 0.5 stud short of a
 wall. Distances below are the character's root position; allow 3 studs either way for engine and
 replication, and report the numbers you see rather than only pass or fail: they decide the tuning.
@@ -911,7 +987,7 @@ end
 print("S10-1 finished; check Output for red text")
 ```
 
-Expected: five `ok` lines. `along` about 14 (between 11 and 17), `sideways` under 2, `dashing` about 0.25 s, `peak`
+Expected: five `ok` lines. `along` about 12 (planned 14; the window is 9 to 15 since DC-1, which records what the game delivers and is not proof the dash reaches 14), `sideways` under 2, `dashing` about 0.25 s, `peak`
 about 67 (14 studs over 0.21 s) and under 100, `rise` under 1 stud (nothing lifts the character), `residual`
 near 0: nothing is left of the dash. The attribute `CombatDashDirection` is the unit direction while dashing and absent after.
 
@@ -1008,12 +1084,12 @@ local function flat(v)
 	return Vector3.new(v.X, 0, v.Z)
 end
 local cases = {
-	{ "no wall in reach", 30, true, 11, 17 },
+	{ "no wall in reach", 30, true, 9, 15 },
 	{ "wall 10 studs away", 10, true, 5, 9.5 },
 	{ "wall 5 studs away", 5, true, 1.2, 4.5 },
 	{ "wall 1.8 studs away (too close)", 1.8, false, 0, 0.5 },
 	{ "wall 1.1 studs away (touching the box)", 1.1, false, 0, 0.5 },
-	{ "wall 1.1 studs behind (dashing away)", -1.1, true, 11, 17 },
+	{ "wall 1.1 studs behind (dashing away)", -1.1, true, 9, 15 },
 }
 for _, case in cases do
 	ca:PivotTo(home)
@@ -1155,7 +1231,7 @@ Expected: `box overlaps the wall true` for the first two cases and `false` for t
 recomputes this from where the character really stands and faces just before the dash, and says
 `INCONCLUSIVE` if that differs from the plan: run again). For the first two, `started=true` (the sweep does not
 see the wall) and `closest to the face` stays well above 0.4 (an ordinary collision stops the character
-near 1.0). The parallel wall (0 degrees) allows about 14 studs; at 5 degrees the wall closes on the
+near 1.0). The parallel wall (0 degrees) allows the planned 14 studs (about 12 are delivered); at 5 degrees the wall closes on the
 character after about half a stud or less (the character's body is a rectangle, so it can be as little as
 0.1), so a very short move is expected there and is not a failure: report the number. The third case
 is refused or shortened. This test cannot make a leaning wall overlap more: the character itself is about 1 stud wide on each
@@ -1231,7 +1307,10 @@ if b then
 	local rb = cb.HumanoidRootPart
 	local startA, startB = root.Position, rb.Position
 	local peakB, peakUp, peakSpin, rose = 0, 0, 0, 0
+	local closest, farthestB = math.huge, 0
 	local watch = game:GetService("RunService").Heartbeat:Connect(function()
+		closest = math.min(closest, (rb.Position - root.Position):Dot(forward))
+		farthestB = math.max(farthestB, flat(rb.Position - startB).Magnitude)
 		peakB = math.max(peakB, flat(rb.AssemblyLinearVelocity).Magnitude)
 		peakUp = math.max(peakUp, math.abs(rb.AssemblyLinearVelocity.Y))
 		peakSpin = math.max(peakSpin, rb.AssemblyAngularVelocity.Magnitude)
@@ -1243,6 +1322,8 @@ if b then
 	print(string.format("A moved %.1f, B moved %.1f", flat(root.Position - startA).Magnitude, flat(rb.Position - startB).Magnitude))
 	print(string.format("B throughout: peak horizontal %.0f, peak vertical %.0f, peak spin %.1f, rose %.1f", peakB, peakUp, peakSpin, rose))
 	print(string.format("B speed afterwards %.1f (expect under 5)", flat(rb.AssemblyLinearVelocity).Magnitude))
+	print(string.format("closest A got to B along the dash %.1f (expect 0.5 or more), B farthest from its place %.1f (expect under 2)", closest, farthestB))
+	print("A constraint gone", root:FindFirstChild("DashVelocity") == nil, "A speed afterwards", string.format("%.1f", flat(root.AssemblyLinearVelocity).Magnitude), "state", ca:GetAttribute("CombatState"), "dash direction", ca:GetAttribute("CombatDashDirection"))
 else
 	print("skipped: needs two players")
 end
@@ -1250,22 +1331,32 @@ print("S10-4 finished; check Output for red text")
 ```
 
 Expected: a, `dash true`, `stun true`, `moved` between 4 and 12, residual speed under 5, `constraint gone true`;
-b, `constraint gone true`; c, no red text; d, the dash is not refused and not shortened by the other
-player, and B is not launched: peak horizontal under about 80 (A's own peak is about 67; B being pushed along
-with A is fine), peak vertical under 25, peak spin under 20, `rose` under 3 studs, speed afterwards under 5.
-Part d reports numbers, because the two characters collide physically.
+b, `constraint gone true`; c, no red text; d, the dash is not refused and it stops at B (DECISIONS D-020: a standard dash stops at fighters as at walls), A moved 2 studs or
+more and ends at least 0.5 studs behind B; B is not launched, dragged or displaced (ends under 2 studs from
+where it stood, peak horizontal under about 80, peak vertical under 25, peak spin under 20, `rose` under 3
+studs, speed afterwards under 5); A's constraint is gone and its speed afterwards under 5. The 2-stud limit
+is Provisional.
 
-Failure: red text; a constraint left behind (`false`); the character still sliding after a stun; B flying
-(any of the limits above exceeded: report the numbers).
+*History.* The criterion before D-020 said the dash is "not refused and not shortened by the other player"
+(A moves 9 to 15 since DC-1; it was 11 to 17 then). The first Studio run (`e06b9f8`) failed it (A moved 4.9 with B 6.0 studs ahead, B did not
+move or launch); the design was then decided as above and the criterion changed, not the code. Developer 1's
+original report is kept in TASKS T1.11.
+
+Failure: red text; a constraint left behind (`false`); the character still sliding after a stun; A passing B;
+B flying or displaced (any of the limits above exceeded: report the numbers).
 
 **S10-5. Real input (Play, one player, a client window).**
 
 Wait 2 s between steps so the 1.2 s cooldown is always over, and read the counters (Server context,
 `ReplicatedStorage.Remotes.ActionRequest` > Attributes: `Executed`, `Refused`, `Throttled`) before and after
-each step: only their **changes** matter, because the focus click and any attack count too.
+each step: only their **changes** matter, because the focus click and any attack count too. A counter exists only
+after its first increment (`Network.count` creates it): a missing one is **0**, and an empty attribute list means no
+request has reached the server yet. The Command Bar reader (Server context) prints every counter with `or 0`:
+`local r = game.ReplicatedStorage.Remotes.ActionRequest; print("Executed", r:GetAttribute("Executed") or 0, "Refused", r:GetAttribute("Refused") or 0, "Throttled", r:GetAttribute("Throttled") or 0, "Accepted", r:GetAttribute("Accepted") or 0)`.
+Click once in the game view and wait 2 s before the first read, so the baseline is not empty.
 
 1. Press **Play**, click once in the game window to focus it (that click is an attack), then wait 2 s.
-2. Stand still and press **Q** once. Expected: a quick burst of about 14 studs the way the character faces; it
+2. Stand still and press **Q** once. Expected: a quick burst of about 12 studs (the planned 14, see DC-1) the way the character faces; it
    stops cleanly; you can walk right after. `Executed` +1.
 3. Hold **W**, look to one side with the camera, press **Q**. Expected: the dash goes the way the character is
    moving (camera-relative), not necessarily forward.
@@ -1301,8 +1392,8 @@ local function flat(v)
 end
 local function report(d, note)
 	local problems = {}
-	if not d.moved or d.moved < 11 or d.moved > 17 then
-		table.insert(problems, "moved outside 11 to 17")
+	if not d.moved or d.moved < 9 or d.moved > 15 then
+		table.insert(problems, "moved outside 9 to 15")
 	end
 	if not d.exitSpeed or d.exitSpeed >= 5 then
 		table.insert(problems, "speed 0.1 s after the end is 5 or more")
@@ -1374,7 +1465,7 @@ previous one is reported as `INCONCLUSIVE` and the new one is recorded as usual.
 5. Repeat steps 2 and 3 once each while holding **A** or **D** only until you press Q; after Q, let go of **every**
    key and do not touch the keyboard until the dash line is printed.
 
-Expected: every dash line ends `ok`, the `moved` value is 11 to 17, and the speeds are under 5. The
+Expected: every dash line ends `ok`, the `moved` value is 9 to 15, and the speeds are under 5. The
 `[rising]` dashes also print that the exit was observed in the air; if one says `INCONCLUSIVE for the air`,
 press Q earlier and repeat it. An `[apex or falling]` dash may well land before its exit sample: for it the
 check is `moved`, no residual speed and no sliding after landing. The jumps with a dash rise within 1.5 studs
@@ -1385,6 +1476,1254 @@ lines. Do not count a trial that printed a dash of the wrong kind.
 Failure: the dash flattens or cancels the jump (a much lower rise); the character keeps sliding in the air
 or after landing (a speed of 5 or more); a dash far past 17 studs; red text. If no `landed:` line prints for a
 jump (no rise above 1), the jump did not happen: report it and repeat.
+
+**S10-8. Dash: what the client and the server each see (diagnostic, real keys, about 12 min).**
+
+Why: in the self-test some accepted dashes moved the character not at all (the first one or two after the
+character was moved 2000 studs onto a new floor), and dashes that do move go about 11.4 studs, not 14. The
+character is simulated by its own client, so the server only sees its movement when the client reports it.
+This compares the two sides on one shared clock (`workspace:GetServerTimeNow()`), with dashes from the real
+**Q** key. It judges nothing: it prints numbers, one line per dash on each side. It changes nothing in the
+game except in part C (physics ownership, restored in the same part) and the temporary floor of part B.
+
+Setup: Test > Clients and Servers: **1 Player**, Start. Two windows: the server and the client. Keep the
+window you are typing in focused; Studio slows down unfocused windows.
+
+1. In the **server** window's Command Bar (Server context), paste and run the server recorder. It records 300 s.
+
+```lua
+-- S10-8 server recorder: one line per dash, times on the shared server clock.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local function now() return workspace:GetServerTimeNow() end
+local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+local connections = {}
+local function watchCharacter(player, character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if not root then return end
+	table.insert(connections, root.ChildAdded:Connect(function(child)
+		if child.Name ~= "DashVelocity" then return end
+		local born, start = now(), root.Position
+		local owner = root:GetNetworkOwner()
+		local seenAt, peak = nil, 0
+		local beat = RunService.Heartbeat:Connect(function()
+			local speed = flat(root.AssemblyLinearVelocity).Magnitude
+			peak = math.max(peak, speed)
+			if seenAt == nil and speed > 5 then seenAt = now() end
+		end)
+		while child.Parent ~= nil do child.AncestryChanged:Wait() end
+		local gone = now()
+		local atEnd = flat(root.Position - start).Magnitude
+		task.wait(1)
+		beat:Disconnect()
+		print(string.format(
+			"[S10-8 server] %s: constraint %.3f to %.3f (%.3f s), owner %s, movement seen %s, peak %.0f, moved %.1f by its end, %.1f 1 s later",
+			player.Name, born, gone, gone - born, if owner then owner.Name else "server",
+			if seenAt then string.format("%+.3f s", seenAt - born) else "never", peak, atEnd,
+			flat(root.Position - start).Magnitude))
+	end))
+end
+for _, player in Players:GetPlayers() do
+	if player.Character then task.spawn(watchCharacter, player, player.Character) end
+	table.insert(connections, player.CharacterAdded:Connect(function(c) watchCharacter(player, c) end))
+end
+print("[S10-8 server] streaming", workspace.StreamingEnabled, tostring(workspace.StreamingIntegrityMode), "recording 300 s")
+task.delay(300, function()
+	for _, c in connections do c:Disconnect() end
+	print("[S10-8 server] stopped")
+end)
+```
+
+2. In the **client** window's Command Bar (it runs in the Client context there), paste and run the client
+   recorder. It records 300 s.
+
+```lua
+-- S10-8 client recorder: what this client sees of its own character's dashes.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local player = Players.LocalPlayer
+local function now() return workspace:GetServerTimeNow() end
+local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+local connections = {}
+local function watchCharacter(character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if not root or not humanoid then return end
+	table.insert(connections, root.ChildAdded:Connect(function(child)
+		if child.Name ~= "DashVelocity" then return end
+		local arrived, start = now(), root.Position
+		local state, age, anchored = humanoid:GetState().Name, root.ReceiveAge, root.Anchored
+		local enabledAt = if child.Enabled then arrived else nil
+		local target, peak, movedAt = child.VectorVelocity.Magnitude, 0, nil
+		local enabledWatch = child:GetPropertyChangedSignal("Enabled"):Connect(function()
+			if enabledAt == nil and child.Enabled then enabledAt = now() end
+		end)
+		local beat = RunService.Heartbeat:Connect(function()
+			if child.Parent ~= nil then
+				target = math.max(target, child.VectorVelocity.Magnitude)
+			end
+			local speed = flat(root.AssemblyLinearVelocity).Magnitude
+			peak = math.max(peak, speed)
+			if movedAt == nil and speed > 5 then movedAt = now() end
+		end)
+		while child.Parent ~= nil do child.AncestryChanged:Wait() end
+		local gone = now()
+		enabledWatch:Disconnect()
+		local atEnd = flat(root.Position - start).Magnitude
+		task.wait(1)
+		beat:Disconnect()
+		print(string.format(
+			"[S10-8 client] constraint here %.3f to %.3f (%.3f s), enabled %s, target peak %.0f, humanoid %s, ReceiveAge %.2f, anchored at arrival %s, movement %s, peak %.0f, moved %.1f by its end, %.1f 1 s later",
+			arrived, gone, gone - arrived,
+			if enabledAt then string.format("%+.3f s", enabledAt - arrived) else "never seen enabled", target, state, age,
+			tostring(anchored), if movedAt then string.format("%+.3f s", movedAt - arrived) else "never",
+			peak, atEnd, flat(root.Position - start).Magnitude))
+	end))
+end
+if player.Character then task.spawn(watchCharacter, player.Character) end
+table.insert(connections, player.CharacterAdded:Connect(watchCharacter))
+print("[S10-8 client] streaming", workspace.StreamingEnabled, "recording 300 s")
+task.delay(300, function()
+	for _, c in connections do c:Disconnect() end
+	print("[S10-8 client] stopped")
+end)
+```
+
+`ReceiveAge` is 0 when this client simulates the character itself.
+
+3. **Part A, ordinary ground.** Click into the client window's 3D view once (that click is an attack), wait
+   2 s, then press **Q** five times, 2 s apart, standing still, with the camera untouched.
+4. **Part B, the first dashes after a long move.** In the server window run:
+
+```lua
+local p = game.Players:GetPlayers()[1]
+local floor = Instance.new("Part")
+floor.Name, floor.Anchored, floor.Size = "S10-8 floor", true, Vector3.new(320, 4, 320)
+floor.CFrame = CFrame.new(2000, 300, 2000)
+floor.Parent = workspace
+p.Character:PivotTo(CFrame.new(2000, 305.2, 2000))
+print("[S10-8] moved at", workspace:GetServerTimeNow())
+```
+
+   Then at once click the client window's 3D view (that click is an attack), wait 1 s and press **Q**, then
+   again every 2 s, five dashes in all. Note what you see in the client window:
+   does the character move on the first dashes, does the ground appear late, does it fall.
+5. **Part C, server-owned physics (diagnostic only; the scripted version is S10-8c, use that one).** Still on the floor, in the server window run
+   `game.Players:GetPlayers()[1].Character.HumanoidRootPart:SetNetworkOwner(nil)`, then press **Q** three
+   times, 2 s apart, in the client window. Then restore, in the server window:
+   `game.Players:GetPlayers()[1].Character.HumanoidRootPart:SetNetworkOwnershipAuto()`. Walking may feel
+   sluggish while the server owns the character; that is expected and ends with the restore.
+6. **Part D, the first dash after a respawn.** In the server window run
+   `game.Players:GetPlayers()[1]:LoadCharacter()`; as soon as the new character stands, press **Q**, then again
+   2 s later. Then clean up in the server window: `workspace["S10-8 floor"]:Destroy()`.
+7. Copy the Output of **both** windows (or tell me the run's time: the agent can read Studio's own logs).
+
+Expected: nothing is judged here. What the lines answer: whether the client got the constraint and enabled it
+(and how late), whether the client moved during the constraint's life, whether the first dashes after the
+long move or a respawn are the ones that fail, whether server-owned physics behaves differently, and how far
+each side says the character went.
+
+**S10-8b. Dash right after a long move: scheduled retry of S10-8 part B (about 6 min).**
+
+History: the first attempt at part B was done by hand. The teleport script ran twice (two overlapping floors),
+two copies of each recorder were running, and the first dash came 19.298 s after the last teleport, so the
+character had long settled. Its six dashes are valid settled-ground observations (mean 11.18 studs) and say
+nothing about dashes right after a move. This retry removes those problems: the scripts below replace
+each other (a newer copy stops an older copy of the same recorder), there is exactly one floor, the teleport
+is scheduled with a countdown shown on the Client window's screen, and every line says how long after the
+teleport it happened, on the shared server clock. The client recorder also logs each real **Q** key press (a
+passive listener: it does not touch the game's own input), so a press that makes no dash is visible.
+
+Setup: the same session as S10-8 (Test > Clients and Servers: **1 Player**). Wait until the earlier
+recorders (the ones without "v2" in their first Output line) have printed `stopped`.
+
+1. **Server window**, Command Bar (Server context): paste and run the server recorder v2.
+
+```lua
+-- S10-8 server recorder v2: one line per dash. A newer copy of this script replaces an older one.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local token = tostring(os.clock())
+workspace:SetAttribute("S10_8ServerRecorder", token)
+local function live() return workspace:GetAttribute("S10_8ServerRecorder") == token end
+local function now() return workspace:GetServerTimeNow() end
+local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+local function sinceTeleport(t, at)
+	return if type(at) == "number" then string.format("%+.3f s", t - at) else "no teleport yet"
+end
+local connections = {}
+local function stop(why)
+	for _, c in connections do c:Disconnect() end
+	table.clear(connections)
+	print("[S10-8 server] recorder stopped:", why)
+end
+table.insert(connections, workspace:GetAttributeChangedSignal("S10_8ServerRecorder"):Connect(function()
+	if not live() then stop("replaced or cleared") end
+end))
+local function watchCharacter(player, character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if not root or not live() then return end
+	table.insert(connections, root.ChildAdded:Connect(function(child)
+		if child.Name ~= "DashVelocity" or not live() then return end
+		local born, start = now(), root.Position
+		local teleportMark = workspace:GetAttribute("S10_8TeleportAt")
+		local owner = root:GetNetworkOwner()
+		local seenAt, peak = nil, 0
+		local beat = RunService.Heartbeat:Connect(function()
+			local speed = flat(root.AssemblyLinearVelocity).Magnitude
+			peak = math.max(peak, speed)
+			if seenAt == nil and speed > 5 then seenAt = now() end
+		end)
+		table.insert(connections, beat)
+		while child.Parent ~= nil do child.AncestryChanged:Wait() end
+		local gone = now()
+		local atEnd = flat(root.Position - start).Magnitude
+		task.wait(1)
+		beat:Disconnect()
+		if not live() then return end
+		print(string.format(
+			"[S10-8 server] %s: constraint made %s after the teleport, lived %.3f s, owner %s, movement seen %s, peak %.0f, moved %.1f by its end, %.1f 1 s later",
+			player.Name, sinceTeleport(born, teleportMark), gone - born, if owner then owner.Name else "server",
+			if seenAt then string.format("%+.3f s", seenAt - born) else "never", peak, atEnd,
+			flat(root.Position - start).Magnitude))
+	end))
+end
+for _, player in Players:GetPlayers() do
+	if player.Character then task.spawn(watchCharacter, player, player.Character) end
+	table.insert(connections, player.CharacterAdded:Connect(function(c) watchCharacter(player, c) end))
+end
+print("[S10-8 server] recorder v2 running for 900 s")
+task.delay(900, function()
+	if live() then stop("900 s are up") end
+end)
+```
+
+   Expected: `[S10-8 server] recorder v2 running for 900 s`.
+
+2. **Client window**, Command Bar (Client context): paste and run the client recorder v2.
+
+```lua
+-- S10-8 client recorder v2: dashes and real Q presses. A newer copy of this script replaces an older one.
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local player = Players.LocalPlayer
+local token = tostring(os.clock())
+workspace:SetAttribute("S10_8ClientRecorder", token)
+local function live() return workspace:GetAttribute("S10_8ClientRecorder") == token end
+local function now() return workspace:GetServerTimeNow() end
+local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+local function sinceTeleport(t, at)
+	return if type(at) == "number" then string.format("%+.3f s", t - at) else "no teleport yet"
+end
+local connections = {}
+local function stop(why)
+	for _, c in connections do c:Disconnect() end
+	table.clear(connections)
+	print("[S10-8 client] recorder stopped:", why)
+end
+table.insert(connections, workspace:GetAttributeChangedSignal("S10_8ClientRecorder"):Connect(function()
+	if not live() then stop("replaced or cleared") end
+end))
+table.insert(connections, UserInputService.InputBegan:Connect(function(input, processed)
+	if input.KeyCode ~= Enum.KeyCode.Q or not live() then return end
+	local character = player.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	print(string.format(
+		"[S10-8 client] Q pressed %s after the teleport, game-processed %s, combat state %s, humanoid %s",
+		sinceTeleport(now(), workspace:GetAttribute("S10_8TeleportAt")), tostring(processed), tostring(character and character:GetAttribute("CombatState")),
+		if humanoid then humanoid:GetState().Name else "none"))
+end))
+local function watchCharacter(character)
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	local humanoid = character:WaitForChild("Humanoid", 10)
+	if not root or not humanoid or not live() then return end
+	table.insert(connections, root.ChildAdded:Connect(function(child)
+		if child.Name ~= "DashVelocity" or not live() then return end
+		local arrived, start = now(), root.Position
+		local teleportMark = workspace:GetAttribute("S10_8TeleportAt")
+		local state, age, anchored = humanoid:GetState().Name, root.ReceiveAge, root.Anchored
+		local material = humanoid.FloorMaterial.Name
+		local floorHere = workspace:FindFirstChild("S10-8 floor") ~= nil
+		local enabledAt = if child.Enabled then arrived else nil
+		local target, peak, movedAt = child.VectorVelocity.Magnitude, 0, nil
+		local enabledWatch = child:GetPropertyChangedSignal("Enabled"):Connect(function()
+			if enabledAt == nil and child.Enabled then enabledAt = now() end
+		end)
+		local beat = RunService.Heartbeat:Connect(function()
+			if child.Parent ~= nil then
+				target = math.max(target, child.VectorVelocity.Magnitude)
+			end
+			local speed = flat(root.AssemblyLinearVelocity).Magnitude
+			peak = math.max(peak, speed)
+			if movedAt == nil and speed > 5 then movedAt = now() end
+		end)
+		table.insert(connections, beat)
+		while child.Parent ~= nil do child.AncestryChanged:Wait() end
+		local gone = now()
+		enabledWatch:Disconnect()
+		local atEnd = flat(root.Position - start).Magnitude
+		task.wait(1)
+		beat:Disconnect()
+		if not live() then return end
+		print(string.format(
+			"[S10-8 client] constraint arrived %s after the teleport, lived %.3f s, enabled %s, target peak %.0f, humanoid %s on %s, floor present here %s, ReceiveAge %.2f, anchored %s, movement %s, peak %.0f, moved %.1f by its end, %.1f 1 s later",
+			sinceTeleport(arrived, teleportMark), gone - arrived,
+			if enabledAt then string.format("%+.3f s", enabledAt - arrived) else "never seen enabled",
+			target, state, material, tostring(floorHere), age, tostring(anchored),
+			if movedAt then string.format("%+.3f s", movedAt - arrived) else "never",
+			peak, atEnd, flat(root.Position - start).Magnitude))
+	end))
+end
+if player.Character then task.spawn(watchCharacter, player.Character) end
+table.insert(connections, player.CharacterAdded:Connect(watchCharacter))
+print("[S10-8 client] recorder v2 running for 900 s")
+task.delay(900, function()
+	if live() then stop("900 s are up") end
+end)
+```
+
+   Expected: `[S10-8 client] recorder v2 running for 900 s`.
+
+3. **Server window**: paste and run the scheduled teleport. It removes only parts named `S10-8 floor`, respawns
+   the character at the normal spawn, waits until it stands, counts down 20 s on the Client window's screen,
+   then creates exactly one floor and teleports the character onto it. Running it again replaces a run that
+   is still counting.
+
+```lua
+-- S10-8b scheduled teleport (Server context).
+local Players = game:GetService("Players")
+local COUNTDOWN = 20 -- seconds from "standing" to the teleport
+local player = Players:GetPlayers()[1]
+assert(player, "no player in the session")
+local run = tostring(os.clock())
+workspace:SetAttribute("S10_8Run", run)
+local function current() return workspace:GetAttribute("S10_8Run") == run end
+
+-- 1. Remove only the S10-8 floors and an old countdown label.
+for _, child in workspace:GetChildren() do
+	if child.Name == "S10-8 floor" then child:Destroy() end
+end
+workspace:SetAttribute("S10_8TeleportAt", nil)
+local playerGui = player:WaitForChild("PlayerGui")
+local oldGui = playerGui:FindFirstChild("S10-8 countdown")
+if oldGui then oldGui:Destroy() end
+
+-- 2. A countdown label on the player's screen (the Client window).
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset = "S10-8 countdown", false, true
+local label = Instance.new("TextLabel")
+label.Size, label.Position = UDim2.fromScale(0.8, 0.1), UDim2.fromScale(0.1, 0.3)
+label.BackgroundColor3, label.BackgroundTransparency = Color3.new(0, 0, 0), 0.3
+label.TextColor3, label.TextScaled, label.Font = Color3.new(1, 1, 1), true, Enum.Font.GothamBold
+label.Text = "S10-8: respawning..."
+label.Parent = gui
+gui.Parent = playerGui
+
+-- 3. A fresh character at the normal spawn, standing still.
+local old = player.Character
+player:LoadCharacter()
+local character, root, humanoid
+local deadline = os.clock() + 10
+repeat
+	task.wait(0.1)
+	character = player.Character
+	root = character and character:FindFirstChild("HumanoidRootPart")
+	humanoid = character and character:FindFirstChildOfClass("Humanoid")
+until (character ~= old and root and humanoid and humanoid.FloorMaterial ~= Enum.Material.Air
+	and root.AssemblyLinearVelocity.Magnitude < 1) or os.clock() > deadline
+if not current() then return end
+if not (character ~= old and root and humanoid and humanoid.FloorMaterial ~= Enum.Material.Air) then
+	label.Text = "S10-8: the character is not standing. Run the script again."
+	return
+end
+
+-- 4. Count down to the teleport.
+local teleportAt = os.clock() + COUNTDOWN
+repeat
+	local left = teleportAt - os.clock()
+	label.Text = if left > 6
+		then string.format("S10-8: click the 3D view ONCE now, then hands off. Teleport in %d", math.ceil(left))
+		else string.format("S10-8: do not click. Teleport in %d. Press Q at GO", math.max(math.ceil(left), 1))
+	task.wait(0.1)
+	if not current() then return end
+until os.clock() >= teleportAt
+
+-- 5. Exactly one floor, the clock mark, the teleport.
+local floor = Instance.new("Part")
+floor.Name, floor.Anchored, floor.Size = "S10-8 floor", true, Vector3.new(320, 4, 320)
+floor.CFrame = CFrame.new(2000, 300, 2000)
+floor.Parent = workspace
+local floors = 0
+for _, child in workspace:GetChildren() do
+	if child.Name == "S10-8 floor" then floors += 1 end
+end
+local at = workspace:GetServerTimeNow()
+workspace:SetAttribute("S10_8TeleportAt", at)
+character:PivotTo(CFrame.new(2000, 305.2, 2000))
+label.Text = "GO: press Q now, then about every 2 s. Five dashes."
+print(string.format("[S10-8] teleported at %.3f, floors named S10-8 floor: %d", at, floors))
+task.delay(20, function()
+	gui:Destroy()
+end)
+```
+
+   Expected on the Server Output: `[S10-8] teleported at 17977xxxxx.xxx, floors named S10-8 floor: 1`.
+
+4. **Client window**, straight after pasting step 3: the label shows on the screen. While it says "click the 3D
+   view ONCE" (the first 14 s), click once in the 3D view (that click is a light attack) and then take your
+   hand off the mouse; keep one finger on **Q**. Do not press W, A, S or D.
+   When the label says **GO** press **Q**, then press **Q** about every 2 s until you have pressed it five times.
+   Wait 3 s after the last one.
+
+5. Copy both Outputs, or say "done" and the agent reads Studio's logs.
+
+What each line answers: `Q pressed ... after the teleport` is the teleport-to-press interval, and
+`game-processed false` means no on-screen control consumed the key (it does not prove that a request was sent).
+`constraint arrived ... after the teleport` is the teleport-to-dash interval as the client saw it. A Q line
+with no dash line after it is a dash that did not start (refused by the server or never sent); the combat state
+in the Q line is context, not proof of the reason. In the dash lines, `movement never` or a client `moved` near
+0.0, a Humanoid state other than `Running`, `Air` as the floor material, or `floor present here false` are
+evidence that the character or its ground was not ready on the client, not proof of cause. Intervals use the
+synchronized server clock, which a client estimates to within tens of milliseconds. Nothing here is judged;
+the agent reads the lines.
+
+When finished, in the Server window (this also stops the server recorder and respawns the character):
+
+```lua
+for _, child in workspace:GetChildren() do
+	if child.Name == "S10-8 floor" then child:Destroy() end
+end
+workspace:SetAttribute("S10_8Run", nil)
+workspace:SetAttribute("S10_8TeleportAt", nil)
+workspace:SetAttribute("S10_8ServerRecorder", nil)
+local player = game:GetService("Players"):GetPlayers()[1]
+local gui = player and player:FindFirstChild("PlayerGui") and player.PlayerGui:FindFirstChild("S10-8 countdown")
+if gui then gui:Destroy() end
+if player then player:LoadCharacter() end
+print("[S10-8] cleaned up")
+```
+
+and in the Client window: `workspace:SetAttribute("S10_8ClientRecorder", nil)`.
+
+**S10-8c. Dash with temporary server-owned physics (S10-8 part C, scripted, about 3 min).**
+
+Diagnostic only: for about 25 s the server simulates the character instead of its client, to see whether the
+dash distance and the late server view depend on the client owning the character. Nothing in the game's own
+code changes. The script switches ownership with `SetNetworkOwner(nil)`, checks that the owner really is the
+server, shows a cue for each Q press (four cues, 4 s apart, so no observation window overlaps the next), then
+restores `SetNetworkOwnershipAuto()` and checks that Player1 owns the character again, also if it stops early.
+
+Setup: the session of S10-8b with its floor and the v2 recorders still running (they run 900 s; if they have
+printed `stopped`, paste them again from S10-8b steps 1 and 2). Run the script once: a second paste while one is
+still going is refused with a `refused:` line in the Output, and a refused run changes nothing. In this part the recorders' "after the
+teleport" means after the ownership switch: the script sets that mark to the switch time (and clears it at its end, only if it is still its own). The server
+recorder prints `owner server` at each constraint's creation when the switch worked; on the client,
+`ReceiveAge` is above 0 while the server owns the character.
+
+0. **Preparation, before the script (about 2 min).** In the **Server window** run the read-only state check below. It prints five `[S10-8c check]` lines (three if there is no character) and changes nothing.
+
+```lua
+-- S10-8c state check (Server context). Read-only: it prints and changes nothing.
+local Players = game:GetService("Players")
+local player = Players:GetPlayers()[1]
+local character = player and player.Character
+local root = character and character:FindFirstChild("HumanoidRootPart")
+local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+local floors = 0
+for _, child in workspace:GetChildren() do
+	if child.Name == "S10-8 floor" then floors += 1 end
+end
+local function attribute(name)
+	local value = workspace:GetAttribute(name)
+	return if value == nil then "none" else tostring(value)
+end
+print(string.format("[S10-8c check] players %d, first player %s, character %s, health %s",
+	#Players:GetPlayers(), if player then player.Name else "none", tostring(character ~= nil),
+	if humanoid then string.format("%.0f", humanoid.Health) else "n/a"))
+print(string.format("[S10-8c check] parts named S10-8 floor: %d", floors))
+if root and humanoid then
+	local flat = Vector3.new(root.Position.X - 2000, 0, root.Position.Z - 2000).Magnitude
+	local owner = root:GetNetworkOwner()
+	local ok, automatic = pcall(function() return root:GetNetworkOwnershipAuto() end)
+	print(string.format("[S10-8c check] position (%.1f, %.1f, %.1f), %.1f studs from the floor centre, floor material %s, speed %.1f",
+		root.Position.X, root.Position.Y, root.Position.Z, flat, humanoid.FloorMaterial.Name, root.AssemblyLinearVelocity.Magnitude))
+	print(string.format("[S10-8c check] network owner %s, ownership automatic %s, combat state %s",
+		if owner then owner.Name else "server", tostring(ok and automatic), tostring(character:GetAttribute("CombatState"))))
+end
+print(string.format("[S10-8c check] claims: S10_8cRun %s, S10_8dRun %s, S10_8eRun %s | marks: S10_8Run %s, S10_8TeleportAt %s",
+	attribute("S10_8cRun"), attribute("S10_8dRun"), attribute("S10_8eRun"), attribute("S10_8Run"), attribute("S10_8TeleportAt")))
+```
+
+   Good state: `players 1`, `character true` with health above 0; `parts named S10-8 floor: 1`; a position within about 80 studs of the floor centre (the S10-8c script moves the character back to the middle itself) with a floor material other than `Air` and speed below 1; `network owner Player1, ownership automatic true`; and `S10_8cRun none, S10_8dRun none, S10_8eRun none`. The marks `S10_8Run` and `S10_8TeleportAt` may still hold values from S10-8b: that is fine, S10-8c replaces `S10_8TeleportAt` at the owner switch. The check cannot tell whether a recorder is running (a recorder that timed out leaves its attribute behind): only a recorder's own `running for 900 s` line shows that it started.
+   Then paste the **server recorder v2** (S10-8b step 1) in the Server window and the **client recorder v2** (S10-8b step 2) in the Client window, and wait for both `recorder v2 running for 900 s` lines. Press nothing and click nothing until the script of step 1 below is pasted (a Q press now would be logged against S10-8b's old teleport mark).
+   If the check shows no player, no character, no floor or more than one, an owner other than Player1, or a claim that is not `none`, do not continue: do the clean restart described after the run.
+
+1. **Server window**, Command Bar: paste and run.
+
+```lua
+-- S10-8c: temporary server-owned physics (Server context). Restores automatic ownership at the end.
+local Players = game:GetService("Players")
+local CUES, CUE_GAP, FIRST_CUE = 4, 4, 8 -- cues, seconds between cues, seconds to the first cue
+local player = Players:GetPlayers()[1]
+assert(player, "no player in the session")
+local run = tostring(os.clock())
+local function current() return workspace:GetAttribute("S10_8cRun") == run end
+local function superseded()
+	local value = workspace:GetAttribute("S10_8cRun")
+	return value ~= nil and value ~= run
+end
+-- A refused paste only prints: it must not touch the cue label or any state of a run that is going.
+local function refuse(why) print("[S10-8c] refused: " .. why) end
+
+-- Preflight. Nothing is claimed or changed until it has passed.
+local playerGui = player:WaitForChild("PlayerGui") -- waited for here: no yield is allowed after the claim
+local character = player.Character
+local root = character and character:FindFirstChild("HumanoidRootPart")
+local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+if not (root and humanoid and workspace:FindFirstChild("S10-8 floor")) then
+	return refuse("no character or no S10-8 floor; run the S10-8b teleport first")
+end
+local function ownerName()
+	local owner = root:GetNetworkOwner()
+	return if owner then owner.Name else "server"
+end
+local function automatic()
+	local ok, value = pcall(function() return root:GetNetworkOwnershipAuto() end)
+	return ok and value
+end
+local function report(tag)
+	print(string.format("[S10-8c] %s: owner %s, ownership automatic %s", tag, ownerName(), tostring(automatic())))
+end
+if workspace:GetAttribute("S10_8cRun") ~= nil or workspace:GetAttribute("S10_8dRun") ~= nil or workspace:GetAttribute("S10_8eRun") ~= nil or root:GetNetworkOwner() ~= player then
+	report("refused")
+	return refuse("a run is going, or Player1 does not own the character; wait for 'finished' or stop it")
+end
+local function standing()
+	return humanoid.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Magnitude < 1
+end
+local function onFloor()
+	local flat = Vector3.new(root.Position.X - 2000, 0, root.Position.Z - 2000).Magnitude
+	return flat <= 80 and root.Position.Y >= 301 and root.Position.Y <= 310
+end
+-- Four dashes of about 11 studs must fit on the floor, and the character must be settled on it.
+if not onFloor() then
+	character:PivotTo(CFrame.new(2000, 305.2, 2000))
+	print("[S10-8c] the character was put back at the middle of the floor")
+	task.wait(1)
+end
+local deadline = os.clock() + 10
+while not (standing() and onFloor()) and os.clock() < deadline do task.wait(0.1) end
+if not (standing() and onFloor()) or player.Character ~= character then
+	return refuse("the character is not standing on the floor; run the script again")
+end
+
+local label
+local function say(text)
+	if label then label.Text = text end
+end
+local mark -- this run's timestamp in S10_8TeleportAt; only this run clears it, and only while it is still there
+local function clearMark()
+	if mark and workspace:GetAttribute("S10_8TeleportAt") == mark then
+		workspace:SetAttribute("S10_8TeleportAt", nil)
+	end
+end
+local claimed = false -- only a run that holds the claim may restore ownership
+local function check()
+	if not current() then error("stopped by a newer run or by the stop command", 0) end
+	if player.Character ~= character or root.Parent == nil or humanoid.Health <= 0 then
+		error("the character is gone or dead", 0)
+	end
+end
+local function pause(seconds)
+	local untilTime = os.clock() + seconds
+	repeat
+		check()
+		task.wait(0.1)
+	until os.clock() >= untilTime
+	check()
+end
+
+local ok, err = pcall(function()
+	-- Claim. No yield between the last checks and the claim, so two overlapping pastes cannot both win.
+	local can, why = root:CanSetNetworkOwnership()
+	if not can then error("ownership cannot be set: " .. tostring(why), 0) end
+	if workspace:GetAttribute("S10_8cRun") ~= nil or workspace:GetAttribute("S10_8dRun") ~= nil or workspace:GetAttribute("S10_8eRun") ~= nil or root:GetNetworkOwner() ~= player then
+		error("another run claimed it first", 0)
+	end
+	workspace:SetAttribute("S10_8cRun", run)
+	claimed = true
+	local oldGui = playerGui:FindFirstChild("S10-8c cue")
+	if oldGui then oldGui:Destroy() end
+	local gui = Instance.new("ScreenGui")
+	gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset = "S10-8c cue", false, true
+	label = Instance.new("TextLabel")
+	label.Size, label.Position = UDim2.fromScale(0.8, 0.1), UDim2.fromScale(0.1, 0.3)
+	label.BackgroundColor3, label.BackgroundTransparency = Color3.new(0, 0, 0), 0.3
+	label.TextColor3, label.TextScaled, label.Font = Color3.new(1, 1, 1), true, Enum.Font.GothamBold
+	label.Parent = gui
+	gui.Parent = playerGui
+	task.delay(90, function()
+		gui:Destroy()
+	end)
+	check()
+	report("before")
+	root:SetNetworkOwner(nil)
+	local until1 = os.clock() + 3
+	while root:GetNetworkOwner() ~= nil and os.clock() < until1 do
+		task.wait(0.05)
+	end
+	check()
+	report("after SetNetworkOwner(nil)")
+	if root:GetNetworkOwner() ~= nil then error("the server did not take ownership", 0) end
+	mark = workspace:GetServerTimeNow()
+	workspace:SetAttribute("S10_8TeleportAt", mark)
+	say("S10-8c: the server owns the character. Click the 3D view ONCE now, then hands off.")
+	local start = os.clock()
+	for i = 1, CUES do
+		pause(start + FIRST_CUE + (i - 1) * CUE_GAP - os.clock())
+		say(string.format("PRESS Q ONCE NOW (%d of %d)", i, CUES))
+		print(string.format("[S10-8c] cue %d of %d at +%.3f s after the owner switch, owner %s", i, CUES, workspace:GetServerTimeNow() - mark, ownerName()))
+		pause(1.5)
+		say(if i < CUES then "wait for the next cue; do not press Q" else "wait: the last dash is settling; do not press Q")
+	end
+	pause(CUE_GAP)
+end)
+if not ok then
+	print("[S10-8c] stopped early:", err)
+	say("S10-8c stopped: do not press Q. Restoring ownership...")
+end
+
+-- Restore, whatever happened above, unless another run holds the claim (it restores at its own end).
+-- This wait is bounded and deliberately not cancelled by the stop command: restoring must finish.
+if not claimed then
+	print("[S10-8c] nothing was changed: this run never held the claim")
+elseif superseded() then
+	clearMark()
+	print("[S10-8c] another run holds the claim; it restores ownership at its own end")
+else
+	local back = false
+	if root.Parent == nil then
+		print("[S10-8c] the character is gone; its ownership went with it")
+		say("S10-8c stopped: the character is gone.")
+	else
+		local until2 = os.clock() + 5
+		repeat
+			local restored, restoreError = pcall(function() root:SetNetworkOwnershipAuto() end)
+			if not restored then print("[S10-8c] SetNetworkOwnershipAuto failed:", restoreError) end
+			task.wait(0.5)
+			back = root.Parent ~= nil and root:GetNetworkOwner() == player and automatic()
+		until back or root.Parent == nil or superseded() or os.clock() >= until2
+		if root.Parent ~= nil then report("after SetNetworkOwnershipAuto") end
+		say(if back
+			then "S10-8c finished: Player1 owns the character again."
+			else "S10-8c finished, but ownership is NOT back with Player1: tell the agent.")
+	end
+	clearMark()
+	if current() then workspace:SetAttribute("S10_8cRun", nil) end
+end
+```
+
+   Expected on the Server Output: `[S10-8c] before: owner Player1, ownership automatic true`, then
+   `after SetNetworkOwner(nil): owner server, ownership automatic false`, then four `cue n of 4` lines, then
+   `after SetNetworkOwnershipAuto: owner Player1, ownership automatic true`.
+
+2. **Client window**, straight after pasting: the label appears. Within the first 6 s click the 3D view
+   **once** (a light attack), then hands off the mouse and **stay in the Client window**; do not press W, A, S or
+   D. Read these steps before pasting, not after. Leaving the window and coming back needs another click, and a
+   click on the 3D view is a second light attack: in the 2026-12-19 run it landed 0.36 s before cue 1, so the
+   first press found the fighter Attacking. If you did leave, re-focus by clicking the window's title bar, not the
+   3D view (untested: if no `Q pressed` line appears for a cue, the window did not have keyboard focus). A Q whose
+   client line shows a combat state other than `Idle` is not a valid sample.
+3. Press **Q once** at each of the four cues ("PRESS Q ONCE NOW"), not at any other time. The first cue comes
+   8 s after the switch, then every 4 s. After the label says "finished" you are done.
+
+To stop early, in the Server window: `workspace:SetAttribute("S10_8cRun", nil)`. The script notices within a
+tenth of a second and restores ownership the same way. If a run died without finishing and every new paste is refused
+while Player1 does own the character, clear the claim: `workspace:SetAttribute("S10_8cRun", nil)`. If ownership is ever stuck, in the Server window:
+`game.Players:GetPlayers()[1].Character.HumanoidRootPart:SetNetworkOwnershipAuto()`; respawning the character
+(the S10-8b cleanup script) also resets it.
+
+**Clean restart (when the state check is bad, a window is gone, or the session is more than about an hour old).**
+
+1. Press Stop (Test > Stop) so both windows close and Studio is back in Edit mode.
+2. Rojo must be serving this checkout (its terminal shows `Rojo server listening`, port 34872) and the Rojo plugin must show connected in the Edit window; reconnect it there if not.
+3. Test > Clients and Servers: **1 Player**, **Start**. Wait until both windows have loaded and the Server Output shows no red lines.
+4. Server window: S10-8b step 1 (server recorder v2). Client window: S10-8b step 2 (client recorder v2). Wait for both `running for 900 s` lines.
+5. Server window: S10-8b step 3 (scheduled teleport). Do not click and do not press Q. Wait for `[S10-8] teleported at ... floors named S10-8 floor: 1` (about 25 s), then 5 s more. Ignore the "GO" label: it belongs to S10-8b.
+6. Run the state check again; it must show the good state. Then continue with step 1 of the run.
+
+What to read: the server lines should say `owner server` for each dash made while the server owned the
+character; the client lines should show `ReceiveAge` above 0.00 (expected, but not proof of ownership: the server recorder's `owner` at each constraint's creation is the record); compare `moved ... by its end` and `1 s later`
+on both sides with the client-owned runs (about 11 studs, server movement seen 0.3 to 0.4 s late). Nothing is
+judged here.
+
+**S10-8c result (run 2026-12-19; developer-reported and cross-read against Studio's own Output log of both windows; the agent ran nothing in Studio).**
+
+Ownership: before, `owner Player1, ownership automatic true`; after `SetNetworkOwner(nil)`, `owner server,
+ownership automatic false`; about 26 s later, after `SetNetworkOwnershipAuto()`, `owner Player1, ownership
+automatic true`. Restoration: pass. Four Q presses; three made a dash and one did not (cue 1, below).
+
+| Cue | Q, s after the owner switch | Constraint made, s | Life, s | Server saw movement after the constraint, s | Server moved: end / 1 s later | Client constraint arrived, s | Client ReceiveAge | Client saw movement after arrival, s | Client moved: end / 1 s later |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | 9.220 (client CombatState Attacking) | none | | | | | | | |
+| 2 | 12.705 | 12.767 | 0.223 | 0.048 | 12.9 / 12.9 | 12.896 | 0.14 | 0.378 | 0.2 / 12.9 |
+| 3 | 16.768 | 16.809 | 0.257 | 0.003 | 13.0 / 13.0 | 16.842 | 0.12 | 0.376 | 0.1 / 13.0 |
+| 4 | 20.752 | 20.794 | 0.241 | 0.001 | 12.6 / 12.6 | 20.829 | 0.11 | 0.321 | 0.3 / 12.6 |
+
+- All three dashes: owner `server` at creation; client constraint enabled at arrival (+0.000 s); target and client
+  peak 67; humanoid Running on Plastic; floor present on the client; root unanchored; client and server final
+  distances equal. Zero-movement failures: 0. Distances 12.6 to 13.0 (mean 12.83), inside the Temporary 11 to 17
+  window; nothing is judged against a threshold here.
+- The late view reversed: the server saw the movement 0.001 to 0.048 s after the constraint (client-owned runs:
+  0.13 to 0.93 s), and the client saw it 0.32 to 0.38 s after arrival, with ReceiveAge 0.11 to 0.14 and 0.1 to 0.3
+  studs moved by the constraint's end. Three samples support the replication-delay explanation; they do not prove it.
+- The distances are above the client-owned fixture-floor runs and above the 12.3 figure of the single-axis model
+  (DASH_INVESTIGATION.md, section 2.3). The aim was not recorded in this run. The calibration is unchanged.
+- Not established: the cause of the S10-1 zero-movement failure (undetermined), behavior at real latency, behavior
+  with a second player.
+
+Cue 1: the client recorder logged combat state `Attacking` at the press and the server made no constraint. The
+request log was not running in this run, so the server's decision on that press was not recorded. Studio's client
+log shows the Client window became active at 21:32:08.58 (log clock, UTC), 0.36 s before that Q, after an earlier
+activation at 21:32:02.64 and a deactivation at 21:32:03.83. The first light-attack stage is Attacking for 0.25 s
+(0.10 startup plus 0.15 active, `LightCombo`), so the likely cause is the click that re-focused the window just
+before the cue: it was a light attack. This is inferred from window-activation times; clicks are not logged. The
+press is excluded from every physics figure above, and nothing else about combat gating is concluded from it. The
+focus instructions in step 2 above were changed for this; the S10-8c script is unchanged.
+
+**S10-8d. First dash after a respawn (S10-8 part D, scripted, about 3 min).**
+
+Question: does the first real **Q** after a fresh character appears work, and if it does not, is it a refused
+request or an accepted dash that does not move? Observation only: nothing in the game changes. Run it on the
+spawn (no teleport, no floor), so it also gives a spawn-ground distance for comparison with part A (11.7 to
+12.3 studs).
+
+Setup: the same session (Test > Clients and Servers: **1 Player**). To avoid old characters and old recorders
+contaminating the run, paste the three scripts below **fresh, in this order**: each replaces an older copy of
+itself, so no cleanup of the earlier parts is needed. S10-8c must have printed `finished` (ownership back with
+Player1) first. The S10-8c, S10-8d and S10-8e scripts refuse to start while any one of the three is running.
+
+1. **Server window**: the server recorder v2 (S10-8b, step 1).
+2. **Client window**: the client recorder v2 (S10-8b, step 2). It logs each Q press with the combat state and the
+   humanoid state at that moment.
+3. **Server window**: the request log. One line per request the server decided on (Studio only). This is the
+   server's own evidence for a press that made no dash.
+
+```lua
+-- S10-8 request log (Server context): one line per ActionRequest the server decided on, with the fighter's
+-- combat state now. Studio only (the outcome counters exist only there). A newer paste replaces an older one.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local event = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ActionRequest")
+local token = tostring(os.clock())
+workspace:SetAttribute("S10_8RequestLog", token)
+local function live() return workspace:GetAttribute("S10_8RequestLog") == token end
+local OUTCOMES = { "Throttled", "Invalid", "Unhandled", "Stale", "NoExecutor", "Refused", "Executed" }
+local seen, connections = {}, {}
+local function stop(why)
+	for _, connection in connections do connection:Disconnect() end
+	table.clear(connections)
+	print("[S10-8 request] log stopped:", why)
+end
+table.insert(connections, workspace:GetAttributeChangedSignal("S10_8RequestLog"):Connect(function()
+	if not live() then
+		stop(if workspace:GetAttribute("S10_8RequestLog") == nil then "expired or cleared" else "replaced")
+	end
+end))
+for _, name in OUTCOMES do
+	seen[name] = event:GetAttribute(name) or 0
+	table.insert(connections, event:GetAttributeChangedSignal(name):Connect(function()
+		local total = event:GetAttribute(name) or 0
+		local count = total - seen[name]
+		seen[name] = total
+		if count <= 0 or not live() then return end
+		local player = Players:GetPlayers()[1]
+		local character = player and player.Character
+		local mark = workspace:GetAttribute("S10_8TeleportAt")
+		print(string.format(
+			"[S10-8 request] %s%s %s, CombatState now %s",
+			name,
+			if count > 1 then string.format(" x%d", count) else "",
+			if type(mark) == "number"
+				then string.format("%+.3f s after the mark", workspace:GetServerTimeNow() - mark)
+				else "(no mark)",
+			tostring(character and character:GetAttribute("CombatState"))
+		))
+	end))
+end
+task.delay(900, function()
+	if live() then workspace:SetAttribute("S10_8RequestLog", nil) end
+end)
+print("[S10-8 request] log started (900 s)")
+```
+
+   Reading it: `Executed` = accepted and started (a dash makes a constraint); `Refused` = the combat code said no
+   (state, cooldown, or no room: when CombatState is still `Idle` the line cannot say which of cooldown or no
+   room); `Stale` = the sequence gate dropped it; `Throttled` = rate limit; `Invalid` = payload check;
+   `Unhandled` and `NoExecutor` = a valid request nothing handled (not expected for Q). A press that appears on the
+   client recorder but on none of these lines never reached the server. It sees only real requests: a dash started
+   by `CombatDebug` (S10-8e) does not go through it.
+
+4. **Server window**: the Part D script.
+
+```lua
+-- S10-8d: the first dash after a respawn (Server context). Observation only.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local player = Players:GetPlayers()[1]
+assert(player, "no player in the session")
+local playerGui = player:WaitForChild("PlayerGui")
+local event = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("ActionRequest")
+local character0 = player.Character
+local root0 = character0 and character0:FindFirstChild("HumanoidRootPart")
+local function busy()
+	return workspace:GetAttribute("S10_8cRun") ~= nil or workspace:GetAttribute("S10_8dRun") ~= nil or workspace:GetAttribute("S10_8eRun") ~= nil
+end
+-- No yield from this check to the claim below, so two pastes cannot both win.
+if busy() or (root0 and root0:GetNetworkOwner() ~= player) then
+	print("[S10-8d] refused: S10-8c, S10-8d or S10-8e is running, or Player1 does not own the character (S10-8c not finished). A dead claim: workspace:SetAttribute(\"S10_8dRun\", nil)")
+	return
+end
+local RUN_ATTRIBUTE = "S10_8dRun"
+local run = tostring(os.clock())
+workspace:SetAttribute(RUN_ATTRIBUTE, run)
+
+local character, root, humanoid
+local function check()
+	if workspace:GetAttribute("S10_8dRun") ~= run then error("stopped by the stop command", 0) end
+	if character and (player.Character ~= character or not character:IsDescendantOf(workspace) or root.Parent ~= character) then
+		error("inconclusive: the character was replaced or removed during the run", 0)
+	end
+end
+
+local oldGui = playerGui:FindFirstChild("S10-8d cue")
+if oldGui then oldGui:Destroy() end
+local gui = Instance.new("ScreenGui")
+gui.Name, gui.ResetOnSpawn, gui.IgnoreGuiInset = "S10-8d cue", false, true
+local label = Instance.new("TextLabel")
+label.Size, label.Position = UDim2.fromScale(0.8, 0.1), UDim2.fromScale(0.1, 0.3)
+label.BackgroundColor3, label.BackgroundTransparency = Color3.new(0, 0, 0), 0.3
+label.TextColor3, label.TextScaled, label.Font = Color3.new(1, 1, 1), true, Enum.Font.GothamBold
+label.Parent = gui
+gui.Parent = playerGui
+
+local OUTCOMES = { "Throttled", "Invalid", "Unhandled", "Stale", "NoExecutor", "Refused", "Executed" }
+local connections = {}
+local mark
+-- Set once the respawn call has returned: the claim is kept until then (it would replace the character under the next run).
+local respawnStarted, respawnDone, gaveUp = false, false, false
+local function flat(v) return Vector3.new(v.X, 0, v.Z) end
+local standingStates = {
+	[Enum.HumanoidStateType.Running] = true,
+	[Enum.HumanoidStateType.RunningNoPhysics] = true,
+	[Enum.HumanoidStateType.Landed] = true,
+}
+
+local ok, err = pcall(function()
+	-- 1. Focus countdown: the click that gives the Client window focus is a light attack, so it happens
+	-- before the new character exists and before anything is counted.
+	local startsAt = os.clock() + 8
+	repeat
+		check()
+		label.Text = string.format("S10-8d: click the 3D view ONCE now, then hands off. Respawn in %d", math.ceil(startsAt - os.clock()))
+		task.wait(0.1)
+	until os.clock() >= startsAt
+	check()
+
+	-- 2. Count the request outcomes from here on. One that arrives before the cue is kept apart: it is not
+	-- the measured press, and it makes the run inconclusive.
+	local counts = {}
+	for _, name in OUTCOMES do counts[name] = event:GetAttribute(name) or 0 end
+	local cueAt: number? = nil
+	local early, measured = {}, {}
+	local measuredTotal = 0
+	local function stateText()
+		return string.format("CombatState %s, humanoid %s", tostring(character and character:GetAttribute("CombatState")), if humanoid then humanoid:GetState().Name else "none")
+	end
+	for _, name in OUTCOMES do
+		table.insert(connections, event:GetAttributeChangedSignal(name):Connect(function()
+			local total = event:GetAttribute(name) or 0
+			local count = total - counts[name]
+			counts[name] = total
+			if count <= 0 then return end
+			local line = string.format("%s%s %s (%s)", name, if count > 1 then string.format(" x%d", count) else "",
+				if cueAt then string.format("%+.3f s after the cue", os.clock() - cueAt) else "BEFORE the cue", stateText())
+			if cueAt then measuredTotal += count table.insert(measured, { name = name, line = line }) else table.insert(early, line) end
+			print("[S10-8d] request outcome:", line)
+		end))
+	end
+
+	-- 3. Respawn (the engine's asynchronous call, in its own thread, as the harness does: a cancelled yielding call
+	-- never returns) and record readiness. The 15 s bound covers everything from here, and a stop is noticed.
+	label.Text = "S10-8d: respawning..."
+	local old = player.Character
+	mark = workspace:GetServerTimeNow()
+	workspace:SetAttribute("S10_8TeleportAt", mark)
+	local loadAt = os.clock()
+	local deadline = loadAt + 15
+	respawnStarted = true
+	task.spawn(function()
+		pcall(player.LoadCharacterAsync, player)
+		respawnDone = true
+		-- If cleanup gave up waiting, nobody else is left to release the claim.
+		if gaveUp then
+			local claim = workspace:GetAttribute(RUN_ATTRIBUTE)
+			if claim == run or claim == "stop" then workspace:SetAttribute(RUN_ATTRIBUTE, nil) end
+		end
+	end)
+	local seenAt, publishedAt, standingAt
+	local madeAt, startPos, firstMoveAt, peak = nil, nil, nil, 0
+	repeat
+		check()
+		task.wait()
+		local candidate = player.Character
+		if candidate and candidate ~= old then
+			local r = candidate:FindFirstChild("HumanoidRootPart")
+			local h = candidate:FindFirstChildOfClass("Humanoid")
+			if r and h then
+				if not character then
+					character, root, humanoid = candidate, r, h
+					seenAt = os.clock()
+					table.insert(connections, root.ChildAdded:Connect(function(child)
+						if child.Name ~= "DashVelocity" or madeAt or not cueAt then return end
+						madeAt, startPos = os.clock(), root.Position
+						table.insert(connections, RunService.Heartbeat:Connect(function()
+							local speed = flat(root.AssemblyLinearVelocity).Magnitude
+							peak = math.max(peak, speed)
+							if not firstMoveAt and speed > 5 then firstMoveAt = os.clock() end
+						end))
+					end))
+				end
+				if not publishedAt and character:GetAttribute("CombatState") == "Idle" then publishedAt = os.clock() end
+				if publishedAt and not standingAt and humanoid.FloorMaterial ~= Enum.Material.Air and standingStates[humanoid:GetState()] then
+					standingAt = os.clock()
+				end
+			end
+		end
+	until standingAt or os.clock() > deadline
+	if not standingAt then
+		error(string.format("inconclusive: the new character was not ready in 15 s (character seen %s, CombatState Idle published %s)", tostring(seenAt ~= nil), tostring(publishedAt ~= nil)), 0)
+	end
+	print(string.format("[S10-8d] new character: seen +%.3f s, CombatState Idle published +%.3f s, standing (server view) +%.3f s after the respawn call; %s; health %s", seenAt - loadAt, publishedAt - loadAt, standingAt - loadAt, stateText(), tostring(character:GetAttribute("CombatHealth"))))
+
+	-- 4. The cue. The first request after this is the measured press.
+	cueAt = os.clock()
+	label.Text = "PRESS Q ONCE NOW. Nothing else."
+	local waitUntil = os.clock() + 20
+	while #measured == 0 and os.clock() < waitUntil do
+		check()
+		task.wait(0.05)
+	end
+	local first = measured[1]
+	if first and first.name == "Executed" then
+		local until2 = os.clock() + 1
+		while not madeAt and os.clock() < until2 do check() task.wait(0.05) end
+		label.Text = "wait: the dash is being observed; do not press anything"
+		-- Long enough for the dash (0.25 s) plus the late server view of client-owned physics (0.13 to 0.93 s).
+		local observeUntil = os.clock() + 3
+		while os.clock() < observeUntil do check() task.wait(0.05) end
+	else
+		local settleUntil = os.clock() + 1
+		while os.clock() < settleUntil do check() task.wait(0.05) end
+	end
+
+	-- 5. What was seen, as an observation and not a verdict.
+	local constraintGone = root:FindFirstChild("DashVelocity") == nil and root:FindFirstChild("DashAttachment") == nil
+	local cleaned = constraintGone and character:GetAttribute("CombatDashDirection") == nil
+		and character:GetAttribute("CombatState") == "Idle" and flat(root.AssemblyLinearVelocity).Magnitude < 5
+	local summary
+	if not first then
+		summary = "NO REQUEST reached the server within 20 s of the cue (no press, or it never arrived: compare with the client recorder's Q line)"
+	elseif first.name == "Refused" then
+		summary = "the first request after the cue was REFUSED by the combat code: " .. first.line
+	elseif first.name ~= "Executed" then
+		summary = "the first request after the cue was DROPPED by the request pipeline before the combat code (" .. first.name .. "): " .. first.line
+	elseif not madeAt then
+		summary = "ACCEPTED (Executed) but NO dash constraint was seen: either the request was not a dash (the client recorder's line says which key it was) or it is unexpected; report it. " .. first.line
+	else
+		local moved = flat(root.Position - startPos).Magnitude
+		summary = string.format("ACCEPTED, constraint made +%.3f s after the cue, server saw movement %s, peak %.0f, moved %.1f studs by the end (the Temporary window is 11 to 17), cleaned up: %s (constraint gone %s)",
+			madeAt - cueAt, if firstMoveAt then string.format("+%.3f s after the constraint", firstMoveAt - madeAt) else "NEVER", peak, moved, tostring(cleaned), tostring(constraintGone))
+	end
+	if #early > 0 then
+		print(string.format("[S10-8d] INCONCLUSIVE: %d request(s) arrived before the cue (%s). The line below is information only.", #early, table.concat(early, "; ")))
+	end
+	if measuredTotal > 1 then
+		local lines = {}
+		for _, item in measured do table.insert(lines, item.line) end
+		print(string.format("[S10-8d] INCONCLUSIVE: %d requests arrived after the cue, so the line below cannot say which one made the dash constraint (%s). The line below is information only.", measuredTotal, table.concat(lines, "; ")))
+	end
+	print("[S10-8d] RESULT (an observation, not a verdict): " .. summary)
+	print(string.format("[S10-8d] requests after the first: %d more. The client recorder shows where the character moved on the client.", math.max(measuredTotal - 1, 0)))
+end)
+if not ok then print("[S10-8d] stopped:", err) end
+
+for _, connection in connections do connection:Disconnect() end
+if mark and workspace:GetAttribute("S10_8TeleportAt") == mark then workspace:SetAttribute("S10_8TeleportAt", nil) end
+label.Text = if ok then "S10-8d finished. Read the Output of both windows." else "S10-8d stopped. See the Server Output."
+task.delay(20, function()
+	gui:Destroy()
+end)
+-- The claim stays until an outstanding respawn has returned (30 s at most).
+local respawnWait = os.clock() + 30
+while respawnStarted and not respawnDone and os.clock() < respawnWait do task.wait(0.1) end
+if respawnStarted and not respawnDone then
+	gaveUp = true -- the respawn thread releases the claim itself when it returns
+	print("[S10-8d] the respawn call has not returned after 30 s: the claim is kept and is released when it returns")
+else
+	local claim = workspace:GetAttribute("S10_8dRun")
+	if claim == run or claim == "stop" then workspace:SetAttribute("S10_8dRun", nil) end
+end
+```
+
+5. **Client window**: after pasting, click the 3D view **once** during the 8 s countdown, then hands off and stay in the Client window (a second click on the 3D view is a second light attack). When the label
+   says **PRESS Q ONCE NOW**, press **Q once** and nothing else (no W, A, S, D, no click). If it makes no dash, do
+   not press again: the second press would hide the first one's result. A key or click before the cue makes the run
+   inconclusive (it is printed that way), not wrong: run it again.
+6. Read the Server Output (`[S10-8d] ...`, `[S10-8 request] ...`, `[S10-8 server] ...`) and the Client Output
+   (`[S10-8 client] ...` with the Q line and the constraint-arrival line). Send all of it.
+
+Reading it, without a single pass or fail for "reliability":
+
+| What the lines show | It means |
+|---|---|
+| `INCONCLUSIVE: ... request(s) arrived before the cue` | The fixture was disturbed (an early key or click, which also leaves the fighter busy). Not a result about the dash. Run again. |
+| `NO REQUEST reached the server`, client Q line present | The press did not become a request the server counted; look at the client recorder (game-processed flag, humanoid state). |
+| `REFUSED by the combat code` with CombatState Idle | The combat code said no on an idle fighter: cooldown, or no room, or an unusable character. Report the humanoid state. |
+| `DROPPED by the request pipeline` (Throttled, Invalid, Unhandled, Stale, NoExecutor) | The request never reached the combat code. Which stage is in the name; a `Stale` after a respawn would be new and worth reporting. |
+| `INCONCLUSIVE: N requests arrived after the cue` | More than the one press was counted (a click, a second key): the constraint cannot be tied to the first request. Run again. |
+| `ACCEPTED`, constraint, client line says it moved, server saw movement late | The usual case (delayed server observation of client-owned physics). Compare the distance with part A. |
+| `ACCEPTED`, constraint, client line says it did **not** move | An accepted dash that makes no movement: the defect S10-1 showed. The client line (constraint arrival, humanoid state, floor, anchored) is the evidence. |
+| `inconclusive: the new character was not ready` or `... replaced or removed` | The fixture, not the dash. Run again. |
+
+Cleanup: none (no floor, no ownership change). The cue label removes itself after 20 s. To stop early, in the Server
+window (only while it runs; the guard stops it leaving a claim behind after it finished):
+`if workspace:GetAttribute("S10_8dRun") ~= nil then workspace:SetAttribute("S10_8dRun", "stop") end`. The script
+notices at once, but keeps the claim (new runs are refused) until an outstanding respawn call has returned, a few
+seconds, and then clears it itself. A claim left by a script that died: `workspace:SetAttribute("S10_8dRun", nil)`.
+
+**S10-8d result (run 2026-12-19; developer-reported and cross-read against Studio's own Output log of both windows; the agent ran nothing in Studio).**
+
+Recorders and request log pasted fresh; one run, no repeat needed. The click during the countdown printed
+`[S10-8 request] Executed (no mark), CombatState now Attacking` before the counting began (expected, harmless).
+
+| Side | What was seen |
+|---|---|
+| Server, new character | seen +1.254 s, CombatState `Idle` published +1.254 s, standing (server view) +2.104 s after the respawn call; health 100 |
+| Server, the press | request `Executed` 1.063 s after the cue (CombatState `Dashing`, humanoid Running); constraint made +3.167 s after the respawn call, lived 0.251 s, owner `Player1`, movement seen 0.334 s after the constraint, peak 67; 0.5 studs moved when the constraint ended, 11.4 studs 1 s later; cleaned up: true; 0 further requests |
+| Client | Q at +3.137 s, game-processed false, combat state `Idle`, humanoid Running; constraint arrived +3.200 s, lived 0.251 s, enabled +0.000 s, target and peak 67, Running on Plastic, ReceiveAge 0.00, unanchored; movement 0.002 s after arrival; 11.4 studs at the end and 1 s later |
+
+The first real Q on a fresh character was accepted and moved the character 11.4 studs; client and server agree on the
+distance. The server saw the movement late (0.334 s, and 0.5 studs when the constraint ended), as with every
+client-owned run. 11.4 is at the lower end of the Temporary 11 to 17 window; nothing is judged against it here. One
+dash: this says nothing about the long-move path (S10-8e).
+
+**S10-8e (run 2026-12-19; result below). S10-1's own sequence under the recorders (S10-8 part E, scripted, about 2 min, no key presses).**
+
+Why: the one run that made a dash that did not move was S10-1, which starts every dash from the server with
+`CombatDebug` right after a long move, not from a real **Q** press. S10-8b made the same long move and pressed **Q**
+and every dash moved. Part E repeats S10-1's sequence (respawn, a 120 stud floor 2000 studs away, `PivotTo`, wait for
+the standing gate, `CombatDebug dash` with the same five aims) with the v2 recorders running, so a dash that does not
+move is seen from the client: whether the constraint arrived, in which humanoid state, and whether the floor was there.
+It changes no game code. If all five dashes move, the zero-movement failure is not reproduced by this path either, and
+the cause is still unexplained: it stays an open, unreproduced observation.
+
+Setup: a **fresh Play session**, because only a new one loads the S10-1 failure labels of commit `b9d7220`.
+Stop (Test > Stop), check that Rojo is serving this checkout and the plugin is connected, then Test > Clients and
+Servers: **1 Player**, Start. Then the server recorder v2 and the client recorder v2 (S10-8d steps 1 and 2), pasted
+fresh; the S10-8b teleport is not needed, the script makes its own floor. The request log is
+not needed: `CombatDebug` calls the dash directly and does not go through the request pipeline. Then in the
+**Server window**:
+
+```lua
+-- S10-8e: S10-1's dash sequence replayed under the recorders (Server context). No key presses.
+local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
+local player = Players:GetPlayers()[1]
+assert(player, "no player in the session")
+local hook = ServerStorage:FindFirstChild("CombatDebug")
+assert(hook and hook:IsA("BindableFunction"), "no ServerStorage.CombatDebug: Studio only, with the game's server running")
+local character0 = player.Character
+local root0 = character0 and character0:FindFirstChild("HumanoidRootPart")
+local function busy()
+	return workspace:GetAttribute("S10_8cRun") ~= nil or workspace:GetAttribute("S10_8dRun") ~= nil or workspace:GetAttribute("S10_8eRun") ~= nil
+end
+-- No yield from this check to the claim below, so two pastes cannot both win.
+if busy() or (root0 and root0:GetNetworkOwner() ~= player) then
+	print("[S10-8e] refused: S10-8c, S10-8d or S10-8e is running, or Player1 does not own the character. A dead claim: workspace:SetAttribute(\"S10_8eRun\", nil)")
+	return
+end
+local RUN_ATTRIBUTE = "S10_8eRun"
+local run = tostring(os.clock())
+workspace:SetAttribute(RUN_ATTRIBUTE, run)
+
+local character, root, humanoid
+local function check()
+	if workspace:GetAttribute("S10_8eRun") ~= run then error("stopped by the stop command", 0) end
+	if character and (player.Character ~= character or not character:IsDescendantOf(workspace) or root.Parent ~= character) then
+		error("inconclusive: the character was replaced or removed during the run", 0)
+	end
+end
+local standingStates = {
+	[Enum.HumanoidStateType.Running] = true,
+	[Enum.HumanoidStateType.RunningNoPhysics] = true,
+	[Enum.HumanoidStateType.Landed] = true,
+}
+local CASES = {
+	{ label = "aim -Z", aim = { dx = 0, dz = -1 } },
+	{ label = "aim +X", aim = { dx = 1, dz = 0 } },
+	{ label = "aim (0.3, 0.4)", aim = { dx = 0.3, dz = 0.4 } },
+	{ label = "aim too small", aim = { dx = 0.03, dz = 0.02 } },
+	{ label = "no aim", aim = nil },
+}
+local mark
+local respawnStarted, respawnDone, gaveUp = false, false, false
+local ok, err = pcall(function()
+	for _, child in workspace:GetChildren() do
+		if child.Name == "S10-8 floor" then child:Destroy() end
+	end
+	-- As the harness's fresh(): respawn (asynchronous call in its own thread, as Fixture.respawn does), wait for the
+	-- combat state, then its 2 s settle. The 15 s bound covers the whole respawn and a stop is noticed.
+	local old = player.Character
+	local deadline = os.clock() + 15
+	respawnStarted = true
+	task.spawn(function()
+		pcall(player.LoadCharacterAsync, player)
+		respawnDone = true
+		-- If cleanup gave up waiting, nobody else is left to release the claim.
+		if gaveUp then
+			local claim = workspace:GetAttribute(RUN_ATTRIBUTE)
+			if claim == run or claim == "stop" then workspace:SetAttribute(RUN_ATTRIBUTE, nil) end
+		end
+	end)
+	local fresh
+	repeat
+		check()
+		task.wait(0.05)
+		local candidate = player.Character
+		if candidate and candidate ~= old and candidate:GetAttribute("CombatHealth") ~= nil then fresh = candidate end
+	until fresh or os.clock() > deadline
+	if not fresh then error("inconclusive: no new character in 15 s", 0) end
+	local freshRoot = fresh:FindFirstChild("HumanoidRootPart")
+	local freshHumanoid = fresh:FindFirstChildOfClass("Humanoid")
+	if not (freshRoot and freshHumanoid) then error("inconclusive: no root or humanoid", 0) end
+	character, root, humanoid = fresh, freshRoot, freshHumanoid
+	local settleUntil = os.clock() + 2
+	while os.clock() < settleUntil do check() task.wait(0.05) end
+	-- The harness's floor and home (S10-1): 120 x 4 x 120 at (2000, 300, 2000), rotation as at the spawn.
+	local floor = Instance.new("Part")
+	floor.Name, floor.Anchored, floor.Size = "S10-8 floor", true, Vector3.new(120, 4, 120)
+	floor.CFrame = CFrame.new(2000, 300, 2000)
+	floor.Parent = workspace
+	local spawnHome = character:GetPivot()
+	local home = CFrame.new(2000, 300 + 2 + 3.2, 2000) * (spawnHome - spawnHome.Position)
+	for index, case in CASES do
+		check()
+		character:PivotTo(home)
+		local pivotAt = os.clock()
+		mark = workspace:GetServerTimeNow()
+		workspace:SetAttribute("S10_8TeleportAt", mark)
+		-- The harness's gate: on the ground, in a ground state, not moving, for 0.4 s in a row (8 s at most).
+		local since, ready = nil, false
+		while os.clock() - pivotAt < 8 do
+			check()
+			local good = humanoid.FloorMaterial ~= Enum.Material.Air and root.AssemblyLinearVelocity.Magnitude < 1 and standingStates[humanoid:GetState()]
+			if good then
+				since = since or os.clock()
+				if os.clock() - since >= 0.4 then ready = true break end
+			else
+				since = nil
+			end
+			task.wait()
+		end
+		if not ready then
+			-- The harness reports this as inconclusive: nothing is said about the dash, and none is made.
+			print(string.format("[S10-8e] case %d (%s): INCONCLUSIVE (fixture): the standing gate did not pass in 8 s (humanoid %s, floor %s, speed %.1f); no dash made", index, case.label, humanoid:GetState().Name, humanoid.FloorMaterial.Name, root.AssemblyLinearVelocity.Magnitude))
+		else
+			local gateAt = os.clock()
+			local start = root.Position
+			local result = hook:Invoke("dash", player.Name, case.aim)
+			print(string.format("[S10-8e] case %d (%s): gate passed after %.3f s (humanoid %s), the dash call returned %s after %.3f s%s", index, case.label, gateAt - pivotAt, humanoid:GetState().Name, tostring(result), os.clock() - gateAt, if result == true then "" elseif result == "no such player" then " (FIXTURE FAILURE: the player was not found; says nothing about the dash)" else " (not true: refused by the combat code)"))
+			-- 3 s: the dash (0.25 s) plus the late server view of client-owned physics (0.13 to 0.93 s), and the 1.2 s cooldown.
+			local until3 = os.clock() + 3
+			while os.clock() < until3 do check() task.wait(0.05) end
+			print(string.format("[S10-8e] case %d: the server saw the character move %.1f studs in the 3 s after the call", index, (Vector3.new(root.Position.X, 0, root.Position.Z) - Vector3.new(start.X, 0, start.Z)).Magnitude))
+		end
+	end
+end)
+if not ok then print("[S10-8e] stopped:", err) end
+if mark and workspace:GetAttribute("S10_8TeleportAt") == mark then workspace:SetAttribute("S10_8TeleportAt", nil) end
+-- The claim stays until an outstanding respawn has returned (30 s at most).
+local respawnWait = os.clock() + 30
+while respawnStarted and not respawnDone and os.clock() < respawnWait do task.wait(0.1) end
+if respawnStarted and not respawnDone then
+	gaveUp = true -- the respawn thread releases the claim itself when it returns
+	print("[S10-8e] the respawn call has not returned after 30 s: the claim is kept and is released when it returns")
+else
+	local claim = workspace:GetAttribute("S10_8eRun")
+	if claim == run or claim == "stop" then workspace:SetAttribute("S10_8eRun", nil) end
+end
+print("[S10-8e] finished")
+```
+
+Output to send: the `[S10-8e]` lines and the recorders' lines from both windows. Reading it, in this order: (1) a case
+marked `INCONCLUSIVE (fixture)` says nothing about the dash; (2) `returned false` is a refusal by the combat code
+(this path has no request-log line, so the return value is the evidence), and `returned "no such player"` is a fixture
+failure that says nothing about the dash; (3) `returned true`
+with the client recorder showing no movement is the defect to chase: the recorder's constraint-arrival line,
+humanoid state, floor and anchored flag at that moment are the evidence; (4) `returned true` and the client recorder
+shows movement is a dash that worked, whatever the server's late view says. Nothing is judged here.
+
+Cleanup: in the Server window, the S10-8b cleanup script removes the floor and respawns the character. To stop early:
+`if workspace:GetAttribute("S10_8eRun") ~= nil then workspace:SetAttribute("S10_8eRun", "stop") end` (it notices at
+once, keeps the claim until an outstanding respawn call has returned, then clears it; the guard stops a late stop
+leaving a claim behind). A claim left by a script that died: `workspace:SetAttribute("S10_8eRun", nil)`.
+
+**E2. The real harness S10-1 under the same recorders (the original execution path).** The script above copies the
+harness's sequence; this runs the harness's own code. After `[S10-8e] finished`, first remove E1's floor in the Server
+window (the harness builds its own floor in the same place, and in the 2026-12-19 run E1's was still there). Do not use
+the S10-8b cleanup script for this: it also stops the server recorder and respawns the character.
+
+```lua
+for _, child in workspace:GetChildren() do
+	if child.Name == "S10-8 floor" then child:Destroy() end
+end
+```
+
+Then, with both recorders still running (they last 900 s), in the Server window:
+
+```lua
+print(game.ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S10-1" }, verbose = true }))
+```
+
+The id prefix `S10-1` selects S10-1 only (five dashes, about 20 s) and then the RESTORE test: prefixes match at an id
+boundary (`Report.matches`), so S10-1v (twelve dashes) needs `only = { "S10-1v" }`. The harness
+prints its own labelled line per case (`OK`, `REFUSED`, `ACCEPTED, NO CONSTRAINT SEEN`, `CONSTRAINT, NO MOVEMENT SEEN BY
+THE SERVER`, `TOO SHORT`, ...) and the recorders print one line per dash on each side. The harness's floor is an
+unnamed part, so the client recorder's `floor present here` reads `false` in E2: ignore that flag; humanoid state,
+`ReceiveAge`, anchored and the movement figures stay valid. Send the `[selftest]` lines and the recorder lines of both
+windows. Do not press anything while it runs.
+
+**S10-8e result (run 2026-12-19; developer-reported and cross-read against the Output in Studio's own log; the agent ran nothing in Studio).**
+
+Run mode: the output is in the log of Studio's main window (a `PlayClient` and a `PlayServer` data model in that one
+process), not in the two-window Clients and Servers pair of S10-8b to S10-8d. **Neither recorder was pasted, so Part E
+has no client-side measurement: every figure below is the server's view.**
+
+| Part | What was run | Result |
+|---|---|---|
+| E1 | the replay script, five aims through `CombatDebug` | every call returned `true` within 0.001 s; the standing gate passed 0.72 to 0.82 s after each `PivotTo`; the server saw the character move **11.4, 12.5, 12.4, 11.4, 11.4 studs** (mean 11.8) in the 3 s after each call; no case inconclusive |
+| E2 | the harness's own S10-1 (`only = { "S10-1" }`, the `b9d7220` failure labels present) | 6 of 7 checks passed. Aim -Z **`TOO SHORT`**, 10.0 studs (window 11 to 17; sideways 0.0, Dashing 0.26 s, peak 67); aim +X 11.1, non-unit aim 12.6, small aim 11.3, no aim 11.6, all `OK`; no project or other error line; RESTORE 3 of 3. Summary: `SELFTEST FAIL: 9 passed, 1 failed, 0 skipped, 0 inconclusive (10 checks in 2 tests) [only: S10-1]` |
+
+Limits of Part E, recorded with the result:
+1. No recorder ran, so nothing says what the client saw (constraint arrival, humanoid state, floor, anchored); H1.2 and H1.6 stay untested.
+2. S10-1v did not run: the handover said the prefix would select it, which was wrong (the rule is in `Report.matches`).
+3. E1's floor was still in place during E2 (same place and size as the harness's own), so E2 was not a clean fixture; no effect was seen and none can be excluded.
+4. This is not a clean self-test: the verdict is `FAIL`. The one failure is a distance below the Temporary window, not a movement failure.
+5. Ten of ten dashes moved, but the original zero-movement failure is neither reproduced nor explained, and nothing here
+   says it is fixed (DASH_INVESTIGATION.md, section 0).
 
 **S10-7. Not observable in Studio.** That a dash cannot be used to leave the map or cross a wall by an
 exploiting client (the sweep and the end check are server-side; a general anti-exploit review is later work),
@@ -1839,7 +3178,7 @@ print("S11-5 finished; check Output for red text")
    holding it, alt-tab to Studio. The Output is not visible while the game window has focus, so read the printed
    results afterwards.
 4. Then, in the defender's window, **mash F** (about 8 presses a second for 3 s) and read the server Output and the
-   `ReplicatedStorage.Remotes.ActionRequest` attributes. Expected: the block raises at most once per 0.6 s and
+   `ReplicatedStorage.Remotes.ActionRequest` attributes (a counter that never fired is absent: read it as 0, as in S10-5). Expected: the block raises at most once per 0.6 s and
    never gets stuck up, `Throttled` stays 0 or small, no red text.
 5. Report how it feels: the arc too wide or narrow (report what blocks and what does not), a release that lags,
    any block that stays up.

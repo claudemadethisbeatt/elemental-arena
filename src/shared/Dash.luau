@@ -110,7 +110,7 @@ function Dash.check(config: Config)
 	local _, reach = Dash.sweep(config)
 	assert(reach <= MAX_REACH_STUDS, "the sweep is longer than Blockcast takes")
 	-- What the numbers above add up to must still be numbers: a tiny duration makes an infinite speed.
-	local speed = config.distanceStuds / (config.durationSeconds - config.exitSeconds / 2)
+	local speed = Dash.maxSpeed(config)
 	assert(
 		isFinite(speed) and speed / config.forceRampSeconds <= MAX_FORCE_PER_MASS,
 		"the dash's speed or force is not a usable number"
@@ -139,6 +139,21 @@ function Dash.direction(aimX: number?, aimZ: number?, facing: Vec): (number?, nu
 		end
 	end
 	return unit(facing.x, facing.z, MIN_FACING)
+end
+
+-- The speed of a dash that goes the full distance: the fastest any dash is planned. The server bounds its
+-- driving force by this for every dash (Server/Movement), not by the dash's own, lower speed: a dash that
+-- stops short of a wall has a low target speed, and a force bounded by that speed is weaker than the
+-- character's own ground friction, so the dash barely moves (measured in Studio: a dash planned for 3.3
+-- studs moved 0.5).
+function Dash.maxSpeed(config: Config): number
+	return config.distanceStuds / (config.durationSeconds - config.exitSeconds / 2)
+end
+
+-- The most force the dash's constraint may use on the horizontal axes for a character of this mass: enough
+-- to reach maxSpeed within forceRampSeconds, whatever this dash's own speed (see maxSpeed).
+function Dash.maxForce(config: Config, mass: number): number
+	return mass * Dash.maxSpeed(config) / config.forceRampSeconds
 end
 
 -- How far a dash goes and how fast, given how far the way ahead is clear (math.huge if nothing is

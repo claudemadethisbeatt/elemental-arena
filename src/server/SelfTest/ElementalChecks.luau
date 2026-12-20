@@ -53,6 +53,11 @@ local tests: { Fixture.Test } = {
 
 			step("slot 3 does not exist", ctx.invoke("ability", name, { slot = 3 }), false)
 			step("no slot", ctx.invoke("ability", name, {}), false)
+			-- Before any cast, so only the stun can be the reason.
+			ctx.invoke("stun", name, 0.5)
+			task.wait(0.05)
+			step("a cast while stunned", ctx.invoke("ability", name, { slot = 1 }), false)
+			task.wait(0.7)
 			step("Ember Burst starts", ctx.invoke("ability", name, { slot = 1 }), true)
 			task.wait(0.1)
 			step("state during the cast", stateOf(character), "Casting")
@@ -72,10 +77,6 @@ local tests: { Fixture.Test } = {
 			step("Tidal Pulse still on cooldown", ctx.invoke("ability", name, { slot = 2 }), false)
 			step("Ember Burst ready again", ctx.invoke("ability", name, { slot = 1 }), true)
 			task.wait(0.8)
-			ctx.invoke("stun", name, 0.5)
-			task.wait(0.05)
-			step("a cast while stunned", ctx.invoke("ability", name, { slot = 2 }), false)
-			task.wait(0.7)
 			ctx.invoke("damage", name, 500)
 			task.wait(0.2)
 			step("a cast when dead", ctx.invoke("ability", name, { slot = 2 }), false)
@@ -104,11 +105,12 @@ local tests: { Fixture.Test } = {
 
 			ca, cb = ctx.duel()
 			accepted = ctx.invoke("ability", a.Name, { slot = 2 })
-			task.wait(0.6)
+			-- Lands 0.6 s after the request (cast 0.35 s, then the first slice 0.25 s later); stunned until 0.85 s.
+			task.wait(0.72)
 			local stunned = stateOf(cb)
 			task.wait(1)
 			detail = string.format(
-				"Tidal Pulse accepted %s; target health %s (expected 90), state 0.6 s after the cast began %s (expected Stunned)",
+				"Tidal Pulse accepted %s; target health %s (expected 90), state 0.72 s after the cast began %s (expected Stunned)",
 				tostring(accepted),
 				tostring(healthOf(cb)),
 				tostring(stunned)

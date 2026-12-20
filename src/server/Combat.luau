@@ -352,19 +352,26 @@ local function sync(now: number)
 			resolveHit(attacker, event)
 		end
 	end)
-	-- Casts that leave, effects that arrive and Burning ticks that are due, lowest id first.
-	local due: { Entry } = {}
-	for _, entry in entries do
-		local at = Elemental.nextEventAt(entry.elemental)
-		if at ~= nil and at <= now then
-			table.insert(due, entry)
+	-- Casts that leave, effects that arrive and Burning ticks that are due, in time order across all fighters (a
+	-- late frame must not let a later stun cancel a cast that had already left), equal moments lowest id first.
+	-- Each pass brings one fighter up to its own soonest moment, so that moment is consumed.
+	while true do
+		local next: Entry? = nil
+		local nextAt = math.huge
+		for _, entry in entries do
+			local at = Elemental.nextEventAt(entry.elemental)
+			if
+				at ~= nil
+				and at <= now
+				and (at < nextAt or (at == nextAt and next ~= nil and entry.slot.id < next.slot.id))
+			then
+				next, nextAt = entry, at
+			end
 		end
-	end
-	table.sort(due, function(a, b)
-		return a.slot.id < b.slot.id
-	end)
-	for _, entry in due do
-		Elemental.advance(entry.elemental, entry.slot.id, world, now)
+		if next == nil then
+			return
+		end
+		Elemental.advance(next.elemental, next.slot.id, world, nextAt)
 	end
 end
 
@@ -488,6 +495,7 @@ function Combat.stun(player: Player, seconds: number): boolean
 	local stunned = Fighter.stun(entry.slot.fighter, seconds, now)
 	if stunned then
 		LightCombo.interrupt(entry.slot.combo)
+		Elemental.cancelCast(entry.elemental)
 		Movement.stop(entry.character, true)
 	end
 	settle()

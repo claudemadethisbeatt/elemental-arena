@@ -233,6 +233,10 @@ function tickBurning(state: State, id: number, world: World, now: number)
 			state.burnNextAt = nil -- the victim is gone
 			return
 		end
+		if not result.survives then
+			state.burnNextAt = nil -- a lethal tick: nothing burns after death
+			return
+		end
 		state.burnNextAt = at + tickSeconds
 	end
 end

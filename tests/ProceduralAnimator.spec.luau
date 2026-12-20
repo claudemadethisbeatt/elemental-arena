@@ -143,6 +143,9 @@ local function createHarness()
 		game = mockGame,
 		task = mockTask,
 		CFrame = mockCFrame,
+		Enum = {
+			HumanoidStateType = { Freefall = "Freefall", Jumping = "Jumping", Landed = "Landed" },
+		},
 	}
 
 	local source = fs.readFile("src/client/Animation/ProceduralAnimator.luau")
@@ -239,7 +242,8 @@ local function makeFullRig(name: string)
 	local children: { [string]: any } =
 		{ HumanoidRootPart = root, UpperTorso = { Name = "UpperTorso" } }
 	local died = makeSignal()
-	local hum = { Died = died }
+	local stateChanged = makeSignal()
+	local hum = { Died = died, StateChanged = stateChanged }
 	local rig = {
 		Name = name,
 		Parent = true,
@@ -257,7 +261,7 @@ local function makeFullRig(name: string)
 			return nil
 		end,
 	}
-	return rig, motors, root, died
+	return rig, motors, root, died, stateChanged
 end
 
 local function stepFor(h: any, seconds: number)
@@ -289,6 +293,9 @@ suite["strike clips use anime hit-stop timing (coil, 2-3 frame snap, held impact
 			"Fire1EmberBurst",
 			"Fire2BrawlerRush",
 			"Fire3FlameUpper",
+			"DashBack",
+			"DashLeft",
+			"DashRight",
 		}
 	do
 		local phases = h.animator.getClipPhases(clipName)
@@ -319,6 +326,75 @@ suite["strike clips use anime hit-stop timing (coil, 2-3 frame snap, held impact
 		finisher > h.animator.getClipDuration("MeleeHit3"),
 		"finisher has the longest recovery of the combo"
 	)
+end
+
+suite["dashClipFor picks the directional dash from character-space movement"] = function()
+	local h = createHarness()
+	local a = h.animator
+	TestKit.equal(a.dashClipFor(0, 0), "DirectionalDash", "standing still dashes forward")
+	TestKit.equal(a.dashClipFor(0.1, -1), "DirectionalDash", "forward")
+	TestKit.equal(a.dashClipFor(0, 1), "DashBack", "backward")
+	TestKit.equal(a.dashClipFor(1, 0.2), "DashRight", "right")
+	TestKit.equal(a.dashClipFor(-1, -0.3), "DashLeft", "left")
+	for _, clip in { "DashBack", "DashLeft", "DashRight", "Land", "EnergyCharge" } do
+		TestKit.truthy(h.animator.hasClip(clip), "missing clip " .. clip)
+	end
+end
+
+suite["landing squats, falling lifts the guard, and strikes are never interrupted by Land"] = function()
+	local h = createHarness()
+	local rig, motors, _, _, stateChanged = makeFullRig("Jumper")
+	h.animator.bindCharacter(rig)
+	stepFor(h, 0.5)
+	local standingY = motors.Root.Transform.y
+	stateChanged:Fire("Running", "Freefall")
+	stepFor(h, 0.3)
+	TestKit.truthy(
+		math.abs(motors.LeftShoulder.Transform.rz) > 30 * DEG,
+		"airborne pose throws the arms out for balance"
+	)
+	stateChanged:Fire("Freefall", "Landed")
+	stepFor(h, 0.07)
+	TestKit.truthy(motors.Root.Transform.y < standingY - 0.12, "landing absorbs with a deep squat")
+
+	h.animator.play("MeleeHit1")
+	stepFor(h, 0.05)
+	stateChanged:Fire("Freefall", "Landed")
+	stepFor(h, 0.1)
+	TestKit.truthy(
+		motors.Waist.Transform.ry < -10 * DEG or motors.Waist.Transform.ry > 10 * DEG,
+		"landing never overrides a strike in progress"
+	)
+end
+
+suite["EnergyCharge loops and the empowered stance sits lower than normal CombatIdle"] = function()
+	local h = createHarness()
+	local rig, motors = makeFullRig("Charger")
+	h.animator.bindCharacter(rig)
+	local function meanRootY(seconds: number): number
+		local sum, n = 0, 0
+		for _ = 1, math.floor(seconds * 120) do
+			h.step(1 / 120)
+			sum += motors.Root.Transform.y
+			n += 1
+		end
+		return sum / n
+	end
+	stepFor(h, 0.5)
+	local normal = meanRootY(2.0)
+	h.animator.setEmpowered(true)
+	stepFor(h, 0.5)
+	local empowered = meanRootY(2.0)
+	TestKit.truthy(empowered < normal - 0.05, "empowered stance is lower and wider")
+	h.animator.setEmpowered(false)
+	stepFor(h, 0.6)
+
+	TestKit.truthy(h.animator.play("EnergyCharge"), "charge accepted")
+	stepFor(h, 3.0)
+	TestKit.truthy(motors.Root.Transform.y < -0.33, "charge is still looping after 3 s")
+	h.animator.stopClip("EnergyCharge")
+	stepFor(h, 0.6)
+	TestKit.truthy(motors.Root.Transform.y > -0.33, "releasing the charge returns to CombatIdle")
 end
 
 suite["MeleeHit2 coils deep and whips the waist through to the opposite side"] = function()

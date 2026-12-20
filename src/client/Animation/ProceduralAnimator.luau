@@ -104,6 +104,7 @@ local BLEND_IN_SECONDS = 0.07
 local BLEND_OUT_SECONDS = 0.18
 local RUN_IN_SECONDS = 0.16
 local RUN_OUT_SECONDS = 0.17
+local EMPOWER_BLEND_SECONDS = 0.3
 local SNAP_SECONDS = 0.045 -- ~2.7 frames @ 60 Hz
 local DIAGNOSTIC_DELAY_SECONDS = 2.0
 
@@ -215,15 +216,30 @@ local function angles(rx: number, ry: number, rz: number): CFrame
 	return CFrame.Angles(rx * RAD, ry * RAD, rz * RAD)
 end
 
-local function legReach(thighDeg: number, kneeDeg: number): number
-	return THIGH * math.cos(thighDeg * RAD) + SHIN * math.cos((thighDeg - kneeDeg) * RAD)
+-- Vertical reach of a leg posed as Rx(thigh) * Rz(splay) with the knee flexed `kneeDeg`:
+--   thigh = cos z cos h,  shin = cos k cos z cos h + sin k sin h
+local function legReach(thighDeg: number, kneeDeg: number, zDeg: number): number
+	local ch, sh = math.cos(thighDeg * RAD), math.sin(thighDeg * RAD)
+	local ck, sk = math.cos(kneeDeg * RAD), math.sin(kneeDeg * RAD)
+	local cz = math.cos(zDeg * RAD)
+	return THIGH * cz * ch + SHIN * (ck * cz * ch + sk * sh)
 end
 
--- Knee flex that makes a leg with this thigh angle span exactly `reach` studs vertically
-local function kneeFor(thighDeg: number, reach: number): number
-	local c = THIGH * math.cos(thighDeg * RAD)
-	local a = math.acos(math.clamp((reach - c) / SHIN, -1, 1)) * DEG
-	return math.max(0, thighDeg + a)
+-- Longest vertical reach this thigh pose can span (knee flexed to the best angle)
+local function legMaxReach(thighDeg: number, zDeg: number): number
+	local a = math.cos(zDeg * RAD) * math.cos(thighDeg * RAD)
+	local b = math.sin(thighDeg * RAD)
+	return THIGH * a + SHIN * math.sqrt(a * a + b * b)
+end
+
+-- Knee flex that makes the leg span exactly `reach` studs vertically (A cos k + B sin k = C)
+local function kneeFor(thighDeg: number, reach: number, zDeg: number): number
+	local a = math.cos(zDeg * RAD) * math.cos(thighDeg * RAD)
+	local b = math.sin(thighDeg * RAD)
+	local r = math.sqrt(a * a + b * b)
+	local c = (reach - THIGH * a) / SHIN
+	local k = math.atan2(b, a) + math.acos(math.clamp(c / math.max(r, 1e-6), -1, 1))
+	return math.max(0, k * DEG)
 end
 
 local function solveArm(parent: Mat, aimP: number, aimY: number): (number, number)
@@ -254,12 +270,20 @@ local function build(s: Spec): Pose
 		-- airborne: keep authored knees and root height, no foot planting
 		rootY = num(s.oy)
 	elseif drop ~= nil then
-		local reach = math.min(FULL_LEG - drop, 1 + math.cos(lh * RAD), 1 + math.cos(rh * RAD))
-		lk = kneeFor(lh, reach)
-		rk = kneeFor(rh, reach)
+		local lz, rz = num(s.llz), num(s.rlz)
+		-- pelvis roll lifts one hip (hips sit +-0.5 studs out); that leg must span that much more
+		local rollLift = 0.5 * math.sin(rr * RAD)
+		local reach = math.min(
+			FULL_LEG - drop,
+			legMaxReach(lh, lz) + rollLift,
+			legMaxReach(rh, rz) - rollLift
+		)
+		lk = kneeFor(lh, reach - rollLift, lz)
+		rk = kneeFor(rh, reach + rollLift, rz)
 		rootY -= FULL_LEG - reach
 	else
-		rootY -= math.max(0, FULL_LEG - math.max(legReach(lh, lk), legReach(rh, rk)))
+		local lReach, rReach = legReach(lh, lk, num(s.llz)), legReach(rh, rk, num(s.rlz))
+		rootY -= math.max(0, FULL_LEG - math.max(lReach, rReach))
 	end
 
 	local pose: Pose = {}
@@ -356,13 +380,41 @@ local GUARD_SPEC: Spec = {
 
 local GUARD: Pose = build(GUARD_SPEC)
 
+-- Airborne pose blended over the stance/run while the Humanoid is in freefall
+local FALL: Pose = build({
+	air = true,
+	oy = 0.05,
+	rp = -4,
+	ry = -14,
+	wp = -6,
+	hp = 2,
+	lax = 40,
+	laz = -40,
+	le = 40,
+	rax = 30,
+	raz = 40,
+	re = 50,
+	llx = -12,
+	lk = 40,
+	rlx = 20,
+	rk = 58,
+})
+
 -- Breathing chest, rhythmic bounce, weight shifting between the feet
-local function computeCombatIdlePose(t: number): Pose
+-- `e` (0..1) is the Awakening / empowered weight: wider and lower stance, flared guard, faster
+-- heaving breath and a visible power tremor.
+local function computeCombatIdlePose(t: number, e: number): Pose
+	t *= 1 + 0.8 * e
 	local breathe = math.sin(t * 2.7)
 	local bounce = math.sin(t * 5.6)
 	local shift = math.sin(t * 1.55)
 	local s = withSpec(GUARD_SPEC, {
-		drop = 0.24 + bounce * 0.04,
+		drop = 0.24 + bounce * 0.04 + 0.08 * e,
+		wr = math.sin(t * 31) * 1.4 * e,
+		llz = -3 - 9 * e,
+		rlz = 3 + 9 * e,
+		laz = 6 - 14 * e,
+		raz = -6 + 14 * e,
 		ox = shift * 0.06,
 		rr = shift * 2.5,
 		ry = -24 + shift * 2.5,
@@ -773,6 +825,37 @@ CLIPS.DirectionalDash = strikeClip({
 	}),
 })
 
+-- Directional dashes. DirectionalDash is forward; the others are chosen with dashClipFor().
+local function dashVariant(coil: Spec, impact: Spec, followPose: Spec): ClipDef
+	return strikeClip({
+		duration = 0.46,
+		ant = 0.2,
+		hold = 0.16,
+		follow = 0.16,
+		coil = withSpec(GUARD_SPEC, coil),
+		impact = withSpec(GUARD_SPEC, impact),
+		followPose = withSpec(GUARD_SPEC, followPose),
+	})
+end
+
+-- Back: coil, then a retreating hop: torso leans back, legs drive away, guard stays up
+CLIPS.DashBack = dashVariant(
+	{ drop = 0.42, oz = -0.1, rp = -6, wp = -14, llx = 20, rlx = -14 },
+	{ drop = 0.34, oz = 0.8, rp = 8, ry = -18, wp = 3, hp = -2, llx = -18, rlx = -34 },
+	{ drop = 0.3, oz = 0.9, rp = 6, ry = -20, wp = -5, llx = -12, rlx = -26 }
+)
+-- Right/Left: low side skid, body leaning into the direction, lead leg wide, trailing leg pushing
+CLIPS.DashRight = dashVariant(
+	{ drop = 0.44, ox = 0.1, rr = 4, rp = -6, wp = -12, llz = -6, rlz = 8 },
+	{ drop = 0.36, ox = 0.85, rr = -12, rp = -8, ry = -30, wp = -14, llz = -24, rlz = 34 },
+	{ drop = 0.32, ox = 0.95, rr = -9, rp = -7, ry = -28, wp = -12, llz = -20, rlz = 28 }
+)
+CLIPS.DashLeft = dashVariant(
+	{ drop = 0.44, ox = -0.1, rr = -4, rp = -6, wp = -12, llz = -8, rlz = 6 },
+	{ drop = 0.36, ox = -0.85, rr = 12, rp = -8, ry = -14, wp = -14, llz = -34, rlz = 24 },
+	{ drop = 0.32, ox = -0.95, rr = 9, rp = -7, ry = -16, wp = -12, llz = -28, rlz = 20 }
+)
+
 -- Block: snap into a wide low crossed-forearm brace, then a slow breathing loop (loopStart skips the intro)
 do
 	local brace: Spec = withSpec(GUARD_SPEC, {
@@ -870,6 +953,85 @@ do
 		frame(0.3, tuck, "follow"),
 		{ time = 0.5, pose = GUARD, ease = "settle" },
 	})
+end
+
+-- Land: absorb the impact with a deep squat and out-stretched arms, then recover
+CLIPS.Land = freeClip(0.32, {
+	{ time = 0, pose = GUARD, ease = nil },
+	frame(
+		0.06,
+		withSpec(GUARD_SPEC, {
+			drop = 0.52,
+			rp = -9,
+			ry = -10,
+			wp = -24,
+			hp = -2,
+			lax = 40,
+			laz = -34,
+			le = 70,
+			rax = 40,
+			raz = 34,
+			re = 70,
+			llx = 40,
+			llz = -10,
+			rlx = 34,
+			rlz = 10,
+		}),
+		"snap"
+	),
+	frame(
+		0.14,
+		withSpec(GUARD_SPEC, { drop = 0.46, wp = -20, llz = -8, rlz = 8, llx = 36, rlx = 28 }),
+		"hold"
+	),
+	{ time = 0.32, pose = GUARD, ease = "settle" },
+})
+
+-- Elemental Energy charge (looped): low brace, fists clenched at the hips, heaving chest and a
+-- rising power tremor. loopStart skips the gather-in on repeat.
+do
+	local gather = withSpec(GUARD_SPEC, {
+		drop = 0.4,
+		rp = -8,
+		ry = -8,
+		wp = -22,
+		wy = 0,
+		hp = -10,
+		lax = 14,
+		laz = 12,
+		le = 112,
+		rax = 14,
+		raz = -12,
+		re = 112,
+		llx = 34,
+		llz = -12,
+		rlx = 22,
+		rlz = 12,
+	})
+	local function pulse(sign: number): Spec
+		return withSpec(gather, {
+			drop = 0.4 + sign * 0.03,
+			wp = -22 + sign * 5,
+			hp = -10 + sign * 8,
+			wr = sign * 1.6,
+			lax = 14 + sign * 6,
+			rax = 14 + sign * 6,
+			laz = 12 - sign * 5,
+			raz = -12 + sign * 5,
+		})
+	end
+	CLIPS.EnergyCharge = {
+		duration = 1.0,
+		looped = true,
+		loopStart = 0.22,
+		keyframes = {
+			{ time = 0, pose = GUARD, ease = nil },
+			frame(0.22, gather, "windup"),
+			frame(0.46, pulse(1), "smooth"),
+			frame(0.72, pulse(-1), "smooth"),
+			frame(1.0, pulse(1), "smooth"),
+		},
+	}
 end
 
 -- Ignition Fist: rear fist raised high behind, explosive lance forward, blast recoil
@@ -1144,6 +1306,11 @@ local blendFromPose: Pose = {}
 local currentPose: Pose = {}
 local boundRoot: BasePart? = nil
 local halted = false
+local empowered = false
+local empoweredWeight = 0
+local airborne = false
+local airWeight = 0
+local stateConn: RBXScriptConnection? = nil
 local identityRest = false
 local stepConn: RBXScriptConnection? = nil
 local diedConn: RBXScriptConnection? = nil
@@ -1335,8 +1502,22 @@ local function samplePose(clip: ClipDef, t: number): Pose
 	return out
 end
 
+local function withAir(base: Pose, alpha: number): Pose
+	if alpha < 0.005 then
+		return base
+	end
+	local out: Pose = {}
+	for key in joints do
+		out[key] = (base[key] or CFrame.identity):Lerp(FALL[key] or CFrame.identity, alpha)
+	end
+	return out
+end
+
 local function getBaseLocomotionPose(dt: number): Pose
 	idleTime += dt
+	empoweredWeight =
+		math.clamp(empoweredWeight + (if empowered then dt else -dt) / EMPOWER_BLEND_SECONDS, 0, 1)
+	airWeight = math.clamp(airWeight + (if airborne then dt / 0.12 else -dt / 0.1), 0, 1)
 	local targetRun = 0
 	local root = boundRoot
 	if root and root.Parent then
@@ -1354,9 +1535,10 @@ local function getBaseLocomotionPose(dt: number): Pose
 		runWeight = math.max(targetRun, runWeight - dt / RUN_OUT_SECONDS)
 	end
 
-	local idlePose = computeCombatIdlePose(idleTime)
+	local idlePose = computeCombatIdlePose(idleTime, empoweredWeight)
+	local airAlpha = airWeight * airWeight * (3 - 2 * airWeight)
 	if runWeight < 0.005 then
-		return idlePose
+		return withAir(idlePose, airAlpha)
 	end
 	local weight = runWeight * runWeight * (3 - 2 * runWeight)
 	local runPose = computeRunPose(runPhase, 0.55 + 0.45 * runWeight)
@@ -1366,7 +1548,7 @@ local function getBaseLocomotionPose(dt: number): Pose
 		local pb = runPose[key] or CFrame.identity
 		out[key] = pa:Lerp(pb, weight)
 	end
-	return out
+	return withAir(out, airAlpha)
 end
 
 -- Snapshot the live pose so the next state crossfades from exactly what is on screen (no pops)
@@ -1515,6 +1697,13 @@ function ProceduralAnimator.unbind()
 		diedConn:Disconnect()
 		diedConn = nil
 	end
+	if stateConn then
+		stateConn:Disconnect()
+		stateConn = nil
+	end
+	airborne = false
+	airWeight = 0
+	empoweredWeight = 0
 	clearClip()
 	table.clear(currentPose)
 	table.clear(blendFromPose)
@@ -1562,6 +1751,22 @@ function ProceduralAnimator.bindCharacter(character: Model)
 	end)
 
 	local hum = character:FindFirstChildOfClass("Humanoid")
+	local stateSignal: RBXScriptSignal? = if hum then hum.StateChanged else nil
+	if stateSignal ~= nil then
+		-- Airborne pose while falling; a short absorbing squat on landing unless a move is playing
+		stateConn = stateSignal:Connect(
+			function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
+				airborne = new == Enum.HumanoidStateType.Freefall
+					or new == Enum.HumanoidStateType.Jumping
+				if
+					new == Enum.HumanoidStateType.Landed
+					and (activeClip == nil or activeClipName == "Jump")
+				then
+					ProceduralAnimator.play("Land")
+				end
+			end
+		)
+	end
 	if hum then
 		diedConn = hum.Died:Connect(function()
 			halted = true
@@ -1588,6 +1793,23 @@ function ProceduralAnimator.getClipNames(): { string }
 	end
 	table.sort(out)
 	return out
+end
+
+-- Awakening / empowered stance for CombatIdle (presentation only; the caller reads the server
+-- attribute and passes it in). Persists across respawns until turned off.
+function ProceduralAnimator.setEmpowered(on: boolean)
+	empowered = on
+end
+
+-- Picks the dash clip from the move direction in character space (x = right, z = back).
+function ProceduralAnimator.dashClipFor(localX: number, localZ: number): string
+	if math.abs(localX) < 0.1 and math.abs(localZ) < 0.1 then
+		return "DirectionalDash"
+	end
+	if math.abs(localZ) >= math.abs(localX) then
+		return if localZ < 0 then "DirectionalDash" else "DashBack"
+	end
+	return if localX > 0 then "DashRight" else "DashLeft"
 end
 
 function ProceduralAnimator.getClipPhases(clipName: string): ClipPhases?

@@ -490,7 +490,11 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 			end
 			return false
 		end
-		ProceduralAnimator.play("DirectionalDash")
+		-- Presentation only: pick the dash clip from the held move direction in character space
+		local moveLocal = if root
+			then root.CFrame:VectorToObjectSpace(humanoid.MoveDirection)
+			else Vector3.zero
+		ProceduralAnimator.play(ProceduralAnimator.dashClipFor(moveLocal.X, moveLocal.Z))
 		dashReadyAt = now + effectiveCd(ProgressionModel.BASE_COOLDOWNS.Dash)
 		if root then
 			applyDashImpulse(root, humanoid)
@@ -2338,6 +2342,7 @@ end
 
 function HudLayoutController.setAwakeningActive(active: boolean, durationSeconds: number?)
 	awakeningActiveOverride = active
+	ProceduralAnimator.setEmpowered(active)
 	if active and type(durationSeconds) == "number" and durationSeconds > 0 then
 		awakeningEndsAt = os.clock() + durationSeconds
 	else

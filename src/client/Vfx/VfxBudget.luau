@@ -153,6 +153,14 @@ function VfxBudget.clampRadius(radius: unknown, defaultStuds: number): number
 	return math.clamp(radius :: number, 2, 30)
 end
 
+-- Clamps melee combo stage to an integer in [1, 4], defaulting to 1 on nil/NaN/non-number.
+function VfxBudget.clampComboStage(stage: unknown): number
+	if not isFinite(stage) then
+		return 1
+	end
+	return math.clamp(math.floor((stage :: number) + 0.5), 1, 4)
+end
+
 function VfxBudget.resolveAsset(tracker: Tracker, key: string): string
 	local override = tracker.assetOverrides[key]
 	if override ~= nil then

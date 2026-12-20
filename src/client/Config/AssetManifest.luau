@@ -44,12 +44,15 @@ AssetManifest.SOUNDS = table.freeze({
 	MeleeWhoosh2 = "", -- [MISSING] cross swing whoosh
 	MeleeWhoosh3 = "", -- [MISSING] hook swing whoosh
 	MeleeWhoosh4 = "", -- [MISSING] heavy finisher whoosh
-	HitConfirm = "", -- [MISSING] crisp martial impact
+	HitConfirm = "", -- [MISSING] crisp martial impact (combo stages 1-3)
+	HitConfirmHeavy = "", -- [MISSING] heavy combo finisher / guard-crush impact (stage 4)
 	BlockClang = "", -- [MISSING] guarded forearm/brace impact
 	DashBurst = "", -- [MISSING] footwork step burst
 	FireCast = "", -- [MISSING] Inferno Brawler ignition burst
 	FireImpact = "", -- [MISSING] Ember/Flame detonation impact
 	SteamHiss = "", -- [MISSING] pressurized Steam reaction hiss
+	StaggerLight = "", -- [MISSING] light hit-react flinch / body snap
+	StaggerHeavy = "", -- [MISSING] heavy hit-react stagger / knockback thud
 	LowHealthCue = "", -- [MISSING] low-HP heartbeat/focus cue
 	UiClick = "", -- [MISSING] subtle UI slot cue
 })

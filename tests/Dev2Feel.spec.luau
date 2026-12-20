@@ -195,7 +195,7 @@ suite["every default SFX, VFX, and Animation asset slot stays empty (zero fake A
 		TestKit.equal(entry.soundId, "")
 		TestKit.equal(AssetManifest.SOUNDS[key], "")
 	end
-	TestKit.equal(soundCount, 12)
+	TestKit.equal(soundCount, 15)
 
 	for _, val in VfxConfig.ASSETS do
 		TestKit.equal(val, "")
@@ -268,6 +268,64 @@ suite["VfxBudget enforces effect cap (12), light cap (4), part caps (<=8), and o
 	TestKit.equal(VfxBudget.clampRange(999, 40), 120)
 	TestKit.equal(VfxBudget.clampRadius(nil, 7.5), 7.5)
 	TestKit.equal(VfxBudget.clampRadius(100, 7.5), 30)
+
+	-- Combo stage clamping (1..4)
+	TestKit.equal(VfxBudget.clampComboStage(nil), 1)
+	TestKit.equal(VfxBudget.clampComboStage(nan), 1)
+	TestKit.equal(VfxBudget.clampComboStage(math.huge), 1)
+	TestKit.equal(VfxBudget.clampComboStage("3"), 1)
+	TestKit.equal(VfxBudget.clampComboStage(-2), 1)
+	TestKit.equal(VfxBudget.clampComboStage(0), 1)
+	TestKit.equal(VfxBudget.clampComboStage(1), 1)
+	TestKit.equal(VfxBudget.clampComboStage(2), 2)
+	TestKit.equal(VfxBudget.clampComboStage(3), 3)
+	TestKit.equal(VfxBudget.clampComboStage(4), 4)
+	TestKit.equal(VfxBudget.clampComboStage(99), 4)
+end
+
+suite["every VfxConfig silhouette obeys part/light budgets and maps to valid SfxConfig cues"] = function()
+	local expectedSilhouettes = {
+		"MeleeHit1",
+		"MeleeHit2",
+		"MeleeHit3",
+		"MeleeHit4",
+		"BlockClang",
+		"DashBurst",
+		"SteamBurst",
+		"HitReactLight",
+		"HitReactHeavy",
+		"EmberBurst",
+		"BrawlerRush",
+		"FlameUpper",
+	}
+	for _, name in expectedSilhouettes do
+		TestKit.truthy(VfxConfig.SILHOUETTES[name] ~= nil, "missing silhouette " .. name)
+	end
+
+	local count = 0
+	for name, spec in VfxConfig.SILHOUETTES do
+		count += 1
+		TestKit.truthy(
+			isFinite(spec.lifetimeSeconds) and spec.lifetimeSeconds > 0,
+			name .. " lifetime"
+		)
+		TestKit.truthy(
+			spec.maxParts >= 1 and spec.maxParts <= VfxConfig.MAX_PARTS_PER_EFFECT,
+			name .. " maxParts out of budget"
+		)
+		TestKit.truthy(isFinite(spec.emitterRate) and spec.emitterRate >= 0, name .. " emitterRate")
+		TestKit.truthy(SfxConfig.SOUNDS[spec.sfxCast] ~= nil, name .. " unknown sfxCast")
+		if spec.sfxImpact ~= nil then
+			TestKit.truthy(SfxConfig.SOUNDS[spec.sfxImpact] ~= nil, name .. " unknown sfxImpact")
+		end
+		if spec.usesLight then
+			TestKit.truthy(
+				spec.lightRange > 0 and spec.lightBrightness > 0,
+				name .. " light params must be positive"
+			)
+		end
+	end
+	TestKit.equal(count, 12)
 end
 
 suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, cooldown clamp, and portrait scaling"] = function()

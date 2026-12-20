@@ -87,6 +87,18 @@ local SOUNDS: { [string]: SfxEntry } = {
 		duckSeconds = 0.14,
 		maxDistance = 65,
 	},
+	HitConfirmHeavy = {
+		soundId = AssetManifest.SOUNDS.HitConfirmHeavy, -- [MISSING] ""
+		category = "Combat",
+		volume = 0.82,
+		volumeJitter = 0.04,
+		pitch = 0.92,
+		pitchJitter = 0.06,
+		priority = 26,
+		duckFactor = 0.55,
+		duckSeconds = 0.20,
+		maxDistance = 80,
+	},
 	BlockClang = {
 		soundId = AssetManifest.SOUNDS.BlockClang, -- [MISSING] ""
 		category = "Combat",
@@ -108,6 +120,28 @@ local SOUNDS: { [string]: SfxEntry } = {
 		pitchJitter = 0.08,
 		priority = 14,
 		maxDistance = 55,
+	},
+	StaggerLight = {
+		soundId = AssetManifest.SOUNDS.StaggerLight, -- [MISSING] ""
+		category = "Combat",
+		volume = 0.58,
+		volumeJitter = 0.05,
+		pitch = 1.05,
+		pitchJitter = 0.08,
+		priority = 18,
+		maxDistance = 60,
+	},
+	StaggerHeavy = {
+		soundId = AssetManifest.SOUNDS.StaggerHeavy, -- [MISSING] ""
+		category = "Combat",
+		volume = 0.76,
+		volumeJitter = 0.04,
+		pitch = 0.90,
+		pitchJitter = 0.06,
+		priority = 25,
+		duckFactor = 0.60,
+		duckSeconds = 0.18,
+		maxDistance = 75,
 	},
 	FireCast = {
 		soundId = AssetManifest.SOUNDS.FireCast, -- [MISSING] ""

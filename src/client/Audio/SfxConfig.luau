@@ -1,0 +1,174 @@
+--!strict
+--[[
+	Client SFX configuration table for combat, Inferno Brawler / Fire VFX, Steam, and UI cues.
+	Pure module: no Roblox APIs, safe to require under Lune.
+
+	ASSET HYGIENE: Never invent fake Roblox AssetIds. Every SoundId starts empty ("") and is
+	marked [MISSING] until an original sound is uploaded by the experience owner and its real
+	rbxassetid:// ID is recorded here. SfxController treats empty/nil SoundIds as clean no-ops.
+]]
+
+export type SoundCategory = "Combat" | "Ability" | "Reaction" | "UI"
+
+export type SfxEntry = {
+	soundId: string, -- "" until uploaded; never invent IDs
+	category: SoundCategory,
+	volume: number, -- base volume (0 to 1)
+	volumeJitter: number, -- +/- random offset applied to volume
+	pitch: number, -- base PlaybackSpeed
+	pitchJitter: number, -- +/- random offset applied to PlaybackSpeed
+	priority: number, -- higher priority ducks lower-priority active sounds
+	duckFactor: number?, -- multiplier applied to lower-priority sounds while active (0..1)
+	duckSeconds: number?, -- how long ducking lasts when this sound plays
+	maxDistance: number?, -- 3D RollOffMaxDistance in studs (ignored for 2D UI sounds)
+}
+
+local SfxConfig = {}
+
+SfxConfig.MAX_ACTIVE_VOICES = 16
+SfxConfig.DEFAULT_DUCK_FACTOR = 0.55
+SfxConfig.DEFAULT_DUCK_SECONDS = 0.18
+
+local SOUNDS: { [string]: SfxEntry } = {
+	MeleeWhoosh1 = {
+		soundId = "", -- [MISSING] upload original light punch/swing whoosh 1
+		category = "Combat",
+		volume = 0.45,
+		volumeJitter = 0.06,
+		pitch = 1.00,
+		pitchJitter = 0.08,
+		priority = 10,
+		maxDistance = 55,
+	},
+	MeleeWhoosh2 = {
+		soundId = "", -- [MISSING] upload original light punch/swing whoosh 2
+		category = "Combat",
+		volume = 0.48,
+		volumeJitter = 0.06,
+		pitch = 1.06,
+		pitchJitter = 0.08,
+		priority = 10,
+		maxDistance = 55,
+	},
+	MeleeWhoosh3 = {
+		soundId = "", -- [MISSING] upload original medium punch/swing whoosh 3
+		category = "Combat",
+		volume = 0.52,
+		volumeJitter = 0.06,
+		pitch = 0.96,
+		pitchJitter = 0.07,
+		priority = 12,
+		maxDistance = 60,
+	},
+	MeleeWhoosh4 = {
+		soundId = "", -- [MISSING] upload original heavy finisher whoosh 4
+		category = "Combat",
+		volume = 0.65,
+		volumeJitter = 0.05,
+		pitch = 0.88,
+		pitchJitter = 0.05,
+		priority = 16,
+		duckFactor = 0.75,
+		duckSeconds = 0.15,
+		maxDistance = 75,
+	},
+	HitConfirm = {
+		soundId = "", -- [MISSING] upload original melee impact / hit confirm
+		category = "Combat",
+		volume = 0.70,
+		volumeJitter = 0.05,
+		pitch = 1.00,
+		pitchJitter = 0.09,
+		priority = 22,
+		duckFactor = 0.65,
+		duckSeconds = 0.14,
+		maxDistance = 65,
+	},
+	BlockClang = {
+		soundId = "", -- [MISSING] upload original block / guard impact
+		category = "Combat",
+		volume = 0.68,
+		volumeJitter = 0.04,
+		pitch = 1.04,
+		pitchJitter = 0.07,
+		priority = 20,
+		duckFactor = 0.70,
+		duckSeconds = 0.12,
+		maxDistance = 65,
+	},
+	DashBurst = {
+		soundId = "", -- [MISSING] upload original directional dash air burst
+		category = "Combat",
+		volume = 0.50,
+		volumeJitter = 0.05,
+		pitch = 1.00,
+		pitchJitter = 0.08,
+		priority = 14,
+		maxDistance = 55,
+	},
+	FireCast = {
+		soundId = "", -- [MISSING] upload original Inferno Brawler / Fire cast ignite
+		category = "Ability",
+		volume = 0.72,
+		volumeJitter = 0.05,
+		pitch = 1.00,
+		pitchJitter = 0.07,
+		priority = 28,
+		duckFactor = 0.60,
+		duckSeconds = 0.22,
+		maxDistance = 90,
+	},
+	FireImpact = {
+		soundId = "", -- [MISSING] upload original Fire burst impact
+		category = "Ability",
+		volume = 0.80,
+		volumeJitter = 0.04,
+		pitch = 0.96,
+		pitchJitter = 0.06,
+		priority = 32,
+		duckFactor = 0.50,
+		duckSeconds = 0.25,
+		maxDistance = 100,
+	},
+	SteamHiss = {
+		soundId = "", -- [MISSING] upload original Steam reaction hiss
+		category = "Reaction",
+		volume = 0.65,
+		volumeJitter = 0.05,
+		pitch = 1.00,
+		pitchJitter = 0.06,
+		priority = 30,
+		duckFactor = 0.55,
+		duckSeconds = 0.28,
+		maxDistance = 95,
+	},
+	LowHealthCue = {
+		soundId = "", -- [MISSING] upload original low-HP heartbeat/alert cue
+		category = "UI",
+		volume = 0.45,
+		volumeJitter = 0.0,
+		pitch = 1.00,
+		pitchJitter = 0.0,
+		priority = 40,
+		duckFactor = 0.50,
+		duckSeconds = 0.30,
+	},
+	UiClick = {
+		soundId = "", -- [MISSING] upload original crisp UI click
+		category = "UI",
+		volume = 0.35,
+		volumeJitter = 0.02,
+		pitch = 1.00,
+		pitchJitter = 0.04,
+		priority = 5,
+	},
+}
+
+for _, entry in SOUNDS do
+	table.freeze(entry)
+end
+table.freeze(SOUNDS)
+
+SfxConfig.SOUNDS = SOUNDS
+
+return table.freeze(SfxConfig)

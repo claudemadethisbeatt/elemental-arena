@@ -29,6 +29,7 @@ local HudLayoutModel = require("./HudLayoutModel")
 local HudModel = require("./HudModel")
 local HudPolishModel = require("./HudPolishModel")
 local InfernoVfx = require("../Vfx/InfernoVfx")
+local ProgressionModel = require("../Config/ProgressionModel")
 local SfxController = require("../Audio/SfxController")
 
 type AbilitySlotRef = {
@@ -92,7 +93,7 @@ local ABILITY_DEFS = {
 		name = "Ignition Fist",
 		awakenedName = "Solar Fist",
 		attr = "Ability1ReadyAt",
-		defaultCd = 6.0,
+		defaultCd = ProgressionModel.BASE_COOLDOWNS.Ability1,
 	},
 	{
 		key = "2",
@@ -100,7 +101,7 @@ local ABILITY_DEFS = {
 		name = "Crimson Rush",
 		awakenedName = "Blaze Surge",
 		attr = "Ability2ReadyAt",
-		defaultCd = 7.0,
+		defaultCd = ProgressionModel.BASE_COOLDOWNS.Ability2,
 	},
 	{
 		key = "3",
@@ -108,7 +109,7 @@ local ABILITY_DEFS = {
 		name = "Infernal Roar",
 		awakenedName = "Dragon Roar",
 		attr = "Ability3ReadyAt",
-		defaultCd = 9.0,
+		defaultCd = ProgressionModel.BASE_COOLDOWNS.Ability3,
 	},
 	{
 		key = "G",
@@ -116,7 +117,7 @@ local ABILITY_DEFS = {
 		name = "Inferno Awakening",
 		awakenedName = "Awakened",
 		attr = "UltimateReadyAt",
-		defaultCd = 45.0,
+		defaultCd = ProgressionModel.BASE_COOLDOWNS.Awakening,
 	},
 }
 
@@ -138,11 +139,110 @@ local awakeningEndsAt: number? = nil
 local lastAwakeningActive = false
 local meleeComboStep = 1
 local lastMeleeAt = 0
+local lightAttackReadyAt = 0
+local dashReadyAt = 0
+local dashActiveUntil = 0
+local dashCleanupThread: thread? = nil
+local dashAttachment: Attachment? = nil
+local dashVelocity: LinearVelocity? = nil
 local heldBlockInput = false
+local awakeningConsumed = false
+local lastMeterValue: number? = nil
+local progressionState = ProgressionModel.new(1, 0)
 local abilitySlots: { [string]: AbilitySlotRef } = {}
 
-local MELEE_COMBO_RESET_SECONDS = 1.15
+local MELEE_COMBO_RESET_SECONDS = 0.95
 local AWAKENING_PREVIEW_DURATION = 15.0
+local DASH_SPEED = 58
+local DASH_DURATION = 0.22
+local DASH_MAX_FORCE = 45000
+
+local function cleanupDashForce()
+	if dashCleanupThread then
+		if
+			coroutine.running() ~= dashCleanupThread
+			and coroutine.status(dashCleanupThread) == "suspended"
+		then
+			pcall(task.cancel, dashCleanupThread)
+		end
+		dashCleanupThread = nil
+	end
+	if dashVelocity then
+		dashVelocity:Destroy()
+		dashVelocity = nil
+	end
+	if dashAttachment then
+		dashAttachment:Destroy()
+		dashAttachment = nil
+	end
+end
+
+local function isCharacterActionBlocked(char: Model, humanoid: Humanoid): boolean
+	if humanoid.Health <= 0 then
+		return true
+	end
+	local state = char:GetAttribute("CombatState")
+	return state == "Stunned" or state == "Dead"
+end
+
+local function getCurrentProgression(): ProgressionModel.ProgressionState
+	local player = Players.LocalPlayer
+	local lvl = player and player:GetAttribute("PlayerLevel")
+	local xp = player and player:GetAttribute("PlayerXp")
+	if type(lvl) == "number" and lvl == lvl then
+		progressionState.level = ProgressionModel.clampLevel(lvl)
+	end
+	if type(xp) == "number" and xp == xp and xp >= 0 then
+		progressionState.xp = math.floor(xp)
+	end
+	return progressionState
+end
+
+local function effectiveCd(baseSeconds: number): number
+	return ProgressionModel.effectiveCooldown(baseSeconds, getCurrentProgression())
+end
+
+local function isAwakeningUnlocked(char: Model?): boolean
+	if awakeningConsumed or lastAwakeningActive then
+		return false
+	end
+	local meter = char and char:GetAttribute("AwakeningMeter")
+	return ProgressionModel.isAwakeningReady(meter)
+end
+
+local function applyDashImpulse(root: BasePart, humanoid: Humanoid)
+	cleanupDashForce()
+	local moveDir = humanoid.MoveDirection
+	local flatDir = if moveDir.Magnitude > 0.05
+		then Vector3.new(moveDir.X, 0, moveDir.Z)
+		else Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+	if flatDir.Magnitude < 1e-4 then
+		flatDir = Vector3.new(0, 0, -1)
+	end
+	flatDir = flatDir.Unit
+
+	local att = Instance.new("Attachment")
+	att.Name = "DashVelocityAttachment"
+	att.Parent = root
+
+	local lv = Instance.new("LinearVelocity")
+	lv.Name = "DashLinearVelocity"
+	lv.Attachment0 = att
+	lv.RelativeTo = Enum.ActuatorRelativeTo.World
+	lv.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	lv.MaxAxesForce = Vector3.new(DASH_MAX_FORCE, 0, DASH_MAX_FORCE)
+	lv.VectorVelocity = flatDir * DASH_SPEED
+	lv.Parent = root
+
+	dashAttachment = att
+	dashVelocity = lv
+	dashActiveUntil = os.clock() + DASH_DURATION
+
+	dashCleanupThread = task.delay(DASH_DURATION, function()
+		dashCleanupThread = nil
+		cleanupDashForce()
+	end)
+end
 
 local KEYCODE_LABEL_ALIASES: { [string]: string } = {
 	ZERO = "0",
@@ -197,13 +297,16 @@ local function triggerCombatAction(action: string): boolean
 	end
 
 	local char, humanoid, root = getCharacterParts()
-	if not (char and humanoid and humanoid.Health > 0) then
+	if not (char and humanoid) or isCharacterActionBlocked(char, humanoid) then
 		return false
 	end
 
 	local now = os.clock()
 
 	if action == "LightAttack" then
+		if now < lightAttackReadyAt then
+			return false
+		end
 		if (now - lastMeleeAt) > MELEE_COMBO_RESET_SECONDS then
 			meleeComboStep = 1
 		end
@@ -213,6 +316,7 @@ local function triggerCombatAction(action: string): boolean
 			return false
 		end
 		lastMeleeAt = now
+		lightAttackReadyAt = now + effectiveCd(ProgressionModel.BASE_COOLDOWNS.LightAttack)
 		meleeComboStep = (stage % 4) + 1
 		if root then
 			InfernoVfx.playMeleeHit(root.CFrame * CFrame.new(0, 0, -3.5), stage, char)
@@ -232,17 +336,36 @@ local function triggerCombatAction(action: string): boolean
 		end
 		return true
 	elseif action == "Dash" then
+		if now < dashReadyAt or now < dashActiveUntil then
+			return false
+		end
 		if not AnimationController.play("DirectionalDash") then
 			return false
 		end
+		dashReadyAt = now + effectiveCd(ProgressionModel.BASE_COOLDOWNS.Dash)
 		if root then
-			InfernoVfx.playDashBurst(root.CFrame, root.CFrame.LookVector, char)
+			applyDashImpulse(root, humanoid)
+			local dashDir = if humanoid.MoveDirection.Magnitude > 0.05
+				then humanoid.MoveDirection
+				else root.CFrame.LookVector
+			InfernoVfx.playDashBurst(root.CFrame, dashDir, char)
 		end
 		return true
 	elseif action == "Jump" then
-		humanoid.Jump = true
-		SfxController.play("JumpBurst", root)
-		return true
+		local humState = humanoid:GetState()
+		if
+			humState ~= Enum.HumanoidStateType.Freefall
+			and humState ~= Enum.HumanoidStateType.Jumping
+			and humState ~= Enum.HumanoidStateType.Dead
+		then
+			humanoid.Jump = true
+			pcall(function()
+				humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
+			end)
+			SfxController.play("JumpBurst", root)
+			return true
+		end
+		return false
 	elseif action == "Ability1" then
 		local slot = abilitySlots["1"]
 		if not slot or slot.readyAt > now then
@@ -251,7 +374,9 @@ local function triggerCombatAction(action: string): boolean
 		if not AnimationController.play("Fire1EmberBurst") then
 			return false
 		end
-		slot.readyAt = now + slot.duration
+		local cd = effectiveCd(ProgressionModel.BASE_COOLDOWNS.Ability1)
+		slot.duration = cd
+		slot.readyAt = now + cd
 		if root then
 			InfernoVfx.playEmberBurst(root.CFrame * CFrame.new(0, 0.4, -2), 40, char)
 		end
@@ -264,7 +389,9 @@ local function triggerCombatAction(action: string): boolean
 		if not AnimationController.play("Fire2BrawlerRush") then
 			return false
 		end
-		slot.readyAt = now + slot.duration
+		local cd = effectiveCd(ProgressionModel.BASE_COOLDOWNS.Ability2)
+		slot.duration = cd
+		slot.readyAt = now + cd
 		if root then
 			InfernoVfx.playBrawlerRush(root.CFrame, 7.5, char)
 		end
@@ -278,7 +405,9 @@ local function triggerCombatAction(action: string): boolean
 		if not AnimationController.play("Fire3FlameUpper") then
 			return false
 		end
-		slot.readyAt = now + slot.duration
+		local cd = effectiveCd(ProgressionModel.BASE_COOLDOWNS.Ability3)
+		slot.duration = cd
+		slot.readyAt = now + cd
 		if root then
 			InfernoVfx.playFlameUpper(root.CFrame * CFrame.new(0, -2.8, -1.5), char)
 		end
@@ -286,10 +415,14 @@ local function triggerCombatAction(action: string): boolean
 		return true
 	elseif action == "Awakening" then
 		local slot = abilitySlots["G"]
-		if not slot or slot.readyAt > now or lastAwakeningActive then
+		-- Strict lock gate: no VFX, no SFX, no cooldown consumed while locked.
+		if not slot or slot.readyAt > now or not isAwakeningUnlocked(char) then
 			return false
 		end
-		slot.readyAt = now + slot.duration
+		local cd = effectiveCd(ProgressionModel.BASE_COOLDOWNS.Awakening)
+		slot.duration = cd
+		slot.readyAt = now + cd
+		awakeningConsumed = true
 		HudLayoutController.setAwakeningActive(true, AWAKENING_PREVIEW_DURATION)
 		SfxController.play("AwakeningActivate", root)
 		if root then
@@ -328,6 +461,7 @@ local stateBadgeLabel: TextLabel? = nil
 local stateBadgeStroke: UIStroke? = nil
 local hpFill: Frame? = nil
 local hpDrain: Frame? = nil
+local progressionLabel: TextLabel? = nil
 local awakeningFill: Frame? = nil
 local awakeningValueLabel: TextLabel? = nil
 local awakeningStatusLabel: TextLabel? = nil
@@ -800,6 +934,20 @@ local function buildHealthHeader(parent: Instance)
 	hpMax.Parent = card
 	hpMaxLabel = hpMax
 
+	-- Compact Level / CDR readout (Desktop & Mobile safe, zero overlap)
+	local progLbl = Instance.new("TextLabel")
+	progLbl.Name = "ProgressionBadge"
+	progLbl.Position = UDim2.fromOffset(204, 32)
+	progLbl.Size = UDim2.fromOffset(96, 15)
+	progLbl.BackgroundTransparency = 1
+	progLbl.TextXAlignment = Enum.TextXAlignment.Right
+	progLbl.Font = FONT_MONO
+	progLbl.TextSize = 9
+	progLbl.TextColor3 = COLOR_GOLD
+	progLbl.Text = ProgressionModel.formatHudBadge(getCurrentProgression())
+	progLbl.Parent = card
+	progressionLabel = progLbl
+
 	-- Weighted pill health track + trailing damage-drain bar + quarter ticks
 	local track = Instance.new("Frame")
 	track.Position = UDim2.fromOffset(86, 55)
@@ -930,6 +1078,50 @@ local function buildAbilityStack(parent: Instance)
 		timerLbl.ZIndex = 2
 		timerLbl.Parent = slot
 
+		local tapBtn = Instance.new("TextButton")
+		tapBtn.Name = "TapButton"
+		tapBtn.Size = UDim2.fromScale(1, 1)
+		tapBtn.BackgroundTransparency = 1
+		tapBtn.Text = ""
+		tapBtn.AutoButtonColor = false
+		tapBtn.Active = true
+		tapBtn.Selectable = false
+		tapBtn.ZIndex = 4
+		tapBtn.Parent = slot
+
+		local slotPressActive = false
+		tapBtn.InputBegan:Connect(function(input)
+			if editMode then
+				return
+			end
+			if
+				input.UserInputType == Enum.UserInputType.Touch
+				or input.UserInputType == Enum.UserInputType.MouseButton1
+			then
+				if slotPressActive then
+					return
+				end
+				slotPressActive = true
+				local accepted = triggerCombatAction(def.action)
+				stroke.Transparency = if accepted then 0.0 else 0.25
+			end
+		end)
+		tapBtn.InputEnded:Connect(function(input)
+			if
+				input.UserInputType == Enum.UserInputType.Touch
+				or input.UserInputType == Enum.UserInputType.MouseButton1
+			then
+				slotPressActive = false
+				stroke.Transparency = if isUlt then 0.30 else 0.45
+			end
+		end)
+		tapBtn.MouseLeave:Connect(function()
+			if slotPressActive then
+				slotPressActive = false
+				stroke.Transparency = if isUlt then 0.30 else 0.45
+			end
+		end)
+
 		abilitySlots[def.key] = {
 			key = def.key,
 			action = def.action,
@@ -1030,6 +1222,8 @@ local function buildActionButton(parent: Instance, id: HudLayoutModel.WidgetId, 
 	btn.Size = UDim2.fromScale(1, 1)
 	btn.BackgroundColor3 = COLOR_BG
 	btn.BackgroundTransparency = 0.14
+	btn.Active = true
+	btn.Selectable = false
 	btn.TextColor3 = if id == "LightAttack" then COLOR_GOLD else COLOR_TEXT
 	btn.Font = FONT_NUM
 	btn.TextSize = if id == "LightAttack" then 13 else 11
@@ -1412,9 +1606,21 @@ local function updateFrame(dt: number)
 	-- Awakening bar: smooth lerp between authoritative updates (incl. 10-step updates) + fallbacks
 	local awakening = char and char:GetAttribute("AwakeningMeter")
 	local hasMeter = type(awakening) == "number" and awakening == awakening
+	if hasMeter then
+		local rawMeter = awakening :: number
+		if lastMeterValue ~= nil and rawMeter < lastMeterValue and not isAwakened then
+			awakeningConsumed = false
+		end
+		lastMeterValue = rawMeter
+	else
+		lastMeterValue = nil
+	end
+	if progressionLabel then
+		progressionLabel.Text = ProgressionModel.formatHudBadge(getCurrentProgression())
+	end
 	local readyAwakening = false
 	if hasMeter then
-		local targetPct = math.clamp(awakening :: number, 0, 100)
+		local targetPct = if awakeningConsumed then 0 else math.clamp(awakening :: number, 0, 100)
 		if not awakeningInitialized then
 			awakeningInitialized = true
 			awakeningDisplayPct = targetPct
@@ -1425,7 +1631,9 @@ local function updateFrame(dt: number)
 				awakeningDisplayPct = targetPct
 			end
 		end
-		readyAwakening = targetPct >= 75 and not isAwakened
+		readyAwakening = not awakeningConsumed
+			and not isAwakened
+			and ProgressionModel.isAwakeningReady(awakening)
 		if awakeningFill then
 			awakeningFill.Size = UDim2.fromScale(awakeningDisplayPct / 100, 1)
 			awakeningFill.BackgroundColor3 = if isAwakened or readyAwakening
@@ -1609,9 +1817,15 @@ function HudLayoutController.start(): boolean
 	awakeningActiveOverride = false
 	awakeningEndsAt = nil
 	lastAwakeningActive = false
+	awakeningConsumed = false
+	lastMeterValue = nil
 	meleeComboStep = 1
 	lastMeleeAt = 0
+	lightAttackReadyAt = 0
+	dashReadyAt = 0
+	dashActiveUntil = 0
 	heldBlockInput = false
+	cleanupDashForce()
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "InfernoResponsiveHud"
@@ -1654,6 +1868,8 @@ function HudLayoutController.start(): boolean
 		connections,
 		player.CharacterRemoving:Connect(function()
 			heldBlockInput = false
+			awakeningConsumed = false
+			cleanupDashForce()
 			clearPortrait()
 			AnimationController.unbind()
 		end)
@@ -1772,15 +1988,22 @@ function HudLayoutController.stop()
 	awakeningActiveOverride = false
 	awakeningEndsAt = nil
 	lastAwakeningActive = false
+	awakeningConsumed = false
+	lastMeterValue = nil
 	meleeComboStep = 1
 	lastMeleeAt = 0
+	lightAttackReadyAt = 0
+	dashReadyAt = 0
+	dashActiveUntil = 0
 	heldBlockInput = false
+	cleanupDashForce()
 	hpBigLabel = nil
 	hpMaxLabel = nil
 	stateBadgeLabel = nil
 	stateBadgeStroke = nil
 	hpFill = nil
 	hpDrain = nil
+	progressionLabel = nil
 	awakeningFill = nil
 	awakeningValueLabel = nil
 	awakeningStatusLabel = nil

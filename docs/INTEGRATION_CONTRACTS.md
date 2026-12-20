@@ -129,6 +129,15 @@ event with a `kind`; fields are flat numbers or strings; ids are `UserId`s; posi
 `Shared/Presentation.check(event)` says whether a table is well formed. Clients never send on this remote.
 There is no `CombatElement` attribute: the slice has no element choice yet, so there is nothing to show.
 
+### Phase 2 additions (branch `go/phase2-inferno-identity`, unmerged; Provisional)
+
+- Combat state `Charging` (Shared/CombatState): Idle to Charging; Charging to Recovering, Stunned or Dead.
+- Actions `ChargeStart`, `ChargeEnd` (R, press and release) in Net/Contract.
+- Attributes: `CombatFighterId` on every fighter character; `CombatEnergy`, `CombatEnergyAt`, `CombatChargeGainAt`.
+- Events: `ChargeStart{who}`, `ChargeEnd{who, reason}`; a negative `who` is a training dummy.
+- Config: `displayName` on every ability def; `Config/Energy` (max, costs), `Config/Imbuement`, `Config/Animations`.
+- Everything a HUD needs, with its clock: [DEVELOPER2_PHASE2_HANDOFF.md](DEVELOPER2_PHASE2_HANDOFF.md) section 8.
+
 ## 3. Proposed
 
 None of these exist. They are what presentation work will most likely need, in rough order. Ask for them

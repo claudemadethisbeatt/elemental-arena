@@ -267,3 +267,24 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
   instant a fighter is removed can be lost; a melee hit and a Crimson Rush punch due in the same late frame can
   cancel the punch; the code lets a dead caster's in-flight ability land while two older docs say it is dropped;
   a cancelled cast sends no event; the hand-run S6 and S8 scripts in the Studio test plan are stale.
+
+### D-023 Elemental Energy (Phase 2)
+
+- Decision (the project lead, 2026-12-20, confirmed concept): a server-authoritative Elemental Energy resource next
+  to the cooldowns, not instead of them. Abilities cost energy; melee, dashing, blocking and the Awakening activation
+  are free; light hits that land earn it; holding R charges it. No separate stamina system.
+- Numbers: **Provisional**, the project lead's initial values (Config/Energy): max 100, spawn 100, passive 2/s,
+  charging 15/s after a 0.35 s startup, 0.2 s recovery, melee 2/2/2/4 by stage, Fist 15, Rush 20, Roar 30
+  (Awakened forms the same).
+- Agent choices inside it (**Provisional**, for the project lead to confirm or change): `Charging` is a combat
+  state (Idle to Charging; Charging to Recovering, Stunned or Dead); a charge refuses at full, ends itself at full
+  and after 10 s; damage over time (Burning, Steam) does not end a charge, a damaging hit does; a light attack may not
+  cut the charge's recovery; a charging fighter's WalkSpeed is 0 (jumping is not restricted); melee rewards are once
+  per swing, not per target. Balance analysis: [PHASE2_TECHNICAL_NOTES.md](PHASE2_TECHNICAL_NOTES.md) section 7.
+
+### D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
+
+- Decision (the project lead, 2026-12-20, confirmed): Developer 1 owns one runtime integration layer (attachment
+  rig, imbuement, the animation controller, the single event router); Developer 2's animations, VFX and sounds plug
+  into it. The unwired controllers on Developer 2's draft PR #28 are to be retired in favour of it, their content
+  ported. Handoff: [DEVELOPER2_PHASE2_HANDOFF.md](DEVELOPER2_PHASE2_HANDOFF.md).

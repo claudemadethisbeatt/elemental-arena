@@ -3297,6 +3297,57 @@ Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S18" },
 By hand (a human, not run): spawn one, fight it with every move, watch the hit feedback on it (it needs the client's
 `CombatFighterId` lookup), defeat it and see it come back; leave the server with a dummy up and check nothing errors.
 
+## S19. Elemental Energy (Provisional, built 2026-12-20, never run in Studio)
+
+Energy (Shared/Energy, Config/Energy): max 100, a new life starts full, passive 2/s, R held charges 15/s after a
+0.35 s startup (no passive meanwhile), letting go recovers 0.2 s. Ignition Fist costs 15, Crimson Rush 20,
+Infernal Roar 30 (Awakened forms the same); melee, dash, block and G are free. A light hit that lands and is not
+blocked earns 2, 2, 2, 4 by stage. A damaging hit (not Burning or Steam ticks), a stun or a defeat ends a charge;
+a full bar ends it by itself. Debug: `d:Invoke("energy", name)` reads `{ value, charging }`, `d:Invoke("energy",
+name, 30)` sets it; `"charge"` and `"uncharge"` press and release R for a player.
+
+Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S19" }, verbose = true })` (two players;
+S19-1, -2, -3 and -7 need one).
+
+| Check | What it expects |
+|---|---|
+| S19-1 costs | A new life has 100. The Roar with 10 is refused and 10 is still there; with exactly 30 it is accepted and leaves about 0. |
+| S19-2 charge | From 40: charging accepted, a second press refused, state Charging, `CombatChargeGainAt` published; still about 40 inside the startup; then 15 per second; letting go gives Recovering, then Idle. |
+| S19-3 full | A full bar refuses R. From 95, a charge stops by itself at 100. |
+| S19-4 hit | A light hit on a charging player ends the charge; afterwards it gains about 2 a second, not 15. |
+| S19-5 rewards | A full four-hit combo that lands earns 10 on top of passive. |
+| S19-6 Awakened | Charging while Awakened is allowed; `CombatAwakeningUntil` and the meter do not change. |
+| S19-7 defeat | Defeated while charging: Dead, then the next life has 100, is Idle and can walk. |
+
+Each value is judged within 1.5 energy of what the elapsed time predicts.
+
+## S20. Phase 2 presentation and practice (by hand, Provisional, never run)
+
+One consolidated session for the project lead, about 15 minutes, with one player and a training dummy. Nothing
+here is automatic: report what you see. All the effects are TEMPORARY procedural looks
+([DEVELOPER2_PHASE2_HANDOFF.md](DEVELOPER2_PHASE2_HANDOFF.md) section 9).
+
+1. Rojo Disconnect then Connect. Play (one player). Command Bar (server): `local d = game.ServerStorage.CombatDebug;
+   local yourName = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", yourName, { distance = 6 })`.
+2. **Imbuement:** four light attacks on the dummy. Each strike lights a hand briefly; the fourth lights both hands
+   and forearms, brighter and longer. Ignition Fist glows on the right arm through its wind-up and flares as it
+   leaves. Crimson Rush glows on both fists and low on the body. Infernal Roar gathers in the chest.
+3. **Cancelled cast:** the dummy never attacks, so run `d:Invoke("stun", yourName, 0.5)` right after pressing 3:
+   the glow goes out and a puff shows.
+4. **Awakening:** `d:Invoke("awakening", yourName, 100)`, press G. During the 0.5 s cast the chest, hands and
+   forearms glow; then the ring; the hands stay lit low for 20 s and every glow is brighter; when it runs out the
+   hands flare once and go dark. Defeat while Awakened (`d:Invoke("damage", yourName, 1000)`): everything dark at
+   once, nothing left on the next life.
+5. **Energy** (no bar on the HUD yet, Developer 2's; read it with `print(d:Invoke("energy", yourName).value)`):
+   cast 1, 2, 3 in a row (65 spent), then try 3 again before you have 30: refused. Hold R: you stand still,
+   nothing comes in for a moment, then it fills fast; let go and you can act after a short pause. In a 2-player
+   server, have the other player hit you while charging: the charge stops.
+6. **Feel notes for the project lead:** does Hook Roar's pull feel right or does it shove you; does energy run out
+   too fast; is charging too strong a habit.
+7. Leave with a dummy up: no red text in the output.
+
+Report: what looked wrong, what felt wrong, any error line.
+
 ## Performance procedures (P1-P3)
 
 Record numbers only from real measurements, with the date, device and player count.

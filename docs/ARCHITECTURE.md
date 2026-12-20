@@ -421,6 +421,26 @@ original. Editable sources live in `art/animations/`; a scripted Blender pipelin
 `blender --background`) is the target so routine exports need no manual Blender work. No ID enters
 config until a human uploaded the clip and it was verified in Studio.
 
+### 11a. Presentation runtime (built on `go/phase2-inferno-identity`, never run in Studio; D-024)
+
+One event router: `Feedback/FeedbackController` checks each `CombatHappened` event once and hands it to the world
+feedback, `Feedback/Imbue` (Fire on the limbs, cues from pure `Shared/Imbuement` and `Config/Imbuement`),
+`Animation/AnimationController` (cues from pure `Shared/AnimationCues` and `Config/Animations`, local character
+and training dummies only, every id nil) and `Feedback/CameraFeel`. `Feedback/Rig` makes the `EA_*` attachment
+points; `Feedback/Fighters` finds a character by fighter id (players first, then `Workspace.TrainingDummies` by
+`CombatFighterId`) and owns the per-player connections. Details: [ANIMATION_INTEGRATION.md](ANIMATION_INTEGRATION.md),
+[DEVELOPER2_PHASE2_HANDOFF.md](DEVELOPER2_PHASE2_HANDOFF.md).
+
+### 11b. Elemental Energy (built on the same branch, never run in Studio; D-023)
+
+Pure `Shared/Energy` (value, charging, regeneration by time only, spend all or nothing, rewards, `fullAt`,
+`predict`) and `Config/Energy`; one Energy per life in `Server/Combat`'s Entry. Abilities check and pay at the
+instant the cast starts; `ChargeStart`/`ChargeEnd` (R) drive the `Charging` combat state; `settleCharge` ends a
+charge the Fighter left or that is full, gives the WalkSpeed back and emits `ChargeEnd`. Published only on
+non-regeneration changes (`CombatEnergy`, `CombatEnergyAt`, `CombatChargeGainAt`); clients predict the rest.
+shortcut: `ChargeEnd`, like `BlockEnd`, shares the action rate limit, so a release thrown away by a player's own
+request flood leaves the charge running until full or 10 s.
+
 ## 12. Interface (design)
 
 One `HudController` built from small reusable components: health bar, element badge, four ability

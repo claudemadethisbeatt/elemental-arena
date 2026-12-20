@@ -73,6 +73,11 @@ function Abilities.check(config: Config)
 	assert(finite(config.heightStuds) and config.heightStuds > 0, "heightStuds must be > 0")
 	assert(#config.loadout >= 1, "the loadout needs at least one ability")
 	assert(#config.loadout <= config.maxSlot, "the loadout is longer than the number of slots")
+	local entries = 0
+	for _ in config.loadout do
+		entries += 1
+	end
+	assert(entries == #config.loadout, "the loadout must be a list with no gaps, slot 1 first")
 	local seen: { [string]: boolean } = {}
 	for slot, id in config.loadout do
 		assert(config.defs[id] ~= nil, "slot " .. slot .. ": unknown ability " .. tostring(id))

@@ -99,6 +99,14 @@ suite["the loadout must name known, distinct abilities that fit the slots"] = fu
 	end
 	TestKit.falsy((pcall(Abilities.check, loadout({}))), "empty")
 	TestKit.falsy((pcall(Abilities.check, loadout({ "EmberBurst", "Nope" }))), "unknown")
+	TestKit.falsy(
+		(pcall(Abilities.check, loadout({ [0] = "EmberBurst", [1] = "TidalPulse" }))),
+		"slot 0 is unreachable"
+	)
+	TestKit.falsy(
+		(pcall(Abilities.check, loadout({ [1] = "EmberBurst", [3] = "TidalPulse" }))),
+		"a gap in the slots"
+	)
 	TestKit.falsy((pcall(Abilities.check, loadout({ "EmberBurst", "EmberBurst" }))), "twice")
 	TestKit.falsy(
 		(pcall(Abilities.check, loadout({ "EmberBurst", "TidalPulse", "EmberBurst" }))),

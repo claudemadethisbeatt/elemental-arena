@@ -41,7 +41,7 @@ export type ActionPayload = { action: string, seq: number, dx: number?, dz: numb
 local ACTION_REQUEST_KEYS: { [string]: boolean } =
 	table.freeze({ action = true, seq = true, dx = true, dz = true, slot = true })
 
--- Two ability slots in the vertical slice (keys One and Two). Raise it with the kit, not before.
+-- Three ability slots (keys One, Two and Three: the Inferno Brawler's kit, D-022). Raise it with the kit, not before.
 local MAX_SLOT = 3
 
 -- seq lets the server drop duplicated or reordered requests. 2^31 - 1 keeps it a safe integer.

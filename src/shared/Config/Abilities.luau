@@ -1,6 +1,6 @@
 --!strict
 --[[
-	The first two abilities, as data. EVERY NUMBER IS PROVISIONAL (docs/T1_0_DECISION_SHEET.md, Developer
+	The abilities, as data: the Inferno Brawler's three (loadout) and the Fire and Water pair (duoLoadout). EVERY NUMBER IS PROVISIONAL (docs/T1_0_DECISION_SHEET.md, Developer
 	2's revision 2 on dev2/steam-design): nobody has played them and playtests set the real ones.
 	Adding an ability changes this file and nothing else; Shared/Abilities.check rejects a bad edit.
 

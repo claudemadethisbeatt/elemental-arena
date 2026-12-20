@@ -11,7 +11,8 @@
 	slice, when the far end of the slice arrives (AbilitySweep); Burning ticks on its own moments.
 	-- shortcut: positions are read when a slice is resolved (a frame or so after its moment), and a slice
 	resolves after the light-combo hits due in the same pass, as the combo's own hits do (on a late frame a
-	melee hit could land after a lethal tick that was due first); upgrade with rewound positions and one
+	melee hit could land after a lethal tick that was due first, or a stun from it cancel a cast whose time had ended in
+	the same pass); upgrade with rewound positions and one
 	merged event queue if playtests show it.
 ]]
 

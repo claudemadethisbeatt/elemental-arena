@@ -3201,6 +3201,18 @@ network latency (a local server has none, so the effect of a press that reaches 
 reasoned about: it blocks from the moment the server accepts it); a client that spoofs its facing (its
 orientation is its own to control; limiting turn rate is later work).
 
+## S15. Inferno Brawler (D-022)
+
+Run by the automated self-test (SA): `CombatDebug:Invoke("selftest", "", { verbose = true })`. Player 1 needs 14 studs of open floor ahead of them for S15-3. Everything in S15 is Provisional; a failure may mean a number moved.
+
+| Test | Expect |
+|---|---|
+| S15-1 Ignition Fist | A target in front takes 9, then 6 from Burning: health 85 after 4 s. |
+| S15-2 Flame finisher | Four light attacks, each 0.4 s after the last: 29 damage, then 6 from Burning: health 65. |
+| S15-3 Crimson Rush | The caster moves 9 to 13 studs along their starting facing during the cast. |
+
+By hand: press 1, 2 and 3 on a dummy and judge timing, lunge distance and feel. Report what feels wrong; nothing here has been played.
+
 ## Performance procedures (P1-P3)
 
 Record numbers only from real measurements, with the date, device and player count.

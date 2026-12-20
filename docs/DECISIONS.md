@@ -195,7 +195,7 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 
 - Decision (Developer 1, 2026-12-19, confirmed): a light attack may start while the fighter is `Recovering` from
   a dash or an ability cast, with no combo running. This keeps the fast dash-into-attack and ability-into-attack
-  feel and skips the recovery (0.15 s after a dash, 0.2 to 0.25 s after an ability with the shipped numbers).
+  feel and skips the recovery (0.15 s after a dash, 0.2 to 0.35 s after an ability with the shipped numbers).
 - Found by the combat audit (PR 24), where it looked like a defect; it is the rule in `CombatState`'s transition
   table and is tested (`Dash.spec`, `CombatMatrix` M10).
 - Revisit if playtests show ability recovery is meaningless. Block, dash and a second ability stay refused
@@ -203,6 +203,7 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 
 ### D-022 Fighting styles by power attribute; the Inferno Brawler is the first fighter
 
+- Status: direction stated by Developer 1; every number Provisional, nothing confirmed by a playtest.
 - Direction (Developer 1, 2026-12-19, stated in chat; the numbers below are Provisional): elements stop being
   rigid character classes. A fighter is an **original fighting style** (a character archetype inspired by
   anime, never a copy of a real character, name or move) grouped by a **power attribute**, the source or

@@ -17,6 +17,7 @@ suite["every builder makes an event that checks out, frozen"] = function()
 		Presentation.cloudStart(1, 7, 1, 2, 3, 5),
 		Presentation.cloudRefresh(1, 5),
 		Presentation.cloudEnd(1),
+		Presentation.awakened(7),
 	}
 	for _, event in events do
 		TestKit.truthy(Presentation.check(event), event.kind .. " fails its own check")

@@ -1,7 +1,9 @@
 # Inferno Awakening and interaction direction
 
 Status: **Proposed.** A design document by Developer 1's agent, written from the code on this branch and the Steam
-material of Developer 2 (`origin/dev2/steam-design`, PR #2, read only). Nothing here is implemented, approved or
+material of Developer 2 (`origin/dev2/steam-design`, PR #2, read only). **Part 1 is now built** (2026-12-20, on
+Developer 1's go-ahead to build it after the self-test passed; see "1.6 As built"): the build is Provisional, an
+agent implementation of this Proposed design, and nobody has played it. The rest is not implemented, approved or
 played. Every number is Provisional and a placeholder for a balance simulation. Names of variants are working
 names. Shared interfaces mentioned (`Net/Contract`, `Presentation`, `Config` schemas, `CombatState`) would change only
 through a pull request both developers see (AGENTS.md). Developer 2 owns the arena, so Part 3 is only a proposal for
@@ -17,11 +19,12 @@ Two facts shape everything below.
 
 ---
 
-## Part 1. Inferno Awakening (future, Proposed)
+## Part 1. Inferno Awakening (built, Provisional; the design below is Proposed)
 
-Not before the standard kit is enjoyable (D-022). Entry condition: a playtest where Developer 1 has fought with
-Ignition Fist, Crimson Rush and Infernal Roar and the base kit is not the problem. An empowered state on top of a
-kit that is not fun yet only hides the problem.
+D-022 said not before the standard kit is enjoyable. Developer 1 asked for it on 2026-12-20 ("we can build inferno
+awakening now") after the Studio self-test passed, so it is built behind the recommended design, with every number
+Provisional. If playing shows the base kit is the problem, the state can be turned off by making the meter unreachable
+(`Config/Awakening.windowCap = 0`) without touching combat code.
 
 ### 1.1 Recommended design
 
@@ -89,7 +92,7 @@ The recommended design costs more than B and has more tuning than A. It is the o
 (a meter earned in combat, a distinct state, the same three slots). If the lead wants the cheapest honest first
 version, B is it; if the lead wants the most skill expression, A.
 
-### 1.5 Minimal code footprint (nothing built)
+### 1.5 Minimal code footprint (as designed; 1.6 says what was built and where it differs)
 
 - **Config:** `Config/Awakening.luau` (meter size, gain rates, block gain, window and window cap, defeat cap, duration,
   damage multiplier, Burning multiplier, activation cast), and in `Config/Abilities` an `awakenedLoadout` of three defs
@@ -113,6 +116,27 @@ version, B is it; if the lead wants the most skill expression, A.
 - **Tests that matter:** gain caps and the window, no gain while active, activation needs a full meter and Idle, end at the
   boundary, defeat cap, a stun cancelling the activation cast without spending the meter, cleanup on leaving (harness),
   every awakened def valid and slot-aligned with the base kit.
+
+### 1.6 As built (2026-12-20, Provisional)
+
+| Part | Where |
+|---|---|
+| Numbers | `Config/Awakening.luau` (meter 100, 0.5 per health, 3 per block, 35 per 10 s, defeat cap 50, 20 s, x1.1 damage, x1.5 Burning, steps of 10, Hook Roar stops 2 studs short, the 0.5 s cast) |
+| Rules, pure | `Shared/Awakening.luau`, `tests/Awakening.spec.luau` |
+| Variants | `Config/Abilities.awakened`, by the id they replace, with the **same id** so they share the cooldown. Flags `ignoresBlockStun`, `knockbackToward`, `awakens` on `AbilityDef` |
+| State | `Server/Combat`: a per-`UserId` table outside the per-life `Entry` (the meter survives a life), made on first use, dropped in `onPlayerRemoving`. Defeat calls `Awakening.onDefeat` (`defeated`, idempotent) |
+| Gain, damage | `Combat.strike`: the attacker's damage is scaled before the block; gain is half the applied health to attacker and victim (a lethal hit gives the victim nothing: defeat just capped them) and 3 more to a blocker; `cause == nil` (Burning, Steam) gives nothing |
+| Activation | Action `Awaken` (`G`) -> `Combat.awaken`: a 0.5 s cast from Idle, `Fighter.start` with the cast def. The meter is spent and the state starts **when the cast ends** (`world.awakened`), so a stun that cancels the cast keeps the meter |
+| Variants in play | `Combat.ability` picks `awakened[def.id]` at cast start while Awakened |
+| Burning | `world.burnScale`: after the reaction applies Burning, `Elemental` re-applies it for `seconds * 1.5` (ticks stay 1 per 0.5 s, so 9 instead of 6) |
+| Replication | `CombatAwakeningUntil` (server time, while Awakened), `CombatAwakeningMeter` (steps of 10), event `Awakened` |
+| Client | `FeedbackController` (Developer 1): a big ring on `Awakened`, a rising-ember aura while the attribute lasts. The HUD meter is Developer 2's |
+| Self-test | S17-1 to S17-8 |
+
+Differences from 1.5: the active flag is in `Combat`'s table, not `Elemental.State`, so defeat clears it explicitly;
+Rebound Rush is the **data-only fallback** (the final punch has more range and width, 6 and 6 instead of 4 and 4; no
+second lunge); the Awaken request needs no new rate limit (it shares `ActionRequest`'s). Not built: the last-3-seconds
+flicker beyond what the client can compute from `CombatAwakeningUntil`, any HUD meter, sound, animation.
 
 ---
 

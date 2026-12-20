@@ -124,6 +124,7 @@ event with a `kind`; fields are flat numbers or strings; ids are `UserId`s; posi
 | `CloudStart` | `id`, `by`, `x`, `y`, `z`, `seconds` | a Steam cloud appeared |
 | `CloudRefresh` | `id`, `seconds` | the cloud lasts `seconds` more from now |
 | `CloudEnd` | `id` | the cloud is gone (ended, evicted or its owner left) |
+| `Awakened` | `who` | `who` became Awakened (Inferno Awakening; Provisional). The attributes `CombatAwakeningUntil` and `CombatAwakeningMeter` are on the character; the request is the `Awaken` action (no slot, no aim) |
 
 `Shared/Presentation.check(event)` says whether a table is well formed. Clients never send on this remote.
 There is no `CombatElement` attribute: the slice has no element choice yet, so there is nothing to show.

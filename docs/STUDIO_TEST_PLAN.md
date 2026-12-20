@@ -3239,6 +3239,28 @@ Run by the automated self-test (SA): `CombatDebug:Invoke("selftest", "", { verbo
 | S15-5 Blocked knockback | A target that blocks takes the cut hit and moves under 1.5 studs. |
 | S15-6 Ignition Fist cancel | Control first: a light attack that misses (target 12 studs behind), then the Fist asked 0.4 s later is refused. Then a light attack that hits (target 4 studs ahead) and the Fist asked 0.4 s later is accepted, and the target ends at 79 health (6 light, 9 fist, 6 burn). The window is the light attack's recovery, 0.25 to 0.55 s after it; a request outside it is reported inconclusive, not failed. |
 
+## S17. Inferno Awakening (Provisional, built 2026-12-20, never run in Studio)
+
+Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S17" }, verbose = true })` (two players; S17-8 needs one).
+The debug command `"awakening"` reads a player's `{ meter, active }`, or with a number starts their state afresh with
+that meter; `"awaken"` is the G request.
+
+| Check | What it expects |
+|---|---|
+| S17-1 meter gain | An Ignition Fist that lands (9 health) gives attacker and victim 4.5 meter each; Burning's ticks afterwards add nothing. |
+| S17-2 activation | A meter of 99 refuses G. A meter of 100 accepts it: during the 0.5 s cast nothing has started and the meter is still 100; after it the player is Awakened, the meter is 0, `CombatAwakeningUntil` is about 20 s ahead. |
+| S17-3 stun cancels | A stun 0.2 s into the cast: no Awakening, meter still 100. |
+| S17-4 bonuses | Awakened, a Fist does 9.9 and Burning lasts 4.5 s (9 ticks): target health 81.1 (within 0.6). |
+| S17-5 no free cast | A Fist cast, then Awakening, then the Awakened Fist at once: refused (the 4 s cooldown is shared). |
+| S17-6 Breaker Fist | An ordinary Fist into a block does not stun the target; an Awakened one does. |
+| S17-7 Hook Roar | A target 4 studs ahead ends closer to the caster, and over 1 stud away. Physics measure, not a guarantee. |
+| S17-8 defeat | Defeat ends Awakening, and a meter of 80 becomes 50. |
+
+By hand (a human, not run): fill the meter by fighting (a duel takes minutes), press G and watch the cast, the ring, the
+rising-ember aura and its end after 20 s (a different shape from Burning's flame); try the three variants; check that
+a meter of 100 against a player you cannot reach is not wasted by dying (50 stays); check on a 4 to 8 player server
+that the aura reads at a distance. Whether 20 s, +10% and +50% are fun or too strong is exactly what this is for.
+
 By hand: press 1, 2 and 3 on a dummy and judge timing, lunge distance and feel, including the Fist pressed right after a light attack that hits (it should come out at once) and after one that misses (it should not). Report what feels wrong; nothing here has been played.
 
 Still open for the next gameplay session (consolidated, not run one by one):

@@ -114,7 +114,7 @@ timing). The four destructive checks (S9-4f, S10-4e, S11-4f, S13-3) stay documen
   test plan words it, and the closest instant only has to stay short of the other player (Provisional; no dash code changed).
 - Skipped: the four destructive checks. They need `destructive = true` and, after a reorder of the harness, a 4-player
   local server (5 before). Not run yet.
-- The G key does nothing because Inferno Awakening is not built (D-022). Not a defect.
+- The G key did nothing in the sprint because Inferno Awakening was not built (D-022). Not a defect. It is built since 2026-12-20 (AWAKENING_AND_INTERACTIONS.md 1.6), Provisional and never played.
 
 ## Morning decisions (only the genuine ones)
 

@@ -98,7 +98,7 @@ checklist is met. Nothing should be added to it before it is played; items 5 and
 | Presentation | colour from `Elements.palette` by the ability's element; the Burning flame is hard-coded | No animation, sound or effect IDs. Soaked is published as an attribute but nothing in the client draws it. |
 | Passive | none | `Elements.kit.passive` is a stale name read by nothing. |
 | Resource | none | A fighter has health only. |
-| Awakening | none | D-022 Proposed; G is unbound; no meter exists. |
+| Awakening | Inferno Awakening on G (meter, 20 s state, three variants) | Built 2026-12-20, Provisional, never played: AWAKENING_AND_INTERACTIONS.md 1.6. |
 
 **Stale `kit`.** `Element.kit` (a passive, exactly four ability names, an ultimate: Ember Burst, Flame Rush, Blazing Arc,
 Inferno Field, and so on) is read by no runtime code. Only `tests/Config.spec.luau` reads it, and asserts four abilities,

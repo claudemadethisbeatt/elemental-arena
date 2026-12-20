@@ -32,6 +32,7 @@ Events on `ReplicatedStorage.Remotes.CombatHappened` (server to every client; cl
 | `Launch` | `who`, `ability`, `x`, `y`, `z`, `dx`, `dz`, `range` | the ability left; `range` is already cut short by a wall |
 | `Hit` | `who`, `amount`, `blocked`, optional `by`, `ability` | `who` lost `amount` after any block; `by` is absent for Burning ticks; `ability` absent for light attacks |
 | `Reaction`, `CloudStart`, `CloudRefresh`, `CloudEnd` | unchanged | Steam |
+| `Awakened` | `who` | **new after this sprint (2026-12-20, Provisional).** Inferno Awakening started for `who`. Attributes `CombatAwakeningUntil` (server time it ends, while Awakened) and `CombatAwakeningMeter` (steps of 10) are on the character; your HUD can draw the meter. New action `Awaken` (G), a shared-interface change in `Net/Contract` |
 
 There is no knockback event: a `Hit` with an ability that has `knockbackStuds` and `blocked == false` is the cue.
 There is no `CombatElement` attribute (one style, no selection yet) and no `Ability<N>Duration` attribute: for a cooldown

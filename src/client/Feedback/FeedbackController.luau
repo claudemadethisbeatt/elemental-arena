@@ -19,6 +19,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
+local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local Elements = require(ReplicatedStorage.Shared.Config.Elements)
 local FeedbackLook = require(ReplicatedStorage.Shared.FeedbackLook)
 local LightComboConfig = require(ReplicatedStorage.Shared.Config.LightCombo)
@@ -35,7 +36,7 @@ local STEAM_COLOR = Color3.fromRGB(235, 245, 250)
 local DASH_COLOR = Color3.fromRGB(230, 235, 245)
 local SMOKE_COLOR = Color3.fromRGB(150, 150, 155)
 -- The effects a character carries, by name, so stop() can remove exactly these.
-local FLASH, WIND, FLAME = "HitFlash", "CastWind", "BurnFlame"
+local FLASH, WIND, FLAME, AURA = "HitFlash", "CastWind", "BurnFlame", "AwakenedAura"
 
 local FeedbackController = {}
 
@@ -44,7 +45,8 @@ local connections: { RBXScriptConnection } = {}
 local clouds: { [number]: BasePart } = {}
 local live = 0
 local session = 0 -- a late removal from an earlier start() must not change this start()'s count
-local burnWatchers: { [Model]: RBXScriptConnection } = {}
+local burnWatchers: { [Model]: { RBXScriptConnection } } = {}
+local auraWatchers: { [Model]: { RBXScriptConnection } } = {}
 
 local function remember(connection: RBXScriptConnection)
 	table.insert(connections, connection)
@@ -72,8 +74,32 @@ local function track(instance: Instance, lifetime: number)
 	Debris:AddItem(instance, lifetime)
 end
 
+local function characterOf(userId: number): Model?
+	local player = Players:GetPlayerByUserId(userId)
+	return player and player.Character
+end
+
+-- The definition of an ability as cast: the activation cast is not in `defs`, and an Awakened caster casts the
+-- awakened form (longer wind-up, wider wave), so the effect must match what the server does.
+local function abilityDef(abilityId: string?, who: number?): AbilitiesConfig.AbilityDef?
+	if abilityId == nil then
+		return nil
+	elseif abilityId == AwakeningConfig.cast.id then
+		return AwakeningConfig.cast
+	end
+	local base = AbilitiesConfig.defs[abilityId]
+	local character = if who then characterOf(who) else nil
+	if base and character then
+		local until_ = character:GetAttribute(Presentation.awakeningUntilAttribute())
+		if FeedbackLook.statusOn(until_, Workspace:GetServerTimeNow()) then
+			return AbilitiesConfig.awakened[abilityId] or base
+		end
+	end
+	return base
+end
+
 local function colorOf(abilityId: string?): Color3
-	local def = if abilityId then AbilitiesConfig.defs[abilityId] else nil
+	local def = abilityDef(abilityId, nil)
 	if def then
 		return Color3.fromHex(Elements[def.element].palette[1])
 	end
@@ -84,11 +110,6 @@ end
 local function rootPart(character: Model): BasePart?
 	local root = character:FindFirstChild("HumanoidRootPart")
 	return if root and root:IsA("BasePart") then root else nil
-end
-
-local function characterOf(userId: number): Model?
-	local player = Players:GetPlayerByUserId(userId)
-	return player and player.Character
 end
 
 -- `glow` is how much the particles shine: 1 for fire and sparks, 0 for smoke.
@@ -259,7 +280,7 @@ local function onInterrupted(event: Presentation.Event)
 end
 
 local function onCast(event: Presentation.Event)
-	local def = AbilitiesConfig.defs[event.ability :: string]
+	local def = abilityDef(event.ability, event.who :: number)
 	local character = characterOf(event.who :: number)
 	local root = character and rootPart(character)
 	if def == nil or root == nil or live >= MAX_EFFECTS then
@@ -277,7 +298,7 @@ local function onCast(event: Presentation.Event)
 end
 
 local function onLaunch(event: Presentation.Event)
-	local def = AbilitiesConfig.defs[event.ability :: string]
+	local def = abilityDef(event.ability, event.who :: number)
 	if def == nil or live >= MAX_EFFECTS then
 		return
 	end
@@ -368,6 +389,16 @@ local function onCloudEnd(event: Presentation.Event)
 	Debris:AddItem(cloud, 0.5)
 end
 
+-- The activation ring: a big one-off burst so every player in the arena sees it happen. The aura that stays is
+-- watchTimed's.
+local function onAwakened(event: Presentation.Event)
+	local character = characterOf(event.who :: number)
+	local root = character and rootPart(character)
+	if root then
+		burst(root.Position + Vector3.new(0, 1.5, 0), Color3.fromRGB(255, 235, 170), 60, 28, 2.4)
+	end
+end
+
 local handlers: { [string]: (Presentation.Event) -> () } = {
 	Cast = onCast,
 	Interrupted = onInterrupted,
@@ -378,15 +409,22 @@ local handlers: { [string]: (Presentation.Event) -> () } = {
 	Reaction = onReaction,
 	CloudStart = onCloudStart,
 	CloudEnd = onCloudEnd,
+	Awakened = onAwakened,
 }
 
--- A burning fighter carries a flame for as long as the server says Burning lasts.
-local function watchBurning(character: Model)
-	local attribute = Presentation.statusAttribute("Burning")
+-- A fighter carries an emitter named `name` for as long as the server says `attribute` lasts (a status: Burning,
+-- Awakened). `build` makes it on first use. `watchers` holds the connection until the character is destroyed.
+local function watchTimed(
+	character: Model,
+	attribute: string,
+	name: string,
+	build: () -> ParticleEmitter,
+	watchers: { [Model]: { RBXScriptConnection } }
+)
 	local token = 0
 	local function refresh()
 		local root = rootPart(character)
-		local found = if root then root:FindFirstChild(FLAME) else nil
+		local found = if root then root:FindFirstChild(name) else nil
 		local flame: ParticleEmitter? = if found and found:IsA("ParticleEmitter")
 			then found
 			else nil
@@ -402,11 +440,8 @@ local function watchBurning(character: Model)
 			return
 		end
 		if flame == nil and root then
-			local made = emitter(colorOf("IgnitionFist"), 5, 1)
-			made.Name = FLAME
-			made.Rate = 25
-			made.Speed = NumberRange.new(2, 5)
-			made.SpreadAngle = Vector2.new(25, 25)
+			local made = build()
+			made.Name = name
 			made.Parent = root
 			flame = made
 		end
@@ -421,18 +456,43 @@ local function watchBurning(character: Model)
 		end)
 	end
 	local watcher = character:GetAttributeChangedSignal(attribute):Connect(refresh)
-	burnWatchers[character] = watcher
-	character.Destroying:Once(function()
+	local gone = character.Destroying:Once(function()
 		watcher:Disconnect()
-		burnWatchers[character] = nil
+		watchers[character] = nil
 	end)
+	watchers[character] = { watcher, gone }
 	refresh()
 end
 
+local function buildFlame(): ParticleEmitter
+	local made = emitter(colorOf("IgnitionFist"), 5, 1)
+	made.Rate = 25
+	made.Speed = NumberRange.new(2, 5)
+	made.SpreadAngle = Vector2.new(25, 25)
+	return made
+end
+
+-- Awakened is a different SHAPE from Burning, not only a different colour: embers that rise, wider and
+-- brighter, so it still reads in a crowd and for a player who cannot tell the colours apart.
+local function buildAura(): ParticleEmitter
+	local made = emitter(Color3.fromRGB(255, 235, 170), 7, 1.6)
+	made.Rate = 40
+	made.Lifetime = NumberRange.new(0.8, 1.3)
+	made.Speed = NumberRange.new(3, 7)
+	made.Acceleration = Vector3.new(0, 8, 0)
+	made.SpreadAngle = Vector2.new(60, 60)
+	return made
+end
+
+local function watchCharacter(character: Model)
+	watchTimed(character, Presentation.statusAttribute("Burning"), FLAME, buildFlame, burnWatchers)
+	watchTimed(character, Presentation.awakeningUntilAttribute(), AURA, buildAura, auraWatchers)
+end
+
 local function watchPlayer(player: Player)
-	remember(player.CharacterAdded:Connect(watchBurning))
+	remember(player.CharacterAdded:Connect(watchCharacter))
 	if player.Character then
-		watchBurning(player.Character)
+		watchCharacter(player.Character)
 	end
 end
 
@@ -461,10 +521,18 @@ function FeedbackController.stop()
 		connection:Disconnect()
 	end
 	table.clear(connections)
-	for _, watcher in burnWatchers do
-		watcher:Disconnect()
+	for _, held in burnWatchers do
+		for _, watcher in held do
+			watcher:Disconnect()
+		end
 	end
 	table.clear(burnWatchers)
+	for _, held in auraWatchers do
+		for _, watcher in held do
+			watcher:Disconnect()
+		end
+	end
+	table.clear(auraWatchers)
 	session += 1
 	-- What a character carries is not under the folder: remove it by name.
 	for _, player in Players:GetPlayers() do
@@ -474,7 +542,8 @@ function FeedbackController.stop()
 			for _, child in holder:GetChildren() do
 				local ours = (child.Name == FLASH and child:IsA("Highlight"))
 					or (
-						(child.Name == WIND or child.Name == FLAME) and child:IsA("ParticleEmitter")
+						(child.Name == WIND or child.Name == FLAME or child.Name == AURA)
+						and child:IsA("ParticleEmitter")
 					)
 				if ours then
 					child:Destroy()

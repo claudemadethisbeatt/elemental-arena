@@ -53,7 +53,8 @@ export type State = {
 export type Launch = { origin: AbilitySweep.Vec, direction: AbilitySweep.Vec, freeStuds: number }
 
 -- Who caused a hit, for presentation only: the fighter's id and the ability, if it was one.
-export type Cause = { by: number, ability: string? }
+-- `breaksGuard`: a block must not take the stun off this hit (Breaker Fist).
+export type Cause = { by: number, ability: string?, breaksGuard: boolean? }
 
 -- The health a hit removed, whether the victim lives, and whether a block cut the hit.
 export type Struck = { applied: number, survives: boolean, blocked: boolean }
@@ -89,8 +90,13 @@ export type World = {
 		blockable: boolean,
 		cause: Cause?
 	) -> Struck?,
-	-- Push fighter `victim` away from `from` as `def`'s knockback says, if a wall and its own state allow it.
+	-- Push fighter `victim` away from `from` (toward it, for a pull) as `def`'s knockback says, if a wall and its
+	-- own state allow it.
 	push: (victim: number, from: AbilitySweep.Vec, def: Def) -> (),
+	-- `owner`'s awakening cast ended at `at`: the state starts, if the meter is still full.
+	awakened: (owner: number, at: number) -> (),
+	-- How much longer Burning lasts for a hit of `owner` at `at`: 1 unless they are Awakened.
+	burnScale: (owner: number, at: number) -> number,
 }
 
 local Elemental = {}
@@ -184,6 +190,10 @@ function Elemental.landed(
 )
 	if struck.survives or struck.applied > 0 then
 		local outcome = applyHit(victim, source, struck.survives, at)
+		local longer = if outcome.applied == "Burning" then world.burnScale(owner, at) else 1
+		if longer ~= 1 then
+			Status.apply(victim.statuses, "Burning", at, Statuses.Burning.seconds * longer)
+		end
 		if outcome.reaction then
 			world.reacted(owner, id, outcome.reaction, at)
 		end
@@ -197,6 +207,10 @@ local function launch(state: State, owner: number, world: World, now: number)
 	end
 	state.casting = nil
 	local def = casting.def
+	if def.awakens then
+		world.awakened(owner, casting.launchAt)
+		return
+	end
 	local start = world.launch(owner, casting.dx, casting.dz, def.rangeStuds)
 	if not start then
 		return
@@ -277,7 +291,7 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 					def.stunSeconds,
 					at,
 					true,
-					{ by = effect.owner, ability = def.id }
+					{ by = effect.owner, ability = def.id, breaksGuard = def.ignoresBlockStun }
 				)
 				else nil
 			if victim and struck then

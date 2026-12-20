@@ -37,6 +37,8 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
+local Awakening = require(ReplicatedStorage.Shared.Awakening)
+local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local BlockConfig = require(ReplicatedStorage.Shared.Config.Block)
 local BlockRules = require(ReplicatedStorage.Shared.Block)
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
@@ -93,9 +95,22 @@ local entries: { [Player]: Entry } = {}
 -- A character whose Humanoid has not arrived yet: the listener that waits for it.
 local waiting: { [Player]: RBXScriptConnection } = {}
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
+-- Inferno Awakening, by UserId. Outside the per-life Entry on purpose: the meter survives a defeat (capped).
+-- Dropped when the player leaves.
+local awakening: { [number]: Awakening.State } = {}
 local started = false
 -- The one timer: armed for the soonest moment anything is due. Owned here, replaced on every arm.
 local timer: thread? = nil
+
+-- The awakening state of a player who is in the server, made on first use; nil for anyone else.
+local function awakeningOf(id: number): Awakening.State?
+	local state = awakening[id]
+	if state == nil and Players:GetPlayerByUserId(id) ~= nil then
+		state = Awakening.new()
+		awakening[id] = state
+	end
+	return state
+end
 
 local function write(entry: Entry, name: string, value: any)
 	if Published.changed(entry.published, name, value) then
@@ -129,6 +144,22 @@ local function publish(entry: Entry)
 	write(entry, "CombatMaxHealth", fighter.maxHealth)
 	write(entry, "CombatDashDirection", entry.dashDirection)
 	local now, serverNow = os.clock(), workspace:GetServerTimeNow()
+	local awake = awakening[entry.slot.id]
+	local awakeUntil = if awake
+			and fighter.state ~= "Dead"
+			and Awakening.isActive(awake, now)
+		then awake.activeUntil
+		else nil
+	write(
+		entry,
+		Presentation.awakeningUntilAttribute(),
+		Presentation.statusUntil(entry.statusUntil, "Awakening", awakeUntil, now, serverNow)
+	)
+	write(
+		entry,
+		Presentation.awakeningMeterAttribute(),
+		if awake then Awakening.publicMeter(awake, AwakeningConfig) else 0
+	)
 	for kind in Statuses do
 		-- A dead fighter shows no status: nothing ticks on a corpse. The set stays for a hit of the same instant.
 		local endsAt = if fighter.state == "Dead"
@@ -205,7 +236,16 @@ local function interruptCast(entry: Entry)
 	end
 end
 
+-- Defeat ends Awakening and caps the meter (idempotent: a defeat is reported more than once).
+local function defeated(entry: Entry)
+	local state = awakening[entry.slot.id]
+	if state then
+		Awakening.onDefeat(state, AwakeningConfig)
+	end
+end
+
 local function die(entry: Entry)
+	defeated(entry)
 	Fighter.kill(entry.slot.fighter)
 	LightCombo.interrupt(entry.slot.combo)
 	interruptCast(entry)
@@ -247,6 +287,7 @@ local function hurt(entry: Entry, amount: number, stunSeconds: number, at: numbe
 	local fighter = entry.slot.fighter
 	local applied, died = Fighter.damage(fighter, amount)
 	if died then
+		defeated(entry)
 		LightCombo.interrupt(entry.slot.combo)
 		interruptCast(entry)
 		Elemental.onDeath(entry.elemental)
@@ -272,6 +313,11 @@ local function strike(
 	blockable: boolean,
 	cause: Elemental.Cause?
 ): (number, boolean, boolean)
+	-- An Awakened attacker hits harder. Damage over time has no cause, so it is never scaled.
+	local attacker = if cause then awakeningOf(cause.by) else nil
+	if attacker then
+		damage *= Awakening.damageScale(attacker, at, AwakeningConfig)
+	end
 	local root = rootOf(victim)
 	local blocked = false
 	if blockable and root then
@@ -286,8 +332,30 @@ local function strike(
 			stunSeconds
 		)
 		blocked = damage < fullDamage or stunSeconds < fullStun
+		if blocked and cause and cause.breaksGuard then
+			stunSeconds = fullStun -- Breaker Fist: the block cut the damage, not the stun
+		end
 	end
 	local applied = hurt(victim, damage, stunSeconds, at)
+	-- Hits fill the meter, damage over time and Steam do not (they have no cause). The victim of a lethal hit
+	-- gains nothing: defeat has just capped their meter.
+	if cause then
+		local taken = if victim.slot.fighter.state ~= "Dead"
+			then awakeningOf(victim.slot.id)
+			else nil
+		local half = applied * AwakeningConfig.gainPerHealth
+		if attacker then
+			Awakening.gain(attacker, half, at, AwakeningConfig)
+		end
+		if taken then
+			Awakening.gain(
+				taken,
+				half + (if blocked then AwakeningConfig.gainPerBlock else 0),
+				at,
+				AwakeningConfig
+			)
+		end
+	end
 	if applied > 0 or blocked then
 		emit(
 			Presentation.hit(
@@ -570,12 +638,19 @@ world = {
 		if not isFiniteVector(at) then
 			return
 		end
-		-- Away from where the ability left, along the ground. A victim right on top of it has no direction.
-		local x, z = DashRules.direction(at.X - from.x, at.Z - from.z, { x = 0, y = 0, z = 0 })
-		if x == nil or z == nil then
+		-- Away from where the ability left, along the ground (toward it, for a pull, and stopping a little short
+		-- of it). A victim right on top of it has no direction.
+		local dx, dz = at.X - from.x, at.Z - from.z
+		local studs = def.knockbackStuds or 0
+		if def.knockbackToward then
+			studs = math.min(studs, math.sqrt(dx * dx + dz * dz) - AwakeningConfig.hookStopStuds)
+			dx, dz = -dx, -dz
+		end
+		local x, z = DashRules.direction(dx, dz, { x = 0, y = 0, z = 0 })
+		if x == nil or z == nil or studs <= 0 then
 			return
 		end
-		local push = Abilities.knockback(def, DashConfig, AbilitiesConfig.knockbackSeconds)
+		local push = Abilities.knockback(def, DashConfig, AbilitiesConfig.knockbackSeconds, studs)
 		local clear = Movement.clearDistance(victim.character, root, x, z, push)
 		local plan = if clear ~= nil then DashRules.plan(push, clear) else nil
 		-- The force bound and the easing are the player's dash's: a push is as strong a drive as a dash, just
@@ -584,6 +659,16 @@ world = {
 		if run then
 			Movement.begin(victim.character, run, os.clock() + AbilitiesConfig.knockbackSeconds)
 		end
+	end,
+	awakened = function(owner, at)
+		local state = awakeningOf(owner)
+		if state and Awakening.activate(state, at, AwakeningConfig) then
+			emit(Presentation.awakened(owner))
+		end
+	end,
+	burnScale = function(owner, at)
+		local state = awakeningOf(owner)
+		return if state then Awakening.burnScale(state, at, AwakeningConfig) else 1
 	end,
 }
 
@@ -667,6 +752,11 @@ local function adopt(player: Player, character: Model, humanoid: Humanoid)
 		elemental = Elemental.new(),
 	}
 	entries[player] = entry
+	-- A life that ended without a Died event (a respawn on request) must not hand its Awakening to the next.
+	local carried = awakening[player.UserId]
+	if carried then
+		carried.activeUntil = nil
+	end
 	table.insert(
 		entry.connections,
 		humanoid.Died:Connect(function()
@@ -722,6 +812,7 @@ end
 
 local function onPlayerRemoving(player: Player)
 	remove(player)
+	awakening[player.UserId] = nil
 	-- The owner left: their clouds go at once (a cloud outlives its owner's death, not their leaving).
 	for _, id in SteamField.removeOwner(steam, player.UserId) do
 		emit(Presentation.cloudEnd(id))
@@ -798,12 +889,17 @@ end
 -- normalized when it leaves. Returns whether the cast started.
 function Combat.ability(player: Player, payload: Contract.ActionPayload): boolean
 	local entry = entries[player]
-	local def = if payload.slot then Abilities.inSlot(payload.slot, loadout) else nil
-	if not entry or not def then
+	local slotDef = if payload.slot then Abilities.inSlot(payload.slot, loadout) else nil
+	if not entry or not slotDef then
 		return false
 	end
 	local now = os.clock()
 	sync(now)
+	-- An Awakened fighter casts what the slot becomes (the same id, so the same cooldown).
+	local awake = awakeningOf(player.UserId)
+	local def = if awake and Awakening.isActive(awake, now)
+		then AbilitiesConfig.awakened[slotDef.id] or slotDef
+		else slotDef
 	local fighter = entry.slot.fighter
 	local spec = Abilities.spec(def)
 	-- A lunge is prepared before the Fighter commits, like a dash, so a failure leaves nothing behind. One that
@@ -845,6 +941,32 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 			Presentation.readyAttribute(payload.slot :: number),
 			Presentation.after(workspace:GetServerTimeNow(), readyIn)
 		)
+		emit(Presentation.cast(entry.slot.id, def.id))
+	end
+	settle()
+	return began
+end
+
+-- An Awaken request: spend a full meter on the activation cast, from Idle. The cast can be stunned; the meter
+-- is spent, and the state starts, only when it ends (Elemental, World.awakened). Returns whether the cast started.
+function Combat.awaken(player: Player): boolean
+	local entry = entries[player]
+	local state = awakeningOf(player.UserId)
+	if not entry or not state then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local fighter = entry.slot.fighter
+	local def = AwakeningConfig.cast
+	if not Awakening.canActivate(state, now, AwakeningConfig) then
+		return false
+	end
+	local began = Fighter.start(fighter, Abilities.spec(def), now)
+	if began then
+		LightCombo.interrupt(entry.slot.combo)
+		entry.dashDirection = nil
+		Elemental.beginCast(entry.elemental, def, fighter.at, nil, nil)
 		emit(Presentation.cast(entry.slot.id, def.id))
 	end
 	settle()
@@ -968,10 +1090,12 @@ function Combat.start()
 	end
 	DashRules.check(DashConfig)
 	BlockRules.check(BlockConfig)
+	Awakening.check(AwakeningConfig)
 	Abilities.check({
 		defs = AbilitiesConfig.defs,
 		loadout = AbilitiesConfig.loadout,
 		duoLoadout = AbilitiesConfig.duoLoadout,
+		awakened = AbilitiesConfig.awakened,
 		knockbackSeconds = AbilitiesConfig.knockbackSeconds,
 		statuses = Statuses,
 		maxSlot = Contract.MAX_SLOT,
@@ -1009,6 +1133,21 @@ function Combat.start()
 				return Combat.damage(player, argument)
 			elseif name == "act" then
 				return Combat.startAction(player, argument)
+			elseif name == "awakening" then
+				-- argument: nil reads { meter, active }; a number starts the player's state afresh with that
+				-- meter (not Awakened, no recent gains), which is how the self-test fills or empties it
+				local state = awakeningOf(player.UserId)
+				if not state then
+					return "no state"
+				end
+				if type(argument) == "number" then
+					state = Awakening.new()
+					state.meter = argument
+					awakening[player.UserId] = state
+				end
+				return { meter = state.meter, active = Awakening.isActive(state, os.clock()) }
+			elseif name == "awaken" then
+				return Combat.awaken(player)
 			elseif name == "light" then
 				return Combat.lightAttack(player)
 			elseif name == "stun" then

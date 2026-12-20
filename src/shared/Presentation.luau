@@ -10,6 +10,9 @@
 	  CombatAbility<slot>ReadyAt   absent before the first cast of that slot; a new life is a new character
 	  CombatDashReadyAt            the same for the dash and the block, written when their cooldown starts
 	  CombatBlockReadyAt           (a block's starts when it is raised, so it can be past before it is lowered)
+	  CombatAwakeningUntil         present while the fighter is Awakened (Inferno Awakening); cleared once it
+	                               ends, by defeat or by time, at the next write
+	  CombatAwakeningMeter         the meter in coarse steps (Config/Awakening publicStep), written when a step changes
 	  CombatStatus<kind>Until      present while the status is active at the last write; cleared when it ends
 	                               or is used up by a reaction (a status that simply runs out keeps its past time
 	                               until it is applied again or used up)
@@ -66,6 +69,8 @@ local KINDS: { [string]: Kind } = {
 	-- Cloud `id` lasts `seconds` more from now.
 	CloudRefresh = { required = { "id", "seconds" }, optional = {} },
 	CloudEnd = { required = { "id" }, optional = {} },
+	-- `who` became Awakened (the end of the activation cast).
+	Awakened = { required = { "who" }, optional = {} },
 }
 
 local NUMBER_FIELDS: { [string]: boolean } = {
@@ -100,6 +105,14 @@ end
 
 function Presentation.blockReadyAttribute(): string
 	return "CombatBlockReadyAt"
+end
+
+function Presentation.awakeningUntilAttribute(): string
+	return "CombatAwakeningUntil"
+end
+
+function Presentation.awakeningMeterAttribute(): string
+	return "CombatAwakeningMeter"
 end
 
 local function round(value: number): number
@@ -263,6 +276,10 @@ end
 
 function Presentation.cloudEnd(id: number): Event
 	return make("CloudEnd", { id = id })
+end
+
+function Presentation.awakened(who: number): Event
+	return make("Awakened", { who = who })
 end
 
 return Presentation

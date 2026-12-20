@@ -17,6 +17,7 @@ export type Config = {
 	defs: { [string]: Def },
 	loadout: { string },
 	duoLoadout: { string },
+	awakened: { [string]: Def },
 	knockbackSeconds: number,
 	statuses: { [string]: Statuses.StatusDef },
 	maxSlot: number,
@@ -43,9 +44,14 @@ function Abilities.lunge(def: Def, dash: Dash.Config): Dash.Config
 end
 
 -- The dash that works out how far a knockback of `def` goes and whether a wall allows it: the player's dash,
--- but as far as the ability says and over `seconds`.
-function Abilities.knockback(def: Def, dash: Dash.Config, seconds: number): Dash.Config
-	local studs = def.knockbackStuds or 0
+-- but as far as the ability says (or `distance`, when a pull stops short) and over `seconds`.
+function Abilities.knockback(
+	def: Def,
+	dash: Dash.Config,
+	seconds: number,
+	distance: number?
+): Dash.Config
+	local studs = distance or def.knockbackStuds or 0
 	local push = table.clone(dash)
 	push.distanceStuds = studs
 	push.durationSeconds = seconds
@@ -136,6 +142,10 @@ function Abilities.check(config: Config)
 	assert(finite(config.heightStuds) and config.heightStuds > 0, "heightStuds must be > 0")
 	checkLoadout(config, "loadout", config.loadout)
 	checkLoadout(config, "duoLoadout", config.duoLoadout)
+	for key, def in config.awakened do
+		checkDef(key, def, config)
+		assert(table.find(config.loadout, key) ~= nil, key .. ": awakened, but not in the loadout")
+	end
 	for key, status in config.statuses do
 		assert(Elements[status.element] ~= nil, key .. ": unknown element")
 		assert(finite(status.seconds) and status.seconds > 0, key .. ": seconds must be > 0")

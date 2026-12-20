@@ -256,7 +256,9 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
     open. No dash cancel yet.
   - **Inferno Awakening (G), a future empowered state:** a meter earned in combat; about 20 s; about 10% more
     damage; about 50% longer Burning; no cooldown reduction at first; a distinct flame aura and effects; empowered
-    variants of the three abilities on the same slots. Not built until the standard style is enjoyable.
+    variants of the three abilities on the same slots. **Built 2026-12-20 on Developer 1's go-ahead, Provisional** (an
+    agent implementation of the Proposed design in AWAKENING_AND_INTERACTIONS.md; every number is a placeholder and
+    nobody has played it).
   - **Second fighting style: Tidal Vanguard** (Elemental, Water): Tidal Lance, Current Shift, Crushing Wave.
     Lightning and non-elemental styles can follow. Players will eventually pick a style, not an element (Q-03), and
     several styles can share an attribute. None of this is built.

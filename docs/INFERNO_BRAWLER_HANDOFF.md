@@ -15,7 +15,7 @@ animation, sound and effects stay original. Every player is an Inferno Brawler u
 | Q | Directional dash | `Dash` |
 | F | Block (held) | `BlockStart`, `BlockEnd` |
 | 1, 2, 3 | Ignition Fist, Crimson Rush, Infernal Roar | `Ability`, slot 1 to 3 |
-| G | Inferno Awakening | not built |
+| G | Inferno Awakening (full meter, 0.5 s cast, 20 s; Provisional, never played) | `Awaken` (no slot, no aim) |
 
 `Contract.MAX_SLOT` is now **3** (it was 2). Bindings are data in `src/shared/Config/Input.luau`: read them, never
 name a key.
@@ -30,6 +30,7 @@ name a key.
 | `CombatAbility1ReadyAt`, `CombatAbility2ReadyAt`, `CombatAbility3ReadyAt` | server time (`workspace:GetServerTimeNow()`) the slot can be cast again; absent before its first cast this life; a past time means ready |
 | `CombatDashReadyAt`, `CombatBlockReadyAt` | same meaning as the ability ones, for the dash and the block; absent before first use this life. Written once when the cooldown starts. A block's cooldown starts when it is **raised** (not released), so its time can already be past while the block is still held. Provisional |
 | `CombatStatusBurningUntil`, `CombatStatusSoakedUntil` | server time the status ends; absent when none or used up |
+| `CombatAwakeningUntil`, `CombatAwakeningMeter` | **new, Provisional.** Server time Inferno Awakening ends (absent when not Awakened; it can linger a moment past its end until the next write, so compare it with the server time); the meter in steps of 10 (0 to 100) for a HUD bar. Helpers `Presentation.awakeningUntilAttribute()`, `awakeningMeterAttribute()`. Your HUD draws the meter; the aura is `src/client/Feedback/` |
 
 A new life is a new character: rebind on `Player.CharacterAdded`. Helper names: `Presentation.readyAttribute(slot)`,
 `dashReadyAttribute()`, `blockReadyAttribute()`, `statusAttribute(kind)`.
@@ -55,6 +56,7 @@ fire it). `Shared/Presentation.check(event)` tells whether a table is well forme
 | `Hit` | `who`, `amount`, `blocked`, optional `by`, `ability` | `who` lost `amount` health. No `by` for burn ticks; no `ability` for melee |
 | `Reaction` | `reaction`, `who`, `by`, `x`, `y`, `z` | Fire + Water made `Steam` |
 | `CloudStart`, `CloudRefresh`, `CloudEnd` | `id`, ... | the Steam cloud's life |
+| `Awakened` | `who` | **new, Provisional.** `who` became Awakened (the end of the 0.5 s `Cast` of ability id `Awaken`). Serves: the activation ring, a sound. The `Cast` event with `ability == "Awaken"` is not in `Config/Abilities.defs`: look it up in `Config/Awakening.cast` |
 
 **Knockback has no event of its own.** A hit by `InfernalRoar` with `blocked == false` is the cue; the victim's own
 movement replicates. A blocked Roar hit does not push.

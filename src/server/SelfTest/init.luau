@@ -43,6 +43,7 @@ local SUITES: { { Fixture.Test } } = {
 	require(script.SteamChecks),
 	require(script.PresentationChecks),
 	require(script.InfernoChecks),
+	require(script.AwakeningChecks),
 }
 
 export type Options = { only: { string }?, destructive: boolean?, verbose: boolean? }

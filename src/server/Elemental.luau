@@ -215,22 +215,23 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 			return false
 		end
 		effect.index += 1
-		local ids = AbilitySweep.pick(
+		-- Only fighters with no wall in the way are candidates, so a hidden near one never hides a far visible one.
+		local candidates: { AbilitySweep.Target } = {}
+		for _, target in world.targets() do
+			if target.id ~= effect.owner and world.reachable(effect.origin, target.id) then
+				table.insert(candidates, target)
+			end
+		end
+		local reached = AbilitySweep.pick(
 			def.shape,
 			effect.origin,
 			effect.direction,
 			slice,
 			body,
-			world.targets(),
+			candidates,
 			effect.hit,
 			effect.owner
 		)
-		local reached: { number } = {}
-		for _, id in ids do
-			if world.reachable(effect.origin, id) then
-				table.insert(reached, id)
-			end
-		end
 		for _, id in reached do
 			effect.hit[id] = true
 			local victim = world.state(id)

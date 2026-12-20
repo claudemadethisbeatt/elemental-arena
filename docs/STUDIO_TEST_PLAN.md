@@ -3373,7 +3373,13 @@ safety of the new code, not the final look. Report what you see.
    `Config/Style.luau` and repeat only the relevant step. Locomotion takes over from Roblox's only when Idle, Walk,
    Run, Jump and Fall all have an id.
 Report: anything that looked wrong, anything that felt different about movement (it should not), any error line.
-## S22. Phase 2 and 2.5 consolidated session (Provisional, never run, about 30 minutes)
+## S22. Phase 2 and 2.5 consolidated session (Provisional, about 30 minutes)
+
+**Results.** Part A, at `9ab91ab`, 4 players, developer-reported 2026-12-20: **SELFTEST PASS, 338 passed, 0 failed,
+0 skipped, 0 inconclusive (338 checks in 61 tests)**, including S18-1 to S18-7, S19-1 to S19-7 and the new S19-2
+"planted" (jump 7.2/50.0 before, 0.0/0.0 while charging, 7.2/50.0 after). The only non-selftest Output error was a
+Studio line (`ContentId: rbxassetid://203785492 failed due to: Asset type does not match requested type`, source
+Studio, no project script). Part B: not run yet.
 
 One session that replaces running S18, S19, S20 and S21 separately. Build from `go/phase2-5-style-polish` (it holds
 all of Phase 2, the consolidation fixes and Phase 2.5). Report each part's result; a part not run is "not run",

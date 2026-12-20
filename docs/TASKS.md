@@ -110,6 +110,7 @@ Branch `go/phase2-inferno-identity` (Developer 1), committed locally, not pushed
 | T2.7 | Energy bar, charge button, Charging HUD state, ability name switch | D2 | waiting on D2 |
 | T2.8 | Animations, imbuement and Awakening art, sounds through the hooks | D2 | waiting on D2 |
 | T2.9 | Customisable HUD and controls (design in PHASE2_TECHNICAL_NOTES.md section 5) | D2, D1 for validation | Proposed |
+| T2.10 | Phase 2.5: fighting-style profile, custom locomotion runtime, directional dashes, resting and charging imbuement, style sounds, mesh effects and trails, asset inventory (D-025, S21) | D1 | built on `go/phase2-5-style-polish`; S21 not run; all ids empty |
 
 ## Phase 1: Vertical slice (implementation sequence, not started)
 

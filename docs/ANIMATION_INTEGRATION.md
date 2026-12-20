@@ -79,3 +79,24 @@ Nothing here has run in Studio. The unit tests cover only the pure cues. Once id
 - `Defeat` on death. With `BreakJointsOnDeath` the character may ragdoll, so the animation may not show.
 - A respawn starts clean. No old track keeps playing, and nothing errors in the output.
 - Training dummies animate on this client.
+
+## Locomotion and directional dashes (Phase 2.5)
+
+Locomotion is presentation too: it reads the body's speed and state and never sets one.
+
+- `Shared/Locomotion.luau` (pure, tested) picks the stance from speed, air, Awakened and "fought a moment ago":
+  `Idle`, `CombatIdle`, `Walk`, `Run`, `Jump`, `Fall`, the Awakened forms (each falls back to its base), and the
+  one-shot `Land`. Numbers: `Config/Style.luau` `locomotion`.
+- `Animation/LocomotionPlayer.luau` follows the local Humanoid (Running, StateChanged, the Awakening attribute,
+  two timers) and plays those cues through the AnimationController. Walk and Run play at the body's real speed.
+- Roblox's own Animate script is switched off, and the tracks it started stopped, only while Idle, Walk, Run, Jump
+  and Fall all have an id. Until then nothing changes.
+- A dash plays `DashForward`, `DashBack`, `DashLeft` or `DashRight` by the direction the body went against the way
+  it faces; each falls back to `Dash`.
+- Locomotion is fully replaced only by a defeat (`Defeat` holds). Combat moves sit at higher priorities and play over
+  it; a stun does not stop it.
+- Only the local player's character follows its body this way (its Animator replicates to everyone); dummies stand.
+
+Studio checks (once a set exists): no sliding or double-playing at any speed, a jump lands with `Land` after a real
+fall only, the stance returns to `Idle` four seconds after the last combat event, no animation left after a
+respawn, Awakened stances appear and leave with the Awakening.

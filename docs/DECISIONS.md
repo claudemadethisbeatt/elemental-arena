@@ -282,7 +282,15 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
   cut the charge's recovery; a charging fighter's WalkSpeed is 0 (jumping is not restricted); melee rewards are once
   per swing, not per target. Balance analysis: [PHASE2_TECHNICAL_NOTES.md](PHASE2_TECHNICAL_NOTES.md) section 7.
 
-### D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
+### D-025 Fighting-style presentation profile (Phase 2.5, Provisional, an agent proposal)
+- `src/shared/Config/Style.luau` holds, per style, the data the runtime needs beyond animations and imbuement:
+  locomotion thresholds, sound slots, mesh effects, trails. The controllers read it and know nothing about the
+  Inferno Brawler; a second style is another profile and other assets, not new code. Locomotion animations are
+  keys in `Config/Animations.luau`; the custom set replaces Roblox's Animate only when Idle, Walk, Run, Jump and
+  Fall all have an id. Presentation only: no speed, timing or damage changes. No second style is built.
+  Asset list: [PHASE2_5_ASSET_INVENTORY.md](PHASE2_5_ASSET_INVENTORY.md).
+
+D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
 
 - Decision (the project lead, 2026-12-20, confirmed): Developer 1 owns one runtime integration layer (attachment
   rig, imbuement, the animation controller, the single event router); Developer 2's animations, VFX and sounds plug

@@ -441,6 +441,14 @@ non-regeneration changes (`CombatEnergy`, `CombatEnergyAt`, `CombatChargeGainAt`
 shortcut: `ChargeEnd`, like `BlockEnd`, shares the action rate limit, so a release thrown away by a player's own
 request flood leaves the charge running until full or 10 s.
 
+### 11c. Fighting-style presentation profile (Phase 2.5, Provisional; D-025)
+
+`Config/Style` is the one place a style says how it sounds, moves and shows beyond its abilities: locomotion
+thresholds, sound slots, mesh effects, trails. The single event router (`Feedback/FeedbackController`) hands each
+event to Imbue, Sounds, Effects and the AnimationController; `Shared/StyleCues` and `Shared/Locomotion` are the pure
+rules, tested in Lune. Presentation only, client side, no new remote. Asset inventory:
+[PHASE2_5_ASSET_INVENTORY.md](PHASE2_5_ASSET_INVENTORY.md).
+
 ## 12. Interface (design)
 
 One `HudController` built from small reusable components: health bar, element badge, four ability

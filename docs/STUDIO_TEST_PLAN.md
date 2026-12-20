@@ -3348,6 +3348,31 @@ here is automatic: report what you see. All the effects are TEMPORARY procedural
 
 Report: what looked wrong, what felt wrong, any error line.
 
+## S21. Phase 2.5 one-session playtest (by hand, Provisional, never run)
+One session, about 10 minutes, one player and a dummy, to see the Inferno Brawler recognizable before any
+ability is used. Every animation, sound and mesh id is still empty, so this checks the temporary visuals and the
+safety of the new code, not the final look. Report what you see.
+1. Rojo Disconnect then Connect, Play. Spawn the dummy as in S20 step 1.
+2. **Rest:** stand still: both hands smoulder faintly (small, low). Walk, run, jump: nothing about movement
+   changes (no animations yet, Roblox's own keep playing; the Output may show one line saying custom locomotion is
+   off). Speed and jump feel exactly as before.
+3. **Strikes and step-down:** four light attacks: each strike brightens a hand, then steps down to the rest glow
+   with no sudden pop. Ignition Fist, Crimson Rush, Infernal Roar as in S20, one at a time.
+4. **Dash trails:** dash forward, backward, left and right (hold a movement key while dashing): a flame ribbon trails behind the body each
+   time, opposite to where it went. Crimson Rush leaves one too. It disappears about half a second later.
+5. **Charging:** hold R: chest and hands gather and brighten while held; let go: they gutter out to the rest glow.
+   Hold until full: both hands and forearms burst once. Hit yourself out of a charge (`d:Invoke("stun", yourName,
+   0.5)`): it gutters out.
+6. **Awakening:** `d:Invoke("awakening", yourName, 100)`, G: hands and forearms burn for 20 s (brighter than the
+   rest glow, more limbs); expiry: one last flare, then back to the rest glow, not dark. Defeat: all dark; the next
+   life has the rest glow again.
+7. **Lifecycle:** die and respawn three times, reset the character once while charging: no ribbon, glow or
+   `EA_` part is left on the dead body, no red text. `print(#workspace:GetDescendants())` before and after a
+   minute of fighting should not grow.
+8. Optional, when a human has uploaded an animation or sound: fill its id in `Config/Animations.luau` or
+   `Config/Style.luau` and repeat only the relevant step. Locomotion takes over from Roblox's only when Idle, Walk,
+   Run, Jump and Fall all have an id.
+Report: anything that looked wrong, anything that felt different about movement (it should not), any error line.
 ## Performance procedures (P1-P3)
 
 Record numbers only from real measurements, with the date, device and player count.

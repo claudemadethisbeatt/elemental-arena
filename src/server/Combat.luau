@@ -77,6 +77,16 @@ type Entry = {
 
 local Combat = {}
 
+-- The abilities in slot order for every player: the shipped loadout, or (Studio self-test only) the Fire and
+-- Water pair that Steam needs. `brawler` is whether the light combo's finisher burns (the Inferno Brawler's);
+-- off for the pair, so the older combat checks keep their numbers.
+-- shortcut: one combo and one loadout for every player, until a fighter can be chosen (Q-03).
+local loadout: { string } = AbilitiesConfig.loadout
+local brawler = true
+
+-- Declared here so a melee hit can use it; assigned below, with the other things the elemental rules ask of us.
+local world: Elemental.World
+
 local entries: { [Player]: Entry } = {}
 -- A character whose Humanoid has not arrived yet: the listener that waits for it.
 local waiting: { [Player]: RBXScriptConnection } = {}
@@ -308,10 +318,18 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 		attacker.slot.id
 	)
 	HitDebug.draw(origin, look, stage.range, stage.halfAngleDegrees)
+	-- A stage with a status carries its element, so the hit leaves the status and can start a reaction.
+	local status = if brawler then stage.status else nil
+	local source: Elemental.Source? = if status
+		then { element = Statuses[status].element, status = status }
+		else nil
 	for _, id in ids do
 		local victim = byId[id]
 		if victim then
-			strike(
+			if source then
+				Elemental.settle(victim.elemental, id, world, event.at)
+			end
+			local applied, survives = strike(
 				victim,
 				toVec(origin),
 				stage.damage,
@@ -320,6 +338,17 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 				true,
 				{ by = attacker.slot.id, ability = nil }
 			)
+			if source then
+				Elemental.landed(
+					victim.elemental,
+					id,
+					attacker.slot.id,
+					source,
+					{ applied = applied, survives = survives },
+					world,
+					event.at
+				)
+			end
 		end
 	end
 end
@@ -388,7 +417,7 @@ local function entryById(id: number): Entry?
 end
 
 -- What Shared-side elemental rules need from the world: where fighters are, where a wall is, how a hit lands.
-local world: Elemental.World = {
+world = {
 	targets = function()
 		local targets: { Hit.Target } = {}
 		for _, entry in entries do
@@ -437,7 +466,8 @@ local world: Elemental.World = {
 	reachable = function(from, id)
 		local entry = entryById(id)
 		local root = if entry then rootOf(entry) else nil
-		if not root then
+		-- A broken character must not make Raycast throw inside sync, which would stop the timer.
+		if not root or not isFiniteVector(root.Position) then
 			return false
 		end
 		local params = RaycastParams.new()
@@ -705,14 +735,38 @@ end
 -- normalized when it leaves. Returns whether the cast started.
 function Combat.ability(player: Player, payload: Contract.ActionPayload): boolean
 	local entry = entries[player]
-	local def = if payload.slot then Abilities.inSlot(payload.slot) else nil
+	local def = if payload.slot then Abilities.inSlot(payload.slot, loadout) else nil
 	if not entry or not def then
 		return false
 	end
 	local now = os.clock()
 	sync(now)
 	local fighter = entry.slot.fighter
-	local began = Fighter.start(fighter, Abilities.spec(def), now)
+	local spec = Abilities.spec(def)
+	-- A lunge is prepared before the Fighter commits, like a dash, so a failure leaves nothing behind. One that
+	-- cannot be made (a wall right ahead, a character that cannot be driven) is skipped: the cast still goes.
+	local run: Movement.Run? = nil
+	local root = rootOf(entry)
+	if def.lungeStuds ~= nil and root and Fighter.canStart(fighter, spec, now) then
+		local look = root.CFrame.LookVector
+		if isFiniteVector(root.Position) and isFiniteVector(look) then
+			local x, z = DashRules.direction(payload.dx, payload.dz, toVec(look))
+			if x ~= nil and z ~= nil then
+				local lunge = Abilities.lunge(def, DashConfig)
+				local clear = Movement.clearDistance(entry.character, root, x, z, lunge)
+				local plan = if clear ~= nil then DashRules.plan(lunge, clear) else nil
+				run = if plan then Movement.prepare(root, x, z, plan, lunge) else nil
+			end
+		end
+	end
+	local began = Fighter.start(fighter, spec, now)
+	if run then
+		if began then
+			Movement.begin(entry.character, run, fighter.stateEndsAt :: number)
+		else
+			Movement.discard(run)
+		end
+	end
 	if began then
 		LightCombo.interrupt(entry.slot.combo)
 		entry.dashDirection = nil
@@ -728,6 +782,12 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 	end
 	settle()
 	return began
+end
+
+-- Studio self-test only: choose the loadout every player has ("duo" is the Fire and Water pair).
+function Combat.useLoadout(name: string)
+	brawler = name ~= "duo"
+	loadout = if brawler then AbilitiesConfig.loadout else AbilitiesConfig.duoLoadout
 end
 
 -- A LightAttack request: start the next stage of the combo, or hold it for the end of the swing.
@@ -819,11 +879,18 @@ function Combat.start()
 	assert(not started, "Combat.start was already called")
 	started = true
 	LightCombo.check(LightComboConfig)
+	for index, stage in LightComboConfig.stages do
+		assert(
+			stage.status == nil or Statuses[stage.status] ~= nil,
+			"light combo stage " .. index .. ": unknown status"
+		)
+	end
 	DashRules.check(DashConfig)
 	BlockRules.check(BlockConfig)
 	Abilities.check({
 		defs = AbilitiesConfig.defs,
 		loadout = AbilitiesConfig.loadout,
+		duoLoadout = AbilitiesConfig.duoLoadout,
 		statuses = Statuses,
 		maxSlot = Contract.MAX_SLOT,
 		bodyRadiusStuds = AbilitiesConfig.bodyRadiusStuds,
@@ -848,6 +915,10 @@ function Combat.start()
 			end
 			if name == "zones" then
 				return Combat.steamZones()
+			end
+			if name == "loadout" then
+				Combat.useLoadout(argument) -- "duo" or "default"
+				return true
 			end
 			local player = Players:FindFirstChild(playerName)
 			if not player or not player:IsA("Player") then

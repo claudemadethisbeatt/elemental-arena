@@ -5,6 +5,8 @@
 ]]
 
 local AbilitiesConfig = require("./Config/Abilities")
+local Dash = require("./Dash")
+local DashData = require("./Config/Dash")
 local Elements = require("./Config/Elements")
 local Fighter = require("./Fighter")
 local Statuses = require("./Config/Statuses")
@@ -14,6 +16,7 @@ type Def = AbilitiesConfig.AbilityDef
 export type Config = {
 	defs: { [string]: Def },
 	loadout: { string },
+	duoLoadout: { string },
 	statuses: { [string]: Statuses.StatusDef },
 	maxSlot: number,
 	bodyRadiusStuds: number,
@@ -24,6 +27,18 @@ local Abilities = {}
 
 local function finite(value: number): boolean
 	return value == value and value > -math.huge and value < math.huge
+end
+
+-- The dash that carries the caster of `def` during its cast: the player's own dash, but as far as the ability
+-- says and as long as the cast lasts.
+function Abilities.lunge(def: Def, dash: Dash.Config): Dash.Config
+	local studs = def.lungeStuds or 0
+	local lunge = table.clone(dash)
+	lunge.distanceStuds = studs
+	lunge.durationSeconds = def.castSeconds
+	lunge.exitSeconds = math.min(dash.exitSeconds, def.castSeconds)
+	lunge.minDistanceStuds = math.min(dash.minDistanceStuds, studs)
+	return lunge
 end
 
 local function checkDef(key: string, def: Def, config: Config)
@@ -53,6 +68,10 @@ local function checkDef(key: string, def: Def, config: Config)
 	)
 	assert(finite(def.damage) and def.damage >= 0, where .. "damage must be >= 0")
 	assert(finite(def.stunSeconds) and def.stunSeconds >= 0, where .. "stunSeconds must be >= 0")
+	if def.lungeStuds ~= nil then
+		assert(finite(def.lungeStuds) and def.lungeStuds > 0, where .. "lungeStuds must be > 0")
+		Dash.check(Abilities.lunge(def, DashData))
+	end
 	if def.status ~= nil then
 		local status = config.statuses[def.status]
 		assert(status ~= nil, where .. "unknown status " .. def.status)
@@ -60,6 +79,25 @@ local function checkDef(key: string, def: Def, config: Config)
 			status.element == def.element,
 			where .. "a status must come from the ability's own element"
 		)
+	end
+end
+
+local function checkLoadout(config: Config, name: string, list: { string })
+	assert(#list >= 1, name .. " needs at least one ability")
+	assert(#list <= config.maxSlot, name .. " is longer than the number of slots")
+	local entries = 0
+	for _ in list do
+		entries += 1
+	end
+	assert(entries == #list, name .. " must be a list with no gaps, slot 1 first")
+	local seen: { [string]: boolean } = {}
+	for slot, id in list do
+		assert(
+			config.defs[id] ~= nil,
+			name .. " slot " .. slot .. ": unknown ability " .. tostring(id)
+		)
+		assert(not seen[id], name .. " slot " .. slot .. ": " .. id .. " is in it twice")
+		seen[id] = true
 	end
 end
 
@@ -72,19 +110,8 @@ function Abilities.check(config: Config)
 		"bodyRadiusStuds must be >= 0"
 	)
 	assert(finite(config.heightStuds) and config.heightStuds > 0, "heightStuds must be > 0")
-	assert(#config.loadout >= 1, "the loadout needs at least one ability")
-	assert(#config.loadout <= config.maxSlot, "the loadout is longer than the number of slots")
-	local entries = 0
-	for _ in config.loadout do
-		entries += 1
-	end
-	assert(entries == #config.loadout, "the loadout must be a list with no gaps, slot 1 first")
-	local seen: { [string]: boolean } = {}
-	for slot, id in config.loadout do
-		assert(config.defs[id] ~= nil, "slot " .. slot .. ": unknown ability " .. tostring(id))
-		assert(not seen[id], "slot " .. slot .. ": " .. id .. " is in the loadout twice")
-		seen[id] = true
-	end
+	checkLoadout(config, "loadout", config.loadout)
+	checkLoadout(config, "duoLoadout", config.duoLoadout)
 	for key, status in config.statuses do
 		assert(Elements[status.element] ~= nil, key .. ": unknown element")
 		assert(finite(status.seconds) and status.seconds > 0, key .. ": seconds must be > 0")
@@ -117,9 +144,9 @@ function Abilities.spec(def: Def): Fighter.ActionSpec
 	}
 end
 
--- The ability in a slot of the shipped loadout, or nil.
-function Abilities.inSlot(slot: number): Def?
-	local id = AbilitiesConfig.loadout[slot]
+-- The ability in a slot of `loadout` (the shipped one if none is given), or nil.
+function Abilities.inSlot(slot: number, loadout: { string }?): Def?
+	local id = (loadout or AbilitiesConfig.loadout)[slot]
 	return if id then AbilitiesConfig.defs[id] else nil
 end
 

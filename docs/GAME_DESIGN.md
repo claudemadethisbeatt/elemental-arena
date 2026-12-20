@@ -51,6 +51,8 @@ Match structure (Q-02), element selection (Q-03) and progression (Q-04) are open
 
 ### Fire: offensive pressure
 
+> Direction change (D-022): the playable Fire fighter is now the **Inferno Brawler** (close-range flame martial arts: Ignition Fist, Crimson Rush, Infernal Roar, and a planned ultimate, Inferno Awakening). The table below is the earlier element-first concept; Ember Burst remains only as test data.
+
 Expressive movement, persistent effects, aggressive presentation.
 
 | Slot | Concept |

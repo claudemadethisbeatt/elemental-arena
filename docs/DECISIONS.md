@@ -195,8 +195,30 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 
 - Decision (Developer 1, 2026-12-19, confirmed): a light attack may start while the fighter is `Recovering` from
   a dash or an ability cast, with no combo running. This keeps the fast dash-into-attack and ability-into-attack
-  feel and skips the recovery (0.15 s after a dash, 0.2 to 0.25 s after an ability with the shipped numbers).
+  feel and skips the recovery (0.15 s after a dash, 0.2 to 0.35 s after an ability with the shipped numbers).
 - Found by the combat audit (PR 24), where it looked like a defect; it is the rule in `CombatState`'s transition
   table and is tested (`Dash.spec`, `CombatMatrix` M10).
 - Revisit if playtests show ability recovery is meaningless. Block, dash and a second ability stay refused
   during recovery.
+
+### D-022 Fighting styles by power attribute; the Inferno Brawler is the first fighter
+
+- Status: direction stated by Developer 1; every number Provisional, nothing confirmed by a playtest.
+- Direction (Developer 1, 2026-12-19, stated in chat; the numbers below are Provisional): elements stop being
+  rigid character classes. A fighter is an **original fighting style** (a character archetype inspired by
+  anime, never a copy of a real character, name or move) grouped by a **power attribute**, the source or
+  nature of its powers: **Arcane** (magic and its counters), **Physical** (martial arts and raw strength),
+  **Specialized** (summoning, items, unusual rules) and **Supernatural** (shadow, light, gravity, space).
+  The attribute says where the power comes from; the style says how it is used in combat. Elements stay as
+  the reaction vocabulary (Steam, and what comes next). The attribute list, and how a player picks a style,
+  are open (Q-03); nothing in code names an attribute yet.
+- First fighter: the **Inferno Brawler**, a close-range flame martial artist (Physical attribute, Fire
+  element). Keys: left mouse the flame-enhanced strike (the light combo; its finisher sets Burning), Q dash,
+  F block, **1 Ignition Fist** (short, fast, wide; meant as a combo extension, but an ability starts only from Idle, so it cannot yet cut a light attack's recovery: open), **2 Crimson Rush** (a 12-stud lunge
+  then a punch: closes distance and starts a fight), **3 Infernal Roar** (a long, wide, heavy wave: mid-range
+  pressure and a finisher). **G Inferno Awakening** is the ultimate, an empowered state: planned, not built.
+- Numbers: `Config/Abilities` (IgnitionFist, CrimsonRush, InfernalRoar) and the finisher's `status` in
+  `Config/LightCombo`. All Provisional; a playtest sets them. `MAX_SLOT` is now 3 (a contract change).
+- Until a style can be chosen, every player is an Inferno Brawler. Ember Burst and Tidal Pulse stay as data
+  (`duoLoadout`) and the Studio self-test switches to them, because Steam needs a Water ability.
+- Not built: knockback, the ultimate, a second style, selection.

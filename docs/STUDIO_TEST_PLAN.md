@@ -15,7 +15,7 @@ fail, notes) in the task or pull request. Results of runs are kept in the "Studi
 ## SA. Automated self-test (Studio only, one command, about 10 minutes)
 
 `ServerStorage.CombatDebug` (Studio only) has the command `selftest`. It runs the server-side checks of S7-1,
-S9, S10, S11, S12 (Fire and Water abilities, `src/server/SelfTest/ElementalChecks.luau`: casting and cooldowns, damage, Burning, Soaked and the Steam reaction, walls, dodging, blocks, a stunned or dead caster, a death while burning) S13 (Steam clouds, `src/server/SelfTest/SteamChecks.luau`: the cloud's place, who it hurts and slows, its end, its owner leaving; the last one is a destructive test) and S14 (what clients are told, `src/server/SelfTest/PresentationChecks.luau`: ability ready-at and status times in server time, events sent) in one go, in a fixed order, and reports every check by id. It is **manual** (nothing runs it
+S9, S10, S11, S12 (Fire and Water abilities, `src/server/SelfTest/ElementalChecks.luau`: casting and cooldowns, damage, Burning, Soaked and the Steam reaction, walls, dodging, blocks, a stunned or dead caster, a death while burning) S13 (Steam clouds, `src/server/SelfTest/SteamChecks.luau`: the cloud's place, who it hurts and slows, its end, its owner leaving; the last one is a destructive test) and S14 (what clients are told, `src/server/SelfTest/PresentationChecks.luau`: ability ready-at and status times in server time, events sent) and S15 (the Inferno Brawler, `src/server/SelfTest/InfernoChecks.luau`: Ignition Fist, the flame finisher, Crimson Rush's lunge, which needs 14 studs of open floor ahead of the first player; the rest of the run uses the Fire and Water pair) in one go, in a fixed order, and reports every check by id. It is **manual** (nothing runs it
 on its own; a live server never loads it) and **Studio only** (it refuses to run anywhere else). It changes
 only the characters of the players in the test server, temporary Parts in the Workspace and the hook itself;
 nothing is saved, published or sent. Players a test does not use are parked far away, anchored, and put back
@@ -565,6 +565,10 @@ Report each step's printed lines, the number of clicks you made, and any red tex
 "Expected" lines; a number that differs is a failure to be reported, not rounded.
 
 ## S9. Light combo and hit volumes (T1.3)
+
+> The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
 
 Branch `go/light-combo` (stacked on `go/input-system`, which is stacked on `go/combat-core`: a failure that
 looks like a fighter or request problem is an S7 or S8 question). A **2-player local server** (Test >
@@ -2732,6 +2736,10 @@ a second device before calling the feel final). Animation, camera and sound: non
 
 ## S11. Blocking (T1.5)
 
+> The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
+
 Branch `go/blocking` (stacked on `go/directional-dash`, `go/light-combo`, `go/input-system`, `go/combat-core`:
 a failure that looks like a request, fighter, combo or dash problem is an S7 to S10 question). The block is a
 held guard: `F` raises it and letting go lowers it, for at most 5 s, with a 0.6 s cooldown counted from the
@@ -3192,6 +3200,18 @@ Failure: a block that stays up past 5 s or after letting go; damage that does no
 network latency (a local server has none, so the effect of a press that reaches the server late is only
 reasoned about: it blocks from the moment the server accepts it); a client that spoofs its facing (its
 orientation is its own to control; limiting turn rate is later work).
+
+## S15. Inferno Brawler (D-022)
+
+Run by the automated self-test (SA): `CombatDebug:Invoke("selftest", "", { verbose = true })`. Player 1 needs 14 studs of open floor ahead of them for S15-3. Everything in S15 is Provisional; a failure may mean a number moved.
+
+| Test | Expect |
+|---|---|
+| S15-1 Ignition Fist | A target in front takes 9, then 6 from Burning: health 85 after 4 s. |
+| S15-2 Flame finisher | Four light attacks, each 0.4 s after the last: 29 damage, then 6 from Burning: health 65. |
+| S15-3 Crimson Rush | The caster moves 9 to 13 studs along their starting facing during the cast. |
+
+By hand: press 1, 2 and 3 on a dummy and judge timing, lunge distance and feel. Report what feels wrong; nothing here has been played.
 
 ## Performance procedures (P1-P3)
 

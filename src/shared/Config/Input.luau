@@ -43,6 +43,9 @@ local InputConfig: InputConfig = {
 		Ability2 = table.freeze({
 			table.freeze({ device = "Keyboard", code = "Two" } :: Binding),
 		}),
+		Ability3 = table.freeze({
+			table.freeze({ device = "Keyboard", code = "Three" } :: Binding),
+		}),
 	}),
 	actions = table.freeze({
 		LightAttack = table.freeze({ press = "LightAttack" } :: Requests),
@@ -50,8 +53,9 @@ local InputConfig: InputConfig = {
 		Block = table.freeze({ press = "BlockStart", release = "BlockEnd" } :: Requests),
 		Ability1 = table.freeze({ press = "Ability" } :: Requests),
 		Ability2 = table.freeze({ press = "Ability" } :: Requests),
+		Ability3 = table.freeze({ press = "Ability" } :: Requests),
 	}),
-	slots = table.freeze({ Ability1 = 1, Ability2 = 2 }),
+	slots = table.freeze({ Ability1 = 1, Ability2 = 2, Ability3 = 3 }),
 }
 
 return table.freeze(InputConfig)

@@ -568,7 +568,7 @@ Report each step's printed lines, the number of clicks you made, and any red tex
 ## S9. Light combo and hit volumes (T1.3)
 
 > The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
-> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("style", "", "duo")`
 > (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
 
 Branch `go/light-combo` (stacked on `go/input-system`, which is stacked on `go/combat-core`: a failure that
@@ -2741,7 +2741,7 @@ a second device before calling the feel final). Animation, camera and sound: non
 ## S11. Blocking (T1.5)
 
 > The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
-> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("style", "", "duo")`
 > (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
 
 Branch `go/blocking` (stacked on `go/directional-dash`, `go/light-combo`, `go/input-system`, `go/combat-core`:

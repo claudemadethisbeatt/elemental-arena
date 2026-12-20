@@ -23,7 +23,7 @@ system.
 | Loadout | The ability ids in slots 1 to 3. Belongs to the style. | `Config/Styles` | one module-level list |
 | Presentation set | Animations, sounds, effects, trails, imbuement for a style. | `Config/Style` (profiles, keyed by style id) and `Config/Animations` (not yet keyed per style) | one profile |
 
-Shape of one style, as a sketch to review, not a schema to copy (field names follow the existing files):
+Shape of one style, as a sketch to review, not a schema to copy (field names follow the existing files). **Built in A1:** only `loadout` and `combo` (in `src/shared/Config/Styles.luau`, with the self-test's `duo` style and `default`); the other fields join when something reads them:
 
 ```lua
 Styles.inferno_brawler = {

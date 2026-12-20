@@ -1,6 +1,6 @@
 --!strict
 --[[
-	The abilities, as data: the Inferno Brawler's three (loadout) and the Fire and Water pair (duoLoadout). EVERY NUMBER IS PROVISIONAL (docs/T1_0_DECISION_SHEET.md, Developer
+	The abilities, as data. Which of them a fighter has, in which slot, is Config/Styles. EVERY NUMBER IS PROVISIONAL (docs/T1_0_DECISION_SHEET.md, Developer
 	2's revision 2 on dev2/steam-design): nobody has played them and playtests set the real ones.
 	Adding an ability changes this file and nothing else; Shared/Abilities.check rejects a bad edit.
 
@@ -12,9 +12,6 @@
 	Both travel rangeStuds at speedStudsPerSecond, and are resolved in `slices` equal parts: each part is
 	checked once, at the moment the far end of it arrives, so nothing is stepped per frame.
 
-	loadout is the abilities in slot order, the same for every player until a fighter can be chosen (Q-03):
-	the Inferno Brawler's three (decision D-022). duoLoadout is the earlier Fire and Water pair, kept only so
-	the Studio self-test can still reach Steam, which needs a Water ability (the harness switches to it).
 ]]
 
 local Elements = require("./Elements")
@@ -55,8 +52,6 @@ export type AbilityDef = {
 
 export type AbilitiesConfig = {
 	defs: { [string]: AbilityDef },
-	loadout: { string },
-	duoLoadout: { string },
 	-- What a slot's ability becomes while the fighter is Awakened (Config/Awakening), by the id it replaces. Each
 	-- has that same id, so it shares the cooldown: activating costs no free casts.
 	awakened: { [string]: AbilityDef },
@@ -190,13 +185,8 @@ local awakened = {
 	),
 }
 
-local loadout = table.freeze({ "IgnitionFist", "CrimsonRush", "InfernalRoar" })
-local duoLoadout = table.freeze({ "EmberBurst", "TidalPulse" })
-
 return table.freeze({
 	defs = table.freeze(defs),
-	loadout = loadout,
-	duoLoadout = duoLoadout,
 	awakened = table.freeze(awakened),
 	knockbackSeconds = 0.3,
 	bodyRadiusStuds = 1.5,

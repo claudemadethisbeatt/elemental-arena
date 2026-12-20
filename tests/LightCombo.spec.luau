@@ -613,7 +613,9 @@ local function duel(health: number, order: { number }): Duel
 		end
 	end
 	local function advance(now: number)
-		LightCombo.advanceAll(slots, F, now, resolve)
+		LightCombo.advanceAll(slots, function()
+			return F
+		end, now, resolve)
 	end
 	local function click(id: number, now: number): (LightCombo.Outcome, LightCombo.Refusal?)
 		advance(now)
@@ -666,10 +668,13 @@ suite["advanceAll brings every fighter to the same time and handles nothing, or 
 	TestKit.equal(d.byId[1].fighter.at, 5)
 	TestKit.equal(d.byId[2].fighter.at, 5)
 	TestKit.equal(#d.resolved, 0)
-	LightCombo.advanceAll({}, F, 5, function()
+	local function same()
+		return F
+	end
+	LightCombo.advanceAll({}, same, 5, function()
 		error("nothing to resolve")
 	end)
-	TestKit.falsy((pcall(LightCombo.advanceAll, d.slots, F, 0 / 0, function() end)), "NaN time")
+	TestKit.falsy((pcall(LightCombo.advanceAll, d.slots, same, 0 / 0, function() end)), "NaN time")
 end
 
 -- Properties ------------------------------------------------------------------------------------------

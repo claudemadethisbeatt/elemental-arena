@@ -24,9 +24,9 @@ local function healthOf(character: Model): number
 end
 
 local function useShippedLoadout(ctx: Fixture.Context)
-	ctx.invoke("loadout", "", "default")
+	ctx.invoke("style", "", "inferno_brawler")
 	ctx.defer(function()
-		ctx.invoke("loadout", "", "duo")
+		ctx.invoke("style", "", "duo")
 	end)
 end
 

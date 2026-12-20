@@ -347,9 +347,17 @@ local function blockedAtHit(hold: number, stepTo: number): boolean?
 	Fighter.start(defender.fighter, Block.spec(custom), 0)
 	LightCombo.request(attacker.fighter, attacker.combo, LightComboData, 0)
 	local result: boolean? = nil
-	LightCombo.advanceAll({ attacker, defender }, LightComboData, stepTo, function()
-		result = Block.blocks(defender.fighter.state, ORIGIN, FACING, { x = 10, y = 3, z = 5 }, C)
-	end)
+	LightCombo.advanceAll(
+		{ attacker, defender },
+		function()
+			return LightComboData
+		end,
+		stepTo,
+		function()
+			result =
+				Block.blocks(defender.fighter.state, ORIGIN, FACING, { x = 10, y = 3, z = 5 }, C)
+		end
+	)
 	return result
 end
 
@@ -415,7 +423,9 @@ local function sameInstant(frontId: number, rearId: number): (string, number, nu
 	local slots = { front, defender, rear }
 	for step = 0, 300 do
 		local now = step * 0.01
-		LightCombo.advanceAll(slots, LightComboData, now, resolve)
+		LightCombo.advanceAll(slots, function()
+			return LightComboData
+		end, now, resolve)
 		if finishers == 2 then
 			break -- read the defender now: a stun is short
 		end

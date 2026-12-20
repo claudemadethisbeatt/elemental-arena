@@ -107,6 +107,7 @@ kit belongs to a style, not an attribute: remove the field and its assertions in
 attribute, and say so in that PR.
 
 ### 3.2 Hard-coded to the Brawler today
+> **Update (PHASE3_PLAN A1, built, S22 Part A not yet re-run on it):** items 2, 3, 4 and 6 of 3.3 are done: `Config/Styles` holds each style's `loadout` and `combo` (the Brawler's, and the self-test's `duo`); `Entry.style` is set at adoption; the module-level `loadout`, the `brawler` flag and the melee gate are gone; `LightCombo.advanceAll` takes each slot's combo; `Styles.check` validates every style. The Studio command is `CombatDebug:Invoke("style", "", id)`. The text of 3.2 is the state before A1.
 
 - `Server/Combat.luau`: module-level `loadout` and the `brawler` flag; `Combat.ability` reads that one loadout;
   `resolveHit`, `sync`, `lightAttack` and `Combat.start` use the one `LightComboConfig`; the melee gate

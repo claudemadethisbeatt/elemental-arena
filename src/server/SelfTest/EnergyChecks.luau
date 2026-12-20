@@ -29,13 +29,13 @@ local function near(value: number, expected: number): boolean
 end
 
 local function prepare(ctx: Fixture.Context)
-	ctx.invoke("loadout", "", "default")
+	ctx.invoke("style", "", "inferno_brawler")
 	ctx.defer(function()
 		for _, player in ctx.players do
 			ctx.invoke("uncharge", player.Name)
 			ctx.invoke("awakening", player.Name, 0)
 		end
-		ctx.invoke("loadout", "", "duo")
+		ctx.invoke("style", "", "duo")
 	end)
 end
 

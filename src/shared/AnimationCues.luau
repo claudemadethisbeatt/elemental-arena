@@ -11,6 +11,8 @@
 	    plays none. A heavy hit is a big one or one from an ability with knockback.
 	  - Blocking holds Block; Stunned fades every move and Block (not a hit reaction); Dead fades everything
 	    and plays Defeat; leaving Dead (a respawn in place) fades everything.
+	  - Locomotion (Shared/Locomotion) is no move: it follows the body, plays under every move (lower
+	    priority) and only a defeat fades it. A dash plays the clip of the way the body went.
 ]]
 
 local Abilities = require("./Config/Abilities")
@@ -19,6 +21,7 @@ local Awakening = require("./Config/Awakening")
 local CombatState = require("./CombatState")
 local DashConfig = require("./Config/Dash")
 local LightCombo = require("./Config/LightCombo")
+local Locomotion = require("./Locomotion")
 local Presentation = require("./Presentation")
 
 export type Cue = {
@@ -27,7 +30,12 @@ export type Cue = {
 	fitSeconds: number?,
 	-- Keys to fade out first. The controller skips the track it is about to play.
 	stop: { string }?,
+	-- Playback speed for a key that follows the body (Locomotion.rate): applied to a clip already playing.
+	rate: number?,
 }
+
+-- Which way a dash went, relative to the way the body faces (forward and right components).
+export type Facing = { forward: number, right: number }
 
 local REACTIONS = table.freeze({ HitLight = true, HitHeavy = true, Defeat = true })
 
@@ -43,14 +51,17 @@ local function keys(keep: (string) -> boolean): { string }
 end
 
 local function isMove(key: string): boolean
-	return key ~= "Block" and key ~= "Charge" and not REACTIONS[key]
+	return key ~= "Block"
+		and key ~= "Charge"
+		and not REACTIONS[key]
+		and not Locomotion.isLocomotion(key)
 end
 
 local ALL = keys(function()
 	return true
 end)
 local NOT_REACTIONS = keys(function(key)
-	return not REACTIONS[key]
+	return not REACTIONS[key] and not Locomotion.isLocomotion(key)
 end)
 local MOVES = keys(isMove)
 
@@ -98,7 +109,8 @@ local AnimationCues = {}
 
 -- The cue for a CombatHappened event on fighter `event.who`, who is Awakened or not. nil for nothing to do,
 -- including a malformed event and an unknown ability.
-function AnimationCues.forEvent(event: unknown, awakened: boolean): Cue?
+-- `facing` is a Dash's direction against the body's, for the clip of the way it went (without it: plain Dash).
+function AnimationCues.forEvent(event: unknown, awakened: boolean, facing: Facing?): Cue?
 	if not Presentation.check(event) then
 		return nil
 	end
@@ -132,7 +144,8 @@ function AnimationCues.forEvent(event: unknown, awakened: boolean): Cue?
 			stage.startupSeconds + stage.activeSeconds + stage.recoverySeconds
 		)
 	elseif kind == "Dash" then
-		return playMove("Dash", DashConfig.durationSeconds + DashConfig.recoverySeconds)
+		local key = if facing then Locomotion.dashKey(facing.forward, facing.right) else "Dash"
+		return playMove(key, DashConfig.durationSeconds + DashConfig.recoverySeconds)
 	elseif kind == "Hit" then
 		return onHit(checked)
 	end
@@ -160,6 +173,27 @@ function AnimationCues.forState(from: unknown, to: unknown): Cue?
 		return table.freeze({ stop = table.freeze({ "Charge" }) })
 	end
 	return nil
+end
+
+local STANCE_OTHERS: { [string]: { string } } = {}
+for _, key in Locomotion.stances do
+	STANCE_OTHERS[key] = keys(function(other)
+		return other ~= key and table.find(Locomotion.stances, other) ~= nil
+	end)
+end
+
+-- The cue for a body-following stance (a key of Locomotion.stances) at `rate`: it fades the other stances.
+function AnimationCues.forStance(key: string, rate: number): Cue?
+	local others = STANCE_OTHERS[key]
+	if others == nil then
+		return nil
+	end
+	return table.freeze({ play = key, stop = others, rate = rate })
+end
+
+-- Landing: the one-shot Land, and the fall it ends.
+function AnimationCues.forLand(): Cue
+	return table.freeze({ play = "Land", stop = table.freeze({ "Fall" }) })
 end
 
 -- The key whose track plays for `key`: itself with an id, else its fallback with an id, else nil (silent).

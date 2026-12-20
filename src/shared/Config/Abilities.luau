@@ -12,8 +12,9 @@
 	Both travel rangeStuds at speedStudsPerSecond, and are resolved in `slices` equal parts: each part is
 	checked once, at the moment the far end of it arrives, so nothing is stepped per frame.
 
-	loadout is the abilities in slot order: slot 1 is Fire's, slot 2 Water's, and every player has both
-	(a development harness, not the permanent rule: decision sheet row 3).
+	loadout is the abilities in slot order, the same for every player until a fighter can be chosen (Q-03):
+	the Inferno Brawler's three (decision D-022). duoLoadout is the earlier Fire and Water pair, kept only so
+	the Studio self-test can still reach Steam, which needs a Water ability (the harness switches to it).
 ]]
 
 local Elements = require("./Elements")
@@ -32,11 +33,15 @@ export type AbilityDef = {
 	damage: number,
 	stunSeconds: number,
 	status: string?, -- a key of Config/Statuses, applied unless the hit makes a reaction
+	-- The caster is driven this far ahead, along the aim, during the cast (stopping at walls and fighters like
+	-- a dash); the effect then leaves from where it ended. nil for none.
+	lungeStuds: number?,
 }
 
 export type AbilitiesConfig = {
 	defs: { [string]: AbilityDef },
 	loadout: { string },
+	duoLoadout: { string },
 	-- A character is hit when its root is within widthStuds / 2 + bodyRadiusStuds of the path, and within
 	-- heightStuds above or below it: the character is a body, not a point.
 	bodyRadiusStuds: number,
@@ -44,6 +49,57 @@ export type AbilitiesConfig = {
 }
 
 local defs: { [string]: AbilityDef } = {
+	-- The Inferno Brawler: close-range flame martial arts (docs/DECISIONS.md D-022). Nobody has played these.
+	-- A short, fast, wide punch: it lands while the first light attack's recovery is still running, and its
+	-- stun is long enough for the next light attack to connect (a combo extension).
+	IgnitionFist = {
+		id = "IgnitionFist",
+		element = "Fire",
+		shape = "Wave",
+		castSeconds = 0.15,
+		recoverySeconds = 0.2,
+		cooldownSeconds = 4,
+		rangeStuds = 8,
+		speedStudsPerSecond = 70,
+		widthStuds = 5,
+		slices = 2,
+		damage = 9,
+		stunSeconds = 0.3,
+		status = "Burning",
+	},
+	-- A gap-closer: the caster is carried 12 studs forward, then a short punch leaves from where it lands.
+	CrimsonRush = {
+		id = "CrimsonRush",
+		element = "Fire",
+		shape = "Wave",
+		castSeconds = 0.22,
+		recoverySeconds = 0.25,
+		cooldownSeconds = 8,
+		rangeStuds = 4,
+		speedStudsPerSecond = 60,
+		widthStuds = 4,
+		slices = 1,
+		damage = 8,
+		stunSeconds = 0.4,
+		status = "Burning",
+		lungeStuds = 12,
+	},
+	-- Mid-range pressure and a finisher: a wide, slow roar with a long reach and a heavy stun.
+	InfernalRoar = {
+		id = "InfernalRoar",
+		element = "Fire",
+		shape = "Wave",
+		castSeconds = 0.4,
+		recoverySeconds = 0.35,
+		cooldownSeconds = 11,
+		rangeStuds = 24,
+		speedStudsPerSecond = 55,
+		widthStuds = 9,
+		slices = 3,
+		damage = 14,
+		stunSeconds = 0.5,
+		status = "Burning",
+	},
 	EmberBurst = {
 		id = "EmberBurst",
 		element = "Fire",
@@ -80,11 +136,13 @@ for _, def in defs do
 	table.freeze(def)
 end
 
-local loadout = table.freeze({ "EmberBurst", "TidalPulse" })
+local loadout = table.freeze({ "IgnitionFist", "CrimsonRush", "InfernalRoar" })
+local duoLoadout = table.freeze({ "EmberBurst", "TidalPulse" })
 
 return table.freeze({
 	defs = table.freeze(defs),
 	loadout = loadout,
+	duoLoadout = duoLoadout,
 	bodyRadiusStuds = 1.5,
 	heightStuds = 5,
 } :: AbilitiesConfig)

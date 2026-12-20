@@ -24,6 +24,8 @@ export type Stage = {
 	range: number,
 	halfAngleDegrees: number,
 	heightStuds: number,
+	-- A key of Config/Statuses the hit applies, as an ability's would (a flame strike sets Burning); nil for none.
+	status: string?,
 }
 
 export type LightComboConfig = {
@@ -80,6 +82,7 @@ local LightComboConfig: LightComboConfig = {
 			range = 7.5,
 			halfAngleDegrees = 65,
 			heightStuds = 5,
+			status = "Burning", -- the Inferno Brawler's flame finisher (D-022)
 		}),
 	}),
 	continueWindowSeconds = 0.5,

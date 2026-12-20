@@ -19,12 +19,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
 local AbilitySweep = require(ReplicatedStorage.Shared.AbilitySweep)
+local Elements = require(ReplicatedStorage.Shared.Config.Elements)
 local ReactionRules = require(ReplicatedStorage.Shared.ReactionRules)
 local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local Status = require(ReplicatedStorage.Shared.Status)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 
 type Def = AbilitiesConfig.AbilityDef
+-- What a landed hit carries: an ability's, or a melee stage's.
+export type Source = { element: Elements.ElementId, status: string? }
 
 export type Casting = { def: Def, launchAt: number, dx: number?, dz: number? }
 
@@ -141,7 +144,7 @@ local tickBurning: (State, number, World, number) -> ()
 -- What a landed hit does to the victim's statuses, and the Burning clock that follows from it.
 local function applyHit(
 	victim: State,
-	def: Def,
+	def: Source,
 	survives: boolean,
 	at: number
 ): ReactionRules.Outcome
@@ -157,6 +160,31 @@ local function applyHit(
 		victim.burnNextAt = at + (burning.tickSeconds or burning.seconds)
 	end
 	return outcome
+end
+
+-- Burning ticks due before a hit belong to the old burn: settle them first, so a stale tick time never
+-- carries over into a burn the hit starts. Call before the hit's damage.
+function Elemental.settle(victim: State, id: number, world: World, at: number)
+	tickBurning(victim, id, world, at)
+end
+
+-- What a hit does after its damage: the victim's statuses, and the reaction if there is one. A hit that
+-- removed nothing from someone already dead makes no reaction.
+function Elemental.landed(
+	victim: State,
+	id: number,
+	owner: number,
+	source: Source,
+	struck: Struck,
+	world: World,
+	at: number
+)
+	if struck.survives or struck.applied > 0 then
+		local outcome = applyHit(victim, source, struck.survives, at)
+		if outcome.reaction then
+			world.reacted(owner, id, outcome.reaction, at)
+		end
+	end
 end
 
 local function launch(state: State, owner: number, world: World, now: number)
@@ -236,9 +264,7 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 			effect.hit[id] = true
 			local victim = world.state(id)
 			if victim then
-				-- Burning ticks due before this hit belong to the old burn: settle them first, so a stale
-				-- tick time never carries over into a burn this hit starts.
-				tickBurning(victim, id, world, at)
+				Elemental.settle(victim, id, world, at)
 			end
 			local struck = if victim
 				then world.strike(
@@ -251,12 +277,8 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 					{ by = effect.owner, ability = def.id }
 				)
 				else nil
-			-- A hit that removed nothing from someone already dead makes no reaction.
-			if victim and struck and (struck.survives or struck.applied > 0) then
-				local outcome = applyHit(victim, def, struck.survives, at)
-				if outcome.reaction then
-					world.reacted(effect.owner, id, outcome.reaction, at)
-				end
+			if victim and struck then
+				Elemental.landed(victim, id, effect.owner, def, struck, world, at)
 			end
 		end
 		if def.shape == "Projectile" and #reached > 0 then

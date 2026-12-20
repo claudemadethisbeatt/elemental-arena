@@ -42,7 +42,7 @@ local ACTION_REQUEST_KEYS: { [string]: boolean } =
 	table.freeze({ action = true, seq = true, dx = true, dz = true, slot = true })
 
 -- Two ability slots in the vertical slice (keys One and Two). Raise it with the kit, not before.
-local MAX_SLOT = 2
+local MAX_SLOT = 3
 
 -- seq lets the server drop duplicated or reordered requests. 2^31 - 1 keeps it a safe integer.
 local MAX_SEQ = 2147483647

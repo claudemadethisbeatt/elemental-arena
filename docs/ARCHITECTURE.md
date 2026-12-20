@@ -142,7 +142,7 @@ cosmetic, high-frequency server-to-client updates where a lost packet does not m
 dx?, dz?, slot? }`, 20/s, burst 10 (Temporary values). `dx` and `dz` (each from -1 to 1, together, and only on a
 `Dash` or an `Ability`) are the direction the player is moving or aiming in; the validator rejects them anywhere
 else, as NaN, infinite, out of range, or alone. `slot` (an integer from 1 to `Contract.MAX_SLOT`, Provisional) is
-required on an `Ability` and rejected on every other action; the slot-to-ability list is `Config/Abilities.loadout`.
+required on an `Ability` and rejected on every other action; the slot-to-ability list is `Config/Abilities.loadout` (the Inferno Brawler's three, D-022; `MAX_SLOT` is 3).
 No executor is registered for `Ability` yet, so such a request is counted as `NoExecutor`. Phase 1 adds server-to-client remotes when a feature that needs one
 exists; the dash needs none (it publishes the character attribute `CombatDashDirection`).
 

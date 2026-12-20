@@ -2,6 +2,8 @@
 local Abilities = require("../src/shared/Abilities")
 local AbilitiesConfig = require("../src/shared/Config/Abilities")
 local Contract = require("../src/shared/Net/Contract")
+local DashConfig = require("../src/shared/Config/Dash")
+local DashRules = require("../src/shared/Dash")
 local Fighter = require("../src/shared/Fighter")
 local ReactionRules = require("../src/shared/ReactionRules")
 local Statuses = require("../src/shared/Config/Statuses")
@@ -13,6 +15,7 @@ local function shipped(): Abilities.Config
 	return {
 		defs = table.clone(AbilitiesConfig.defs),
 		loadout = table.clone(AbilitiesConfig.loadout),
+		duoLoadout = table.clone(AbilitiesConfig.duoLoadout),
 		statuses = table.clone(Statuses),
 		maxSlot = Contract.MAX_SLOT,
 		bodyRadiusStuds = AbilitiesConfig.bodyRadiusStuds,
@@ -39,13 +42,36 @@ suite["every definition's id matches its key and it fits a slot"] = function()
 	TestKit.truthy(#AbilitiesConfig.loadout <= Contract.MAX_SLOT, "more abilities than slots")
 end
 
-suite["slot 1 is Fire's Ember Burst and slot 2 Water's Tidal Pulse"] = function()
-	local first, second = Abilities.inSlot(1), Abilities.inSlot(2)
-	TestKit.equal(first and first.id, "EmberBurst", "slot 1")
-	TestKit.equal(first and first.element, "Fire", "slot 1 element")
-	TestKit.equal(second and second.id, "TidalPulse", "slot 2")
-	TestKit.equal(Abilities.inSlot(3), nil, "no slot 3")
+suite["the shipped slots are the Inferno Brawler's three; the self-test pair is Fire and Water"] = function()
+	local first, second, third = Abilities.inSlot(1), Abilities.inSlot(2), Abilities.inSlot(3)
+	TestKit.equal(first and first.id, "IgnitionFist", "slot 1")
+	TestKit.equal(second and second.id, "CrimsonRush", "slot 2")
+	TestKit.equal(third and third.id, "InfernalRoar", "slot 3")
+	TestKit.equal(Abilities.inSlot(4), nil, "no slot 4")
 	TestKit.equal(Abilities.inSlot(0), nil, "no slot 0")
+	local duo = AbilitiesConfig.duoLoadout
+	local ember, tidal = Abilities.inSlot(1, duo), Abilities.inSlot(2, duo)
+	TestKit.equal(ember and ember.id, "EmberBurst", "duo slot 1")
+	TestKit.equal(tidal and tidal.id, "TidalPulse", "duo slot 2")
+	TestKit.equal(tidal and tidal.element, "Water", "duo slot 2 element")
+	TestKit.equal(Abilities.inSlot(3, duo), nil, "the pair has no slot 3")
+end
+
+suite["only Crimson Rush lunges, and its lunge is a valid dash as long as its cast"] = function()
+	for id, def in AbilitiesConfig.defs do
+		TestKit.equal(def.lungeStuds ~= nil, id == "CrimsonRush", id .. " lunge")
+	end
+	local rush = AbilitiesConfig.defs.CrimsonRush
+	local lunge = Abilities.lunge(rush, DashConfig)
+	TestKit.equal(lunge.distanceStuds, 12, "distance")
+	TestKit.equal(lunge.durationSeconds, rush.castSeconds, "lasts the cast")
+	TestKit.truthy(lunge.exitSeconds <= lunge.durationSeconds, "exit fits")
+	TestKit.equal(
+		lunge.forceRampSeconds,
+		DashConfig.forceRampSeconds,
+		"the dash's other numbers stay"
+	)
+	DashRules.check(lunge)
 end
 
 suite["casting costs the Fighter the cast, then the recovery, with a cooldown per ability"] = function()
@@ -91,6 +117,10 @@ suite["bad numbers are rejected"] = function()
 		{ "EmberBurst", "slices", 1.5 },
 		{ "EmberBurst", "damage", -1 },
 		{ "EmberBurst", "damage", 0 / 0 },
+		{ "CrimsonRush", "lungeStuds", 0 },
+		{ "CrimsonRush", "lungeStuds", -4 },
+		{ "CrimsonRush", "lungeStuds", 0 / 0 },
+		{ "CrimsonRush", "lungeStuds", math.huge },
 		{ "TidalPulse", "stunSeconds", -0.1 },
 		{ "TidalPulse", "shape", "Cone" },
 		{ "TidalPulse", "element", "Earth" },
@@ -128,9 +158,17 @@ suite["the loadout must name known, distinct abilities that fit the slots"] = fu
 	)
 	TestKit.falsy((pcall(Abilities.check, loadout({ "EmberBurst", "EmberBurst" }))), "twice")
 	TestKit.falsy(
-		(pcall(Abilities.check, loadout({ "EmberBurst", "TidalPulse", "EmberBurst" }))),
+		(
+			pcall(
+				Abilities.check,
+				loadout({ "EmberBurst", "TidalPulse", "IgnitionFist", "CrimsonRush" })
+			)
+		),
 		"past the slots"
 	)
+	local duo = shipped()
+	duo.duoLoadout = { "EmberBurst", "Nope" }
+	TestKit.falsy((pcall(Abilities.check, duo)), "the self-test pair is checked too")
 end
 
 suite["status data: positive duration, damage over time as a pair"] = function()

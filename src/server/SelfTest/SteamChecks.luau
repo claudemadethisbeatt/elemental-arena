@@ -2,7 +2,7 @@
 --[[
 	Studio self-test checks of the Steam cloud (docs/STUDIO_TEST_PLAN.md S13). Fire on a Soaked fighter makes a
 	cloud where the fighter stands. The numbers are the Provisional values of Shared/Config/Reactions (decisions
-	M1, M6): 8 studs across, 5 s, 2 damage every 0.5 s (ten ticks, 20 in all), 20% slower, its creator hurt too.
+	M1, M6): 8 studs radius, 5 s, 2 damage every 0.5 s (ten ticks, 20 in all), 20% slower, its creator hurt too.
 	The rules (admission, refresh, ticks) are tested in Lune (SteamField.spec); this checks what only the server
 	can: the cloud at the right place, damage to everyone inside and only them, the slow and its end, and the
 	cloud going when its owner leaves. Both fighters are anchored, 4 studs apart, so nothing depends on physics.

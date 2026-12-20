@@ -32,7 +32,7 @@ Developer 2 confirms.
 | M3 | The ability request | `slot` (1 or 2) plus the same unit-length `dx`, `dz` aim hint as `Dash`; keys One and Two (row 4); slot means the index into the player's own ability list (row 13) | W1 |
 | M4 | Order of effects | the reaction is checked before the hit's status is applied (row 6) | W2 |
 | M5 | The two abilities as data | Fire **Ember Burst** (12 damage, 6 Burning over 3 s, 40 studs at 80 studs/s, 6 s cooldown) and Water **Tidal Pulse** (10 damage, Soaked 4 s, 30 studs wide lane, 7 s cooldown), all Provisional | W1, W3 |
-| M6 | Steam's effect (Q-01) | **Scald**: a 5 s cloud, 8 studs wide, 2 damage per 0.5 s, 20% slow (row 1). Needed before W4 only | W4 |
+| M6 | Steam's effect (Q-01) | **Scald**: a 5 s cloud, 8 studs radius (16 across), 2 damage per 0.5 s, 20% slow (row 1). Needed before W4 only | W4 |
 | M7 | Presentation in the slice | a minimal presentation (element badge, cooldown, hit callouts, placeholder VFX) belongs to the slice; original animations do not block it. The roadmap places animation and VFX in Phase 6, so this is a scope change that needs Developer 1's yes | W5 to W8 |
 
 Adopt the revision 2 defaults unless someone objects (block still applies status, steam hurts its creator, the limits of

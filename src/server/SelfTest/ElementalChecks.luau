@@ -185,7 +185,24 @@ local tests: { Fixture.Test } = {
 			else
 				ctx.check("dodge", healthOf(cb) == 100, detail)
 			end
-			local _ = ca
+
+			-- A wall that leaves the aim line clear but stands between the caster and a target 2.5 studs off it.
+			wall:Destroy()
+			ca, cb = ctx.duel()
+			cb:PivotTo(cb:GetPivot() * CFrame.new(2.5, 0, 0))
+			wall = ctx.wall(ca:GetPivot() * CFrame.new(2, 0, -2), Vector3.new(3, 12, 1))
+			accepted = ctx.invoke("ability", a.Name, { slot = 1 })
+			task.wait(BURN_OVER)
+			detail = string.format(
+				"accepted %s; target 2.5 studs off the aim line behind a wall corner, health %s (expected 100)",
+				tostring(accepted),
+				tostring(healthOf(cb))
+			)
+			if accepted ~= true then
+				ctx.inconclusive("corner", detail)
+			else
+				ctx.check("corner", healthOf(cb) == 100, detail)
+			end
 		end,
 	},
 	{

@@ -63,6 +63,9 @@ export type World = {
 	launch: (owner: number, dx: number?, dz: number?, range: number) -> Launch?,
 	-- A hit made a reaction (the victim's id, where they are is Combat's to read). `owner` landed the hit.
 	reacted: (owner: number, victim: number, reaction: Reactions.Reaction, at: number) -> (),
+	-- No wall between `from` and fighter `id`: the sweep alone picks by distance from the aim line, so a corner
+	-- or a slab could otherwise be hit through.
+	reachable: (from: AbilitySweep.Vec, id: number) -> boolean,
 	-- An ability left: from `origin` along `direction` (flat, unit), for at most `range` studs (cut by a wall).
 	launched: (
 		owner: number,
@@ -142,6 +145,9 @@ local function applyHit(
 	survives: boolean,
 	at: number
 ): ReactionRules.Outcome
+	if not Status.isActive(victim.statuses, "Burning", at) then
+		victim.burnNextAt = nil -- the last tick of an ended burn must not time the next one
+	end
 	local outcome =
 		ReactionRules.applyHit(victim.statuses, Statuses, def.element, def.status, survives, at)
 	if outcome.consumed == "Burning" then
@@ -219,7 +225,13 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 			effect.hit,
 			effect.owner
 		)
+		local reached: { number } = {}
 		for _, id in ids do
+			if world.reachable(effect.origin, id) then
+				table.insert(reached, id)
+			end
+		end
+		for _, id in reached do
 			effect.hit[id] = true
 			local victim = world.state(id)
 			if victim then
@@ -238,14 +250,15 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 					{ by = effect.owner, ability = def.id }
 				)
 				else nil
-			if victim and struck then
+			-- A hit that removed nothing from someone already dead makes no reaction.
+			if victim and struck and (struck.survives or struck.applied > 0) then
 				local outcome = applyHit(victim, def, struck.survives, at)
 				if outcome.reaction then
 					world.reacted(effect.owner, id, outcome.reaction, at)
 				end
 			end
 		end
-		if def.shape == "Projectile" and #ids > 0 then
+		if def.shape == "Projectile" and #reached > 0 then
 			return true -- it stops at the first fighter it reaches
 		end
 	end

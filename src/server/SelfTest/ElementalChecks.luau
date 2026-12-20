@@ -134,8 +134,16 @@ local tests: { Fixture.Test } = {
 			task.wait(1)
 			local fire = ctx.invoke("ability", a.Name, { slot = 1 })
 			task.wait(BURN_OVER)
+			-- The reaction leaves a Steam cloud (5 s, 2 damage per 0.5 s, W4) on the target. Wait for it to end,
+			-- or the count of ticks taken depends on when this check looks. Burning would add up to 6 more.
+			for _ = 1, 20 do
+				if #(ctx.invoke("zones", "") :: { any }) == 0 then
+					break
+				end
+				task.wait(0.25)
+			end
 			local detail = string.format(
-				"Tidal Pulse accepted %s, Ember Burst accepted %s; target health %s (expected 78 = 100 - 10 - 12, no burn ticks)",
+				"Tidal Pulse accepted %s, Ember Burst accepted %s; target health %s (expected 58 = 100 - 10 - 12 - 20 from the whole Steam cloud, no burn ticks)",
 				tostring(water),
 				tostring(fire),
 				tostring(healthOf(cb))
@@ -143,7 +151,7 @@ local tests: { Fixture.Test } = {
 			if water ~= true or fire ~= true then
 				ctx.inconclusive("reaction", detail)
 			else
-				ctx.check("reaction", healthOf(cb) == 78, detail)
+				ctx.check("reaction", healthOf(cb) == 58, detail)
 			end
 		end,
 	},

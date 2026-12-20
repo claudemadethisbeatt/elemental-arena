@@ -302,4 +302,20 @@ suite["a pull can be told to stop short"] = function()
 	TestKit.equal(short.minDistanceStuds, math.min(DashConfig.minDistanceStuds, 2), "min")
 end
 
+suite["every ability and Awakened form has a display name; the Awakened forms are named apart"] = function()
+	local Config = require("../src/shared/Config/Abilities")
+	for id, def in Config.defs do
+		TestKit.truthy(
+			type(def.displayName) == "string" and #def.displayName > 0,
+			id .. " has a name"
+		)
+	end
+	for id, def in Config.awakened do
+		TestKit.truthy(
+			def.displayName ~= Config.defs[id].displayName,
+			id .. "'s Awakened form has its own name"
+		)
+	end
+end
+
 return suite

@@ -21,6 +21,9 @@ local Elements = require("./Elements")
 
 export type AbilityDef = {
 	id: string,
+	-- What the HUD and players read: an Awakened form has its own (the id, and so the cooldown and the cost, stay
+	-- the base's). Provisional names; Developer 2 owns how they are shown.
+	displayName: string,
 	element: Elements.ElementId,
 	shape: "Projectile" | "Wave",
 	castSeconds: number,
@@ -71,6 +74,7 @@ local defs: { [string]: AbilityDef } = {
 	-- after it, and it may cut the recovery of a light attack that connected (stages 1 to 3, D-022).
 	IgnitionFist = {
 		id = "IgnitionFist",
+		displayName = "Ignition Fist",
 		element = "Fire",
 		shape = "Wave",
 		castSeconds = 0.15,
@@ -88,6 +92,7 @@ local defs: { [string]: AbilityDef } = {
 	-- A gap-closer: the caster is carried 12 studs forward, then a short punch leaves from where it lands.
 	CrimsonRush = {
 		id = "CrimsonRush",
+		displayName = "Crimson Rush",
 		element = "Fire",
 		shape = "Wave",
 		castSeconds = 0.22,
@@ -105,6 +110,7 @@ local defs: { [string]: AbilityDef } = {
 	-- Mid-range pressure and a finisher: a wide, slow roar with a long reach and a heavy stun.
 	InfernalRoar = {
 		id = "InfernalRoar",
+		displayName = "Infernal Roar",
 		element = "Fire",
 		shape = "Wave",
 		castSeconds = 0.25,
@@ -121,6 +127,7 @@ local defs: { [string]: AbilityDef } = {
 	},
 	EmberBurst = {
 		id = "EmberBurst",
+		displayName = "Ember Burst",
 		element = "Fire",
 		shape = "Projectile",
 		castSeconds = 0.25,
@@ -136,6 +143,7 @@ local defs: { [string]: AbilityDef } = {
 	},
 	TidalPulse = {
 		id = "TidalPulse",
+		displayName = "Tidal Pulse",
 		element = "Water",
 		shape = "Wave",
 		castSeconds = 0.35,
@@ -168,9 +176,18 @@ end
 -- slower punch and changes a decision: Breaker Fist is not stopped by a block, Hook Roar pulls instead of
 -- pushing, and Rebound Rush is the cheap data-only form of the design (a longer, wider punch, no second lunge).
 local awakened = {
-	IgnitionFist = variant(defs.IgnitionFist, { castSeconds = 0.22, ignoresBlockStun = true }),
-	CrimsonRush = variant(defs.CrimsonRush, { rangeStuds = 6, widthStuds = 6 }),
-	InfernalRoar = variant(defs.InfernalRoar, { castSeconds = 0.35, knockbackToward = true }),
+	IgnitionFist = variant(
+		defs.IgnitionFist,
+		{ displayName = "Breaker Fist", castSeconds = 0.22, ignoresBlockStun = true }
+	),
+	CrimsonRush = variant(
+		defs.CrimsonRush,
+		{ displayName = "Rebound Rush", rangeStuds = 6, widthStuds = 6 }
+	),
+	InfernalRoar = variant(
+		defs.InfernalRoar,
+		{ displayName = "Hook Roar", castSeconds = 0.35, knockbackToward = true }
+	),
 }
 
 local loadout = table.freeze({ "IgnitionFist", "CrimsonRush", "InfernalRoar" })

@@ -24,6 +24,8 @@ local Animations = require(ReplicatedStorage.Shared.Config.Animations)
 local FeedbackLook = require(ReplicatedStorage.Shared.FeedbackLook)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
+local LocomotionPlayer = require(script.Parent.LocomotionPlayer)
+
 local DUMMIES = "TrainingDummies"
 local STATE = "CombatState"
 local ANIMATOR_WAIT_SECONDS = 10 -- a character with no Animator by then is not animated
@@ -34,6 +36,8 @@ type Rig = {
 	state: unknown, -- the CombatState last acted on, recorded once the Animator exists
 	connections: { RBXScriptConnection },
 	waiter: thread?,
+	-- The local fighter's body-following stances (nil for a dummy, and while the style has no whole set).
+	locomotion: LocomotionPlayer.Handle?,
 }
 
 local AnimationController = {}
@@ -96,9 +100,17 @@ local function apply(rig: Rig, cue: AnimationCues.Cue)
 		return
 	end
 	local entry = Animations.moves[play]
+	if cue.rate and track.IsPlaying then
+		track:AdjustSpeed(cue.rate) -- the body sped up or slowed down: no restart
+		return
+	end
 	-- shortcut: Length is 0 until the asset has downloaded, so a fitted move's very first play runs at the
 	-- authored speed; preload on attach if that shows in Studio.
-	track:Play(entry.fadeIn, 1, AnimationCues.speed(entry, track.Length, cue.fitSeconds))
+	track:Play(
+		entry.fadeIn,
+		1,
+		cue.rate or AnimationCues.speed(entry, track.Length, cue.fitSeconds)
+	)
 end
 
 local function onState(character: Model, rig: Rig)
@@ -108,6 +120,9 @@ local function onState(character: Model, rig: Rig)
 	local state = character:GetAttribute(STATE)
 	local cue = AnimationCues.forState(rig.state, state)
 	rig.state = state
+	if rig.locomotion then
+		rig.locomotion.setDead(state == "Dead")
+	end
 	if cue then
 		apply(rig, cue)
 	end
@@ -119,6 +134,9 @@ local function detach(character: Model)
 		return
 	end
 	rigs[character] = nil
+	if rig.locomotion then
+		rig.locomotion.detach()
+	end
 	for _, connection in rig.connections do
 		connection:Disconnect()
 	end
@@ -132,7 +150,8 @@ local function detach(character: Model)
 	end
 end
 
-local function attach(character: Model)
+-- `own`: the local player's character, whose body the style's locomotion follows.
+local function attach(character: Model, own: boolean)
 	if rigs[character] then
 		return
 	end
@@ -158,6 +177,23 @@ local function attach(character: Model)
 			else nil
 		if animator and animator:IsA("Animator") and rigs[character] == rig then
 			rig.animator = animator
+			if own and humanoid and humanoid:IsA("Humanoid") then
+				rig.locomotion = LocomotionPlayer.attach(
+					character,
+					humanoid,
+					animator,
+					function(cue)
+						apply(rig, cue)
+					end
+				)
+			end
+			if rigs[character] ~= rig then
+				-- Detached while it waited for the Animate script: nothing is left to own its connections.
+				if rig.locomotion then
+					rig.locomotion.detach()
+				end
+				return
+			end
 			onState(character, rig)
 		end
 	end)
@@ -167,7 +203,7 @@ local function attachDummy(child: Instance)
 	-- shortcut: a dummy must have CombatFighterId before it is parented to the folder; watch the attribute if
 	-- the dummy builder ever sets it later.
 	if child:IsA("Model") and child:GetAttribute("CombatFighterId") ~= nil then
-		attach(child)
+		attach(child, false)
 	end
 end
 
@@ -191,9 +227,14 @@ function AnimationController.start(characterOf: (id: number) -> Model?)
 	assert(find == nil, "AnimationController is already started")
 	find = characterOf
 	if player.Character then
-		attach(player.Character)
+		attach(player.Character, true)
 	end
-	table.insert(connections, player.CharacterAdded:Connect(attach))
+	table.insert(
+		connections,
+		player.CharacterAdded:Connect(function(character)
+			attach(character, true)
+		end)
+	)
 	table.insert(connections, player.CharacterRemoving:Connect(detach))
 	local folder = Workspace:FindFirstChild(DUMMIES)
 	if folder then
@@ -209,6 +250,16 @@ function AnimationController.start(characterOf: (id: number) -> Model?)
 	)
 end
 
+-- A dash's direction against the way the body faces, for its clip (nil for anything that is not a dash).
+local function facingOf(character: Model, event: Presentation.Event): AnimationCues.Facing?
+	local root = character.PrimaryPart
+	if event.kind ~= "Dash" or root == nil then
+		return nil
+	end
+	local local_ = root.CFrame:VectorToObjectSpace(Vector3.new(event.dx or 0, 0, event.dz or 0))
+	return { forward = -local_.Z, right = local_.X }
+end
+
 function AnimationController.onEvent(event: Presentation.Event)
 	local who = event.who
 	if find == nil or who == nil then
@@ -221,7 +272,10 @@ function AnimationController.onEvent(event: Presentation.Event)
 	end
 	local until_ = character:GetAttribute(Presentation.awakeningUntilAttribute())
 	local awakened = FeedbackLook.statusOn(until_, Workspace:GetServerTimeNow())
-	local cue = AnimationCues.forEvent(event, awakened)
+	if rig.locomotion then
+		rig.locomotion.noteCombat()
+	end
+	local cue = AnimationCues.forEvent(event, awakened, facingOf(character, event))
 	if cue then
 		apply(rig, cue)
 	end

@@ -52,13 +52,13 @@ local tests: { Fixture.Test } = {
 				ctx.check("ready_at", between(ready2, 6.5, 7) and ready1 == nil, detail)
 			end
 
-			task.wait(0.8) -- the pulse landed about 0.6 s after the request: Soaked has about 3 s left
+			task.wait(0.8) -- the pulse lands under 0.7 s after the request: Soaked has 3.3 s or more left
 			local soaked = secondsUntil(cb, Presentation.statusAttribute("Soaked"))
-			detail = string.format("Soaked ends in %s s (expected 2.5 to 3.5)", tostring(soaked))
+			detail = string.format("Soaked ends in %s s (expected 3 to 4)", tostring(soaked))
 			if water ~= true then
 				ctx.inconclusive("status_until", detail)
 			else
-				ctx.check("status_until", between(soaked, 2.5, 3.5), detail)
+				ctx.check("status_until", between(soaked, 3, 4), detail)
 			end
 
 			local fire = ctx.invoke("ability", a.Name, { slot = 1 })
@@ -66,7 +66,7 @@ local tests: { Fixture.Test } = {
 			local soakedAfter = secondsUntil(cb, Presentation.statusAttribute("Soaked"))
 			local burning = secondsUntil(cb, Presentation.statusAttribute("Burning"))
 			detail = string.format(
-				"Soaked %s and Burning %s after the reaction (expected neither), events sent %d (expected at least 9: two casts, two launches, two hits, a reaction, a cloud)",
+				"Soaked %s and Burning %s after the reaction (expected neither), events sent %d (expected at least 8: two casts, two launches, two hits, a reaction, a cloud)",
 				tostring(soakedAfter),
 				tostring(burning),
 				sent() - before
@@ -76,7 +76,7 @@ local tests: { Fixture.Test } = {
 			else
 				ctx.check(
 					"reaction_clears",
-					soakedAfter == nil and burning == nil and sent() - before >= 9,
+					soakedAfter == nil and burning == nil and sent() - before >= 8,
 					detail
 				)
 			end

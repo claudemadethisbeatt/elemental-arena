@@ -106,7 +106,7 @@ Attributes on the character Model (change only when the value changes):
 | Attribute | Type | Meaning |
 |---|---|---|
 | `CombatAbility1ReadyAt`, `CombatAbility2ReadyAt` | number | When that slot can be cast again. Absent until the first cast of that slot in this life |
-| `CombatStatusBurningUntil`, `CombatStatusSoakedUntil` | number | When the status ends. Absent when none or used up by a reaction; a status that just ran out keeps its (past) time until the next write |
+| `CombatStatusBurningUntil`, `CombatStatusSoakedUntil` | number | When the status ends. Absent when none or used up by a reaction; a status that just ran out keeps its (past) time until it is applied again or used up |
 
 Events on `ReplicatedStorage.Remotes.CombatHappened` (`RemoteEvent`, server to every client; one table per
 event with a `kind`; fields are flat numbers or strings; ids are `UserId`s; positions are studs):

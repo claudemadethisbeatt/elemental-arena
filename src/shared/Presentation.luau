@@ -9,7 +9,8 @@
 	or status starts, and written only then; a time in the past means "ready" or "ended".
 	  CombatAbility<slot>ReadyAt   absent before the first cast of that slot; a new life is a new character
 	  CombatStatus<kind>Until      present while the status is active at the last write; cleared when it ends
-	                               or is used up (a status that simply runs out stays past until the next write)
+	                               or is used up by a reaction (a status that simply runs out keeps its past time
+	                               until it is applied again or used up)
 
 	Events, on one server-to-client remote (Contract: CombatHappened): something happened that a client wants to
 	show once (a cast, a launch, a hit, a reaction, a cloud). Small flat tables; `check` says whether a table

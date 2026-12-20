@@ -103,7 +103,7 @@ awaiting human approval (Q-08).
 
 | ID | Task | Owner | Depends on | Acceptance (summary) | Status |
 |---|---|---|---|---|---|
-| T1.0 | Specify Steam's gameplay effect; pick the one Fire and one Water ability for Phase 1, with numbers (damage, cooldown, range, duration) | H (D2 drafts) | — | Spec in GAME_DESIGN.md, marked Confirmed by both developers | doing: Developer 2 pushed a Provisional WP-B draft on `dev2/steam-design` (commit `8f3e6fe`, pull request #2, whose base must be changed to `main`). Developer 1's agent reviewed it: see T1.0 review notes; not yet reviewed by Developer 1 or confirmed |
+| T1.0 | Specify Steam's gameplay effect; pick the one Fire and one Water ability for Phase 1, with numbers (damage, cooldown, range, duration) | H (D2 drafts) | — | Spec in GAME_DESIGN.md, marked Confirmed by both developers | doing: Developer 2 pushed a Provisional WP-B draft on `dev2/steam-design` (commit `8f3e6fe`, pull request #2, whose base must be changed to `main`). Developer 1's agent reviewed it: see T1.0 review notes; not yet reviewed by Developer 1 or confirmed. Developer 2 has since pushed revision 2 (`ea2f343`), which Developer 1's agent has not re-reviewed. The decisions for both developers, with a recommended default for each, are in [T1_0_DECISION_SHEET.md](T1_0_DECISION_SHEET.md) (a recommendation, not a decision) |
 | T1.1 | Server `Combat` core: per-player CombatState, death/respawn reset, cleanup on leave | D1 | T0.9 | Lune tests for rules; Studio S4 still passes | done on merge of PR #5 (`go/combat-core`): Codex review passed after 3 rounds; Studio S7 passed (developer-reported 2026-12-19, on `3621461`; see the Studio verification log) |
 | T1.2 | Client input map and `ActionRequest` sending with `seq`; server `seq` replay check | D1 | T1.1 | Lune tests for seq rule; malformed requests dropped | implemented on `go/input-system` (PR #7, based on `main` now that T1.1 is merged and Studio-verified); Studio S8: conditional pass, developer-reported 2026-12-19 on `c8ddbb8` (S8-R1 to R5 and S4 reported completed without Output; see the verification log); Codex round 1 (`4649ff8`) approve with changes, 7 findings; round 2 (targeted, `9a5b336`) found 5 fixed, 2 partly fixed and 3 new minor or nit items; all of them fixed in documentation only (S8-1 start guard, clock at the first `Attacking`, focus-loss step, failure wording, this row); round 3 (targeted, `c93a832`) approve with changes: A to E fixed, 2 wording nits fixed, no remaining reason not to merge apart from the Studio result S8; no further round needed for documentation wording; round 4 (targeted, the S8 record, `5a02e72`) approve with changes: 7 findings (1 high, 4 medium, 2 low), 6 fixed in the record; the 7th, the stale header comment of `src/server/Combat.luau`, is fixed afterwards as a comment-only change (same line count; the compiled bytecode is identical to the tested revision) |
 | T1.3 | Light-attack combo with server hit validation | D1 | T1.2 | Phase 1 criterion 3; Studio test written | implemented on `go/light-combo` (stacked on `go/input-system`); depends on T1.2 runtime behavior, not Studio-verified (T1.1 passed S7); Studio S9 not run; Codex (read-only, ran unit tests only): round 1 request changes (12 findings), round 2 request changes (6), round 3 approve with changes (2 minor); all fixed, no round 4 (the last two were a restored test assertion and a doc script line) |
@@ -155,3 +155,28 @@ in `Config` data and are not built into those systems.
 **For Developer 2, in parallel** (no `src/` changes): T1.0 revisions after the review notes, WP-A arena blockout (T1.9) once D-018 is met, and T1.8 HUD if Q-06 is confirmed.
 
 **Before T1.10:** run the Studio checks a task adds (each task writes its own in `STUDIO_TEST_PLAN.md`), and have a human run S5 once the blockout exists.
+
+### Working process for the playable slice (approved by Developer 1 in chat, 2026-12-19)
+
+This records a working agreement. It does not change `AGENTS.md`; any change to the rules there still needs
+a human decision.
+
+- **Verification.** Every pull request still passes its own automated checks (`lune run check`, `lune run build`,
+  CI). Studio verification is combined: the self-test harness (T1.11) runs the server-side checks of the
+  stack head in one command, and one two-player session covers what needs real clients (input, replication,
+  feel). Skipped and inconclusive checks are never counted as passes, and the manual scripts stay as the fallback.
+- **Merging.** Developer 1 authorizes merges explicitly. After the combined verification the stack may be
+  presented for one batch authorization, merged in stack order with merge commits. Nothing is merged before that.
+- **Pull requests** are sized by milestone, not by file. Reviews by Codex are risk-based: a first review for
+  every pull request that changes code, a follow-up round only for fixes that change logic or behaviour,
+  none for documentation-only changes.
+- **Blockers and trackable items.** A runtime error in project code, a failed acceptance criterion and a
+  security or authority flaw block a merge. A documentation wording issue does not block an otherwise valid
+  implementation: it is listed and fixed in the next pull request that touches the file. An error that comes
+  from Roblox itself is investigated, classified (project or Roblox) and written down; it is neither treated
+  as a project defect without evidence nor ignored.
+- **Ownership.** Developer 2 owns `src/client/Hud/` (stated by Developer 1, 2026-12-19; this answers Q-06).
+  Hit feedback is a separate presentation-only client module that Developer 1's agent writes only after
+  Developer 2 agrees on the split (comment on pull request #18).
+- **Elemental mechanics.** Nothing for Fire, Water or Steam is implemented before both developers confirm the
+  "needed first" rows of [T1_0_DECISION_SHEET.md](T1_0_DECISION_SHEET.md) and the contract change is reviewed.

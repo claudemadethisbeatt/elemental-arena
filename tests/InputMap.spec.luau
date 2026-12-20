@@ -56,6 +56,13 @@ suite["the shipped block is held: F raises it on press and lowers it on release"
 	TestKit.equal(map.requestFor("Block", "release"), "BlockEnd")
 end
 
+suite["the shipped Awaken key is G, on press only"] = function()
+	local map = InputMap.new(InputConfig)
+	TestKit.equal(map.resolve("Keyboard", "G"), "Awaken")
+	TestKit.equal(map.requestFor("Awaken", "press"), "Awaken")
+	TestKit.equal(map.requestFor("Awaken", "release"), nil, "one press")
+end
+
 suite["an unbound or unknown physical input resolves to nothing"] = function()
 	local map = InputMap.new(InputConfig)
 	TestKit.equal(map.resolve("Mouse", "MouseButton2"), nil, "unbound button")

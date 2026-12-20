@@ -36,12 +36,29 @@ export type AbilityDef = {
 	-- The caster is driven this far ahead, along the aim, during the cast (stopping at walls and fighters like
 	-- a dash); the effect then leaves from where it ended. nil for none.
 	lungeStuds: number?,
+	-- A fighter the ability hits (and does not kill, and does not block) is pushed this far away from where
+	-- the ability left, over AbilitiesConfig.knockbackSeconds. nil for none.
+	knockbackStuds: number?,
+	-- The cast may start straight out of the recovery of a light attack that connected (Shared/LightCombo,
+	-- cancelRecovery), instead of waiting for Idle. Every other ability starts from Idle only. nil for no.
+	cancelsRecovery: boolean?,
+	-- A hit of this ability that a block cut still stuns for the full time (Breaker Fist). nil for no.
+	ignoresBlockStun: boolean?,
+	-- The knockback pulls toward where the ability left, instead of pushing away (Hook Roar). nil for no.
+	knockbackToward: boolean?,
+	-- The cast is Inferno Awakening's own: when it ends the state starts, and nothing is launched.
+	awakens: boolean?,
 }
 
 export type AbilitiesConfig = {
 	defs: { [string]: AbilityDef },
 	loadout: { string },
 	duoLoadout: { string },
+	-- What a slot's ability becomes while the fighter is Awakened (Config/Awakening), by the id it replaces. Each
+	-- has that same id, so it shares the cooldown: activating costs no free casts.
+	awakened: { [string]: AbilityDef },
+	-- How long a knockback lasts, for every ability that has one.
+	knockbackSeconds: number,
 	-- A character is hit when its root is within widthStuds / 2 + bodyRadiusStuds of the path, and within
 	-- heightStuds above or below it: the character is a body, not a point.
 	bodyRadiusStuds: number,
@@ -51,8 +68,7 @@ export type AbilitiesConfig = {
 local defs: { [string]: AbilityDef } = {
 	-- The Inferno Brawler: close-range flame martial arts (docs/DECISIONS.md D-022). Nobody has played these.
 	-- A short, fast, wide punch, meant to extend a combo: its stun is long enough for a light attack to connect
-	-- after it. -- shortcut: a cast starts only from Idle (CombatState), so it cannot cut a light attack's
-	-- recovery; allowing that is an open decision.
+	-- after it, and it may cut the recovery of a light attack that connected (stages 1 to 3, D-022).
 	IgnitionFist = {
 		id = "IgnitionFist",
 		element = "Fire",
@@ -67,6 +83,7 @@ local defs: { [string]: AbilityDef } = {
 		damage = 9,
 		stunSeconds = 0.3,
 		status = "Burning",
+		cancelsRecovery = true,
 	},
 	-- A gap-closer: the caster is carried 12 studs forward, then a short punch leaves from where it lands.
 	CrimsonRush = {
@@ -90,7 +107,7 @@ local defs: { [string]: AbilityDef } = {
 		id = "InfernalRoar",
 		element = "Fire",
 		shape = "Wave",
-		castSeconds = 0.4,
+		castSeconds = 0.25,
 		recoverySeconds = 0.35,
 		cooldownSeconds = 11,
 		rangeStuds = 24,
@@ -100,6 +117,7 @@ local defs: { [string]: AbilityDef } = {
 		damage = 14,
 		stunSeconds = 0.5,
 		status = "Burning",
+		knockbackStuds = 6, -- moderate: enough to separate, short enough to follow up
 	},
 	EmberBurst = {
 		id = "EmberBurst",
@@ -137,6 +155,24 @@ for _, def in defs do
 	table.freeze(def)
 end
 
+-- The base ability with `changes`, frozen. Same id on purpose (see `awakened` above).
+local function variant(base: AbilityDef, changes: { [string]: any }): AbilityDef
+	local made: any = table.clone(base)
+	for key, value in changes do
+		made[key] = value
+	end
+	return table.freeze(made)
+end
+
+-- Inferno Awakening's three (docs/AWAKENING_AND_INTERACTIONS.md 1.3, Proposed). Each costs a longer cast or a
+-- slower punch and changes a decision: Breaker Fist is not stopped by a block, Hook Roar pulls instead of
+-- pushing, and Rebound Rush is the cheap data-only form of the design (a longer, wider punch, no second lunge).
+local awakened = {
+	IgnitionFist = variant(defs.IgnitionFist, { castSeconds = 0.22, ignoresBlockStun = true }),
+	CrimsonRush = variant(defs.CrimsonRush, { rangeStuds = 6, widthStuds = 6 }),
+	InfernalRoar = variant(defs.InfernalRoar, { castSeconds = 0.35, knockbackToward = true }),
+}
+
 local loadout = table.freeze({ "IgnitionFist", "CrimsonRush", "InfernalRoar" })
 local duoLoadout = table.freeze({ "EmberBurst", "TidalPulse" })
 
@@ -144,6 +180,8 @@ return table.freeze({
 	defs = table.freeze(defs),
 	loadout = loadout,
 	duoLoadout = duoLoadout,
+	awakened = table.freeze(awakened),
+	knockbackSeconds = 0.3,
 	bodyRadiusStuds = 1.5,
 	heightStuds = 5,
 } :: AbilitiesConfig)

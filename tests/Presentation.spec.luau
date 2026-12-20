@@ -7,6 +7,9 @@ local suite: TestKit.Suite = {}
 suite["every builder makes an event that checks out, frozen"] = function()
 	local events = {
 		Presentation.cast(7, "EmberBurst"),
+		Presentation.interrupted(7, "EmberBurst"),
+		Presentation.swing(7, 4),
+		Presentation.dash(7, 0, -1),
 		Presentation.launch(7, "EmberBurst", 1, 2, 3, 0, -1, 40),
 		Presentation.hit(8, 7, "EmberBurst", 12, false),
 		Presentation.hit(8, nil, nil, 6, true),
@@ -14,6 +17,7 @@ suite["every builder makes an event that checks out, frozen"] = function()
 		Presentation.cloudStart(1, 7, 1, 2, 3, 5),
 		Presentation.cloudRefresh(1, 5),
 		Presentation.cloudEnd(1),
+		Presentation.awakened(7),
 	}
 	for _, event in events do
 		TestKit.truthy(Presentation.check(event), event.kind .. " fails its own check")
@@ -25,6 +29,38 @@ suite["a builder refuses a broken value"] = function()
 	TestKit.falsy((pcall(Presentation.hit, 8, 7, nil, 0 / 0, false)), "NaN amount")
 	TestKit.falsy((pcall(Presentation.cast, 7, "")), "empty ability")
 	TestKit.falsy((pcall(Presentation.launch, 7, "A", 1, 2, 3, 0, -1, math.huge)), "infinite range")
+	TestKit.falsy((pcall(Presentation.swing, 7, 0 / 0)), "NaN stage")
+	TestKit.falsy((pcall(Presentation.dash, 7, math.huge, 0)), "infinite direction")
+	TestKit.falsy((pcall(Presentation.interrupted, 7, "")), "empty ability")
+end
+
+suite["swing, dash and interrupted events have exactly their fields"] = function()
+	TestKit.truthy(Presentation.check({ kind = "Swing", who = 1, stage = 2 }), "swing")
+	TestKit.truthy(Presentation.check({ kind = "Dash", who = 1, dx = 0.6, dz = -0.8 }), "dash")
+	TestKit.truthy(
+		Presentation.check({ kind = "Interrupted", who = 1, ability = "A" }),
+		"interrupted"
+	)
+	TestKit.falsy(Presentation.check({ kind = "Swing", who = 1 }), "swing without a stage")
+	TestKit.falsy(Presentation.check({ kind = "Swing", who = 1, stage = "2" }), "stage is a number")
+	TestKit.falsy(
+		Presentation.check({ kind = "Swing", who = 1, stage = 2, dx = 1 }),
+		"swing with a dash field"
+	)
+	TestKit.falsy(Presentation.check({ kind = "Dash", who = 1, dx = 1 }), "dash without dz")
+	TestKit.falsy(Presentation.check({ kind = "Dash", who = 1, dx = 1, dz = 0 / 0 }), "NaN dz")
+	TestKit.falsy(
+		Presentation.check({ kind = "Dash", who = 1, dx = 1, dz = 0, stage = 1 }),
+		"dash with a stage"
+	)
+	TestKit.falsy(
+		Presentation.check({ kind = "Interrupted", who = 1 }),
+		"interrupted without an ability"
+	)
+	TestKit.falsy(
+		Presentation.check({ kind = "Interrupted", who = 1, ability = "A", by = 2 }),
+		"interrupted with a by"
+	)
 end
 
 suite["check refuses what is not an event"] = function()
@@ -60,6 +96,8 @@ end
 suite["attribute names"] = function()
 	TestKit.equal(Presentation.readyAttribute(2), "CombatAbility2ReadyAt", "ready")
 	TestKit.equal(Presentation.statusAttribute("Burning"), "CombatStatusBurningUntil", "status")
+	TestKit.equal(Presentation.dashReadyAttribute(), "CombatDashReadyAt", "dash")
+	TestKit.equal(Presentation.blockReadyAttribute(), "CombatBlockReadyAt", "block")
 end
 
 suite["after rounds to the millisecond"] = function()

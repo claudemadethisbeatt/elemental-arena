@@ -32,7 +32,7 @@ Studio window and the client windows in the foreground (Studio throttles an unfo
 
 | Order | What | Where | Time | Pass criterion |
 |---|---|---|---|---|
-| 1 | Full harness: `game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true, verbose = true })` (SA; S10-1v runs inside it as numbers only) | Test > Clients and Servers, **3 Players**, Server context | 10 min | verdict `PASS`, or every non-`ok` line explained (`.log_other` lines need a human classification). Covers the server side of S7-1, S9, S10, S11 |
+| 1 | Full harness: `game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true, verbose = true })` (SA; S10-1v runs inside it as numbers only) | Test > Clients and Servers, **4 Players**, Server context | 10 min | verdict `PASS`, or every non-`ok` line explained (`.log_other` lines need a human classification). Covers the server side of S7-1, S9, S10, S11 |
 | 2 | S10-5 real dash input, steps 1 to 8 | Play, one client window | 8 min | none of the failure conditions of S10-5; with DC-1 the expected distance is "about 12 (planned 14)" |
 | 3 | S10-6 a dash in the air (recorder, then keys) | Play, one client window | 3 min | every dash line `ok` |
 | 4 | S11-5 real block input against a scripted attacker | Test > Clients and Servers: 2 Players | 8 min | the lines S11-5 states |
@@ -50,7 +50,7 @@ gh run list --branch go/selftest --limit 1 --json headSha,status,conclusion
 ```
 
 The last line must show the same `headSha` as the first and `"conclusion":"success"`. Human side, in Studio with Rojo
-connected: the harness line of step 1 (Server context, 3 Players, `destructive = true`), then the scripts named in
+connected: the harness line of step 1 (Server context, 4 Players, `destructive = true`), then the scripts named in
 steps 2 to 4 and 6. The unobstructed-dash window in steps 1 to 3 is 9 to 15 (DC-1, agreed). A dash outside it, or one that does not move
 at all, is reported exactly and not rerun until it passes.
 

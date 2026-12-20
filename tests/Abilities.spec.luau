@@ -16,6 +16,8 @@ local function shipped(): Abilities.Config
 		defs = table.clone(AbilitiesConfig.defs),
 		loadout = table.clone(AbilitiesConfig.loadout),
 		duoLoadout = table.clone(AbilitiesConfig.duoLoadout),
+		awakened = table.clone(AbilitiesConfig.awakened),
+		knockbackSeconds = AbilitiesConfig.knockbackSeconds,
 		statuses = table.clone(Statuses),
 		maxSlot = Contract.MAX_SLOT,
 		bodyRadiusStuds = AbilitiesConfig.bodyRadiusStuds,
@@ -74,6 +76,36 @@ suite["only Crimson Rush lunges, and its lunge is a valid dash as long as its ca
 	DashRules.check(lunge)
 end
 
+suite["only Infernal Roar knocks back, and its push is a valid dash as long as the knockback"] = function()
+	for id, def in AbilitiesConfig.defs do
+		TestKit.equal(def.knockbackStuds ~= nil, id == "InfernalRoar", id .. " knockback")
+	end
+	local roar = AbilitiesConfig.defs.InfernalRoar
+	local push = Abilities.knockback(roar, DashConfig, AbilitiesConfig.knockbackSeconds)
+	TestKit.equal(push.distanceStuds, roar.knockbackStuds, "distance")
+	TestKit.equal(push.durationSeconds, AbilitiesConfig.knockbackSeconds, "lasts the knockback")
+	TestKit.truthy(push.exitSeconds <= push.durationSeconds, "exit fits")
+	TestKit.truthy(push.minDistanceStuds <= push.distanceStuds, "the minimum fits the push")
+	DashRules.check(push)
+	-- A wall that leaves less than the minimum cancels the push; a clear way gives the full distance.
+	TestKit.equal(DashRules.plan(push, 1), nil, "a wall right behind the victim")
+	local plan = DashRules.plan(push, math.huge)
+	TestKit.truthy(plan ~= nil and plan.distance == roar.knockbackStuds, "free way, full push")
+end
+
+suite["only Ignition Fist may cut a recovery, so no other slot can chain out of one"] = function()
+	for id, def in AbilitiesConfig.defs do
+		TestKit.equal(
+			def.cancelsRecovery == true,
+			id == "IgnitionFist",
+			id .. " cancels a recovery"
+		)
+	end
+	TestKit.equal(Abilities.inSlot(1, AbilitiesConfig.loadout).cancelsRecovery, true, "slot 1")
+	TestKit.equal(Abilities.inSlot(2, AbilitiesConfig.loadout).cancelsRecovery, nil, "slot 2")
+	TestKit.equal(Abilities.inSlot(3, AbilitiesConfig.loadout).cancelsRecovery, nil, "slot 3")
+end
+
 suite["casting costs the Fighter the cast, then the recovery, with a cooldown per ability"] = function()
 	local fighter = Fighter.new(100)
 	local ember = AbilitiesConfig.defs.EmberBurst
@@ -121,6 +153,10 @@ suite["bad numbers are rejected"] = function()
 		{ "CrimsonRush", "lungeStuds", -4 },
 		{ "CrimsonRush", "lungeStuds", 0 / 0 },
 		{ "CrimsonRush", "lungeStuds", math.huge },
+		{ "InfernalRoar", "knockbackStuds", 0 },
+		{ "InfernalRoar", "knockbackStuds", -2 },
+		{ "InfernalRoar", "knockbackStuds", 0 / 0 },
+		{ "InfernalRoar", "knockbackStuds", math.huge },
 		{ "TidalPulse", "stunSeconds", -0.1 },
 		{ "TidalPulse", "shape", "Cone" },
 		{ "TidalPulse", "element", "Earth" },
@@ -200,6 +236,70 @@ suite["status data: positive duration, damage over time as a pair"] = function()
 		"unknown element"
 	)
 	Abilities.check(status({ element = "Fire", seconds = 3 }))
+end
+
+suite["every awakened ability replaces a loadout ability under the same id, so they share a cooldown"] = function()
+	for id, def in AbilitiesConfig.awakened do
+		TestKit.equal(def.id, id, "id")
+		TestKit.truthy(
+			table.find(AbilitiesConfig.loadout, id) ~= nil,
+			id .. " is not in the loadout"
+		)
+		TestKit.equal(
+			Abilities.spec(def).cooldownKey,
+			Abilities.spec(AbilitiesConfig.defs[id]).cooldownKey
+		)
+	end
+	TestKit.equal(#AbilitiesConfig.loadout, 3, "three slots")
+	for _, id in AbilitiesConfig.loadout do
+		TestKit.truthy(AbilitiesConfig.awakened[id] ~= nil, id .. " has no awakened form")
+	end
+end
+
+suite["the awakened forms change what the design says they change, and cost a longer cast where it says"] = function()
+	local fist, roar = AbilitiesConfig.awakened.IgnitionFist, AbilitiesConfig.awakened.InfernalRoar
+	local rush = AbilitiesConfig.awakened.CrimsonRush
+	TestKit.equal(fist.ignoresBlockStun, true, "Breaker Fist")
+	TestKit.truthy(fist.castSeconds > AbilitiesConfig.defs.IgnitionFist.castSeconds, "fist cast")
+	TestKit.equal(roar.knockbackToward, true, "Hook Roar")
+	TestKit.truthy(roar.castSeconds > AbilitiesConfig.defs.InfernalRoar.castSeconds, "roar cast")
+	TestKit.truthy(rush.widthStuds > AbilitiesConfig.defs.CrimsonRush.widthStuds, "rush width")
+	TestKit.equal(
+		AbilitiesConfig.defs.IgnitionFist.ignoresBlockStun,
+		nil,
+		"the base kit is unchanged"
+	)
+	TestKit.equal(
+		AbilitiesConfig.defs.InfernalRoar.knockbackToward,
+		nil,
+		"the base kit is unchanged"
+	)
+end
+
+suite["an awakened ability that is not a loadout ability, or has bad numbers, is refused"] = function()
+	local config = shipped()
+	config.awakened = table.clone(config.awakened)
+	local stray: any = table.clone(AbilitiesConfig.defs.EmberBurst)
+	config.awakened.EmberBurst = stray
+	TestKit.falsy((pcall(Abilities.check, config)), "EmberBurst is not in the loadout")
+	TestKit.falsy(
+		(pcall(Abilities.check, with("IgnitionFist", "castSeconds", 0))),
+		"base still checked"
+	)
+	local broken = shipped()
+	local def: any = table.clone(AbilitiesConfig.awakened.IgnitionFist)
+	def.castSeconds = 0
+	broken.awakened = { IgnitionFist = def }
+	TestKit.falsy((pcall(Abilities.check, broken)), "a zero cast")
+end
+
+suite["a pull can be told to stop short"] = function()
+	local roar = AbilitiesConfig.awakened.InfernalRoar
+	local full = Abilities.knockback(roar, DashConfig, AbilitiesConfig.knockbackSeconds)
+	local short = Abilities.knockback(roar, DashConfig, AbilitiesConfig.knockbackSeconds, 2)
+	TestKit.equal(full.distanceStuds, roar.knockbackStuds, "default")
+	TestKit.equal(short.distanceStuds, 2, "stops short")
+	TestKit.equal(short.minDistanceStuds, math.min(DashConfig.minDistanceStuds, 2), "min")
 end
 
 return suite

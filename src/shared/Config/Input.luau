@@ -36,6 +36,10 @@ local InputConfig: InputConfig = {
 		Block = table.freeze({
 			table.freeze({ device = "Keyboard", code = "F" } :: Binding),
 		}),
+		-- Inferno Awakening (docs/AWAKENING_AND_INTERACTIONS.md, Proposed).
+		Awaken = table.freeze({
+			table.freeze({ device = "Keyboard", code = "G" } :: Binding),
+		}),
 		-- The number row, Provisional (decision sheet row 4).
 		Ability1 = table.freeze({
 			table.freeze({ device = "Keyboard", code = "One" } :: Binding),
@@ -51,6 +55,7 @@ local InputConfig: InputConfig = {
 		LightAttack = table.freeze({ press = "LightAttack" } :: Requests),
 		Dash = table.freeze({ press = "Dash" } :: Requests),
 		Block = table.freeze({ press = "BlockStart", release = "BlockEnd" } :: Requests),
+		Awaken = table.freeze({ press = "Awaken" } :: Requests),
 		Ability1 = table.freeze({ press = "Ability" } :: Requests),
 		Ability2 = table.freeze({ press = "Ability" } :: Requests),
 		Ability3 = table.freeze({ press = "Ability" } :: Requests),

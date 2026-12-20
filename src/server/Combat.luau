@@ -37,6 +37,8 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
+local Awakening = require(ReplicatedStorage.Shared.Awakening)
+local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local BlockConfig = require(ReplicatedStorage.Shared.Config.Block)
 local BlockRules = require(ReplicatedStorage.Shared.Block)
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
@@ -73,6 +75,8 @@ type Entry = {
 	slowBase: number?,
 	-- The server times last written for each status (Shared/Presentation), so an unchanged status writes nothing.
 	statusUntil: Presentation.Cache,
+	-- The last light combo attack id announced to clients as a Swing, so each stage is announced once.
+	swingSeen: number,
 }
 
 local Combat = {}
@@ -91,9 +95,22 @@ local entries: { [Player]: Entry } = {}
 -- A character whose Humanoid has not arrived yet: the listener that waits for it.
 local waiting: { [Player]: RBXScriptConnection } = {}
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
+-- Inferno Awakening, by UserId. Outside the per-life Entry on purpose: the meter survives a defeat (capped).
+-- Dropped when the player leaves.
+local awakening: { [number]: Awakening.State } = {}
 local started = false
 -- The one timer: armed for the soonest moment anything is due. Owned here, replaced on every arm.
 local timer: thread? = nil
+
+-- The awakening state of a player who is in the server, made on first use; nil for anyone else.
+local function awakeningOf(id: number): Awakening.State?
+	local state = awakening[id]
+	if state == nil and Players:GetPlayerByUserId(id) ~= nil then
+		state = Awakening.new()
+		awakening[id] = state
+	end
+	return state
+end
 
 local function write(entry: Entry, name: string, value: any)
 	if Published.changed(entry.published, name, value) then
@@ -112,11 +129,37 @@ local function publish(entry: Entry)
 	if fighter.state ~= "Dashing" then
 		entry.dashDirection = nil -- a direction belongs to its dash only
 	end
+	-- A combo stage began since the last publish (a request, or a held one starting): tell clients once, if its
+	-- swing ran and nothing cancelled it (a late frame can already be in its recovery). If a late frame began
+	-- several, only the latest is told.
+	local combo = entry.slot.combo
+	if combo.attackId ~= entry.swingSeen then
+		entry.swingSeen = combo.attackId
+		if combo.stage > 0 and (fighter.state == "Attacking" or fighter.state == "Recovering") then
+			emit(Presentation.swing(entry.slot.id, combo.stage))
+		end
+	end
 	write(entry, "CombatState", fighter.state)
 	write(entry, "CombatHealth", fighter.health)
 	write(entry, "CombatMaxHealth", fighter.maxHealth)
 	write(entry, "CombatDashDirection", entry.dashDirection)
 	local now, serverNow = os.clock(), workspace:GetServerTimeNow()
+	local awake = awakening[entry.slot.id]
+	local awakeUntil = if awake
+			and fighter.state ~= "Dead"
+			and Awakening.isActive(awake, now)
+		then awake.activeUntil
+		else nil
+	write(
+		entry,
+		Presentation.awakeningUntilAttribute(),
+		Presentation.statusUntil(entry.statusUntil, "Awakening", awakeUntil, now, serverNow)
+	)
+	write(
+		entry,
+		Presentation.awakeningMeterAttribute(),
+		if awake then Awakening.publicMeter(awake, AwakeningConfig) else 0
+	)
 	for kind in Statuses do
 		-- A dead fighter shows no status: nothing ticks on a corpse. The set stays for a hit of the same instant.
 		local endsAt = if fighter.state == "Dead"
@@ -185,9 +228,27 @@ local function remove(player: Player)
 	rearm() -- nothing of this fighter is due any more
 end
 
+-- A cast that is cancelled before it leaves (a stun or a death): tell clients, so its wind-up can stop.
+local function interruptCast(entry: Entry)
+	local casting = entry.elemental.casting
+	if casting then
+		emit(Presentation.interrupted(entry.slot.id, casting.def.id))
+	end
+end
+
+-- Defeat ends Awakening and caps the meter (idempotent: a defeat is reported more than once).
+local function defeated(entry: Entry)
+	local state = awakening[entry.slot.id]
+	if state then
+		Awakening.onDefeat(state, AwakeningConfig)
+	end
+end
+
 local function die(entry: Entry)
+	defeated(entry)
 	Fighter.kill(entry.slot.fighter)
 	LightCombo.interrupt(entry.slot.combo)
+	interruptCast(entry)
 	Elemental.onDeath(entry.elemental)
 	Movement.stop(entry.character, false)
 	publish(entry)
@@ -226,16 +287,28 @@ local function hurt(entry: Entry, amount: number, stunSeconds: number, at: numbe
 	local fighter = entry.slot.fighter
 	local applied, died = Fighter.damage(fighter, amount)
 	if died then
+		defeated(entry)
 		LightCombo.interrupt(entry.slot.combo)
+		interruptCast(entry)
 		Elemental.onDeath(entry.elemental)
 		Movement.stop(entry.character, false)
 		entry.humanoid.Health = 0
 	elseif stunSeconds > 0 and Fighter.stun(fighter, stunSeconds, at) then
 		LightCombo.interrupt(entry.slot.combo)
+		interruptCast(entry)
 		Elemental.cancelCast(entry.elemental) -- a stunned caster's ability never leaves
 		Movement.stop(entry.character, true)
 	end
 	return applied
+end
+
+local function entryById(id: number): Entry?
+	for _, entry in entries do
+		if entry.slot.id == id then
+			return entry
+		end
+	end
+	return nil
 end
 
 -- One hit on `victim` from `from`: a block in front cuts the damage and the stun (unless the hit is damage over
@@ -248,7 +321,12 @@ local function strike(
 	at: number,
 	blockable: boolean,
 	cause: Elemental.Cause?
-): (number, boolean)
+): (number, boolean, boolean)
+	-- An Awakened attacker hits harder. Damage over time has no cause, so it is never scaled.
+	local attacker = if cause then awakeningOf(cause.by) else nil
+	if attacker then
+		damage *= Awakening.damageScale(attacker, at, AwakeningConfig)
+	end
 	local root = rootOf(victim)
 	local blocked = false
 	if blockable and root then
@@ -263,8 +341,32 @@ local function strike(
 			stunSeconds
 		)
 		blocked = damage < fullDamage or stunSeconds < fullStun
+		if blocked and cause and cause.breaksGuard then
+			stunSeconds = fullStun -- Breaker Fist: the block cut the damage, not the stun
+		end
 	end
 	local applied = hurt(victim, damage, stunSeconds, at)
+	-- Hits fill the meter, damage over time and Steam do not (they have no cause). The victim of a lethal hit
+	-- gains nothing: defeat has just capped their meter.
+	if cause then
+		local taken = if victim.slot.fighter.state ~= "Dead"
+			then awakeningOf(victim.slot.id)
+			else nil
+		local half = applied * AwakeningConfig.gainPerHealth
+		-- A dead attacker (its wave or Burning outlived it) gains nothing: defeat capped its meter.
+		local by = if cause then entryById(cause.by) else nil
+		if attacker and by and by.slot.fighter.state ~= "Dead" then
+			Awakening.gain(attacker, half, at, AwakeningConfig)
+		end
+		if taken then
+			Awakening.gain(
+				taken,
+				half + (if blocked then AwakeningConfig.gainPerBlock else 0),
+				at,
+				AwakeningConfig
+			)
+		end
+	end
 	if applied > 0 or blocked then
 		emit(
 			Presentation.hit(
@@ -276,7 +378,7 @@ local function strike(
 			)
 		)
 	end
-	return applied, victim.slot.fighter.state ~= "Dead" and victim.humanoid.Health > 0
+	return applied, victim.slot.fighter.state ~= "Dead" and victim.humanoid.Health > 0, blocked
 end
 
 -- A combo stage's hit landed: pick who it reaches and hurt them. The attacker is not checked for being
@@ -323,13 +425,14 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	local source: Elemental.Source? = if status
 		then { element = Statuses[status].element, status = status }
 		else nil
+	local connected = false
 	for _, id in ids do
 		local victim = byId[id]
 		if victim then
 			if source then
 				Elemental.settle(victim.elemental, id, world, event.at)
 			end
-			local applied, survives = strike(
+			local applied, survives, blocked = strike(
 				victim,
 				toVec(origin),
 				stage.damage,
@@ -338,18 +441,23 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 				true,
 				{ by = attacker.slot.id, ability = nil }
 			)
+			connected = connected or (applied > 0 and not blocked)
 			if source then
 				Elemental.landed(
 					victim.elemental,
 					id,
 					attacker.slot.id,
 					source,
-					{ applied = applied, survives = survives },
+					{ applied = applied, survives = survives, blocked = blocked },
 					world,
 					event.at
 				)
 			end
 		end
+	end
+	-- A hit that did damage and was not blocked opens the attacker's cancel window (Shared/LightCombo).
+	if connected then
+		LightCombo.connected(attacker.slot.fighter, attacker.slot.combo, LightComboConfig, event)
 	end
 end
 
@@ -405,15 +513,6 @@ local function tickCloud(zone: SteamField.Zone, at: number)
 	for _, entry in hit do
 		strike(entry, NOWHERE, STEAM.tickDamage, 0, at, false, nil)
 	end
-end
-
-local function entryById(id: number): Entry?
-	for _, entry in entries do
-		if entry.slot.id == id then
-			return entry
-		end
-	end
-	return nil
 end
 
 -- What Shared-side elemental rules need from the world: where fighters are, where a wall is, how a hit lands.
@@ -522,8 +621,66 @@ world = {
 		if not victim then
 			return nil
 		end
-		local applied, survives = strike(victim, from, damage, stunSeconds, at, blockable, cause)
-		return { applied = applied, survives = survives }
+		local applied, survives, blocked =
+			strike(victim, from, damage, stunSeconds, at, blockable, cause)
+		return { applied = applied, survives = survives, blocked = blocked }
+	end,
+	push = function(id, from, def)
+		local victim = entryById(id)
+		local root = if victim then rootOf(victim) else nil
+		-- Only a fighter the hit left stunned is pushed. One that was dashing or lunging was stopped by the stun
+		-- (hurt) and is pushed instead, once that movement is ended below.
+		if not (victim and root) or victim.slot.fighter.state ~= "Stunned" then
+			return
+		end
+		-- End the stunned fighter's own dash or lunge first (its end check may move the character), so the push
+		-- starts from where the character really is.
+		Movement.stop(victim.character, false)
+		local at = root.Position
+		if not isFiniteVector(at) then
+			return
+		end
+		-- Away from where the ability left, along the ground (toward it, for a pull). A victim right on top of it
+		-- has no direction.
+		local dx, dz = at.X - from.x, at.Z - from.z
+		local studs = def.knockbackStuds or 0
+		if def.knockbackToward then
+			local gap = math.sqrt(dx * dx + dz * dz)
+			-- A pull is the Roar's own full push turned around, and the caster's body stops it. Every shorter or
+			-- slower pull tried failed in Studio (S17-7): 2 studs in 0.3 s and 4 studs in 0.3 s (8 and 15 studs a
+			-- second) never moved the victim, and 2 studs in 0.1 s moved it once in two runs. Only the full push
+			-- (6 studs in 0.3 s, about 23 a second) has moved a character every time (S15-4).
+			-- shortcut: a victim closer than the push's length runs into the caster and may shove them; measure
+			-- in Studio and give the pull its own stop if that feels wrong.
+			if gap <= AwakeningConfig.hookStopStuds then
+				return
+			end
+			dx, dz = -dx, -dz
+		end
+		local x, z = DashRules.direction(dx, dz, { x = 0, y = 0, z = 0 })
+		if x == nil or z == nil or studs <= 0 then
+			return
+		end
+		local seconds = AbilitiesConfig.knockbackSeconds
+		local push = Abilities.knockback(def, DashConfig, seconds, studs)
+		local clear = Movement.clearDistance(victim.character, root, x, z, push)
+		local plan = if clear ~= nil then DashRules.plan(push, clear) else nil
+		-- The force bound and the easing are the player's dash's: a push is as strong a drive as a dash, just
+		-- shorter, so it moves a character at rest the same way (Dash.maxSpeed).
+		local run = if plan then Movement.prepare(root, x, z, plan, DashConfig) else nil
+		if run then
+			Movement.begin(victim.character, run, os.clock() + seconds)
+		end
+	end,
+	awakened = function(owner, at)
+		local state = awakeningOf(owner)
+		if state and Awakening.activate(state, at, AwakeningConfig) then
+			emit(Presentation.awakened(owner))
+		end
+	end,
+	burnScale = function(owner, at)
+		local state = awakeningOf(owner)
+		return if state then Awakening.burnScale(state, at, AwakeningConfig) else 1
 	end,
 }
 
@@ -603,9 +760,15 @@ local function adopt(player: Player, character: Model, humanoid: Humanoid)
 		dashDirection = nil,
 		published = Published.new(),
 		statusUntil = {},
+		swingSeen = 0,
 		elemental = Elemental.new(),
 	}
 	entries[player] = entry
+	-- A life that ended without a Died event (a respawn on request) must not hand its Awakening to the next.
+	local carried = awakening[player.UserId]
+	if carried then
+		carried.activeUntil = nil
+	end
 	table.insert(
 		entry.connections,
 		humanoid.Died:Connect(function()
@@ -661,6 +824,7 @@ end
 
 local function onPlayerRemoving(player: Player)
 	remove(player)
+	awakening[player.UserId] = nil
 	-- The owner left: their clouds go at once (a cloud outlives its owner's death, not their leaving).
 	for _, id in SteamField.removeOwner(steam, player.UserId) do
 		emit(Presentation.cloudEnd(id))
@@ -706,6 +870,7 @@ function Combat.stun(player: Player, seconds: number): boolean
 	local stunned = Fighter.stun(entry.slot.fighter, seconds, now)
 	if stunned then
 		LightCombo.interrupt(entry.slot.combo)
+		interruptCast(entry)
 		Elemental.cancelCast(entry.elemental)
 		Movement.stop(entry.character, true)
 	end
@@ -729,18 +894,24 @@ function Combat.startAction(player: Player, spec: Fighter.ActionSpec): boolean
 	return began
 end
 
--- An Ability request: the Fighter decides whether the cast may start (alive, Idle, the ability off cooldown); a
+-- An Ability request: the Fighter decides whether the cast may start (alive, Idle, the ability off cooldown; or,
+-- for an ability that cancels, an open window after a light attack that connected); a
 -- cast that started ends the combo, like a dash. The ability leaves when the cast ends, unless a stun or a
 -- death came first. `payload.slot` names the ability in the player's own list and `dx`, `dz` are the aim hint,
 -- normalized when it leaves. Returns whether the cast started.
 function Combat.ability(player: Player, payload: Contract.ActionPayload): boolean
 	local entry = entries[player]
-	local def = if payload.slot then Abilities.inSlot(payload.slot, loadout) else nil
-	if not entry or not def then
+	local slotDef = if payload.slot then Abilities.inSlot(payload.slot, loadout) else nil
+	if not entry or not slotDef then
 		return false
 	end
 	local now = os.clock()
 	sync(now)
+	-- An Awakened fighter casts what the slot becomes (the same id, so the same cooldown).
+	local awake = awakeningOf(player.UserId)
+	local def = if awake and Awakening.isActive(awake, now)
+		then AbilitiesConfig.awakened[slotDef.id] or slotDef
+		else slotDef
 	local fighter = entry.slot.fighter
 	local spec = Abilities.spec(def)
 	-- A lunge is prepared before the Fighter commits, like a dash, so a failure leaves nothing behind. One that
@@ -759,7 +930,11 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 			end
 		end
 	end
-	local began = Fighter.start(fighter, spec, now)
+	-- Ignition Fist may also start out of the recovery of a light attack that connected (D-022); the rest need Idle.
+	local began = if def.cancelsRecovery
+			and LightCombo.cancelRecovery(fighter, entry.slot.combo, spec, now)
+		then true
+		else Fighter.start(fighter, spec, now)
 	if run then
 		if began then
 			Movement.begin(entry.character, run, fighter.stateEndsAt :: number)
@@ -778,6 +953,32 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 			Presentation.readyAttribute(payload.slot :: number),
 			Presentation.after(workspace:GetServerTimeNow(), readyIn)
 		)
+		emit(Presentation.cast(entry.slot.id, def.id))
+	end
+	settle()
+	return began
+end
+
+-- An Awaken request: spend a full meter on the activation cast, from Idle. The cast can be stunned; the meter
+-- is spent, and the state starts, only when it ends (Elemental, World.awakened). Returns whether the cast started.
+function Combat.awaken(player: Player): boolean
+	local entry = entries[player]
+	local state = awakeningOf(player.UserId)
+	if not entry or not state then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local fighter = entry.slot.fighter
+	local def = AwakeningConfig.cast
+	if not Awakening.canActivate(state, now, AwakeningConfig) then
+		return false
+	end
+	local began = Fighter.start(fighter, Abilities.spec(def), now)
+	if began then
+		LightCombo.interrupt(entry.slot.combo)
+		entry.dashDirection = nil
+		Elemental.beginCast(entry.elemental, def, fighter.at, nil, nil)
 		emit(Presentation.cast(entry.slot.id, def.id))
 	end
 	settle()
@@ -815,6 +1016,14 @@ function Combat.blockStart(player: Player): boolean
 	local now = os.clock()
 	sync(now)
 	local raised = BlockRules.raise(entry.slot.fighter, entry.slot.combo, BlockConfig, now)
+	if raised then
+		-- Written once, like an ability's: the cooldown runs from the raise, so it can be over before the release.
+		write(
+			entry,
+			Presentation.blockReadyAttribute(),
+			Presentation.after(workspace:GetServerTimeNow(), BlockConfig.cooldownSeconds)
+		)
+	end
 	settle()
 	return raised
 end
@@ -863,6 +1072,12 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 					LightCombo.interrupt(entry.slot.combo)
 					entry.dashDirection = Vector3.new(x, 0, z)
 					Movement.begin(entry.character, run, fighter.stateEndsAt :: number)
+					write(
+						entry,
+						Presentation.dashReadyAttribute(),
+						Presentation.after(workspace:GetServerTimeNow(), DashConfig.cooldownSeconds)
+					)
+					emit(Presentation.dash(entry.slot.id, x, z))
 				else
 					-- Cannot happen (canStart passed on this very reading), but a constraint must never be
 					-- left behind by a future change that lets the two disagree.
@@ -887,10 +1102,13 @@ function Combat.start()
 	end
 	DashRules.check(DashConfig)
 	BlockRules.check(BlockConfig)
+	Awakening.check(AwakeningConfig)
 	Abilities.check({
 		defs = AbilitiesConfig.defs,
 		loadout = AbilitiesConfig.loadout,
 		duoLoadout = AbilitiesConfig.duoLoadout,
+		awakened = AbilitiesConfig.awakened,
+		knockbackSeconds = AbilitiesConfig.knockbackSeconds,
 		statuses = Statuses,
 		maxSlot = Contract.MAX_SLOT,
 		bodyRadiusStuds = AbilitiesConfig.bodyRadiusStuds,
@@ -927,6 +1145,21 @@ function Combat.start()
 				return Combat.damage(player, argument)
 			elseif name == "act" then
 				return Combat.startAction(player, argument)
+			elseif name == "awakening" then
+				-- argument: nil reads { meter, active }; a number starts the player's state afresh with that
+				-- meter (not Awakened, no recent gains), which is how the self-test fills or empties it
+				local state = awakeningOf(player.UserId)
+				if not state then
+					return "no state"
+				end
+				if type(argument) == "number" then
+					state = Awakening.new()
+					state.meter = argument
+					awakening[player.UserId] = state
+				end
+				return { meter = state.meter, active = Awakening.isActive(state, os.clock()) }
+			elseif name == "awaken" then
+				return Combat.awaken(player)
 			elseif name == "light" then
 				return Combat.lightAttack(player)
 			elseif name == "stun" then

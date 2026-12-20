@@ -106,6 +106,7 @@ Attributes on the character Model (change only when the value changes):
 | Attribute | Type | Meaning |
 |---|---|---|
 | `CombatAbility1ReadyAt`, `CombatAbility2ReadyAt`, `CombatAbility3ReadyAt` | number | When that slot can be cast again. Absent until the first cast of that slot in this life |
+| `CombatDashReadyAt`, `CombatBlockReadyAt` | number | The same for the dash and the block. The block time is written when the block is raised, because its cooldown runs from the raise |
 | `CombatStatusBurningUntil`, `CombatStatusSoakedUntil` | number | When the status ends. Absent when none or used up by a reaction; a status that just ran out keeps its (past) time until it is applied again or used up |
 
 Events on `ReplicatedStorage.Remotes.CombatHappened` (`RemoteEvent`, server to every client; one table per
@@ -116,10 +117,14 @@ event with a `kind`; fields are flat numbers or strings; ids are `UserId`s; posi
 | `Cast` | `who`, `ability` | the caster began the cast (the cooldown has started) |
 | `Launch` | `who`, `ability`, `x`, `y`, `z`, `dx`, `dz`, `range` | the ability left; `range` is already cut short by a wall; speed and width are in `Config/Abilities` |
 | `Hit` | `who`, `amount`, `blocked`, optional `by`, `ability` | `who` lost `amount` health (after a block). `by` is absent for damage over time; `ability` for melee |
+| `Swing` | `who`, `stage` | a light attack began; `stage` is the combo stage, 1 to 4 (animation sync). Provisional |
+| `Dash` | `who`, `dx`, `dz` | a dash started; `dx`, `dz` is the unit direction on the ground plane. Provisional |
+| `Interrupted` | `who`, `ability` | a cast ended before it launched (the caster was stunned or died). Provisional |
 | `Reaction` | `reaction`, `who`, `by`, `x`, `y`, `z` | a hit made a reaction (`Steam`) on `who` |
 | `CloudStart` | `id`, `by`, `x`, `y`, `z`, `seconds` | a Steam cloud appeared |
 | `CloudRefresh` | `id`, `seconds` | the cloud lasts `seconds` more from now |
 | `CloudEnd` | `id` | the cloud is gone (ended, evicted or its owner left) |
+| `Awakened` | `who` | `who` became Awakened (Inferno Awakening; Provisional). The attributes `CombatAwakeningUntil` and `CombatAwakeningMeter` are on the character; the request is the `Awaken` action (no slot, no aim) |
 
 `Shared/Presentation.check(event)` says whether a table is well formed. Clients never send on this remote.
 There is no `CombatElement` attribute: the slice has no element choice yet, so there is nothing to show.
@@ -132,7 +137,6 @@ through the change request process; this list shows what Developer 1 plans to pr
 | Proposed | Needed by | Notes |
 |---|---|---|
 | A character attribute for the current element | HUD, effects | Depends on Q-03 (how an element is chosen). |
-| Events for a light-combo stage started, a dash started with its direction | effects, animation, audio, camera | The ability, hit, reaction and cloud events exist (above); these two do not. Add them to `CombatHappened` when animation work needs them. |
 | Animation, sound and effect identifiers in Config | animation, audio | Only after a human uploaded the asset and reported its ID. |
 | Reduced-motion setting | effects, camera | A client-side preference read by the presentation code. |
 

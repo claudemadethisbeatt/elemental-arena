@@ -48,12 +48,22 @@ local tests: { Fixture.Test } = {
 			ctx.expect("lethal_state", snap(character), "Dead 0 100")
 			ctx.expect("dead_takes_nothing", ctx.invoke("damage", name, 10), 0)
 			local respawned = newLife(character)
+			-- What the player had when the wait gave up: tells an engine that never respawned from a new
+			-- character the server never made Idle (seen once, in a four-player run, with no change here).
+			local now = player.Character
+			local seen = if now == nil
+				then "no character"
+				elseif now == character then "still the dead character"
+				else "a new character in state " .. tostring(now:GetAttribute("CombatState"))
 			ctx.check(
 				"respawn_idle",
 				respawned,
 				if respawned
 					then "a new Idle character appeared"
-					else "no new Idle character within " .. LIFE_TIMEOUT .. " s"
+					else "no new Idle character within "
+						.. LIFE_TIMEOUT
+						.. " s; the player had "
+						.. seen
 			)
 			if not respawned then
 				return

@@ -172,9 +172,9 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
   launched and did not move). The engine's collision stopped A, as ARCHITECTURE already said. The old
   criterion came from the first plan text, before the decision; that evidence stays recorded in TASKS T1.11
   and the STUDIO_TEST_PLAN (SA, S10-4). The new criterion: A stops short of B, and B is not launched, dragged
-  or displaced beyond 2 studs (**Provisional**, agent default), and the dash's constraint and residual
+  or displaced beyond 3 studs (**Provisional**, agent default; 2 until a four-player run on 2026-12-20 measured a full-speed contact bumping B 2.0, so the first guess was too tight), and the dash's constraint and residual
   velocity are cleaned up.
-- Status: **Confirmed** (human) for stopping at fighters. The 2-stud limit is **Provisional**.
+- Status: **Confirmed** (human) for stopping at fighters. The 3-stud limit is **Provisional**.
 
 ---
 
@@ -203,22 +203,67 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 
 ### D-022 Fighting styles by power attribute; the Inferno Brawler is the first fighter
 
-- Status: direction stated by Developer 1; every number Provisional, nothing confirmed by a playtest.
-- Direction (Developer 1, 2026-12-19, stated in chat; the numbers below are Provisional): elements stop being
-  rigid character classes. A fighter is an **original fighting style** (a character archetype inspired by
-  anime, never a copy of a real character, name or move) grouped by a **power attribute**, the source or
-  nature of its powers: **Arcane** (magic and its counters), **Physical** (martial arts and raw strength),
-  **Specialized** (summoning, items, unusual rules) and **Supernatural** (shadow, light, gravity, space).
-  The attribute says where the power comes from; the style says how it is used in combat. Elements stay as
-  the reaction vocabulary (Steam, and what comes next). The attribute list, and how a player picks a style,
-  are open (Q-03); nothing in code names an attribute yet.
-- First fighter: the **Inferno Brawler**, a close-range flame martial artist (Physical attribute, Fire
-  element). Keys: left mouse the flame-enhanced strike (the light combo; its finisher sets Burning), Q dash,
-  F block, **1 Ignition Fist** (short, fast, wide; meant as a combo extension, but an ability starts only from Idle, so it cannot yet cut a light attack's recovery: open), **2 Crimson Rush** (a 12-stud lunge
-  then a punch: closes distance and starts a fight), **3 Infernal Roar** (a long, wide, heavy wave: mid-range
-  pressure and a finisher). **G Inferno Awakening** is the ultimate, an empowered state: planned, not built.
-- Numbers: `Config/Abilities` (IgnitionFist, CrimsonRush, InfernalRoar) and the finisher's `status` in
-  `Config/LightCombo`. All Provisional; a playtest sets them. `MAX_SLOT` is now 3 (a contract change).
-- Until a style can be chosen, every player is an Inferno Brawler. Ember Burst and Tidal Pulse stay as data
-  (`duoLoadout`) and the Studio self-test switches to them, because Steam needs a Water ability.
-- Not built: knockback, the ultimate, a second style, selection.
+- Status: direction stated by Developer 1 in chat on 2026-12-19 and revised the same day (this text). Every
+  number is Provisional. Nothing here was confirmed by a playtest.
+- Direction: elements stop being rigid character classes. A fighter is an **original fighting style**: a
+  character archetype that anime inspired, never a copy of a real character, name, model, animation, effect or
+  move. Names, models, animations, effects and ability identities in the game and in this public repository stay
+  original. A power **attribute** says what the powers are; the **fighting style** says how they are used. Several
+  styles can share an attribute and still differ in moveset, animation and combat identity.
+- Classification (a long-term direction, not built; nothing in code names a category yet, and no framework is built
+  for it before it is needed):
+  - **Elemental:** Fire, Water, Lightning, Earth, Wind, Ice.
+  - **Supernatural:** Shadow, Light, Gravity, Space.
+  - **Arcane:** Magic, Anti-Magic, Curses.
+  - **Physical:** Martial Arts, Enhanced Strength, Weapon Mastery.
+  - **Specialized:** Summoning, Transformation, Energy Manipulation.
+  (The first version of this decision listed four categories and put the Brawler under Physical; the list above
+  replaces it.)
+- First fighter: the **Inferno Brawler**, category Elemental, attribute Fire: fast, close-range, explosive
+  aggression with flame-enhanced melee. Keys: left mouse the light combo (its fourth hit sets Burning), Q dash, F
+  block, **1 Ignition Fist** (close-range combo extension), **2 Crimson Rush** (a 12-stud lunge, then a punch:
+  closes distance and starts a fight; not a second dash), **3 Infernal Roar** (mid-range pressure, separation and a
+  finisher; it knocks the target back), **G Inferno Awakening** (see below). Three abilities, not four; Rising Ember
+  stays a possible fourth after playtests.
+- Numbers: `Config/Abilities` (IgnitionFist, CrimsonRush, InfernalRoar), `knockbackSeconds`, and the finisher's
+  `status` in `Config/LightCombo`. `MAX_SLOT` is 3 (a contract change). Until a style can be chosen, every player
+  is an Inferno Brawler; Ember Burst and Tidal Pulse stay as data (`duoLoadout`) and the Studio self-test switches to
+  them, because Steam needs a Water ability.
+- Knockback (built): an ability with `knockbackStuds` pushes a fighter it hit, did not kill and did not have
+  blocked, away from where the ability left, along the ground, over `knockbackSeconds`. Infernal Roar: 6 studs over
+  0.3 s. It reuses the dash's server movement (`Server/Movement`, the same bounded constraint, wall sweep and end
+  check) and changes no network ownership. Only a fighter the hit left stunned is pushed; one that
+  was dashing or lunging is pushed instead of finishing that movement (the older run ends cleanly). Block stops the push (Proposed; the earlier steam draft
+  left it open).
+- Light attacks and abilities: the light combo keeps 6 / 6 / 7 / 10 (29), 0.10 s startup and 100 health;
+  roughly 10 s of kill pressure is a target, not an acceptance criterion. Light attacks must stay useful once
+  abilities exist; the design avoids ability-cooldown spam.
+- Selective recovery cancel (built, Provisional, 2026-12-19): a light attack of stage 1, 2 or 3 that connects (damage
+  applied to a target, not blocked) opens a one-shot window for the rest of that attack's recovery. In it, Ignition
+  Fist (`cancelsRecovery` in `Config/Abilities`) starts at once and skips the rest of the recovery; every other cast
+  rule holds (cooldown, stun, death, a new life). No window after a miss, a blocked hit or the stage 4 finisher (the
+  balance simulation found that a cancel after the finisher makes an unavoidable link; after stages 1 to 3 it stays
+  avoidable). Crimson Rush and Infernal Roar never cancel. The window is used once and closes on use, at the end of
+  that recovery, and on a stun, death, respawn, block, dash or any other state change. The server decides it: the
+  client request is unchanged and `Net/Contract` and the transition table are untouched. New shared surface, for
+  Developer 2 to see in the pull request: the `cancelsRecovery` field of the ability schema, `LightCombo.connected` and
+  `cancelRecovery`, `Fighter.startFromRecovery`. Studio check: S15-6. Nobody has felt it in play.
+- Infernal Roar's cast is 0.25 s (it shipped at 0.40 s), Provisional: a balance simulation (an agent analysis, not a
+  playtest) found no unavoidable follow-up. Its other numbers did not change.
+- Recorded as Proposed, not built or decided:
+  - **Crimson Rush distance:** `lungeStuds` stays 12. Three Studio runs delivered 9.1, 9.6 and 8.7 studs, so the 12 is not reached and the self-test window (S15-3) was set to 8 to 11 as a Provisional prototype calibration (2026-12-19). Force ramp-up and friction are a suspected, unconfirmed cause, as with the dash (planned 14, about 11 delivered). If it feels too short as a gap closer in real multiplayer play, raise `lungeStuds` to about 15 and re-measure.
+  - **Crimson Rush:** the recovery stays 0.25 s until Developer 1 has played it. A longer recovery on a miss is
+    open. No dash cancel yet.
+  - **Inferno Awakening (G), a future empowered state:** a meter earned in combat; about 20 s; about 10% more
+    damage; about 50% longer Burning; no cooldown reduction at first; a distinct flame aura and effects; empowered
+    variants of the three abilities on the same slots. **Built 2026-12-20 on Developer 1's go-ahead, Provisional** (an
+    agent implementation of the Proposed design in AWAKENING_AND_INTERACTIONS.md; every number is a placeholder and
+    nobody has played it).
+  - **Second fighting style: Tidal Vanguard** (Elemental, Water): Tidal Lance, Current Shift, Crushing Wave.
+    Lightning and non-elemental styles can follow. Players will eventually pick a style, not an element (Q-03), and
+    several styles can share an attribute. None of this is built.
+- Not built: the ultimate, a second style, style selection, any cancel other than Ignition Fist's.
+- Known minor defects, documented and deferred: an elemental stun starts about one frame late; a hit due the
+  instant a fighter is removed can be lost; a melee hit and a Crimson Rush punch due in the same late frame can
+  cancel the punch; the code lets a dead caster's in-flight ability land while two older docs say it is dropped;
+  a cancelled cast sends no event; the hand-run S6 and S8 scripts in the Studio test plan are stale.

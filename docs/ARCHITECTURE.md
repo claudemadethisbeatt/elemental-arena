@@ -69,6 +69,7 @@ Rules:
 | `Server/Elemental` | server | Per fighter: the cast, effects in flight, statuses, Burning ticks; it asks `Combat` (a `World`) for positions, walls and the damage path (W3) | Studio S12 |
 | `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
 | `Client/Input`, `Client/Requests` | client | Read devices; number and send requests | Studio S8 |
+| `Client/Feedback/FeedbackController`, `Client/Feedback/CameraFeel`, `Shared/FeedbackLook` | client, shared | Draw what the server publishes (CombatHappened events, Combat* attributes): wind-up, swing and dash streaks, flying wave, hit flash and sparks, shove burst, Burning flame, steam burst and cloud, a small grey puff for a cancelled cast. Local parts and emitters only (no asset IDs, no sound), capped at 60, removed with the character. CameraFeel nudges only the local `Humanoid.CameraOffset` (about 0.35 studs at most, gone within 0.15 s, off when the player's `ReducedMotion` attribute is true) and never the camera's CFrame. The HUD (2D) is `Client/Hud`, Developer 2's | Studio S14, S16 |
 | `Server` (init) / `Client` (init) | both | Entry points; set `ServerReady` / `ClientReady` | Studio S2-S3 |
 
 Planned module areas, added only when a task needs them: Movement, Elements (kit runtime),
@@ -142,7 +143,7 @@ cosmetic, high-frequency server-to-client updates where a lost packet does not m
 dx?, dz?, slot? }`, 20/s, burst 10 (Temporary values). `dx` and `dz` (each from -1 to 1, together, and only on a
 `Dash` or an `Ability`) are the direction the player is moving or aiming in; the validator rejects them anywhere
 else, as NaN, infinite, out of range, or alone. `slot` (an integer from 1 to `Contract.MAX_SLOT`, Provisional) is
-required on an `Ability` and rejected on every other action; the slot-to-ability list is `Config/Abilities.loadout` (the Inferno Brawler's three, D-022; `MAX_SLOT` is 3).
+required on an `Ability` and rejected on every other action; the slot-to-ability list is `Config/Abilities.loadout` (the Inferno Brawler's three, D-022; `MAX_SLOT` is 3). An ability with `knockbackStuds` pushes a surviving, unblocked, stunned victim through `Server/Movement` (the dash's constraint); no remote and no ownership change.
 `Combat.ability` is the executor of `Ability` (registered in `src/server/init.server.luau`). Phase 1 adds server-to-client remotes when a feature that needs one
 exists; the dash needs none (it publishes the character attribute `CombatDashDirection`).
 
@@ -179,7 +180,11 @@ Rules for the runtime (Phase 1):
 - **Input buffering.** The server accepts one buffered request in the last part of `Attacking` (built for
   light attacks in T1.3, section 6) and starts it when the swing ends if still legal. Window lengths are config.
 - **Cancels.** Only the transitions in the table. A light attack may cut the recovery of a dash or an ability
-  (D-021); nothing else cancels.
+  (D-021). One more, Provisional (D-022): a light attack of stage 1 to 3 that connected (damage applied, not
+  blocked) opens a one-shot window for the rest of its recovery, in which Ignition Fist (`cancelsRecovery`) starts
+  at once. The server alone decides it (`LightCombo.connected` and `cancelRecovery`, then
+  `Fighter.startFromRecovery`); the table is unchanged. No window after a miss, a block or the final stage; a
+  stun, a death, a new swing, a block, a dash or another ability close it. Nothing else cancels.
 - **Death.** Any state goes to `Dead`: the server ends all owned effects, clears buffers and cooldown
   timers it no longer needs, and stops accepting requests.
 - **Respawn.** A new character starts in `Idle` with fresh state; nothing from the previous life
@@ -188,8 +193,8 @@ Rules for the runtime (Phase 1):
 **Built in T1.1 (`Shared/Fighter`, `Server/Combat`).**
 
 - `Fighter` is a plain table: health, state, when the state ends, recovery time, cooldown end times.
-  It is pure and takes `now` as an argument. Functions: `new`, `update`, `canStart`, `start`, `stun`,
-  `damage`, `kill`. An action is described by an `ActionSpec` (state, active time, recovery time, optional
+  It is pure and takes `now` as an argument. Functions: `new`, `update`, `canStart`, `start`,
+  `startFromRecovery` (only inside `LightCombo`'s cancel window), `release`, `stun`, `damage`, `kill`. An action is described by an `ActionSpec` (state, active time, recovery time, optional
   cooldown key and time) that later tasks build from Config; `Fighter` invents no numbers.
 - Timed states: an action's active phase ends in `Recovering`, then `Idle`. A stun ends in `Idle`. All
   timers are settled lazily by `update`, which every time-taking function calls first; it is idempotent

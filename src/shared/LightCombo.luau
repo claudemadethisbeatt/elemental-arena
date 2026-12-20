@@ -9,6 +9,8 @@
 	                 for one fighter alone)
 	  request(...)   then, for a LightAttack request
 	  interrupt(..)  when the fighter is stunned or killed
+	  connected(..)  for a landed hit that did damage and was not blocked: opens the cancel window
+	  cancelRecovery(..) when an ability that may cut a recovery is requested (see below)
 	advance and request must be given the SAME `now` (one reading of the clock per operation): a held start
 	that falls between two different readings would be skipped.
 	A hit is evaluated once per stage, at its hit moment, so one swing cannot hit twice. Whether a
@@ -21,6 +23,13 @@
 	  - Mid-swing, in the last bufferSeconds: held (one slot) and started the instant the swing ends,
 	    unless the fighter was stunned or killed first. The held request is checked again when it fires.
 	  - Mid-swing earlier than that, during the final stage, or with a request already held: refused.
+
+	Cancel window (docs/DECISIONS.md D-022, Provisional). A hit of stage 1, 2 or 3 that connected opens a one-shot
+	window for the rest of THAT attack's recovery: an ability that may cut a recovery then starts at once instead of
+	waiting for Idle (Fighter.startFromRecovery). A miss, a blocked hit and the final stage open none: after the
+	final stage a cancel would make an unavoidable link. The window is spent by its use and cleared by the next
+	stage, a stun, a death, a block, a dash or any other ability (all of them call interrupt, or start a new stage),
+	and a new life starts with a new Memory.
 ]]
 
 local Fighter = require("./Fighter")
@@ -39,6 +48,8 @@ export type Memory = {
 	hitAt: number?,
 	-- When a held request starts; nil if none.
 	holdUntil: number?,
+	-- When the recovery of the attack that connected ends, while its cancel window is open; nil otherwise.
+	cancelUntil: number?,
 }
 
 export type Event = { kind: "hit", stage: number, attackId: number, at: number }
@@ -123,7 +134,14 @@ function LightCombo.check(config: Config)
 end
 
 function LightCombo.new(): Memory
-	return { stage = 0, swingEndsAt = 0, attackId = 0, hitAt = nil, holdUntil = nil }
+	return {
+		stage = 0,
+		swingEndsAt = 0,
+		attackId = 0,
+		hitAt = nil,
+		holdUntil = nil,
+		cancelUntil = nil,
+	}
 end
 
 local function specFor(config: Config, index: number): Fighter.ActionSpec
@@ -168,6 +186,7 @@ local function begin(
 	memory.swingEndsAt = swingEndsAt
 	memory.hitAt = startedAt + stage.startupSeconds
 	memory.holdUntil = nil
+	memory.cancelUntil = nil -- a new swing: the window belonged to the one before
 	return true, nil
 end
 
@@ -183,11 +202,58 @@ local function nextStage(memory: Memory, config: Config, now: number): number
 	return 1
 end
 
--- Forget the combo and everything pending: for a stun or a death.
+-- Forget the combo and everything pending, the cancel window included: for a stun or a death, and for
+-- anything else that ends the combo (a dash, a block, an ability).
 function LightCombo.interrupt(memory: Memory)
 	memory.stage = 0
 	memory.hitAt = nil
 	memory.holdUntil = nil
+	memory.cancelUntil = nil
+end
+
+-- The hit `event` (from advance) connected: it did damage and no block cut it. Opens the cancel window for the
+-- rest of that attack's recovery, if it was a stage before the final one and the attacker is still in that very
+-- swing (a stun or a newer swing, by a trade at the same instant, opens nothing). The server decides what
+-- "connected" means; a client never says it.
+function LightCombo.connected(
+	fighter: Fighter.Fighter,
+	memory: Memory,
+	config: Config,
+	event: Event
+)
+	if
+		event.stage >= #config.stages
+		or event.attackId ~= memory.attackId
+		or fighter.state ~= "Attacking"
+	then
+		return
+	end
+	memory.cancelUntil = memory.swingEndsAt + config.stages[event.stage].recoverySeconds
+end
+
+-- Start `spec` out of the recovery of the light attack that connected, if its window is open: the fighter is
+-- Recovering from that very attack and it has not ended. The window is spent only when the cast starts, so a
+-- refusal (an ability on cooldown) costs nothing. Returns whether it started. Call advance (or advanceAll) first.
+function LightCombo.cancelRecovery(
+	fighter: Fighter.Fighter,
+	memory: Memory,
+	spec: Fighter.ActionSpec,
+	now: number
+): boolean
+	assert(isFinite(now), "now must be a finite number")
+	Fighter.update(fighter, now)
+	local until_ = memory.cancelUntil
+	-- Recovering after update means it has not ended. stateEndsAt is the very sum connected stored, so a
+	-- recovery of anything else never matches.
+	if until_ == nil or fighter.state ~= "Recovering" or fighter.stateEndsAt ~= until_ then
+		return false
+	end
+	if not Fighter.startFromRecovery(fighter, spec, now) then
+		return false
+	end
+	-- Like any ability, the cast ends the combo; interrupt also spends the window.
+	LightCombo.interrupt(memory)
+	return true
 end
 
 -- The next time anything is due: a state ending, a hit landing or a held request starting.

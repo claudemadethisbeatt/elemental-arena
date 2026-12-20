@@ -25,6 +25,7 @@ local CLICK_DRIFT = 0.15
 local HELD_AT = 0.35
 -- Stage 1 of the combo hits this long after it starts (Config/LightCombo, Temporary).
 local HIT_DELAY = 0.10
+local SECOND_HIT = 0.35 -- stage 2 of a held combo, from the start of stage 1 (S9-2)
 local HELD_TOLERANCE = 0.08
 -- A hit measured from the request that starts its stage (Studio timers are frame-sized).
 local HIT_EDGE = 0.15
@@ -528,17 +529,20 @@ local tests: { Fixture.Test } = {
 			task.wait(0.5)
 			cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4))
 			task.wait(0.4)
-			-- Studio removes a kicked player about a second after the kick (measured: +1.03 s), so the swing
-			-- is started to put its hit moment (0.10 s after the start) about 0.07 s after the expected
-			-- removal. Two checks follow from when the removal really was: `leaves_before_hit` (the leaver's
-			-- hit never lands) only counts if the removal came before the hit moment, and is inconclusive
-			-- otherwise; `hit_follows_removal_order` holds either way (before: health 100, after: 94).
-			-- Within 0.05 s of the hit moment the order is not certain and both say so.
-			local swing: { at: number?, ok: any } = { at = nil, ok = nil }
-			local delay = math.max(0, ctx.kickLatency() - 0.03)
+			-- Studio removes a kicked player a second or so after the kick (measured: 1.02 s to 1.17 s), and the
+			-- moment moves by about 0.1 s from run to run, more than the 0.10 s between a swing's start and its
+			-- hit. So one swing cannot be aimed to straddle the removal. Two can: a combo whose stage 1 hits at
+			-- +0.10 s and stage 2 at +0.35 s leaves a 0.25 s window, and the swing is started so the expected
+			-- removal falls in the middle of it. Then health says what happened: 94 = the first hit landed while
+			-- the leaver was there and the second never did; 100 = removed before the first hit, and lower than
+			-- 94 = the second landed; the last two count only when the times show the check was set up right.
+			local swing: { at: number?, ok: any, held: any } = { at = nil, ok = nil, held = nil }
+			local delay = math.max(0, ctx.kickLatency() - (HIT_DELAY + SECOND_HIT) / 2 - 0.07)
 			ctx.after(delay, function()
 				swing.at = os.clock()
 				swing.ok = ctx.invoke("light", leaver.Name)
+				task.wait(0.07) -- inside stage 1: a held request, started when stage 1 ends
+				swing.held = ctx.invoke("light", leaver.Name)
 			end)
 			local removedAt = ctx.leave(leaver)
 			task.wait(1.5)
@@ -551,55 +555,61 @@ local tests: { Fixture.Test } = {
 				both(
 					"the server did not remove the kicked player in time: investigate the engine before blaming the project"
 				)
-			elseif started == nil or started > removedAt then
+			elseif started == nil or started + 0.07 > removedAt then
 				both(
 					string.format(
-						"the swing was not requested before the player was removed (removed after %.2f s, kick latency %.2f s)",
+						"the swings were not both requested before the player was removed (removed after %.2f s, kick latency %.2f s)",
 						removedAt - ctx.kickedAt(),
 						ctx.kickLatency()
 					)
 				)
-			elseif swing.ok ~= true then
+			elseif swing.ok ~= true or swing.held ~= true then
 				ctx.check(
 					"leaves_before_hit",
 					false,
-					"the swing was refused while the player was still there: " .. tostring(swing.ok)
+					"a swing was refused while the player was still there: "
+						.. tostring(swing.ok)
+						.. ", "
+						.. tostring(swing.held)
 				)
 				ctx.check("hit_follows_removal_order", false, "no swing to judge")
 			else
-				local margin = removedAt - (started + HIT_DELAY)
+				local first = removedAt - (started + HIT_DELAY)
+				local second = removedAt - (started + SECOND_HIT)
+				local health = healthOf(cb)
 				local detail = string.format(
-					"removed %+.3f s from the hit moment, target health %d",
-					margin,
-					healthOf(cb)
+					"removed %+.3f s from the first hit moment and %+.3f s from the second, target health %d",
+					first,
+					second,
+					health
 				)
-				if math.abs(margin) < 0.05 then
-					both(detail .. ": too close to say which came first")
-				else
-					local before = margin < 0
+				if health == 94 and first > 0.05 and second < -0.05 then
 					ctx.check(
 						"hit_follows_removal_order",
-						healthOf(cb) == (if before then 100 else 94),
-						detail
-							.. (
-								if before
-									then " (expected 100: the hit never lands)"
-									else " (expected 94: the leaver was still there)"
-							)
+						true,
+						detail .. " (expected 94: first hit only)"
 					)
-					if before then
-						ctx.check(
-							"leaves_before_hit",
-							healthOf(cb) == 100,
-							detail .. " (expected 100)"
-						)
-					else
-						ctx.inconclusive(
-							"leaves_before_hit",
-							detail
-								.. ": the player was removed after the hit moment; the next run starts the swing by the measured latency"
-						)
-					end
+					ctx.check("leaves_before_hit", true, detail .. " (the second hit never landed)")
+				elseif health < 94 and second < -0.10 then
+					ctx.check("hit_follows_removal_order", true, detail)
+					ctx.check(
+						"leaves_before_hit",
+						false,
+						detail .. " (the second hit landed after the leaver was removed)"
+					)
+				elseif health == 100 and first > 0.10 then
+					ctx.check(
+						"hit_follows_removal_order",
+						false,
+						detail
+							.. " (the first hit never landed although the leaver was still there)"
+					)
+					ctx.inconclusive("leaves_before_hit", detail)
+				else
+					both(
+						detail
+							.. ": the removal fell too close to a hit moment to say which came first"
+					)
 				end
 			end
 			if removedAt ~= nil then

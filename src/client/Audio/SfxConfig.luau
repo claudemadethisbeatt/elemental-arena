@@ -48,6 +48,28 @@ SfxConfig.DEFAULT_DUCK_FACTOR = 0.55
 SfxConfig.DEFAULT_DUCK_SECONDS = 0.18
 SfxConfig.DEDUPE_WINDOW_SECONDS = 0.04 -- prevents Anim + VFX double-firing the same cue on one frame
 
+--[[
+	OPTIONAL PLAYTEST OVERRIDES (default empty so Dev2Feel.spec stays 100% green).
+	Paste real public Creator Store rbxassetid:// IDs here for temporary Studio playtesting —
+	no code changes needed anywhere else. Leave empty ("") for clean no-ops in production.
+
+	Example:
+	    MeleeWhoosh1 = "rbxassetid://1234567890",
+	    HitConfirm   = "rbxassetid://1234567891",
+]]
+local TEMP_OVERRIDES: { [string]: string } = {
+	-- MeleeWhoosh1 = "",
+	-- MeleeWhoosh2 = "",
+	-- MeleeWhoosh3 = "",
+	-- MeleeWhoosh4 = "",
+	-- HitConfirm = "",
+	-- HitConfirmHeavy = "",
+	-- BlockClang = "",
+	-- DashBurst = "",
+	-- JumpBurst = "",
+}
+SfxConfig.TEMP_OVERRIDES = table.freeze(TEMP_OVERRIDES)
+
 local SOUNDS: { [string]: SfxEntry } = {
 	MeleeWhoosh1 = {
 		soundId = AssetManifest.SOUNDS.MeleeWhoosh1, -- [MISSING] ""
@@ -58,6 +80,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		pitch = 1.00,
 		pitchJitter = 0.08,
 		priority = 10,
+		dedupeWindow = 0.03,
 		maxDistance = 55,
 	},
 	MeleeWhoosh2 = {
@@ -69,6 +92,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		pitch = 1.06,
 		pitchJitter = 0.08,
 		priority = 10,
+		dedupeWindow = 0.03,
 		maxDistance = 55,
 	},
 	MeleeWhoosh3 = {
@@ -80,6 +104,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		pitch = 0.96,
 		pitchJitter = 0.07,
 		priority = 12,
+		dedupeWindow = 0.03,
 		maxDistance = 60,
 	},
 	MeleeWhoosh4 = {
@@ -91,6 +116,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		pitch = 0.88,
 		pitchJitter = 0.05,
 		priority = 16,
+		dedupeWindow = 0.03,
 		duckFactor = 0.75,
 		duckSeconds = 0.15,
 		maxDistance = 75,
@@ -104,6 +130,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		pitch = 1.00,
 		pitchJitter = 0.09,
 		priority = 22,
+		dedupeWindow = 0.03,
 		duckFactor = 0.65,
 		duckSeconds = 0.14,
 		maxDistance = 65,
@@ -117,6 +144,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		pitch = 0.92,
 		pitchJitter = 0.06,
 		priority = 26,
+		dedupeWindow = 0.03,
 		duckFactor = 0.55,
 		duckSeconds = 0.20,
 		maxDistance = 80,

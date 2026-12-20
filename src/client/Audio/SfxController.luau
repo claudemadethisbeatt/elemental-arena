@@ -11,8 +11,10 @@
 	- Presentation-only: zero remotes, zero gameplay state.
 ]]
 
+local ContentProvider = game:GetService("ContentProvider")
 local SoundService = game:GetService("SoundService")
 
+local SfxConfig = require("./SfxConfig")
 local SfxEngine = require("./SfxEngine")
 
 type LiveVoice = {
@@ -28,6 +30,43 @@ local rng = Random.new()
 local engine = SfxEngine.new()
 local liveVoices: { [number]: LiveVoice } = {}
 local soundFolder: Folder? = nil
+local warnedFailedIds: { [string]: boolean } = {}
+
+-- Apply any non-empty temp Creator Store overrides from SfxConfig.TEMP_OVERRIDES immediately
+-- while keeping AssetManifest.SOUNDS / SfxConfig.SOUNDS defaults strictly "".
+do
+	local nonEmpty: { [string]: unknown } = {}
+	for key, id in SfxConfig.TEMP_OVERRIDES do
+		if type(id) == "string" and id ~= "" then
+			nonEmpty[key] = id
+		end
+	end
+	if next(nonEmpty) ~= nil then
+		SfxEngine.applyManifest(engine, nonEmpty)
+	end
+end
+
+local function checkLoadFailureOnce(key: string, sound: Sound, soundId: string)
+	if warnedFailedIds[soundId] then
+		return
+	end
+	task.spawn(function()
+		local ok, err = pcall(function()
+			ContentProvider:PreloadAsync({ sound })
+		end)
+		if (not ok or not sound.IsLoaded) and not warnedFailedIds[soundId] then
+			warnedFailedIds[soundId] = true
+			warn(
+				string.format(
+					"[SfxController] Failed to load SFX '%s' (%s)%s",
+					key,
+					soundId,
+					if err then ": " .. tostring(err) else ""
+				)
+			)
+		end
+	end)
+end
 
 local function getSoundFolder(): Folder
 	local existing = soundFolder
@@ -141,6 +180,9 @@ local function startSound(key: string, hostParent: Instance?, ownedHost: Instanc
 	}
 
 	syncLiveVolumes()
+	if SfxConfig.TEMP_OVERRIDES[key] == result.soundId and not sound.IsLoaded then
+		checkLoadFailureOnce(key, sound, result.soundId)
+	end
 	sound:Play()
 	return true
 end

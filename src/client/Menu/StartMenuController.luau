@@ -123,10 +123,11 @@ local function showDesktopControlsStrip(playerGui: PlayerGui)
 	gui.Parent = playerGui
 	controlsGui = gui
 
-	local bar = Instance.new("Frame")
+	local bar = Instance.new("CanvasGroup")
 	bar.AnchorPoint = Vector2.new(0.5, 1)
 	bar.Position = UDim2.new(0.5, 0, 1, -18)
 	bar.Size = UDim2.fromOffset(540, 36)
+	bar.GroupTransparency = 0
 	styleFrame(bar, BG_PANEL, BORDER_SUBTLE, 4)
 	bar.Parent = gui
 
@@ -163,12 +164,18 @@ local function showDesktopControlsStrip(playerGui: PlayerGui)
 
 	task.delay(14, function()
 		if controlsGui == gui and gui.Parent then
+			if not bar:IsA("CanvasGroup") then
+				gui:Destroy()
+				controlsGui = nil
+				return
+			end
 			local tween = TweenService:Create(bar, TweenInfo.new(0.35), { GroupTransparency = 1 })
 			local ok = pcall(function()
 				tween:Play()
 			end)
 			if not ok then
 				gui:Destroy()
+				controlsGui = nil
 				return
 			end
 			tween.Completed:Once(function()

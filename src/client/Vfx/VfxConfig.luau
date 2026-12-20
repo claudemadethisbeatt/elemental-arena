@@ -179,6 +179,28 @@ local SILHOUETTES: { [string]: VfxSilhouetteSpec } = {
 		sfxCast = "FireCast",
 		sfxImpact = "FireImpact",
 	}),
+	-- Awakening [G]: dramatic multi-ring expanding shockwave + vertical aura pillar
+	AwakeningBurst = table.freeze({
+		lifetimeSeconds = 1.25,
+		maxParts = 8,
+		emitterRate = 20,
+		usesLight = true,
+		lightRange = 15,
+		lightBrightness = 1.65,
+		sfxCast = "AwakeningActivate",
+		sfxImpact = nil,
+	}),
+	-- Ambient charging wisps while AwakeningMeter builds (silent, ultra-low part cost)
+	ChargeWisp = table.freeze({
+		lifetimeSeconds = 0.45,
+		maxParts = 2,
+		emitterRate = 6,
+		usesLight = false,
+		lightRange = 0,
+		lightBrightness = 0,
+		sfxCast = "FireCast",
+		sfxImpact = nil,
+	}),
 }
 
 VfxConfig.SILHOUETTES = table.freeze(SILHOUETTES)

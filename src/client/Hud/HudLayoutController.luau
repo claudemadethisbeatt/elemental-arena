@@ -29,6 +29,9 @@ local HudLayoutModel = require("./HudLayoutModel")
 local HudModel = require("./HudModel")
 local HudPolishModel = require("./HudPolishModel")
 local InfernoVfx = require("../Vfx/InfernoVfx")
+local InputBufferModel = require("./InputBufferModel")
+local NametagController = require("./NametagController")
+local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local ProgressionModel = require("../Config/ProgressionModel")
 local SfxController = require("../Audio/SfxController")
 
@@ -148,8 +151,26 @@ local dashVelocity: LinearVelocity? = nil
 local heldBlockInput = false
 local awakeningConsumed = false
 local lastMeterValue: number? = nil
+local localAwakeningMeter = 0
+local lastChargeWispAt = 0
+local levelUpPulseUntil = 0
+local gWasReady = false
+local slotWasOnCd: { [string]: boolean } = {}
+local slotPulseUntil: { [string]: number } = {}
+local inputBuffer = InputBufferModel.new(0.12)
+local profileOpen = false
 local progressionState = ProgressionModel.new(1, 0)
 local abilitySlots: { [string]: AbilitySlotRef } = {}
+
+local profileDrawer: Frame? = nil
+local profileBannerCard: Frame? = nil
+local profileBannerTitle: TextLabel? = nil
+local profileBannerRank: TextLabel? = nil
+local profileLevelLabel: TextLabel? = nil
+local profileXpFill: Frame? = nil
+local profileXpLabel: TextLabel? = nil
+local profileStatsLabel: TextLabel? = nil
+local profileSkillButtons: { [string]: TextButton } = {}
 
 local MELEE_COMBO_RESET_SECONDS = 0.95
 local AWAKENING_PREVIEW_DURATION = 15.0
@@ -202,12 +223,126 @@ local function effectiveCd(baseSeconds: number): number
 	return ProgressionModel.effectiveCooldown(baseSeconds, getCurrentProgression())
 end
 
+local function getEffectiveAwakeningMeter(char: Model?): (number, boolean)
+	local serverMeter = char and char:GetAttribute("AwakeningMeter")
+	if type(serverMeter) == "number" and serverMeter == serverMeter then
+		return serverMeter, true
+	end
+	return localAwakeningMeter, false
+end
+
 local function isAwakeningUnlocked(char: Model?): boolean
 	if awakeningConsumed or lastAwakeningActive then
 		return false
 	end
-	local meter = char and char:GetAttribute("AwakeningMeter")
+	local meter = getEffectiveAwakeningMeter(char)
 	return ProgressionModel.isAwakeningReady(meter)
+end
+
+local function grantOrganicCombatProgress(action: string, char: Model?)
+	local player = Players.LocalPlayer
+	local hasServerLvl = player and type(player:GetAttribute("PlayerLevel")) == "number"
+	if not hasServerLvl then
+		local xpGain = ProgressionModel.XP_AWARDS[action]
+		if xpGain then
+			local gained = ProgressionModel.addXp(progressionState, xpGain)
+			if gained > 0 then
+				levelUpPulseUntil = os.clock() + 0.85
+				SfxController.play("UiToggle")
+			end
+		end
+	end
+	local _, hasServerMeter = getEffectiveAwakeningMeter(char)
+	if not hasServerMeter and not lastAwakeningActive then
+		local meterGain = ProgressionModel.AWAKENING_GAIN[action]
+		if meterGain then
+			localAwakeningMeter = math.clamp(localAwakeningMeter + meterGain, 0, 100)
+			if
+				awakeningConsumed
+				and localAwakeningMeter < ProgressionModel.AWAKENING_READY_THRESHOLD
+			then
+				awakeningConsumed = false
+			end
+		end
+	end
+end
+
+local function syncAbilitySlotNames()
+	for _, slot in abilitySlots do
+		if slot.action == "Ability1" or slot.action == "Ability2" or slot.action == "Ability3" then
+			local variant = ProgressionModel.getEquippedSkillVariant(progressionState, slot.action)
+			slot.name = variant.name
+			slot.awakenedName = variant.awakenedName
+			slot.nameLabel.Text = if lastAwakeningActive then variant.awakenedName else variant.name
+		end
+	end
+end
+
+local function refreshProfileUI()
+	if not profileDrawer then
+		return
+	end
+	local prog = getCurrentProgression()
+	local banner = ProgressionModel.getBannerById(prog.equippedBannerId)
+	local accent = Color3.fromHex(banner.accentHex)
+	local bg = Color3.fromHex(banner.bgHex)
+
+	if profileBannerCard then
+		profileBannerCard.BackgroundColor3 = bg
+		local st = profileBannerCard:FindFirstChildOfClass("UIStroke")
+		if st then
+			st.Color = accent
+		end
+	end
+	if profileBannerTitle then
+		profileBannerTitle.Text = string.upper(banner.title)
+		profileBannerTitle.TextColor3 = accent
+	end
+	if profileBannerRank then
+		profileBannerRank.Text = banner.rankTag
+		profileBannerRank.BackgroundColor3 = accent
+	end
+	if profileLevelLabel then
+		profileLevelLabel.Text = string.format("LV %d / %d", prog.level, ProgressionModel.MAX_LEVEL)
+	end
+	local req = ProgressionModel.xpForNextLevel(prog.level)
+	if profileXpFill then
+		local frac = if req > 0 then math.clamp(prog.xp / req, 0, 1) else 1
+		profileXpFill.Size = UDim2.fromScale(frac, 1)
+		profileXpFill.BackgroundColor3 = accent
+	end
+	if profileXpLabel then
+		profileXpLabel.Text = if req > 0
+			then string.format("%d / %d XP", prog.xp, req)
+			else "MAX LEVEL"
+	end
+	if profileStatsLabel then
+		local cdrPct = math.floor(ProgressionModel.cdrReductionForLevel(prog.level) * 100 + 0.5)
+		local char = Players.LocalPlayer and Players.LocalPlayer.Character
+		local awkState = if lastAwakeningActive
+			then "ACTIVE"
+			elseif isAwakeningUnlocked(char) then "READY"
+			else "LOCKED"
+		profileStatsLabel.Text = string.format("CDR %d%%  •  AWAKENING: %s", cdrPct, awkState)
+	end
+	for slotAction, btn in profileSkillButtons do
+		local equipped = ProgressionModel.getEquippedSkillVariant(prog, slotAction)
+		local variants = ProgressionModel.getSkillVariantsForSlot(slotAction)
+		local evolvedVar = variants[2]
+		if evolvedVar and prog.level < evolvedVar.minLevel then
+			btn.Text = string.format("%s  (LV %d EVOLVE)", equipped.name, evolvedVar.minLevel)
+			btn.BackgroundColor3 = COLOR_BG_ELEV
+			btn.TextColor3 = COLOR_MUTED
+		else
+			btn.Text = string.format(
+				"%s  [%s]",
+				equipped.name,
+				if equipped.evolved then "EVOLVED" else "BASE"
+			)
+			btn.BackgroundColor3 = if equipped.evolved then COLOR_CRIMSON else COLOR_BG_ELEV
+			btn.TextColor3 = COLOR_TEXT
+		end
+	end
 end
 
 local function applyDashImpulse(root: BasePart, humanoid: Humanoid)
@@ -291,7 +426,7 @@ local function findActionForInput(label: string): string?
 	return nil
 end
 
-local function triggerCombatAction(action: string): boolean
+local function triggerCombatAction(action: string, fromBuffer: boolean?): boolean
 	if editMode or not started then
 		return false
 	end
@@ -315,6 +450,7 @@ local function triggerCombatAction(action: string): boolean
 		if not AnimationController.play(animKey) then
 			return false
 		end
+		ProceduralAnimator.play(animKey)
 		lastMeleeAt = now
 		lightAttackReadyAt = now + effectiveCd(ProgressionModel.BASE_COOLDOWNS.LightAttack)
 		meleeComboStep = (stage % 4) + 1
@@ -322,6 +458,7 @@ local function triggerCombatAction(action: string): boolean
 			InfernoVfx.playMeleeHit(root.CFrame * CFrame.new(0, 0, -3.5), stage, char)
 		end
 		AnimationController.triggerHitStop()
+		grantOrganicCombatProgress("LightAttack", char)
 		return true
 	elseif action == "Block" then
 		if heldBlockInput then
@@ -330,6 +467,7 @@ local function triggerCombatAction(action: string): boolean
 		if not AnimationController.play("Block") then
 			return false
 		end
+		ProceduralAnimator.play("Block")
 		heldBlockInput = true
 		if root then
 			InfernoVfx.playBlockClang(root.CFrame * CFrame.new(0, 0.3, -2.5), char)
@@ -337,11 +475,18 @@ local function triggerCombatAction(action: string): boolean
 		return true
 	elseif action == "Dash" then
 		if now < dashReadyAt or now < dashActiveUntil then
+			if not fromBuffer then
+				InputBufferModel.queue(inputBuffer, "Dash", now)
+			end
 			return false
 		end
 		if not AnimationController.play("DirectionalDash") then
+			if not fromBuffer then
+				InputBufferModel.queue(inputBuffer, "Dash", now)
+			end
 			return false
 		end
+		ProceduralAnimator.play("DirectionalDash")
 		dashReadyAt = now + effectiveCd(ProgressionModel.BASE_COOLDOWNS.Dash)
 		if root then
 			applyDashImpulse(root, humanoid)
@@ -350,6 +495,7 @@ local function triggerCombatAction(action: string): boolean
 				else root.CFrame.LookVector
 			InfernoVfx.playDashBurst(root.CFrame, dashDir, char)
 		end
+		grantOrganicCombatProgress("Dash", char)
 		return true
 	elseif action == "Jump" then
 		local humState = humanoid:GetState()
@@ -362,6 +508,7 @@ local function triggerCombatAction(action: string): boolean
 			pcall(function()
 				humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 			end)
+			ProceduralAnimator.play("Jump")
 			SfxController.play("JumpBurst", root)
 			return true
 		end
@@ -369,49 +516,88 @@ local function triggerCombatAction(action: string): boolean
 	elseif action == "Ability1" then
 		local slot = abilitySlots["1"]
 		if not slot or slot.readyAt > now then
+			if not fromBuffer then
+				InputBufferModel.queue(inputBuffer, "Ability1", now)
+			end
 			return false
 		end
 		if not AnimationController.play("Fire1EmberBurst") then
+			if not fromBuffer then
+				InputBufferModel.queue(inputBuffer, "Ability1", now)
+			end
 			return false
 		end
+		local variant =
+			ProgressionModel.getEquippedSkillVariant(getCurrentProgression(), "Ability1")
+		ProceduralAnimator.play("Fire1EmberBurst")
 		local cd = effectiveCd(ProgressionModel.BASE_COOLDOWNS.Ability1)
 		slot.duration = cd
 		slot.readyAt = now + cd
 		if root then
-			InfernoVfx.playEmberBurst(root.CFrame * CFrame.new(0, 0.4, -2), 40, char)
+			InfernoVfx.playEmberBurst(
+				root.CFrame * CFrame.new(0, 0.4, -2),
+				40,
+				char,
+				variant.evolved
+			)
 		end
+		grantOrganicCombatProgress("Ability1", char)
 		return true
 	elseif action == "Ability2" then
 		local slot = abilitySlots["2"]
 		if not slot or slot.readyAt > now then
+			if not fromBuffer then
+				InputBufferModel.queue(inputBuffer, "Ability2", now)
+			end
 			return false
 		end
 		if not AnimationController.play("Fire2BrawlerRush") then
+			if not fromBuffer then
+				InputBufferModel.queue(inputBuffer, "Ability2", now)
+			end
 			return false
 		end
+		local variant =
+			ProgressionModel.getEquippedSkillVariant(getCurrentProgression(), "Ability2")
+		ProceduralAnimator.play("Fire2BrawlerRush")
 		local cd = effectiveCd(ProgressionModel.BASE_COOLDOWNS.Ability2)
 		slot.duration = cd
 		slot.readyAt = now + cd
 		if root then
-			InfernoVfx.playBrawlerRush(root.CFrame, 7.5, char)
+			InfernoVfx.playBrawlerRush(root.CFrame, 7.5, char, variant.evolved)
 		end
 		AnimationController.triggerHitStop()
+		grantOrganicCombatProgress("Ability2", char)
 		return true
 	elseif action == "Ability3" then
 		local slot = abilitySlots["3"]
 		if not slot or slot.readyAt > now then
+			if not fromBuffer then
+				InputBufferModel.queue(inputBuffer, "Ability3", now)
+			end
 			return false
 		end
 		if not AnimationController.play("Fire3FlameUpper") then
+			if not fromBuffer then
+				InputBufferModel.queue(inputBuffer, "Ability3", now)
+			end
 			return false
 		end
+		local variant =
+			ProgressionModel.getEquippedSkillVariant(getCurrentProgression(), "Ability3")
+		ProceduralAnimator.play("Fire3FlameUpper")
 		local cd = effectiveCd(ProgressionModel.BASE_COOLDOWNS.Ability3)
 		slot.duration = cd
 		slot.readyAt = now + cd
 		if root then
-			InfernoVfx.playFlameUpper(root.CFrame * CFrame.new(0, -2.8, -1.5), char)
+			InfernoVfx.playFlameUpper(
+				root.CFrame * CFrame.new(0, -2.8, -1.5),
+				char,
+				variant.evolved
+			)
 		end
 		AnimationController.triggerHitStop()
+		grantOrganicCombatProgress("Ability3", char)
 		return true
 	elseif action == "Awakening" then
 		local slot = abilitySlots["G"]
@@ -423,10 +609,12 @@ local function triggerCombatAction(action: string): boolean
 		slot.duration = cd
 		slot.readyAt = now + cd
 		awakeningConsumed = true
+		localAwakeningMeter = 0
+		ProceduralAnimator.play("Awakening")
 		HudLayoutController.setAwakeningActive(true, AWAKENING_PREVIEW_DURATION)
 		SfxController.play("AwakeningActivate", root)
 		if root then
-			InfernoVfx.playFlameUpper(root.CFrame * CFrame.new(0, -2.8, 0), char)
+			InfernoVfx.playAwakeningBurst(root.CFrame * CFrame.new(0, -2.5, 0), char)
 		end
 		return true
 	end
@@ -437,6 +625,7 @@ end
 local function endCombatAction(action: string)
 	if action == "Block" and heldBlockInput then
 		heldBlockInput = false
+		ProceduralAnimator.stopClip("Block")
 		if AnimationController.getActiveAction() == "Block" then
 			AnimationController.stopAction()
 		end
@@ -1296,7 +1485,7 @@ local function buildEditorUI(parent: ScreenGui)
 	local toggle = Instance.new("TextButton")
 	toggle.Name = "LayoutEditorToggle"
 	toggle.Position = UDim2.fromOffset(12, 12)
-	toggle.Size = UDim2.fromOffset(82, 28)
+	toggle.Size = UDim2.fromOffset(66, 28)
 	toggle.BackgroundColor3 = COLOR_BG
 	toggle.BackgroundTransparency = 0.10
 	toggle.TextColor3 = COLOR_GOLD
@@ -1307,6 +1496,224 @@ local function buildEditorUI(parent: ScreenGui)
 	toggle.Parent = parent
 	addCorner(toggle, CORNER_CONTROL)
 	makeStroke(toggle, COLOR_GOLD, 1.2, 0.35)
+
+	local profileToggle = Instance.new("TextButton")
+	profileToggle.Name = "ProfileMenuToggle"
+	profileToggle.Position = UDim2.fromOffset(84, 12)
+	profileToggle.Size = UDim2.fromOffset(66, 28)
+	profileToggle.BackgroundColor3 = COLOR_BG
+	profileToggle.BackgroundTransparency = 0.10
+	profileToggle.TextColor3 = COLOR_TEXT
+	profileToggle.Font = FONT_TITLE
+	profileToggle.TextSize = 10
+	profileToggle.Text = "PROFILE"
+	profileToggle.ZIndex = 30
+	profileToggle.Parent = parent
+	addCorner(profileToggle, CORNER_CONTROL)
+	makeStroke(profileToggle, COLOR_BORDER, 1.2, 0.35)
+
+	local tagsBtn = Instance.new("TextButton")
+	tagsBtn.Name = "TagsToggle"
+	tagsBtn.Position = UDim2.fromOffset(156, 12)
+	tagsBtn.Size = UDim2.fromOffset(74, 28)
+	tagsBtn.BackgroundColor3 = COLOR_BG
+	tagsBtn.BackgroundTransparency = 0.10
+	tagsBtn.TextColor3 = COLOR_TEXT
+	tagsBtn.Font = FONT_TITLE
+	tagsBtn.TextSize = 9
+	tagsBtn.Text = "TAGS: ON"
+	tagsBtn.ZIndex = 30
+	tagsBtn.Parent = parent
+	addCorner(tagsBtn, CORNER_CONTROL)
+	makeStroke(tagsBtn, COLOR_BORDER, 1.2, 0.35)
+
+	tagsBtn.MouseButton1Click:Connect(function()
+		SfxController.play("UiToggle")
+		local hideNow = not NametagController.isAllHidden()
+		NametagController.setAllHidden(hideNow)
+		tagsBtn.Text = if hideNow then "TAGS: OFF" else "TAGS: ON"
+		tagsBtn.TextColor3 = if hideNow then COLOR_MUTED else COLOR_TEXT
+	end)
+
+	-- Profile / Stats & Evolved Skills Drawer
+	local pDrawer = Instance.new("Frame")
+	pDrawer.Name = "ProfileDrawer"
+	pDrawer.Position = UDim2.fromOffset(12, 48)
+	pDrawer.Size = UDim2.fromOffset(296, 268)
+	pDrawer.BackgroundColor3 = COLOR_BG
+	pDrawer.BackgroundTransparency = 0.05
+	pDrawer.Visible = false
+	pDrawer.ZIndex = 30
+	pDrawer.Parent = parent
+	addCorner(pDrawer, CORNER_CARD)
+	makeStroke(pDrawer, COLOR_BORDER, 1.3, 0.25)
+	profileDrawer = pDrawer
+
+	local pBanner = Instance.new("Frame")
+	pBanner.Position = UDim2.fromOffset(12, 12)
+	pBanner.Size = UDim2.fromOffset(272, 46)
+	pBanner.BackgroundColor3 = Color3.fromHex("#2A1510")
+	pBanner.Parent = pDrawer
+	addCorner(pBanner, CORNER_SLOT)
+	makeStroke(pBanner, COLOR_EMBER, 1.4, 0.2)
+	profileBannerCard = pBanner
+
+	local pbTitle = Instance.new("TextLabel")
+	pbTitle.Position = UDim2.fromOffset(10, 6)
+	pbTitle.Size = UDim2.fromOffset(210, 16)
+	pbTitle.BackgroundTransparency = 1
+	pbTitle.TextXAlignment = Enum.TextXAlignment.Left
+	pbTitle.Font = FONT_NUM
+	pbTitle.TextSize = 12
+	pbTitle.TextColor3 = COLOR_EMBER
+	pbTitle.Text = "EMBER INITIATE"
+	pbTitle.Parent = pBanner
+	profileBannerTitle = pbTitle
+
+	local pbLvl = Instance.new("TextLabel")
+	pbLvl.Position = UDim2.fromOffset(10, 24)
+	pbLvl.Size = UDim2.fromOffset(190, 14)
+	pbLvl.BackgroundTransparency = 1
+	pbLvl.TextXAlignment = Enum.TextXAlignment.Left
+	pbLvl.Font = FONT_MONO
+	pbLvl.TextSize = 10
+	pbLvl.TextColor3 = COLOR_TEXT
+	pbLvl.Text = "LV 1 / 250"
+	pbLvl.Parent = pBanner
+	profileLevelLabel = pbLvl
+
+	local pbRank = Instance.new("TextLabel")
+	pbRank.AnchorPoint = Vector2.new(1, 0.5)
+	pbRank.Position = UDim2.new(1, -10, 0.5, 0)
+	pbRank.Size = UDim2.fromOffset(36, 22)
+	pbRank.Font = FONT_NUM
+	pbRank.TextSize = 10
+	pbRank.TextColor3 = COLOR_INK
+	pbRank.BackgroundColor3 = COLOR_EMBER
+	pbRank.Text = "I"
+	pbRank.Parent = pBanner
+	addCorner(pbRank, CORNER_BADGE)
+	profileBannerRank = pbRank
+
+	local xpTrack = Instance.new("Frame")
+	xpTrack.Position = UDim2.fromOffset(12, 68)
+	xpTrack.Size = UDim2.fromOffset(272, 10)
+	xpTrack.BackgroundColor3 = COLOR_TRACK
+	xpTrack.Parent = pDrawer
+	addCorner(xpTrack, CORNER_PILL)
+
+	local xpFill = Instance.new("Frame")
+	xpFill.Size = UDim2.fromScale(0, 1)
+	xpFill.BackgroundColor3 = COLOR_EMBER
+	xpFill.BorderSizePixel = 0
+	xpFill.Parent = xpTrack
+	addCorner(xpFill, CORNER_PILL)
+	profileXpFill = xpFill
+
+	local xpLbl = Instance.new("TextLabel")
+	xpLbl.Position = UDim2.fromOffset(12, 82)
+	xpLbl.Size = UDim2.fromOffset(128, 14)
+	xpLbl.BackgroundTransparency = 1
+	xpLbl.TextXAlignment = Enum.TextXAlignment.Left
+	xpLbl.Font = FONT_MONO
+	xpLbl.TextSize = 9
+	xpLbl.TextColor3 = COLOR_MUTED
+	xpLbl.Text = "0 / 100 XP"
+	xpLbl.Parent = pDrawer
+	profileXpLabel = xpLbl
+
+	local stLbl = Instance.new("TextLabel")
+	stLbl.Position = UDim2.fromOffset(140, 82)
+	stLbl.Size = UDim2.fromOffset(144, 14)
+	stLbl.BackgroundTransparency = 1
+	stLbl.TextXAlignment = Enum.TextXAlignment.Right
+	stLbl.Font = FONT_MONO
+	stLbl.TextSize = 9
+	stLbl.TextColor3 = COLOR_GOLD
+	stLbl.Text = "CDR 0%  •  LOCKED"
+	stLbl.Parent = pDrawer
+	profileStatsLabel = stLbl
+
+	local cycleBannerBtn = Instance.new("TextButton")
+	cycleBannerBtn.Position = UDim2.fromOffset(12, 106)
+	cycleBannerBtn.Size = UDim2.fromOffset(272, 26)
+	cycleBannerBtn.BackgroundColor3 = COLOR_BG_ELEV
+	cycleBannerBtn.Font = FONT_TITLE
+	cycleBannerBtn.TextSize = 10
+	cycleBannerBtn.TextColor3 = COLOR_TEXT
+	cycleBannerBtn.Text = "CYCLE UNLOCKED BANNER"
+	cycleBannerBtn.Parent = pDrawer
+	addCorner(cycleBannerBtn, CORNER_CONTROL)
+	makeStroke(cycleBannerBtn, COLOR_BORDER, 1, 0.5)
+	cycleBannerBtn.MouseButton1Click:Connect(function()
+		SfxController.play("UiClick")
+		local unlocked = ProgressionModel.getUnlockedBanners(getCurrentProgression().level)
+		if #unlocked > 1 then
+			local idx = 1
+			for i, b in unlocked do
+				if b.id == progressionState.equippedBannerId then
+					idx = i
+					break
+				end
+			end
+			local nextBanner = unlocked[(idx % #unlocked) + 1]
+			ProgressionModel.equipBanner(progressionState, nextBanner.id)
+			local lp = Players.LocalPlayer
+			if lp then
+				lp:SetAttribute("EquippedBanner", nextBanner.id)
+			end
+		end
+		refreshProfileUI()
+	end)
+
+	local skillsHeader = Instance.new("TextLabel")
+	skillsHeader.Position = UDim2.fromOffset(12, 142)
+	skillsHeader.Size = UDim2.fromOffset(272, 14)
+	skillsHeader.BackgroundTransparency = 1
+	skillsHeader.TextXAlignment = Enum.TextXAlignment.Left
+	skillsHeader.Font = FONT_TITLE
+	skillsHeader.TextSize = 9
+	skillsHeader.TextColor3 = COLOR_GOLD
+	skillsHeader.Text = "SKILL VARIANTS (LV 50+ EVOLVED)"
+	skillsHeader.Parent = pDrawer
+
+	for i, slotAction in { "Ability1", "Ability2", "Ability3" } do
+		local sBtn = Instance.new("TextButton")
+		sBtn.Position = UDim2.fromOffset(12, 160 + (i - 1) * 32)
+		sBtn.Size = UDim2.fromOffset(272, 26)
+		sBtn.BackgroundColor3 = COLOR_BG_ELEV
+		sBtn.Font = FONT_TITLE
+		sBtn.TextSize = 10
+		sBtn.TextColor3 = COLOR_TEXT
+		sBtn.Text = slotAction
+		sBtn.Parent = pDrawer
+		addCorner(sBtn, CORNER_CONTROL)
+		makeStroke(sBtn, COLOR_BORDER, 1, 0.5)
+		sBtn.MouseButton1Click:Connect(function()
+			SfxController.play("UiClick")
+			local prog = getCurrentProgression()
+			local variants = ProgressionModel.getSkillVariantsForSlot(slotAction)
+			local current = ProgressionModel.getEquippedSkillVariant(prog, slotAction)
+			for _, v in variants do
+				if v.id ~= current.id and prog.level >= v.minLevel then
+					ProgressionModel.equipSkillVariant(progressionState, slotAction, v.id)
+					syncAbilitySlotNames()
+					break
+				end
+			end
+			refreshProfileUI()
+		end)
+		profileSkillButtons[slotAction] = sBtn
+	end
+
+	profileToggle.MouseButton1Click:Connect(function()
+		SfxController.play("UiToggle")
+		profileOpen = not profileOpen
+		pDrawer.Visible = profileOpen
+		if profileOpen then
+			refreshProfileUI()
+		end
+	end)
 
 	local drawer = Instance.new("Frame")
 	drawer.Name = "LayoutEditorDrawer"
@@ -1603,24 +2010,45 @@ local function updateFrame(dt: number)
 		activeRemaining = math.max(0, attrEndsAt - now)
 	end
 
-	-- Awakening bar: smooth lerp between authoritative updates (incl. 10-step updates) + fallbacks
-	local awakening = char and char:GetAttribute("AwakeningMeter")
-	local hasMeter = type(awakening) == "number" and awakening == awakening
-	if hasMeter then
-		local rawMeter = awakening :: number
-		if lastMeterValue ~= nil and rawMeter < lastMeterValue and not isAwakened then
+	-- Drain queued combat input buffer (~0.12s window) on first legal frame
+	local buffered = InputBufferModel.peek(inputBuffer, now)
+	if buffered ~= nil and not editMode then
+		if triggerCombatAction(buffered, true) then
+			InputBufferModel.consume(inputBuffer, now)
+		end
+	end
+
+	-- Awakening bar: smooth lerp between authoritative updates (incl. 10-step updates) + organic charge
+	local effectiveMeter, hasServerMeter = getEffectiveAwakeningMeter(char)
+	local hasMeter = hasServerMeter or localAwakeningMeter > 0
+	if hasServerMeter then
+		if lastMeterValue ~= nil and effectiveMeter < lastMeterValue and not isAwakened then
 			awakeningConsumed = false
 		end
-		lastMeterValue = rawMeter
+		lastMeterValue = effectiveMeter
 	else
 		lastMeterValue = nil
 	end
 	if progressionLabel then
+		local pulsing = now < levelUpPulseUntil
 		progressionLabel.Text = ProgressionModel.formatHudBadge(getCurrentProgression())
+		progressionLabel.TextColor3 = if pulsing then COLOR_TEXT else COLOR_GOLD
+		progressionLabel.TextSize = if pulsing then 10 else 9
+	end
+	if profileOpen then
+		refreshProfileUI()
+	end
+	-- Ambient subtle charge wisp while AwakeningMeter builds
+	if effectiveMeter >= 10 and not isAwakened and (now - lastChargeWispAt) >= 0.65 then
+		local _, _, root = getCharacterParts()
+		if root then
+			lastChargeWispAt = now
+			InfernoVfx.playChargeWisp(root.CFrame, char)
+		end
 	end
 	local readyAwakening = false
 	if hasMeter then
-		local targetPct = if awakeningConsumed then 0 else math.clamp(awakening :: number, 0, 100)
+		local targetPct = if awakeningConsumed then 0 else math.clamp(effectiveMeter, 0, 100)
 		if not awakeningInitialized then
 			awakeningInitialized = true
 			awakeningDisplayPct = targetPct
@@ -1633,7 +2061,7 @@ local function updateFrame(dt: number)
 		end
 		readyAwakening = not awakeningConsumed
 			and not isAwakened
-			and ProgressionModel.isAwakeningReady(awakening)
+			and ProgressionModel.isAwakeningReady(effectiveMeter)
 		if awakeningFill then
 			awakeningFill.Size = UDim2.fromScale(awakeningDisplayPct / 100, 1)
 			awakeningFill.BackgroundColor3 = if isAwakened or readyAwakening
@@ -1683,6 +2111,10 @@ local function updateFrame(dt: number)
 
 	local awakeningChanged = (isAwakened ~= lastAwakeningActive)
 	lastAwakeningActive = isAwakened
+	if readyAwakening and not gWasReady then
+		slotPulseUntil["G"] = now + 0.45
+	end
+	gWasReady = readyAwakening
 
 	for key, slot in abilitySlots do
 		if awakeningChanged then
@@ -1693,6 +2125,11 @@ local function updateFrame(dt: number)
 		local rem = slot.readyAt - now
 		local view = HudPolishModel.cooldownView(rem, slot.duration, nil)
 		local onCd = rem > 0
+		if slotWasOnCd[key] and not onCd then
+			slotPulseUntil[key] = now + 0.38
+		end
+		slotWasOnCd[key] = onCd
+		local pulsing = (slotPulseUntil[key] or 0) > now
 		slot.wipe.Size = UDim2.fromScale(1, view.fraction)
 		slot.wipeEdge.Visible = onCd
 		slot.wipeEdge.BackgroundColor3 = if isAwakened or key == "G"
@@ -1724,8 +2161,13 @@ local function updateFrame(dt: number)
 				else
 					slot.timer.Text = if readyAwakening then "READY" else "LOCKED"
 					slot.timer.TextColor3 = if readyAwakening then COLOR_GOLD else COLOR_MUTED
-					slot.stroke.Color = if readyAwakening then COLOR_GOLD else COLOR_BORDER
-					slot.stroke.Thickness = if readyAwakening then 1.8 else 1.5
+					slot.stroke.Color = if readyAwakening or pulsing
+						then COLOR_GOLD
+						else COLOR_BORDER
+					slot.stroke.Thickness = if pulsing
+						then 2.6
+						elseif readyAwakening then 1.8
+						else 1.5
 					slot.keyPlate.BackgroundColor3 = if readyAwakening
 						then COLOR_GOLD
 						else COLOR_CRIMSON
@@ -1734,8 +2176,8 @@ local function updateFrame(dt: number)
 			else
 				slot.timer.Text = if isAwakened then "AWAKENED" else "--"
 				slot.timer.TextColor3 = if isAwakened then COLOR_GOLD else COLOR_MUTED
-				slot.stroke.Color = if isAwakened then COLOR_GOLD else COLOR_EMBER
-				slot.stroke.Thickness = if isAwakened then 1.6 else 1.1
+				slot.stroke.Color = if isAwakened or pulsing then COLOR_GOLD else COLOR_EMBER
+				slot.stroke.Thickness = if pulsing then 2.4 elseif isAwakened then 1.6 else 1.1
 				slot.keyPlate.BackgroundColor3 = if isAwakened then COLOR_GOLD else COLOR_EMBER
 				slot.keyPlate.TextColor3 = COLOR_INK
 			end
@@ -1819,6 +2261,14 @@ function HudLayoutController.start(): boolean
 	lastAwakeningActive = false
 	awakeningConsumed = false
 	lastMeterValue = nil
+	localAwakeningMeter = 0
+	lastChargeWispAt = 0
+	levelUpPulseUntil = 0
+	gWasReady = false
+	table.clear(slotWasOnCd)
+	table.clear(slotPulseUntil)
+	InputBufferModel.clear(inputBuffer)
+	profileOpen = false
 	meleeComboStep = 1
 	lastMeleeAt = 0
 	lightAttackReadyAt = 0
@@ -1844,12 +2294,16 @@ function HudLayoutController.start(): boolean
 	buildActionButton(gui, "Jump", "JMP")
 	buildEditorUI(gui)
 	refreshAllWidgets()
+	syncAbilitySlotNames()
+	refreshProfileUI()
+	NametagController.start()
 
 	-- Build live portrait + bind Animation/VFX lifecycle for current character and respawns
 	local currentChar = player.Character
 	if currentChar then
 		rebuildPortrait(currentChar)
 		AnimationController.bindCharacter(currentChar)
+		ProceduralAnimator.bindCharacter(currentChar)
 		InfernoVfx.bindCharacterLifecycle(currentChar)
 	end
 	table.insert(
@@ -1860,6 +2314,7 @@ function HudLayoutController.start(): boolean
 			rebuildPortrait(newChar)
 			if newChar then
 				AnimationController.bindCharacter(newChar)
+				ProceduralAnimator.bindCharacter(newChar)
 				InfernoVfx.bindCharacterLifecycle(newChar)
 			end
 		end)
@@ -1872,6 +2327,7 @@ function HudLayoutController.start(): boolean
 			cleanupDashForce()
 			clearPortrait()
 			AnimationController.unbind()
+			ProceduralAnimator.unbind()
 		end)
 	)
 
@@ -1972,6 +2428,8 @@ function HudLayoutController.stop()
 	lastMeleeAt = 0
 	clearPortrait()
 	AnimationController.stop()
+	ProceduralAnimator.stop()
+	NametagController.stop()
 	InfernoVfx.clearAll()
 	SfxController.stop()
 	for _, conn in connections do
@@ -1990,6 +2448,14 @@ function HudLayoutController.stop()
 	lastAwakeningActive = false
 	awakeningConsumed = false
 	lastMeterValue = nil
+	localAwakeningMeter = 0
+	lastChargeWispAt = 0
+	levelUpPulseUntil = 0
+	gWasReady = false
+	table.clear(slotWasOnCd)
+	table.clear(slotPulseUntil)
+	InputBufferModel.clear(inputBuffer)
+	profileOpen = false
 	meleeComboStep = 1
 	lastMeleeAt = 0
 	lightAttackReadyAt = 0
@@ -2004,6 +2470,15 @@ function HudLayoutController.stop()
 	hpFill = nil
 	hpDrain = nil
 	progressionLabel = nil
+	profileDrawer = nil
+	profileBannerCard = nil
+	profileBannerTitle = nil
+	profileBannerRank = nil
+	profileLevelLabel = nil
+	profileXpFill = nil
+	profileXpLabel = nil
+	profileStatsLabel = nil
+	table.clear(profileSkillButtons)
 	awakeningFill = nil
 	awakeningValueLabel = nil
 	awakeningStatusLabel = nil

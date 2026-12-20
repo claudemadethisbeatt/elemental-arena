@@ -195,7 +195,7 @@ suite["every default SFX, VFX, and Animation asset slot stays empty (zero fake A
 		TestKit.equal(entry.soundId, "")
 		TestKit.equal(AssetManifest.SOUNDS[key], "")
 	end
-	TestKit.equal(soundCount, 20)
+	TestKit.equal(soundCount, 25)
 
 	for _, val in VfxConfig.ASSETS do
 		TestKit.equal(val, "")
@@ -325,7 +325,7 @@ suite["every VfxConfig silhouette obeys part/light budgets and maps to valid Sfx
 			)
 		end
 	end
-	TestKit.equal(count, 12)
+	TestKit.equal(count, 14)
 end
 
 suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, cooldown clamp, and portrait scaling"] = function()

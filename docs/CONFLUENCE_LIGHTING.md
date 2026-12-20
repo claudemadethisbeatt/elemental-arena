@@ -127,3 +127,12 @@ end
 _G.ConfluenceLightingSnapshot = nil
 print("[Confluence Lighting] Rolled back to original snapshot.")
 ```
+
+## Inferno Brawler VFX Contrast Verification (Checklist)
+
+When testing `InfernoVfx` (`playEmberBurst`, `playBrawlerRush`, `playFlameUpper`) against the applied preset:
+
+- **Warm-vs-cool separation:** Orange `#FF6A1A` / gold `#FFB627` / crimson `#D7263D` silhouettes should pop clearly against Slate `#2D3340`, Basalt `#232832`, and cool-neutral ambient `#586375` / `#7A8699`.
+- **Bloom whiteout check:** At `BloomEffect.Intensity = 0.30` and `Threshold = 1.35`, `FlameUpper`'s `#FFF4D6` core should read sharp without blowing out nearby characters or washing out the floor ring.
+- **No geometry edits:** If a shadow feels too harsh, adjust `Lighting.ClockTime` (`14.5`–`15.5`) or `Lighting.OutdoorAmbient` rather than modifying arena parts.
+- **Rollback safety:** Re-running the Rollback snippet above restores every original `Lighting` property and removes only post-processing instances that the Apply snippet created.

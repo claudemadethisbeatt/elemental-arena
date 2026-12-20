@@ -46,6 +46,8 @@ local function cooler(level: ImbuementConfig.Level): ImbuementConfig.Level?
 	return nil
 end
 local AFTERGLOW_SECONDS = 0.18
+local REST_TRIES = 8
+local REST_RETRY_SECONDS = 0.5
 
 -- TEMPORARY numbers for the procedural flame of each level.
 local LOOKS: { [ImbuementConfig.Level]: Look } = {
@@ -254,13 +256,38 @@ local function drop(character: Model)
 	end
 end
 
+-- The resting glow needs the hands, which may not have replicated when the character first appears: look
+-- again a few times (each look is a plan on the limbs still missing) until they are all there.
+local function restWhenReady(character: Model, state: Held, tries: number)
+	apply(character, state, Imbuement.resting())
+	local missing = false
+	for _, limb in ImbuementConfig.resting.limbs do
+		local made: ParticleEmitter? = state.emitters[limb]
+		if made == nil then
+			missing = true
+		end
+	end
+	if missing and tries > 0 then
+		task.delay(REST_RETRY_SECONDS, function()
+			if held[character] == state and not state.dead then
+				restWhenReady(character, state, tries - 1)
+			end
+		end)
+	end
+end
+
 -- Start imbuing a fighter character (each new life is a new character).
 function Imbue.attach(character: Model)
 	if held[character] then
 		return
 	end
-	local state: Held =
-		{ emitters = {}, tokens = {}, awakened = false, dead = false, watchers = {} }
+	local state: Held = {
+		emitters = {},
+		tokens = {},
+		awakened = false,
+		dead = character:GetAttribute("CombatState") == "Dead",
+		watchers = {},
+	}
 	held[character] = state
 	table.insert(
 		state.watchers,
@@ -269,7 +296,9 @@ function Imbue.attach(character: Model)
 		end)
 	)
 	follow(character, state)
-	apply(character, state, Imbuement.resting())
+	if not state.dead then
+		restWhenReady(character, state, REST_TRIES)
+	end
 end
 
 function Imbue.onEvent(event: Presentation.Event)

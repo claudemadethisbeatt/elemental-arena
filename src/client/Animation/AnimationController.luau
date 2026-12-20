@@ -120,11 +120,12 @@ local function onState(character: Model, rig: Rig)
 	local state = character:GetAttribute(STATE)
 	local cue = AnimationCues.forState(rig.state, state)
 	rig.state = state
-	if rig.locomotion then
-		rig.locomotion.setDead(state == "Dead")
-	end
 	if cue then
 		apply(rig, cue)
+	end
+	-- After the cue: leaving Dead stops every track, and the stance restarted by setDead(false) must outlive it.
+	if rig.locomotion then
+		rig.locomotion.setDead(state == "Dead")
 	end
 end
 

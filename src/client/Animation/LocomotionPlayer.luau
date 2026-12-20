@@ -43,16 +43,29 @@ local function has(key: string): boolean
 	return AnimationCues.playable(key, Animations.moves) ~= nil
 end
 
--- Roblox's Animate script and whatever it has started: off, so only the style's animations play.
-local function silenceDefaults(character: Model, animator: Animator)
+-- Roblox's Animate script and whatever it has started: off, so only the style's animations play. The
+-- tracks of the style itself (a combat move that started while this waited for the script) stay. Returns the
+-- script if this switched it off, to switch it back on.
+local function silenceDefaults(character: Model, animator: Animator): LocalScript?
+	local ours: { [string]: true } = {}
+	for _, entry in Animations.moves do
+		if entry.id then
+			ours[entry.id] = true
+		end
+	end
 	local animate = character:FindFirstChild("Animate")
 		or character:WaitForChild("Animate", ANIMATE_WAIT_SECONDS)
-	if animate and animate:IsA("LocalScript") then
+	local silenced: LocalScript? = nil
+	if animate and animate:IsA("LocalScript") and animate.Enabled then
 		animate.Enabled = false
+		silenced = animate
 	end
 	for _, track in animator:GetPlayingAnimationTracks() do
-		track:Stop(0)
+		if not (track.Animation and ours[track.Animation.AnimationId]) then
+			track:Stop(0)
+		end
 	end
+	return silenced
 end
 
 -- `play` hands a cue to the AnimationController. nil when the style has no whole set (Roblox's stay).
@@ -72,7 +85,7 @@ function LocomotionPlayer.attach(
 		end
 		return nil
 	end
-	silenceDefaults(character, animator)
+	local silenced = silenceDefaults(character, animator)
 
 	local config = Style.profile.locomotion
 	local connections: { RBXScriptConnection } = {}
@@ -195,6 +208,10 @@ function LocomotionPlayer.attach(
 		end,
 		detach = function()
 			alive = false
+			-- A character that outlives the controller (stop()) gets Roblox's animations back.
+			if silenced and silenced.Parent then
+				silenced.Enabled = true
+			end
 			for _, connection in connections do
 				connection:Disconnect()
 			end

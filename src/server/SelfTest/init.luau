@@ -169,19 +169,30 @@ local function sortedPlayers(): { Player }
 	return list
 end
 
--- Non-destructive tests first, in the order they are declared, then the destructive ones.
+-- Non-destructive tests first, in the order they are declared, then the destructive ones. Each destructive
+-- test kicks a player, so the ones that need the most players go first: four players are then enough for all
+-- four (S9-4f and S13-3 need two, S10-4e and S11-4f one), where the declared order needed five.
 local function queue(): { Fixture.Test }
 	local ordered: { Fixture.Test } = {}
-	for _, destructive in { false, true } do
-		for _, suite in SUITES do
-			for _, test in suite do
-				if (test.destructive == true) == destructive then
-					table.insert(ordered, test)
-				end
+	local kicking: { Fixture.Test } = {}
+	local declared: { [Fixture.Test]: number } = {}
+	for _, suite in SUITES do
+		for _, test in suite do
+			if test.destructive == true then
+				table.insert(kicking, test)
+				declared[test] = #kicking
+			else
+				table.insert(ordered, test)
 			end
 		end
 	end
-	return ordered
+	table.sort(kicking, function(a: Fixture.Test, b: Fixture.Test)
+		if a.players ~= b.players then
+			return a.players > b.players
+		end
+		return declared[a] < declared[b]
+	end)
+	return table.move(kicking, 1, #kicking, #ordered + 1, ordered)
 end
 
 -- The players a test uses and the rest. A destructive test uses the last ones, so the first stay for the next.

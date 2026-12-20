@@ -100,6 +100,22 @@ Rojo plugin Disconnect then Connect, then in the server command bar:
 effects, camera nudge, HUD) and the S15 feel list (Rush reach and feel, Roar knockback on a client-owned character, Fist cancel
 timing). The four destructive checks (S9-4f, S10-4e, S11-4f, S13-3) stay documented and unrun. Report what feels wrong.
 
+## First Studio run (developer-reported, 2026-12-20, head `a34a988`, 2 players)
+
+`249 passed, 1 failed, 4 skipped, 0 inconclusive (254 checks in 39 tests)`.
+
+- New checks that passed: S14-2 (Swing, Interrupted and Dash events, dash and block ready times), S15-6 (the Fist is refused
+  after a missed light attack and accepted after one that hit; the target ended at 79), S15-3 with the 8 to 11 window (8.2
+  studs, close to its lower edge).
+- Also measured: Roar knockback 5.5 of 6 studs; a block stops it; dashes 10.0 to 12.3 studs (mean 10.9).
+- Failed: S10-4d `dash_stops_at_fighter`. The dasher stopped (5.0 of 6.0 studs) and the other player moved 1.3 studs (limit 2),
+  but the closest instant was just under the 0.5-stud limit. That instant measured 0.4, 0.6, 0.6 and under 0.5 across four
+  runs with no dash change, so the check failed on measurement spread. The limit now applies where the dasher ends, as the
+  test plan words it, and the closest instant only has to stay short of the other player (Provisional; no dash code changed).
+- Skipped: the four destructive checks. They need `destructive = true` and, after a reorder of the harness, a 4-player
+  local server (5 before). Not run yet.
+- The G key does nothing because Inferno Awakening is not built (D-022). Not a defect.
+
 ## Morning decisions (only the genuine ones)
 
 1. **Merging.** The draft pull request carries knockback and the sprint together. It stays a draft and is not merged until

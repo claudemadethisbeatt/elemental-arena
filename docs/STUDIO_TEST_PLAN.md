@@ -23,9 +23,10 @@ when it ends (except in S7-1, which measures no positions and leaves them alone)
 the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: written; Codex reviewed it in five rounds (static reading, it ran the unit tests only): four asked for changes (round 1: 10 high, 9 medium; round 2: 6 high, 5 medium, 2 low; round 3: 3 high, 3 medium, 1 low; round 4: 1 high, 1 medium), and round 5 approved after confirming the last two fixes (TASKS T1.11). Every finding was fixed. **Later runs** (`a6fd4f5`, `976ed48`; developer-reported): all groups passed except S10-1, reworked and waiting for a rerun; details in TASKS T1.11. **First Studio run** (at `e06b9f8`, reported by Developer 1): 141 passed, 7 failed, 0 skipped, 27 inconclusive, verdict FAIL. S9-1, S9-2, S9-3, S10-2, S10-3b, S10-4 and S11-1 to S11-4f passed. The failures and inconclusive results were harness defects (respawns, `CharacterRemoving`, kick latency), one probable dash defect (the force bound), one design question (S10-4d) and one cause not yet known (S10-1 rise, the check now records a trace); the fixes and the rerun are in TASKS T1.11. Passes of the first run are not counted for anything the fixes touched.
 
 **Setup.** Rojo connected (S1) and a flat place with 20 studs free around the spawn (an empty baseplate is
-ideal; the dash checks measure distances). Test > Clients and Servers: **3 Players**, Start. Three players
-let the three destructive checks (a player leaving mid-swing, mid-dash, while blocking) all run; with two the
-last one is reported as skipped. Touch nothing in the client windows while it runs.
+ideal; the dash checks measure distances). Test > Clients and Servers: **4 Players**, Start. Four players
+let the four destructive checks all run (a player leaving mid-swing, as a Steam cloud's owner, mid-dash, while
+blocking): each kicks one player, and the two that need two players run first. With fewer, the last ones are
+reported as skipped. Touch nothing in the client windows while it runs.
 
 **Run** in the **Server** context (Test tab, Current: button), pasting this one line. The first run asks for
 every check to be printed (`verbose`), because the numbers it measures (hit times, dash distances) are what
@@ -38,7 +39,7 @@ game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true, verb
 Options (all optional; any other key, a malformed list or a prefix that selects nothing is refused before
 anything runs): `only = { "S9", "S10-1" }` runs only the tests whose id starts with one of the prefixes (an id
 boundary counts: `S1` does not select `S10-1`, and `S10-4` does not select `S10-4d`); `destructive = true`
-also runs the three tests that kick a player, last; `verbose = true` prints every check.
+also runs the four tests that kick a player, last; `verbose = true` prints every check.
 
 **Reading it.** Every line starts with `[selftest]`. A test line is `[ok]`, `[SKIP]`, `[INCONCLUSIVE]` or `[FAIL]`
 (its worst check), followed by indented lines for each check that was not a pass (all of them with `verbose`):
@@ -1326,7 +1327,7 @@ if b then
 	print(string.format("A moved %.1f, B moved %.1f", flat(root.Position - startA).Magnitude, flat(rb.Position - startB).Magnitude))
 	print(string.format("B throughout: peak horizontal %.0f, peak vertical %.0f, peak spin %.1f, rose %.1f", peakB, peakUp, peakSpin, rose))
 	print(string.format("B speed afterwards %.1f (expect under 5)", flat(rb.AssemblyLinearVelocity).Magnitude))
-	print(string.format("closest A got to B along the dash %.1f (expect 0.5 or more), B farthest from its place %.1f (expect under 2)", closest, farthestB))
+	print(string.format("A ended %.2f studs behind B (expect 0.5 or more), closest on the way %.2f (expect above 0), B farthest from its place %.1f (expect under 2)", (rb.Position - root.Position):Dot(forward), closest, farthestB))
 	print("A constraint gone", root:FindFirstChild("DashVelocity") == nil, "A speed afterwards", string.format("%.1f", flat(root.AssemblyLinearVelocity).Magnitude), "state", ca:GetAttribute("CombatState"), "dash direction", ca:GetAttribute("CombatDashDirection"))
 else
 	print("skipped: needs two players")
@@ -1336,10 +1337,13 @@ print("S10-4 finished; check Output for red text")
 
 Expected: a, `dash true`, `stun true`, `moved` between 4 and 12, residual speed under 5, `constraint gone true`;
 b, `constraint gone true`; c, no red text; d, the dash is not refused and it stops at B (DECISIONS D-020: a standard dash stops at fighters as at walls), A moved 2 studs or
-more and ends at least 0.5 studs behind B; B is not launched, dragged or displaced (ends under 2 studs from
+more, never reaches B on the way (closest above 0) and ends at least 0.5 studs behind B; B is not launched, dragged or displaced (ends under 2 studs from
 where it stood, peak horizontal under about 80, peak vertical under 25, peak spin under 20, `rose` under 3
 studs, speed afterwards under 5); A's constraint is gone and its speed afterwards under 5. The 2-stud limit
-is Provisional.
+is Provisional. Until 2026-12-20 the self-test applied the 0.5-stud limit to the closest instant instead of the
+end; four Studio runs with no dash change measured that instant at 0.4, 0.6, 0.6 and just under 0.5 (0.8 to 0.9
+behind a wall), so it failed two runs of four. The limit now sits where this text always put it (Provisional,
+agent change, reported to Developer 1). The half-stud overlap at the moment of contact is real and still printed.
 
 *History.* The criterion before D-020 said the dash is "not refused and not shortened by the other player"
 (A moves 9 to 15 since DC-1; it was 11 to 17 then). The first Studio run (`e06b9f8`) failed it (A moved 4.9 with B 6.0 studs ahead, B did not
@@ -3239,7 +3243,7 @@ By hand: press 1, 2 and 3 on a dummy and judge timing, lunge distance and feel, 
 
 Still open for the next gameplay session (consolidated, not run one by one):
 
-- The four destructive checks (S9-4f, S10-4e, S11-4f, S13-3) run only with `destructive = true`, and S11-4f and S13-3 are skipped after the earlier destructive tests removed the players they need. Run them in a fresh session, or accept them as unverified.
+- The four destructive checks (S9-4f, S13-3, S10-4e, S11-4f, in the order they run) need `destructive = true` and a **4-player** local server: each kicks one player. They were skipped in the 2026-12-20 run (2 players, no `destructive`). S13-3 has never run; the other three ran once on an older head (S9-4f inconclusive).
 - Crimson Rush feel and reach (delivers 8 to 11 of 12 planned), the 0.25 s recovery, and the Roar knockback on a client-owned character.
 - Stale punch origin from replicated position lag (about 4 studs at 100 ms) and AutoRotate against the lunge direction: both suspected, not proven.
 

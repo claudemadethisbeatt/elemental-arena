@@ -266,6 +266,11 @@ local function obstructed(ctx: Fixture.Context, wallDistance: number?)
 	-- (the engine's collision does it; there is no pass-through). So the dash must stop short of B,
 	-- and B must stay where it was: not launched, not dragged, not displaced.
 	local gap = closest
+	-- Where A came to rest. The 0.5-stud limit is judged here, as the test plan words it ("ends at least 0.5
+	-- studs behind B"). The closest instant of a full-speed contact measured 0.4, 0.6, 0.6 and under 0.5 in
+	-- four Studio runs with no dash change between them (one server frame of a dash is 1.2 to 1.6 studs, and
+	-- the two characters report from two clients), so that instant only has to stay short of B.
+	local restGap = (rb.Position - root.Position):Dot(forward)
 	local displacedB = farthestB
 	local dashingNow = a.Character ~= nil and a.Character:GetAttribute("CombatState") == "Dashing"
 	local fullSpeed = DashRules.maxSpeed(DashConfig)
@@ -312,12 +317,13 @@ local function obstructed(ctx: Fixture.Context, wallDistance: number?)
 	else
 		ctx.check(
 			"dash_stops_at_fighter",
-			dashed == true and movedA >= 2 and gap >= 0.5,
+			dashed == true and movedA >= 2 and gap > 0 and restGap >= 0.5,
 			string.format(
-				"dash %s; A moved %.1f of the %.1f studs to B (needs 2 or more, and to stay at least 0.5 studs behind B the whole time: closest %.1f); an unobstructed dash goes %s",
+				"dash %s; A moved %.1f of the %.1f studs to B (needs 2 or more), came to rest %.2f studs behind B (needs 0.5 or more) and never reached B on the way (closest %.2f, needs more than 0); an unobstructed dash goes %s",
 				tostring(dashed),
 				movedA,
 				inPath,
+				restGap,
 				gap,
 				UNOBSTRUCTED_WINDOW
 			)

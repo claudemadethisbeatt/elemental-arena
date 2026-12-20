@@ -171,7 +171,9 @@ end
 
 -- Non-destructive tests first, in the order they are declared, then the destructive ones. Each destructive
 -- test kicks a player, so the ones that need the most players go first: four players are then enough for all
--- four (S9-4f and S13-3 need two, S10-4e and S11-4f one), where the declared order needed five.
+-- four (S9-4f and S13-3 need two, S10-4e and S11-4f one), where the declared order needed five. Among equals
+-- the later declared goes first: S9-4f aims its swing by the measured kick latency, so another kick (S13-3)
+-- runs before it to measure that, and it is not left with the default.
 local function queue(): { Fixture.Test }
 	local ordered: { Fixture.Test } = {}
 	local kicking: { Fixture.Test } = {}
@@ -190,7 +192,7 @@ local function queue(): { Fixture.Test }
 		if a.players ~= b.players then
 			return a.players > b.players
 		end
-		return declared[a] < declared[b]
+		return declared[a] > declared[b]
 	end)
 	return table.move(kicking, 1, #kicking, #ordered + 1, ordered)
 end

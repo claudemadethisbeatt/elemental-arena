@@ -3243,7 +3243,7 @@ By hand: press 1, 2 and 3 on a dummy and judge timing, lunge distance and feel, 
 
 Still open for the next gameplay session (consolidated, not run one by one):
 
-- The four destructive checks (S9-4f, S13-3, S10-4e, S11-4f, in the order they run) need `destructive = true` and a **4-player** local server: each kicks one player. They were skipped in the 2026-12-20 run (2 players, no `destructive`). S13-3 has never run; the other three ran once on an older head (S9-4f inconclusive).
+- The four destructive checks (S13-3, S9-4f, S11-4f, S10-4e, in the order they run; S13-3 first so S9-4f aims by a measured kick latency) need `destructive = true` and a **4-player** local server: each kicks one player. First 4-player run (2026-12-20, head 43d6bb6): S13-3, S10-4e and S11-4f passed; S9-4f failed `hit_follows_removal_order` (Studio removed the player 0.067 s after the hit moment, 1.17 s after the kick against 1.03 s measured before) and was inconclusive on `leaves_before_hit`. Fixed as a Provisional test change: removal up to 0.10 s after the hit moment now counts as too close to call, the swing aims 0.05 s before the expected removal, and S13-3 runs first to measure the latency. Not re-run in Studio.
 - Crimson Rush feel and reach (delivers 8 to 11 of 12 planned), the 0.25 s recovery, and the Roar knockback on a client-owned character.
 - Stale punch origin from replicated position lag (about 4 studs at 100 ms) and AutoRotate against the lunge direction: both suspected, not proven.
 

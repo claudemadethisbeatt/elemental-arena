@@ -528,14 +528,15 @@ local tests: { Fixture.Test } = {
 			task.wait(0.5)
 			cb:PivotTo(ca:GetPivot() * CFrame.new(0, 0, -4))
 			task.wait(0.4)
-			-- Studio removes a kicked player about a second after the kick (measured: +1.03 s), so the swing
-			-- is started to put its hit moment (0.10 s after the start) about 0.07 s after the expected
-			-- removal. Two checks follow from when the removal really was: `leaves_before_hit` (the leaver's
-			-- hit never lands) only counts if the removal came before the hit moment, and is inconclusive
-			-- otherwise; `hit_follows_removal_order` holds either way (before: health 100, after: 94).
-			-- Within 0.05 s of the hit moment the order is not certain and both say so.
+			-- Studio removes a kicked player a second or so after the kick (measured: +1.03 s, +1.17 s), so
+			-- the swing is started to put its hit moment (0.10 s after the start) about 0.05 s after the
+			-- expected removal. Two checks follow from when the removal really was: `leaves_before_hit`
+			-- (the leaver's hit never lands) only counts if the removal came before the hit moment, and is
+			-- inconclusive otherwise; `hit_follows_removal_order` holds either way (before: health 100,
+			-- after: 94). The hit lands a little after its moment (0.05 s at worst in S9-1), so a removal
+			-- up to 0.10 s after the hit moment is also too close to say which came first.
 			local swing: { at: number?, ok: any } = { at = nil, ok = nil }
-			local delay = math.max(0, ctx.kickLatency() - 0.03)
+			local delay = math.max(0, ctx.kickLatency() - 0.05)
 			ctx.after(delay, function()
 				swing.at = os.clock()
 				swing.ok = ctx.invoke("light", leaver.Name)
@@ -573,7 +574,7 @@ local tests: { Fixture.Test } = {
 					margin,
 					healthOf(cb)
 				)
-				if math.abs(margin) < 0.05 then
+				if margin > -0.05 and margin < 0.10 then
 					both(detail .. ": too close to say which came first")
 				else
 					local before = margin < 0

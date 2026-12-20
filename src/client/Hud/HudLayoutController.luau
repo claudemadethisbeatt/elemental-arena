@@ -21,6 +21,7 @@
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
@@ -67,7 +68,6 @@ type WidgetRef = {
 
 local COLOR_BG = Color3.fromHex("#130E10")
 local COLOR_BG_ELEV = Color3.fromHex("#1F171A")
-local COLOR_PORTRAIT_BG = Color3.fromHex("#1C1315")
 local COLOR_EMBER = Color3.fromHex("#FF6A1A")
 local COLOR_GOLD = Color3.fromHex("#FFB627")
 local COLOR_CRIMSON = Color3.fromHex("#D7263D")
@@ -171,6 +171,10 @@ local profileXpFill: Frame? = nil
 local profileXpLabel: TextLabel? = nil
 local profileStatsLabel: TextLabel? = nil
 local profileSkillButtons: { [string]: TextButton } = {}
+local statusPillFrame: Frame? = nil
+local statusPillLabel: TextLabel? = nil
+local statusPillStroke: UIStroke? = nil
+local loggedMissingDummy = false
 
 local MELEE_COMBO_RESET_SECONDS = 0.95
 local AWAKENING_PREVIEW_DURATION = 15.0
@@ -999,158 +1003,126 @@ local function registerWidget(parent: Instance, id: HudLayoutModel.WidgetId): (F
 	return root, cg
 end
 
--- TF2-inspired high-contrast Character + Health cluster with live ViewportFrame portrait.
+-- Slim obsidian combined bar (exact mockup match: flame emblem + title + micro LV/CDR | HP + bar).
 local function buildHealthHeader(parent: Instance)
 	local _, cg = registerWidget(parent, "HealthHeader")
 
 	local card = Instance.new("Frame")
 	card.Size = UDim2.fromScale(1, 1)
-	card.BackgroundColor3 = Color3.fromHex("#FFFFFF")
-	card.BackgroundTransparency = 0.10
+	card.BackgroundColor3 = Color3.fromHex("#120E10")
+	card.BackgroundTransparency = 0.22
 	card.Parent = cg
-	addCorner(card, CORNER_CARD)
-	addGradient(card, Color3.fromHex("#1A1112"), Color3.fromHex("#100B0D"), 90)
-	makeStroke(card, COLOR_BORDER, 1.4, 0.30)
+	addCorner(card, UDim.new(0, 8))
+	makeStroke(card, COLOR_BORDER, 1, 0.72)
 
-	-- Ember accent notch along the left edge (original Elemental Arena framing)
-	local accentStrip = Instance.new("Frame")
-	accentStrip.Position = UDim2.fromOffset(0, 12)
-	accentStrip.Size = UDim2.fromOffset(4, 54)
-	accentStrip.BackgroundColor3 = Color3.fromHex("#FFFFFF")
-	accentStrip.BorderSizePixel = 0
-	accentStrip.Parent = card
-	addCorner(accentStrip, CORNER_PILL)
-	addGradient(accentStrip, COLOR_GOLD, COLOR_CRIMSON, 90)
+	-- Minimal flame emblem (left side)
+	local emblem = Instance.new("Frame")
+	emblem.Name = "FlameEmblem"
+	emblem.AnchorPoint = Vector2.new(0, 0.5)
+	emblem.Position = UDim2.new(0, 10, 0.5, 0)
+	emblem.Size = UDim2.fromOffset(26, 26)
+	emblem.BackgroundColor3 = Color3.fromHex("#281510")
+	emblem.BackgroundTransparency = 0.15
+	emblem.Parent = card
+	addCorner(emblem, CORNER_PILL)
+	makeStroke(emblem, COLOR_EMBER, 1, 0.45)
 
-	-- Live local-player ViewportFrame portrait badge with sharp ember rim glow
-	local portraitFrame = Instance.new("Frame")
-	portraitFrame.Name = "PortraitFrame"
-	portraitFrame.Position = UDim2.fromOffset(10, 6)
-	portraitFrame.Size = UDim2.fromOffset(66, 66)
-	portraitFrame.BackgroundColor3 = COLOR_PORTRAIT_BG
-	portraitFrame.ClipsDescendants = true
-	portraitFrame.Parent = card
-	addCorner(portraitFrame, CORNER_SLOT)
-	makeStroke(portraitFrame, COLOR_EMBER, 2.0, 0.08)
+	local emblemGlyph = Instance.new("TextLabel")
+	emblemGlyph.Size = UDim2.fromScale(1, 1)
+	emblemGlyph.BackgroundTransparency = 1
+	emblemGlyph.Font = FONT_NUM
+	emblemGlyph.TextSize = 11
+	emblemGlyph.TextColor3 = COLOR_GOLD
+	emblemGlyph.Text = "IB"
+	emblemGlyph.Parent = emblem
 
-	local vp = Instance.new("ViewportFrame")
-	vp.Name = "CharacterPortrait"
-	vp.Size = UDim2.fromScale(1, 1)
-	vp.BackgroundTransparency = 1
-	vp.Ambient = Color3.fromHex("#A5AEBC")
-	vp.LightColor = Color3.fromHex("#FFE4C4")
-	vp.LightDirection = Vector3.new(-0.8, -0.7, -1.0)
-	vp.Parent = portraitFrame
-
-	local world = Instance.new("WorldModel")
-	world.Name = "PortraitWorld"
-	world.Parent = vp
-	portraitWorld = world
-
-	local cam = Instance.new("Camera")
-	cam.Name = "PortraitCamera"
-	cam.FieldOfView = 38
-	cam.Parent = vp
-	vp.CurrentCamera = cam
-	portraitCamera = cam
-
-	local placeholder = Instance.new("TextLabel")
-	placeholder.Name = "PortraitFallback"
-	placeholder.Size = UDim2.fromScale(1, 1)
-	placeholder.BackgroundTransparency = 1
-	placeholder.Font = FONT_TITLE
-	placeholder.TextSize = 18
-	placeholder.TextColor3 = COLOR_MUTED
-	placeholder.Text = "--"
-	placeholder.Parent = portraitFrame
-	portraitPlaceholder = placeholder
-
-	-- CombatState pill badge (top-right inside header)
-	local statePill = Instance.new("Frame")
-	statePill.Position = UDim2.fromOffset(204, 8)
-	statePill.Size = UDim2.fromOffset(96, 18)
-	statePill.BackgroundColor3 = COLOR_BG_ELEV
-	statePill.Parent = card
-	addCorner(statePill, CORNER_PILL)
-	stateBadgeStroke = makeStroke(statePill, COLOR_BORDER, 1, 0.45)
-
-	local st = Instance.new("TextLabel")
-	st.Size = UDim2.fromScale(1, 1)
-	st.BackgroundTransparency = 1
-	st.Font = FONT_TITLE
-	st.TextSize = 9
-	st.TextColor3 = COLOR_MUTED
-	st.Text = "[?] --"
-	st.Parent = statePill
-	stateBadgeLabel = st
-
-	-- Style eyebrow label
+	-- Title + element subtext + micro LV/CDR
 	local styleTag = Instance.new("TextLabel")
-	styleTag.Position = UDim2.fromOffset(86, 9)
-	styleTag.Size = UDim2.fromOffset(116, 14)
+	styleTag.Position = UDim2.fromOffset(44, 7)
+	styleTag.Size = UDim2.fromOffset(132, 16)
 	styleTag.BackgroundTransparency = 1
 	styleTag.TextXAlignment = Enum.TextXAlignment.Left
 	styleTag.Font = FONT_TITLE
-	styleTag.TextSize = 9
-	styleTag.TextColor3 = COLOR_GOLD
-	styleTag.Text = "INFERNO BRAWLER"
+	styleTag.TextSize = 11
+	styleTag.TextColor3 = COLOR_TEXT
+	styleTag.Text = "Inferno Brawler"
 	styleTag.Parent = card
 
-	-- Chunky TF2-inspired numeric HP readout
+	local elementTag = Instance.new("TextLabel")
+	elementTag.Position = UDim2.fromOffset(44, 24)
+	elementTag.Size = UDim2.fromOffset(82, 12)
+	elementTag.BackgroundTransparency = 1
+	elementTag.TextXAlignment = Enum.TextXAlignment.Left
+	elementTag.Font = FONT_BODY
+	elementTag.TextSize = 9
+	elementTag.TextColor3 = COLOR_MUTED
+	elementTag.Text = "Fire • Elemental"
+	elementTag.Parent = card
+
+	local progLbl = Instance.new("TextLabel")
+	progLbl.Name = "ProgressionBadge"
+	progLbl.Position = UDim2.fromOffset(124, 24)
+	progLbl.Size = UDim2.fromOffset(64, 12)
+	progLbl.BackgroundTransparency = 1
+	progLbl.TextXAlignment = Enum.TextXAlignment.Left
+	progLbl.Font = FONT_MONO
+	progLbl.TextSize = 8
+	progLbl.TextColor3 = COLOR_GOLD
+	progLbl.TextTransparency = 0.25
+	progLbl.Text = ProgressionModel.formatHudBadge(getCurrentProgression())
+	progLbl.Parent = card
+	progressionLabel = progLbl
+
+	-- Subtle vertical divider
+	local divider = Instance.new("Frame")
+	divider.AnchorPoint = Vector2.new(0, 0.5)
+	divider.Position = UDim2.new(0, 194, 0.5, 0)
+	divider.Size = UDim2.fromOffset(1, 26)
+	divider.BackgroundColor3 = COLOR_BORDER
+	divider.BackgroundTransparency = 0.72
+	divider.BorderSizePixel = 0
+	divider.Parent = card
+
+	-- Right half: HP glyph + crisp 100 / 100 + slim track with ghost drain trail
 	local hpBig = Instance.new("TextLabel")
 	hpBig.Name = "HpNumeric"
-	hpBig.Position = UDim2.fromOffset(86, 22)
-	hpBig.Size = UDim2.fromOffset(82, 28)
+	hpBig.Position = UDim2.fromOffset(204, 8)
+	hpBig.Size = UDim2.fromOffset(56, 15)
 	hpBig.BackgroundTransparency = 1
 	hpBig.TextXAlignment = Enum.TextXAlignment.Left
-	hpBig.Font = FONT_NUM
-	hpBig.TextSize = 26
+	hpBig.Font = FONT_TITLE
+	hpBig.TextSize = 11
 	hpBig.TextColor3 = COLOR_TEXT
-	hpBig.Text = "--"
+	hpBig.Text = "HP --"
 	hpBig.Parent = card
 	hpBigLabel = hpBig
 
 	local hpMax = Instance.new("TextLabel")
 	hpMax.Name = "HpMax"
-	hpMax.Position = UDim2.fromOffset(152, 31)
-	hpMax.Size = UDim2.fromOffset(80, 16)
+	hpMax.Position = UDim2.fromOffset(258, 9)
+	hpMax.Size = UDim2.fromOffset(98, 13)
 	hpMax.BackgroundTransparency = 1
-	hpMax.TextXAlignment = Enum.TextXAlignment.Left
+	hpMax.TextXAlignment = Enum.TextXAlignment.Right
 	hpMax.Font = FONT_MONO
-	hpMax.TextSize = 12
+	hpMax.TextSize = 10
 	hpMax.TextColor3 = COLOR_MUTED
 	hpMax.Text = "/ --"
 	hpMax.Parent = card
 	hpMaxLabel = hpMax
 
-	-- Compact Level / CDR readout (Desktop & Mobile safe, zero overlap)
-	local progLbl = Instance.new("TextLabel")
-	progLbl.Name = "ProgressionBadge"
-	progLbl.Position = UDim2.fromOffset(204, 32)
-	progLbl.Size = UDim2.fromOffset(96, 15)
-	progLbl.BackgroundTransparency = 1
-	progLbl.TextXAlignment = Enum.TextXAlignment.Right
-	progLbl.Font = FONT_MONO
-	progLbl.TextSize = 9
-	progLbl.TextColor3 = COLOR_GOLD
-	progLbl.Text = ProgressionModel.formatHudBadge(getCurrentProgression())
-	progLbl.Parent = card
-	progressionLabel = progLbl
-
-	-- Weighted pill health track + trailing damage-drain bar + quarter ticks
 	local track = Instance.new("Frame")
-	track.Position = UDim2.fromOffset(86, 55)
-	track.Size = UDim2.fromOffset(214, 13)
+	track.Position = UDim2.fromOffset(204, 28)
+	track.Size = UDim2.fromOffset(152, 7)
 	track.BackgroundColor3 = COLOR_TRACK
+	track.BackgroundTransparency = 0.15
 	track.ClipsDescendants = true
 	track.Parent = card
 	addCorner(track, CORNER_PILL)
-	makeStroke(track, COLOR_BORDER, 1, 0.45)
 
 	local drain = Instance.new("Frame")
 	drain.Size = UDim2.fromScale(0, 1)
 	drain.BackgroundColor3 = COLOR_GOLD
-	drain.BackgroundTransparency = 0.22
+	drain.BackgroundTransparency = 0.30
 	drain.BorderSizePixel = 0
 	drain.ZIndex = 1
 	drain.Parent = track
@@ -1167,42 +1139,38 @@ local function buildHealthHeader(parent: Instance)
 	addGradient(fill, Color3.fromHex("#FFFFFF"), Color3.fromHex("#E0B8B0"), 0)
 	hpFill = fill
 
-	for _, pct in { 0.25, 0.50, 0.75 } do
-		local tick = Instance.new("Frame")
-		tick.Position = UDim2.new(pct, -1, 0, 0)
-		tick.Size = UDim2.new(0, 2, 1, 0)
-		tick.BackgroundColor3 = COLOR_BG
-		tick.BackgroundTransparency = 0.4
-		tick.BorderSizePixel = 0
-		tick.ZIndex = 3
-		tick.Parent = track
-	end
+	-- Keep portrait/state refs cleared cleanly (removed from mockup layout)
+	portraitWorld = nil
+	portraitCamera = nil
+	portraitPlaceholder = nil
+	stateBadgeLabel = nil
+	stateBadgeStroke = nil
 end
 
--- Vertical ability stack with bold TF2-style keycaps and crisp right-aligned timers.
+-- Sleek dark horizontal ability strips (Desktop) with crisp left keybind square & minimal timer ring.
 local function buildAbilityStack(parent: Instance)
 	local _, cg = registerWidget(parent, "AbilityStack")
 	local list = Instance.new("UIListLayout")
 	list.FillDirection = Enum.FillDirection.Vertical
-	list.Padding = UDim.new(0, 6)
+	list.Padding = UDim.new(0, 5)
 	list.Parent = cg
 
 	for _, def in ABILITY_DEFS do
 		local isUlt = def.key == "G"
 		local slot = Instance.new("Frame")
 		slot.Name = "Slot_" .. def.key
-		slot.Size = UDim2.fromOffset(166, 42)
-		slot.BackgroundColor3 = COLOR_BG
-		slot.BackgroundTransparency = 0.12
+		slot.Size = UDim2.fromOffset(186, 34)
+		slot.BackgroundColor3 = Color3.fromHex("#120E10")
+		slot.BackgroundTransparency = 0.28
 		slot.ClipsDescendants = true
 		slot.Parent = cg
-		addCorner(slot, CORNER_SLOT)
+		addCorner(slot, UDim.new(0, 6))
 
 		local stroke = makeStroke(
 			slot,
 			if isUlt then COLOR_GOLD else COLOR_BORDER,
-			if isUlt then 1.5 else 1.1,
-			if isUlt then 0.30 else 0.45
+			1,
+			if isUlt then 0.62 else 0.76
 		)
 
 		local wipe = Instance.new("Frame")
@@ -1210,7 +1178,7 @@ local function buildAbilityStack(parent: Instance)
 		wipe.Position = UDim2.fromScale(0, 1)
 		wipe.Size = UDim2.fromScale(1, 0)
 		wipe.BackgroundColor3 = COLOR_WIPE
-		wipe.BackgroundTransparency = 0.14
+		wipe.BackgroundTransparency = 0.22
 		wipe.BorderSizePixel = 0
 		wipe.ZIndex = 1
 		wipe.Parent = slot
@@ -1219,34 +1187,34 @@ local function buildAbilityStack(parent: Instance)
 		wipeEdge.Name = "WipeEdge"
 		wipeEdge.AnchorPoint = Vector2.new(0, 0)
 		wipeEdge.Position = UDim2.fromScale(0, 0)
-		wipeEdge.Size = UDim2.new(1, 0, 0, 2)
+		wipeEdge.Size = UDim2.new(1, 0, 0, 1)
 		wipeEdge.BackgroundColor3 = if isUlt then COLOR_GOLD else COLOR_EMBER
-		wipeEdge.BackgroundTransparency = 0.05
+		wipeEdge.BackgroundTransparency = 0.20
 		wipeEdge.BorderSizePixel = 0
 		wipeEdge.Visible = false
 		wipeEdge.ZIndex = 2
 		wipeEdge.Parent = wipe
 
 		local keyPlate = Instance.new("TextLabel")
-		keyPlate.Position = UDim2.fromOffset(7, 7)
-		keyPlate.Size = UDim2.fromOffset(28, 28)
+		keyPlate.AnchorPoint = Vector2.new(0, 0.5)
+		keyPlate.Position = UDim2.new(0, 6, 0.5, 0)
+		keyPlate.Size = UDim2.fromOffset(22, 22)
 		keyPlate.BackgroundColor3 = if isUlt then COLOR_CRIMSON else COLOR_EMBER
 		keyPlate.TextColor3 = if isUlt then COLOR_TEXT else COLOR_INK
 		keyPlate.Font = FONT_NUM
-		keyPlate.TextSize = 12
+		keyPlate.TextSize = 10
 		keyPlate.Text = layoutState.keybinds[def.action] or def.key
 		keyPlate.ZIndex = 2
 		keyPlate.Parent = slot
-		addCorner(keyPlate, CORNER_BADGE)
-		if isUlt then
-			addGradient(keyPlate, Color3.fromHex("#FFFFFF"), Color3.fromHex("#D8B8B8"), 90)
-		end
+		addCorner(keyPlate, UDim.new(0, 5))
 
 		local nameLbl = Instance.new("TextLabel")
-		nameLbl.Position = UDim2.fromOffset(42, 6)
-		nameLbl.Size = UDim2.fromOffset(116, 15)
+		nameLbl.AnchorPoint = Vector2.new(0, 0.5)
+		nameLbl.Position = UDim2.new(0, 35, 0.5, 0)
+		nameLbl.Size = UDim2.fromOffset(116, 16)
 		nameLbl.BackgroundTransparency = 1
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+		nameLbl.TextWrapped = false
 		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 		nameLbl.TextColor3 = COLOR_TEXT
 		nameLbl.Font = FONT_TITLE
@@ -1255,17 +1223,29 @@ local function buildAbilityStack(parent: Instance)
 		nameLbl.ZIndex = 2
 		nameLbl.Parent = slot
 
+		-- Minimal right-side ring/timer
+		local cdRing = Instance.new("Frame")
+		cdRing.Name = "CdRing"
+		cdRing.AnchorPoint = Vector2.new(1, 0.5)
+		cdRing.Position = UDim2.new(1, -6, 0.5, 0)
+		cdRing.Size = UDim2.fromOffset(22, 22)
+		cdRing.BackgroundColor3 = COLOR_TRACK
+		cdRing.BackgroundTransparency = 0.45
+		cdRing.ZIndex = 2
+		cdRing.Parent = slot
+		addCorner(cdRing, CORNER_PILL)
+		makeStroke(cdRing, if isUlt then COLOR_GOLD else COLOR_BORDER, 1, 0.65)
+
 		local timerLbl = Instance.new("TextLabel")
-		timerLbl.Position = UDim2.fromOffset(42, 21)
-		timerLbl.Size = UDim2.fromOffset(116, 16)
+		timerLbl.Size = UDim2.fromScale(1, 1)
 		timerLbl.BackgroundTransparency = 1
-		timerLbl.TextXAlignment = Enum.TextXAlignment.Left
+		timerLbl.TextXAlignment = Enum.TextXAlignment.Center
 		timerLbl.TextColor3 = COLOR_MUTED
 		timerLbl.Font = FONT_MONO
-		timerLbl.TextSize = 10
-		timerLbl.Text = if isUlt then "LOCKED" else "--"
-		timerLbl.ZIndex = 2
-		timerLbl.Parent = slot
+		timerLbl.TextSize = 8
+		timerLbl.Text = if isUlt then "LCK" else ""
+		timerLbl.ZIndex = 3
+		timerLbl.Parent = cdRing
 
 		local tapBtn = Instance.new("TextButton")
 		tapBtn.Name = "TapButton"
@@ -1328,59 +1308,77 @@ local function buildAbilityStack(parent: Instance)
 	end
 end
 
--- Prominent Awakening bar with chunky readout, LOCKED state, and crisp 75% threshold gate tick.
+-- Thin, wide centered bottom Awakening gauge with left flame emblem.
 local function buildAwakeningMeter(parent: Instance)
 	local _, cg = registerWidget(parent, "AwakeningMeter")
 	local card = Instance.new("Frame")
 	card.Size = UDim2.fromScale(1, 1)
-	card.BackgroundColor3 = COLOR_BG
-	card.BackgroundTransparency = 0.12
+	card.BackgroundColor3 = Color3.fromHex("#120E10")
+	card.BackgroundTransparency = 0.24
 	card.Parent = cg
-	addCorner(card, CORNER_CARD)
-	makeStroke(card, COLOR_BORDER, 1.3, 0.35)
+	addCorner(card, UDim.new(0, 8))
+	makeStroke(card, COLOR_BORDER, 1, 0.72)
+
+	local emblem = Instance.new("Frame")
+	emblem.AnchorPoint = Vector2.new(0, 0.5)
+	emblem.Position = UDim2.new(0, 8, 0.5, 0)
+	emblem.Size = UDim2.fromOffset(18, 18)
+	emblem.BackgroundColor3 = Color3.fromHex("#281510")
+	emblem.Parent = card
+	addCorner(emblem, CORNER_PILL)
+	makeStroke(emblem, COLOR_EMBER, 1, 0.45)
+
+	local emblemGlyph = Instance.new("TextLabel")
+	emblemGlyph.Size = UDim2.fromScale(1, 1)
+	emblemGlyph.BackgroundTransparency = 1
+	emblemGlyph.Font = FONT_NUM
+	emblemGlyph.TextSize = 9
+	emblemGlyph.TextColor3 = COLOR_GOLD
+	emblemGlyph.Text = "A"
+	emblemGlyph.Parent = emblem
 
 	local title = Instance.new("TextLabel")
-	title.Position = UDim2.fromOffset(12, 5)
-	title.Size = UDim2.fromOffset(100, 14)
+	title.Position = UDim2.fromOffset(32, 3)
+	title.Size = UDim2.fromOffset(82, 12)
 	title.BackgroundTransparency = 1
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.Font = FONT_TITLE
-	title.TextSize = 10
+	title.TextSize = 9
 	title.TextColor3 = COLOR_GOLD
-	title.Text = "AWAKENING"
+	title.Text = "Awakening"
 	title.Parent = card
 
 	local valLbl = Instance.new("TextLabel")
-	valLbl.Position = UDim2.fromOffset(120, 4)
-	valLbl.Size = UDim2.fromOffset(96, 15)
+	valLbl.Position = UDim2.fromOffset(118, 3)
+	valLbl.Size = UDim2.fromOffset(96, 12)
 	valLbl.BackgroundTransparency = 1
 	valLbl.TextXAlignment = Enum.TextXAlignment.Center
-	valLbl.Font = FONT_NUM
-	valLbl.TextSize = 12
+	valLbl.Font = FONT_MONO
+	valLbl.TextSize = 9
 	valLbl.TextColor3 = COLOR_TEXT
 	valLbl.Text = "-- / 100"
 	valLbl.Parent = card
 	awakeningValueLabel = valLbl
 
 	local stLbl = Instance.new("TextLabel")
-	stLbl.Position = UDim2.fromOffset(230, 5)
-	stLbl.Size = UDim2.fromOffset(86, 14)
+	stLbl.Position = UDim2.fromOffset(252, 3)
+	stLbl.Size = UDim2.fromOffset(98, 12)
 	stLbl.BackgroundTransparency = 1
 	stLbl.TextXAlignment = Enum.TextXAlignment.Right
 	stLbl.Font = FONT_MONO
-	stLbl.TextSize = 10
+	stLbl.TextSize = 9
 	stLbl.TextColor3 = COLOR_MUTED
 	stLbl.Text = "LOCKED"
 	stLbl.Parent = card
 	awakeningStatusLabel = stLbl
 
 	local track = Instance.new("Frame")
-	track.Position = UDim2.fromOffset(12, 22)
-	track.Size = UDim2.fromOffset(304, 11)
+	track.Position = UDim2.fromOffset(32, 18)
+	track.Size = UDim2.fromOffset(318, 6)
 	track.BackgroundColor3 = COLOR_TRACK
+	track.BackgroundTransparency = 0.15
 	track.Parent = card
 	addCorner(track, CORNER_PILL)
-	makeStroke(track, COLOR_BORDER, 1, 0.45)
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(0, 1)
@@ -1395,8 +1393,8 @@ local function buildAwakeningMeter(parent: Instance)
 	-- Crisp 75% threshold gate marker
 	local tick = Instance.new("Frame")
 	tick.Name = "ThresholdTick"
-	tick.Position = UDim2.new(0.75, -1.5, -0.32, 0)
-	tick.Size = UDim2.new(0, 3, 1.64, 0)
+	tick.Position = UDim2.new(0.75, -1, -0.35, 0)
+	tick.Size = UDim2.new(0, 2, 1.7, 0)
 	tick.BackgroundColor3 = COLOR_GOLD
 	tick.BorderSizePixel = 0
 	tick.ZIndex = 3
@@ -1482,50 +1480,51 @@ local function buildActionButton(parent: Instance, id: HudLayoutModel.WidgetId, 
 end
 
 local function buildEditorUI(parent: ScreenGui)
+	-- Ultra-compact translucent top-left utility strip (whisper-quiet over scene)
 	local toggle = Instance.new("TextButton")
 	toggle.Name = "LayoutEditorToggle"
-	toggle.Position = UDim2.fromOffset(12, 12)
-	toggle.Size = UDim2.fromOffset(66, 28)
-	toggle.BackgroundColor3 = COLOR_BG
-	toggle.BackgroundTransparency = 0.10
+	toggle.Position = UDim2.fromOffset(10, 10)
+	toggle.Size = UDim2.fromOffset(52, 20)
+	toggle.BackgroundColor3 = Color3.fromHex("#120E10")
+	toggle.BackgroundTransparency = 0.52
 	toggle.TextColor3 = COLOR_GOLD
-	toggle.Font = FONT_TITLE
-	toggle.TextSize = 10
+	toggle.Font = FONT_BODY
+	toggle.TextSize = 8
 	toggle.Text = "LAYOUT"
 	toggle.ZIndex = 30
 	toggle.Parent = parent
-	addCorner(toggle, CORNER_CONTROL)
-	makeStroke(toggle, COLOR_GOLD, 1.2, 0.35)
+	addCorner(toggle, UDim.new(0, 5))
+	makeStroke(toggle, COLOR_BORDER, 1, 0.78)
 
 	local profileToggle = Instance.new("TextButton")
 	profileToggle.Name = "ProfileMenuToggle"
-	profileToggle.Position = UDim2.fromOffset(84, 12)
-	profileToggle.Size = UDim2.fromOffset(66, 28)
-	profileToggle.BackgroundColor3 = COLOR_BG
-	profileToggle.BackgroundTransparency = 0.10
+	profileToggle.Position = UDim2.fromOffset(66, 10)
+	profileToggle.Size = UDim2.fromOffset(52, 20)
+	profileToggle.BackgroundColor3 = Color3.fromHex("#120E10")
+	profileToggle.BackgroundTransparency = 0.52
 	profileToggle.TextColor3 = COLOR_TEXT
-	profileToggle.Font = FONT_TITLE
-	profileToggle.TextSize = 10
+	profileToggle.Font = FONT_BODY
+	profileToggle.TextSize = 8
 	profileToggle.Text = "PROFILE"
 	profileToggle.ZIndex = 30
 	profileToggle.Parent = parent
-	addCorner(profileToggle, CORNER_CONTROL)
-	makeStroke(profileToggle, COLOR_BORDER, 1.2, 0.35)
+	addCorner(profileToggle, UDim.new(0, 5))
+	makeStroke(profileToggle, COLOR_BORDER, 1, 0.78)
 
 	local tagsBtn = Instance.new("TextButton")
 	tagsBtn.Name = "TagsToggle"
-	tagsBtn.Position = UDim2.fromOffset(156, 12)
-	tagsBtn.Size = UDim2.fromOffset(74, 28)
-	tagsBtn.BackgroundColor3 = COLOR_BG
-	tagsBtn.BackgroundTransparency = 0.10
+	tagsBtn.Position = UDim2.fromOffset(122, 10)
+	tagsBtn.Size = UDim2.fromOffset(58, 20)
+	tagsBtn.BackgroundColor3 = Color3.fromHex("#120E10")
+	tagsBtn.BackgroundTransparency = 0.52
 	tagsBtn.TextColor3 = COLOR_TEXT
-	tagsBtn.Font = FONT_TITLE
-	tagsBtn.TextSize = 9
+	tagsBtn.Font = FONT_BODY
+	tagsBtn.TextSize = 8
 	tagsBtn.Text = "TAGS: ON"
 	tagsBtn.ZIndex = 30
 	tagsBtn.Parent = parent
-	addCorner(tagsBtn, CORNER_CONTROL)
-	makeStroke(tagsBtn, COLOR_BORDER, 1.2, 0.35)
+	addCorner(tagsBtn, UDim.new(0, 5))
+	makeStroke(tagsBtn, COLOR_BORDER, 1, 0.78)
 
 	tagsBtn.MouseButton1Click:Connect(function()
 		SfxController.play("UiToggle")
@@ -1534,6 +1533,88 @@ local function buildEditorUI(parent: ScreenGui)
 		tagsBtn.Text = if hideNow then "TAGS: OFF" else "TAGS: ON"
 		tagsBtn.TextColor3 = if hideNow then COLOR_MUTED else COLOR_TEXT
 	end)
+
+	-- Compact DUMMY button wired to Yosuel's remote if present (safe no-op fallback otherwise)
+	local dummyBtn = Instance.new("TextButton")
+	dummyBtn.Name = "DummySpawnButton"
+	dummyBtn.Position = UDim2.fromOffset(184, 10)
+	dummyBtn.Size = UDim2.fromOffset(50, 20)
+	dummyBtn.BackgroundColor3 = Color3.fromHex("#120E10")
+	dummyBtn.BackgroundTransparency = 0.52
+	dummyBtn.TextColor3 = COLOR_TEXT
+	dummyBtn.Font = FONT_BODY
+	dummyBtn.TextSize = 8
+	dummyBtn.Text = "DUMMY"
+	dummyBtn.ZIndex = 30
+	dummyBtn.Parent = parent
+	addCorner(dummyBtn, UDim.new(0, 5))
+	makeStroke(dummyBtn, COLOR_BORDER, 1, 0.78)
+
+	dummyBtn.MouseButton1Click:Connect(function()
+		SfxController.play("UiClick")
+		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+		local candidate: Instance? = (remotes and remotes:FindFirstChild("SpawnDummy"))
+			or (remotes and remotes:FindFirstChild("DummySpawn"))
+			or (remotes and remotes:FindFirstChild("RequestDummy"))
+			or ReplicatedStorage:FindFirstChild("SpawnDummy")
+		if candidate and candidate:IsA("RemoteEvent") then
+			pcall(function()
+				candidate:FireServer()
+			end)
+			dummyBtn.Text = "SPAWNED"
+		elseif candidate and candidate:IsA("RemoteFunction") then
+			pcall(function()
+				candidate:InvokeServer()
+			end)
+			dummyBtn.Text = "SPAWNED"
+		else
+			if not loggedMissingDummy then
+				loggedMissingDummy = true
+				warn("[HUD] Dummy spawner remote not found in this place; safe no-op.")
+			end
+			dummyBtn.Text = "NO SRV"
+		end
+		task.delay(1.1, function()
+			if dummyBtn.Parent then
+				dummyBtn.Text = "DUMMY"
+			end
+		end)
+	end)
+
+	-- Bottom-right slim dark Status capsule with thin bottom progress bar (hidden when inactive)
+	local statusPill = Instance.new("Frame")
+	statusPill.Name = "StatusEffectPill"
+	statusPill.AnchorPoint = Vector2.new(1, 1)
+	statusPill.Position = UDim2.new(1, -18, 1, -18)
+	statusPill.Size = UDim2.fromOffset(122, 26)
+	statusPill.BackgroundColor3 = Color3.fromHex("#120E10")
+	statusPill.BackgroundTransparency = 0.22
+	statusPill.ClipsDescendants = true
+	statusPill.Visible = false
+	statusPill.ZIndex = 20
+	statusPill.Parent = parent
+	addCorner(statusPill, UDim.new(0, 7))
+	statusPillStroke = makeStroke(statusPill, COLOR_BORDER, 1, 0.70)
+	statusPillFrame = statusPill
+
+	local spLbl = Instance.new("TextLabel")
+	spLbl.Size = UDim2.new(1, 0, 1, -3)
+	spLbl.BackgroundTransparency = 1
+	spLbl.Font = FONT_TITLE
+	spLbl.TextSize = 9
+	spLbl.TextColor3 = COLOR_GOLD
+	spLbl.Text = "Burning  0.0s"
+	spLbl.Parent = statusPill
+	statusPillLabel = spLbl
+
+	local spTrack = Instance.new("Frame")
+	spTrack.Name = "StatusProgressBar"
+	spTrack.AnchorPoint = Vector2.new(0, 1)
+	spTrack.Position = UDim2.fromScale(0, 1)
+	spTrack.Size = UDim2.new(1, 0, 0, 2)
+	spTrack.BackgroundColor3 = COLOR_EMBER
+	spTrack.BorderSizePixel = 0
+	spTrack.Parent = statusPill
 
 	-- Profile / Stats & Evolved Skills Drawer
 	local pDrawer = Instance.new("Frame")
@@ -2018,6 +2099,40 @@ local function updateFrame(dt: number)
 		end
 	end
 
+	-- Bottom-right Status Effect pill (Burning / active status readout; hidden when inactive)
+	if statusPillFrame and statusPillLabel then
+		local burnRem = char and char:GetAttribute("BurningRemaining")
+		local burnEnds = char and char:GetAttribute("BurnEndsAt")
+		local statusName = char and char:GetAttribute("StatusEffect")
+		local statusEnds = char and char:GetAttribute("StatusEndsAt")
+		local shownText: string? = nil
+		if type(burnRem) == "number" and burnRem > 0 then
+			shownText = string.format("BURNING  %.1fs", burnRem)
+		elseif type(burnEnds) == "number" and burnEnds > now then
+			shownText = string.format("BURNING  %.1fs", burnEnds - now)
+		elseif type(statusName) == "string" and statusName ~= "" then
+			if type(statusEnds) == "number" and statusEnds > now then
+				shownText = string.format("%s  %.1fs", string.upper(statusName), statusEnds - now)
+			else
+				shownText = string.upper(statusName)
+			end
+		end
+		statusPillFrame.Visible = shownText ~= nil
+		if shownText ~= nil then
+			statusPillLabel.Text = shownText
+		end
+		if statusPillStroke then
+			statusPillStroke.Color = COLOR_EMBER
+		end
+		-- Lift above touch action buttons when mobile controls are shown
+		local showTouch = if touchControlsOverride ~= nil
+			then touchControlsOverride
+			else UserInputService.TouchEnabled
+		statusPillFrame.Position = if showTouch
+			then UDim2.new(1, -18, 1, -162)
+			else UDim2.new(1, -18, 1, -18)
+	end
+
 	-- Awakening bar: smooth lerp between authoritative updates (incl. 10-step updates) + organic charge
 	local effectiveMeter, hasServerMeter = getEffectiveAwakeningMeter(char)
 	local hasMeter = hasServerMeter or localAwakeningMeter > 0
@@ -2479,6 +2594,9 @@ function HudLayoutController.stop()
 	profileXpLabel = nil
 	profileStatsLabel = nil
 	table.clear(profileSkillButtons)
+	statusPillFrame = nil
+	statusPillLabel = nil
+	statusPillStroke = nil
 	awakeningFill = nil
 	awakeningValueLabel = nil
 	awakeningStatusLabel = nil

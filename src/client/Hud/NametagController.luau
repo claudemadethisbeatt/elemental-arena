@@ -16,6 +16,7 @@ local NametagController = {}
 local started = false
 local allHidden = false
 local tagsByPlayer: { [Player]: BillboardGui } = {}
+local dummyTags: { [Model]: BillboardGui } = {}
 local playerConns: { [Player]: { RBXScriptConnection } } = {}
 local globalConns: { RBXScriptConnection } = {}
 
@@ -219,10 +220,59 @@ local function bindPlayer(player: Player)
 	end
 end
 
+local function tryAttachDummyTag(inst: Instance)
+	if not inst:IsA("Model") or inst:GetAttribute("IsDummy") ~= true then
+		return
+	end
+	if dummyTags[inst] then
+		return
+	end
+	local head = inst:FindFirstChild("Head")
+	local root = inst:FindFirstChild("HumanoidRootPart")
+	local adornee: Instance? = if head and head:IsA("BasePart")
+		then head
+		elseif root and root:IsA("BasePart") then root
+		else nil
+	if not adornee then
+		return
+	end
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "ElementalDummyNametag"
+	gui.Adornee = adornee
+	gui.Size = UDim2.fromOffset(128, 28)
+	gui.StudsOffset = Vector3.new(0, 2.5, 0)
+	gui.MaxDistance = 100
+	gui.AlwaysOnTop = false
+	gui.ResetOnSpawn = false
+	gui.Enabled = not allHidden
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundColor3 = Color3.fromHex("#1A1112")
+	lbl.BackgroundTransparency = 0.2
+	lbl.TextColor3 = Color3.fromHex("#FFB627")
+	lbl.Font = Enum.Font.GothamBold
+	lbl.TextSize = 11
+	lbl.Text = inst.Name
+	lbl.Parent = gui
+
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 6)
+	c.Parent = lbl
+
+	gui.Parent = adornee
+	dummyTags[inst] = gui
+end
+
 function NametagController.setAllHidden(hidden: boolean)
 	allHidden = hidden
 	for player, gui in tagsByPlayer do
 		gui.Enabled = (player ~= Players.LocalPlayer) and not allHidden
+	end
+	for model, gui in dummyTags do
+		if model.Parent then
+			gui.Enabled = not allHidden
+		end
 	end
 end
 
@@ -239,6 +289,27 @@ function NametagController.start()
 	for _, player in Players:GetPlayers() do
 		bindPlayer(player)
 	end
+	for _, desc in workspace:GetChildren() do
+		tryAttachDummyTag(desc)
+	end
+	table.insert(
+		globalConns,
+		workspace.ChildAdded:Connect(function(child)
+			tryAttachDummyTag(child)
+		end)
+	)
+	table.insert(
+		globalConns,
+		workspace.ChildRemoved:Connect(function(child)
+			if child:IsA("Model") then
+				local existing = dummyTags[child]
+				if existing then
+					existing:Destroy()
+					dummyTags[child] = nil
+				end
+			end
+		end)
+	)
 	table.insert(
 		globalConns,
 		Players.PlayerAdded:Connect(function(player)
@@ -268,6 +339,10 @@ function NametagController.stop()
 	end
 	for player in tagsByPlayer do
 		destroyTag(player)
+	end
+	for model, gui in dummyTags do
+		gui:Destroy()
+		dummyTags[model] = nil
 	end
 end
 

@@ -4,24 +4,36 @@
 	Pure module: no Roblox APIs, safe to require under Lune.
 
 	Supports:
-	- 7 presets: Standard, ThreeFingerClaw, FourFingerClaw, Tablet, LeftHanded, Minimalist, Custom.
+	- 8 presets: Desktop, Standard, ThreeFingerClaw, FourFingerClaw, Tablet, LeftHanded, Minimalist, Custom.
 	- Per-widget anchor, normalized viewport position (0..1), base size (1080p reference px),
-	  UIScale, opacity, and essential flag.
+	  UIScale, opacity, visibility (non-essential widgets can be hidden/restored), and essential flag.
 	- Safe screen-boundary clamping so essential controls never leave the visible viewport.
-	- Reset single widget to preset & Reset All.
+	- 1-to-1 customizable keybind labels for legitimate existing actions (zero macros/auto-combos).
+	- Reset single widget to preset, Reset All, and Reset Keybinds.
 	- Validated round-trip serialization ready for Phase 03 saved layouts (DataStore / client prefs).
 
 	Strictly presentation-only: zero auto-combos, zero macros, zero gameplay authority.
 ]]
 
 export type PresetName =
-	"Standard"
+	"Desktop"
+	| "Standard"
 	| "ThreeFingerClaw"
 	| "FourFingerClaw"
 	| "Tablet"
 	| "LeftHanded"
 	| "Minimalist"
 	| "Custom"
+
+export type KeybindAction =
+	"LightAttack"
+	| "Block"
+	| "Dash"
+	| "Jump"
+	| "Ability1"
+	| "Ability2"
+	| "Ability3"
+	| "Awakening"
 
 export type WidgetId =
 	"HealthHeader"
@@ -49,6 +61,7 @@ export type LayoutState = {
 	version: number,
 	preset: PresetName,
 	widgets: { [string]: WidgetTransform },
+	keybinds: { [string]: string },
 }
 
 export type SerializedWidget = {
@@ -65,6 +78,7 @@ export type SerializedLayout = {
 	version: number,
 	preset: string,
 	widgets: { [string]: SerializedWidget },
+	kb: { [string]: string },
 }
 
 local SCHEMA_VERSION = 1
@@ -76,6 +90,7 @@ local MIN_VISIBLE_OPACITY = 0.35 -- essential controls stay clearly legible
 local SAFE_MARGIN_PX = 8
 
 local PRESET_ORDER: { PresetName } = {
+	"Desktop",
 	"Standard",
 	"ThreeFingerClaw",
 	"FourFingerClaw",
@@ -86,6 +101,7 @@ local PRESET_ORDER: { PresetName } = {
 }
 
 local PRESET_SET: { [string]: boolean } = {
+	Desktop = true,
 	Standard = true,
 	ThreeFingerClaw = true,
 	FourFingerClaw = true,
@@ -95,7 +111,6 @@ local PRESET_SET: { [string]: boolean } = {
 	Custom = true,
 }
 
--- Only legitimate existing actions + display clusters (zero macros / auto-combos).
 local WIDGET_IDS: { WidgetId } = {
 	"HealthHeader",
 	"AbilityStack",
@@ -106,14 +121,37 @@ local WIDGET_IDS: { WidgetId } = {
 	"Jump",
 }
 
+local KEYBIND_ACTIONS: { KeybindAction } = {
+	"LightAttack",
+	"Block",
+	"Dash",
+	"Jump",
+	"Ability1",
+	"Ability2",
+	"Ability3",
+	"Awakening",
+}
+
+local DEFAULT_KEYBINDS: { [string]: string } = {
+	LightAttack = "M1",
+	Block = "F",
+	Dash = "Q",
+	Jump = "SPACE",
+	Ability1 = "1",
+	Ability2 = "2",
+	Ability3 = "3",
+	Awakening = "G",
+}
+
+-- Core combat telemetry stays essential; optional touch action buttons may be hidden in LAYOUT editor.
 local BASE_SIZES: { [string]: { w: number, h: number, essential: boolean } } = {
-	HealthHeader = { w = 280, h = 68, essential = true },
-	AbilityStack = { w = 156, h = 216, essential = true },
-	AwakeningMeter = { w = 340, h = 38, essential = true },
-	LightAttack = { w = 78, h = 78, essential = true },
-	Block = { w = 64, h = 64, essential = true },
-	Dash = { w = 64, h = 64, essential = true },
-	Jump = { w = 68, h = 68, essential = true },
+	HealthHeader = { w = 312, h = 78, essential = true },
+	AbilityStack = { w = 166, h = 188, essential = true },
+	AwakeningMeter = { w = 328, h = 40, essential = true },
+	LightAttack = { w = 74, h = 74, essential = false },
+	Block = { w = 60, h = 60, essential = false },
+	Dash = { w = 60, h = 60, essential = false },
+	Jump = { w = 64, h = 64, essential = false },
 }
 
 local function makeWidget(
@@ -160,9 +198,20 @@ local function cloneWidget(w: WidgetTransform): WidgetTransform
 	}
 end
 
--- All 7 presets using normalized 0..1 coordinates anchored to screen edges/center.
+-- All 8 presets using normalized 0..1 coordinates anchored to screen edges/center.
 local PRESETS: { [string]: { [string]: WidgetTransform } } = {
-	-- Desktop & default reference matching Yosuel's combat HUD spec:
+	-- Desktop PC: clean wide framing with touch buttons hidden by default.
+	Desktop = {
+		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.988, 0.024, 1.0, 0.96, true),
+		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.988, 0.48, 1.0, 0.96, true),
+		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.965, 1.02, 0.96, true),
+		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
+		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
+		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
+		Jump = makeWidget("Jump", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
+	},
+
+	-- Default reference matching Yosuel's combat HUD spec:
 	-- top-right Inferno Brawler HP/state header, vertical right ability stack, bottom-center Awakening bar.
 	Standard = {
 		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.985, 0.025, 1.0, 0.95, true),
@@ -252,6 +301,32 @@ HudLayoutModel.MIN_VISIBLE_OPACITY = MIN_VISIBLE_OPACITY
 HudLayoutModel.SAFE_MARGIN_PX = SAFE_MARGIN_PX
 HudLayoutModel.PRESET_ORDER = table.freeze(PRESET_ORDER)
 HudLayoutModel.WIDGET_IDS = table.freeze(WIDGET_IDS)
+HudLayoutModel.KEYBIND_ACTIONS = table.freeze(KEYBIND_ACTIONS)
+HudLayoutModel.DEFAULT_KEYBINDS = table.freeze(DEFAULT_KEYBINDS)
+
+local function cloneKeybinds(source: { [string]: string }?): { [string]: string }
+	local out: { [string]: string } = {}
+	for _, action in KEYBIND_ACTIONS do
+		local raw = source and source[action]
+		out[action] = if type(raw) == "string" and raw ~= "" then raw else DEFAULT_KEYBINDS[action]
+	end
+	return out
+end
+
+-- Sanitizes a 1-to-1 keybind label (1..6 uppercase alphanumeric chars). Returns nil if invalid.
+function HudLayoutModel.sanitizeKeybindLabel(raw: unknown): string?
+	if type(raw) ~= "string" then
+		return nil
+	end
+	local trimmed = string.upper(string.match(raw, "^%s*(.-)%s*$") or "")
+	if #trimmed < 1 or #trimmed > 6 then
+		return nil
+	end
+	if string.match(trimmed, "^[A-Z0-9]+$") == nil then
+		return nil
+	end
+	return trimmed
+end
 
 function HudLayoutModel.isPresetName(value: unknown): boolean
 	return type(value) == "string" and PRESET_SET[value] == true
@@ -331,10 +406,11 @@ function HudLayoutModel.new(presetName: PresetName?): LayoutState
 		version = SCHEMA_VERSION,
 		preset = chosen,
 		widgets = widgets,
+		keybinds = cloneKeybinds(nil),
 	}
 end
 
-function HudLayoutModel.applyPreset(_state: LayoutState, presetName: PresetName): LayoutState
+function HudLayoutModel.applyPreset(state: LayoutState, presetName: PresetName): LayoutState
 	local chosen: PresetName = if PRESET_SET[presetName] then presetName else "Standard"
 	local template = PRESETS[chosen]
 	local widgets: { [string]: WidgetTransform } = {}
@@ -345,7 +421,24 @@ function HudLayoutModel.applyPreset(_state: LayoutState, presetName: PresetName)
 		version = SCHEMA_VERSION,
 		preset = chosen,
 		widgets = widgets,
+		keybinds = cloneKeybinds(state.keybinds),
 	}
+end
+
+function HudLayoutModel.setKeybind(state: LayoutState, action: string, label: unknown): boolean
+	if DEFAULT_KEYBINDS[action] == nil then
+		return false
+	end
+	local clean = HudLayoutModel.sanitizeKeybindLabel(label)
+	if not clean then
+		return false
+	end
+	state.keybinds[action] = clean
+	return true
+end
+
+function HudLayoutModel.resetKeybinds(state: LayoutState)
+	state.keybinds = cloneKeybinds(nil)
 end
 
 function HudLayoutModel.resetWidgetToPreset(
@@ -364,8 +457,9 @@ function HudLayoutModel.resetWidgetToPreset(
 	return true
 end
 
-function HudLayoutModel.resetAll(state: LayoutState, presetName: PresetName?): LayoutState
-	return HudLayoutModel.applyPreset(state, presetName or "Standard")
+function HudLayoutModel.resetAll(_state: LayoutState, presetName: PresetName?): LayoutState
+	local nextState = HudLayoutModel.new(presetName or "Standard")
+	return nextState
 end
 
 function HudLayoutModel.updateWidget(
@@ -421,6 +515,7 @@ function HudLayoutModel.serialize(state: LayoutState): SerializedLayout
 		version = SCHEMA_VERSION,
 		preset = state.preset,
 		widgets = outWidgets,
+		kb = cloneKeybinds(state.keybinds),
 	}
 end
 
@@ -438,8 +533,9 @@ function HudLayoutModel.deserialize(
 		return HudLayoutModel.new("Standard"), false
 	end
 	local rawPreset = payload.preset
-	local matchedPreset: PresetName? = if rawPreset == "Standard"
-		then "Standard"
+	local matchedPreset: PresetName? = if rawPreset == "Desktop"
+		then "Desktop"
+		elseif rawPreset == "Standard" then "Standard"
 		elseif rawPreset == "ThreeFingerClaw" then "ThreeFingerClaw"
 		elseif rawPreset == "FourFingerClaw" then "FourFingerClaw"
 		elseif rawPreset == "Tablet" then "Tablet"
@@ -480,6 +576,16 @@ function HudLayoutModel.deserialize(
 				HudLayoutModel.clampToScreen(candidate, viewportWidth, viewportHeight)
 		else
 			allValid = false
+		end
+	end
+
+	if type(payload.kb) == "table" then
+		local rawKb = payload.kb :: { [string]: unknown }
+		for _, action in KEYBIND_ACTIONS do
+			local clean = HudLayoutModel.sanitizeKeybindLabel(rawKb[action])
+			if clean then
+				state.keybinds[action] = clean
+			end
 		end
 	end
 

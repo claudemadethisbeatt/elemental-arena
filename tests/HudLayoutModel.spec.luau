@@ -5,8 +5,9 @@ local TestKit = require("./TestKit")
 
 local suite: TestKit.Suite = {}
 
-suite["all 7 presets exist, contain every widget, and stay inside desktop/mobile/tablet bounds"] = function()
+suite["all 8 presets exist, contain every widget, and stay inside desktop/mobile/tablet bounds"] = function()
 	local expectedPresets = {
+		"Desktop",
 		"Standard",
 		"ThreeFingerClaw",
 		"FourFingerClaw",
@@ -15,7 +16,7 @@ suite["all 7 presets exist, contain every widget, and stay inside desktop/mobile
 		"Minimalist",
 		"Custom",
 	}
-	TestKit.equal(#HudLayoutModel.PRESET_ORDER, 7)
+	TestKit.equal(#HudLayoutModel.PRESET_ORDER, 8)
 	for _, name in expectedPresets do
 		TestKit.truthy(HudLayoutModel.isPresetName(name), "missing preset " .. name)
 		local state = HudLayoutModel.new(name :: HudLayoutModel.PresetName)
@@ -102,9 +103,97 @@ suite["resetWidgetToPreset and resetAll restore exact preset values"] = function
 		"bad id"
 	)
 
+	-- Non-essential touch buttons can be hidden/restored while core telemetry stays locked on
+	local desktop = HudLayoutModel.new("Desktop")
+	TestKit.falsy(desktop.widgets.LightAttack.visible, "Desktop hides touch LightAttack by default")
+	TestKit.falsy(desktop.widgets.Block.visible, "Desktop hides touch Block by default")
+	TestKit.falsy(desktop.widgets.Dash.visible, "Desktop hides touch Dash by default")
+	TestKit.falsy(desktop.widgets.Jump.visible, "Desktop hides touch Jump by default")
+	TestKit.truthy(desktop.widgets.HealthHeader.visible, "HealthHeader stays visible on Desktop")
+	TestKit.truthy(desktop.widgets.AbilityStack.visible, "AbilityStack stays visible on Desktop")
+	TestKit.truthy(
+		desktop.widgets.AwakeningMeter.visible,
+		"AwakeningMeter stays visible on Desktop"
+	)
+
+	for _, id in { "HealthHeader", "AbilityStack", "AwakeningMeter" } do
+		local coreState = HudLayoutModel.new("Standard")
+		HudLayoutModel.updateWidget(coreState, id, { visible = false }, 1920, 1080)
+		TestKit.truthy(coreState.widgets[id].visible, id .. " essential widget cannot be hidden")
+	end
+
+	for _, id in { "LightAttack", "Block", "Dash", "Jump" } do
+		local touchState = HudLayoutModel.new("ThreeFingerClaw")
+		TestKit.truthy(touchState.widgets[id].visible, id .. " visible on ThreeFingerClaw")
+		HudLayoutModel.updateWidget(touchState, id, { visible = false }, 1920, 1080)
+		TestKit.falsy(touchState.widgets[id].visible, id .. " non-essential can be hidden")
+		HudLayoutModel.updateWidget(touchState, id, { visible = true }, 1920, 1080)
+		TestKit.truthy(touchState.widgets[id].visible, id .. " non-essential can be shown")
+		HudLayoutModel.updateWidget(touchState, id, { visible = false }, 1920, 1080)
+		HudLayoutModel.resetWidgetToPreset(touchState, id, "ThreeFingerClaw")
+		TestKit.truthy(
+			touchState.widgets[id].visible,
+			id .. " resetWidgetToPreset restores visibility"
+		)
+	end
+
 	local tablet = HudLayoutModel.resetAll(original, "Tablet")
 	TestKit.equal(tablet.preset, "Tablet")
 	TestKit.equal(tablet.widgets.HealthHeader.scale, 1.08)
+end
+
+suite["keybind sanitization, overrides, reset, and serialization round-trip safely"] = function()
+	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("  e "), "E")
+	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("space"), "SPACE")
+	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("m1"), "M1")
+	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel(""), nil)
+	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("   "), nil)
+	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("TOOLONG"), nil)
+	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("F!"), nil)
+	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel(123), nil)
+
+	local state = HudLayoutModel.new("Desktop")
+	TestKit.equal(state.keybinds.LightAttack, "M1")
+	TestKit.equal(state.keybinds.Block, "F")
+	TestKit.equal(state.keybinds.Dash, "Q")
+	TestKit.equal(state.keybinds.Jump, "SPACE")
+	TestKit.equal(state.keybinds.Ability1, "1")
+	TestKit.equal(state.keybinds.Ability2, "2")
+	TestKit.equal(state.keybinds.Ability3, "3")
+	TestKit.equal(state.keybinds.Awakening, "G")
+
+	TestKit.truthy(HudLayoutModel.setKeybind(state, "Block", "r"), "valid rebind")
+	TestKit.equal(state.keybinds.Block, "R")
+	TestKit.falsy(HudLayoutModel.setKeybind(state, "Block", "BAD!"), "punctuation rejected")
+	TestKit.equal(state.keybinds.Block, "R")
+	TestKit.falsy(HudLayoutModel.setKeybind(state, "Block", "ABCDEFG"), "overlong rejected")
+	TestKit.falsy(HudLayoutModel.setKeybind(state, "UnknownAction", "X"), "unknown action rejected")
+
+	local payload = HudLayoutModel.serialize(state)
+	TestKit.equal(payload.kb.Block, "R")
+
+	local restored, valid = HudLayoutModel.deserialize(payload, 1920, 1080)
+	TestKit.truthy(valid, "deserialize valid with custom keybinds")
+	TestKit.equal(restored.preset, "Desktop")
+	TestKit.equal(restored.keybinds.Block, "R")
+	TestKit.equal(restored.keybinds.Dash, "Q")
+
+	-- Malformed keybind entries fall back to defaults safely
+	payload.kb.Dash = "!!!"
+	payload.kb.Ability1 = "TOOLONG123"
+	local restoredBadKb, validBadKb = HudLayoutModel.deserialize(payload, 1920, 1080)
+	TestKit.truthy(validBadKb, "payload remains valid with bad kb entries ignored")
+	TestKit.equal(restoredBadKb.keybinds.Dash, "Q")
+	TestKit.equal(restoredBadKb.keybinds.Ability1, "1")
+	TestKit.equal(restoredBadKb.keybinds.Block, "R")
+
+	-- Presets preserve custom keybinds; resetKeybinds and resetAll restore defaults
+	local switched = HudLayoutModel.applyPreset(state, "Standard")
+	TestKit.equal(switched.keybinds.Block, "R")
+	HudLayoutModel.resetKeybinds(switched)
+	TestKit.equal(switched.keybinds.Block, "F")
+	local fullyReset = HudLayoutModel.resetAll(state, "Desktop")
+	TestKit.equal(fullyReset.keybinds.Block, "F")
 end
 
 suite["round-trip serialize and deserialize preserve custom state and reject malformed payloads"] = function()

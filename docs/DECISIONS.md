@@ -296,3 +296,18 @@ D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
   rig, imbuement, the animation controller, the single event router); Developer 2's animations, VFX and sounds plug
   into it. The unwired controllers on Developer 2's draft PR #28 are to be retired in favour of it, their content
   ported. Handoff: [DEVELOPER2_PHASE2_HANDOFF.md](DEVELOPER2_PHASE2_HANDOFF.md).
+### D-026 Phase 3: Anime Combat and Power Identity (Proposed, an agent proposal)
+- The project lead's 2026-12-20 brief names Phase 3 "Anime Combat and Power Identity": distinct fighting styles and power
+  attributes, transformations, ability interactions and clashes, anime-inspired movement, and style-specific animation and
+  visual identity (D-022 already confirms the direction). The roadmap still names Phase 3 "Initial elemental kits"
+  ([DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md)); renaming or re-scoping a phase is the project lead's edit, so it is
+  not made here.
+- Proposal: two tracks, A combat identity (Developer 1) and B player experience and production assets (Developer 2). Tasks,
+  order and the questions: [PHASE3_PLAN.md](PHASE3_PLAN.md) sections 7 and 8, design in
+  [PHASE3_COMBAT_IDENTITY.md](PHASE3_COMBAT_IDENTITY.md). Progression, levels and cooldown reduction stay out of scope.
+### D-027 The procedural animator: authoring source and fallback behind one animation owner (Proposed, an agent proposal)
+- Developer 2's procedural animator (PR #31) is not discarded and not merged as it stands. Its pose and clip authoring is
+  kept; it becomes (a) a fallback animation driver chosen per style by data (`animationDriver`), never running on a
+  character beside the track-based runtime, driven by the server's cues and fitted to the server's timing, and (b) the
+  source for tracks baked to `KeyframeSequence`s and uploaded by a human, which is how other players see an animation.
+  Reasons and the exact gaps: [PHASE3_PLAN.md](PHASE3_PLAN.md) section 3. Complements D-024.

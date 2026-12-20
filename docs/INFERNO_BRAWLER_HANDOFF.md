@@ -59,6 +59,13 @@ fire it). `Shared/Presentation.check(event)` tells whether a table is well forme
 **Knockback has no event of its own.** A hit by `InfernalRoar` with `blocked == false` is the cue; the victim's own
 movement replicates. A blocked Roar hit does not push.
 
+## Ignition Fist can cut a light attack's recovery (Provisional)
+
+After a stage 1, 2 or 3 light attack that connects (not blocked), pressing 1 during that attack's recovery casts
+Ignition Fist at once instead of being refused; a miss, a block and the 4th hit give no such window. Nothing new is
+sent: `CombatState` goes from `Recovering` straight to `Casting` (no `Idle` between) and the usual `Cast` event
+follows. Animation and HUD can treat it like any cast. Details: DECISIONS D-022.
+
 ## HUD initialization (PR 18, Developer 2's)
 
 PR 18 reads `CombatHealth`, `CombatMaxHealth` and `CombatState` as they are on `main`, so it connects without a

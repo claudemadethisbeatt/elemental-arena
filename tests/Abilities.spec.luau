@@ -92,6 +92,19 @@ suite["only Infernal Roar knocks back, and its push is a valid dash as long as t
 	TestKit.truthy(plan ~= nil and plan.distance == roar.knockbackStuds, "free way, full push")
 end
 
+suite["only Ignition Fist may cut a recovery, so no other slot can chain out of one"] = function()
+	for id, def in AbilitiesConfig.defs do
+		TestKit.equal(
+			def.cancelsRecovery == true,
+			id == "IgnitionFist",
+			id .. " cancels a recovery"
+		)
+	end
+	TestKit.equal(Abilities.inSlot(1, AbilitiesConfig.loadout).cancelsRecovery, true, "slot 1")
+	TestKit.equal(Abilities.inSlot(2, AbilitiesConfig.loadout).cancelsRecovery, nil, "slot 2")
+	TestKit.equal(Abilities.inSlot(3, AbilitiesConfig.loadout).cancelsRecovery, nil, "slot 3")
+end
+
 suite["casting costs the Fighter the cast, then the recovery, with a cooldown per ability"] = function()
 	local fighter = Fighter.new(100)
 	local ember = AbilitiesConfig.defs.EmberBurst

@@ -39,6 +39,9 @@ export type AbilityDef = {
 	-- A fighter the ability hits (and does not kill, and does not block) is pushed this far away from where
 	-- the ability left, over AbilitiesConfig.knockbackSeconds. nil for none.
 	knockbackStuds: number?,
+	-- The cast may start straight out of the recovery of a light attack that connected (Shared/LightCombo,
+	-- cancelRecovery), instead of waiting for Idle. Every other ability starts from Idle only. nil for no.
+	cancelsRecovery: boolean?,
 }
 
 export type AbilitiesConfig = {
@@ -56,8 +59,7 @@ export type AbilitiesConfig = {
 local defs: { [string]: AbilityDef } = {
 	-- The Inferno Brawler: close-range flame martial arts (docs/DECISIONS.md D-022). Nobody has played these.
 	-- A short, fast, wide punch, meant to extend a combo: its stun is long enough for a light attack to connect
-	-- after it. -- shortcut: a cast starts only from Idle (CombatState), so it cannot cut a light attack's
-	-- recovery; allowing that is an open decision.
+	-- after it, and it may cut the recovery of a light attack that connected (stages 1 to 3, D-022).
 	IgnitionFist = {
 		id = "IgnitionFist",
 		element = "Fire",
@@ -72,6 +74,7 @@ local defs: { [string]: AbilityDef } = {
 		damage = 9,
 		stunSeconds = 0.3,
 		status = "Burning",
+		cancelsRecovery = true,
 	},
 	-- A gap-closer: the caster is carried 12 studs forward, then a short punch leaves from where it lands.
 	CrimsonRush = {
@@ -95,7 +98,7 @@ local defs: { [string]: AbilityDef } = {
 		id = "InfernalRoar",
 		element = "Fire",
 		shape = "Wave",
-		castSeconds = 0.4,
+		castSeconds = 0.25,
 		recoverySeconds = 0.35,
 		cooldownSeconds = 11,
 		rangeStuds = 24,

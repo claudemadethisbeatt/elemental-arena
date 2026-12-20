@@ -753,4 +753,76 @@ suite["invariants hold across random sequences"] = function()
 	end
 end
 
+-- Starting out of a recovery -----------------------------------------------------------------
+
+local function recovering(): Fighter.Fighter
+	local f = fresh()
+	-- Attacking 0 to 1, Recovering 1 to 1.5.
+	Fighter.start(f, spec(), 0)
+	Fighter.update(f, 1.2)
+	TestKit.equal(f.state, "Recovering", "set up")
+	return f
+end
+
+suite["startFromRecovery starts the cast at once and skips the rest of the recovery"] = function()
+	local f = recovering()
+	local cast = spec({ state = "Casting", activeSeconds = 0.25, recoverySeconds = 0.125 })
+	cast.cooldownKey, cast.cooldownSeconds = "Cast", 4
+	TestKit.truthy(Fighter.startFromRecovery(f, cast, 1.25), "started")
+	TestKit.equal(f.state, "Casting")
+	TestKit.equal(f.stateEndsAt, 1.5, "the cast time runs from now, not from the old recovery")
+	TestKit.equal(f.cooldownEnds.Cast, 5.25, "the cooldown is spent once, from now")
+	Fighter.update(f, 1.5)
+	TestKit.equal(f.state, "Recovering", "then the cast's own recovery")
+	TestKit.equal(f.stateEndsAt, 1.625)
+end
+
+suite["startFromRecovery needs a Recovering fighter and changes nothing otherwise"] = function()
+	local cast = spec({ state = "Casting", cooldownKey = "Cast", cooldownSeconds = 4 })
+	local idle, attacking, stunned, dead = fresh(), fresh(), fresh(), fresh()
+	Fighter.start(attacking, spec(), 0)
+	Fighter.stun(stunned, 5, 0)
+	Fighter.kill(dead)
+	for label, f in { idle = idle, attacking = attacking, stunned = stunned, dead = dead } do
+		local state, endsAt = f.state, f.stateEndsAt
+		TestKit.falsy(Fighter.startFromRecovery(f, cast, 0.5), label .. " must refuse")
+		TestKit.equal(f.state, state, label .. " state")
+		TestKit.equal(f.stateEndsAt, endsAt, label .. " timer")
+		TestKit.equal(f.cooldownEnds.Cast, nil, label .. " cooldown")
+	end
+	-- A recovery that has run out by `now` is Idle by then: nothing to skip, and the plain start is the way.
+	local late = recovering()
+	TestKit.falsy(Fighter.startFromRecovery(late, cast, 1.5), "recovery over")
+	TestKit.equal(late.state, "Idle")
+end
+
+suite["a refused startFromRecovery leaves the recovery exactly as it was"] = function()
+	local f = recovering()
+	f.cooldownEnds.Cast = 9 -- the ability is on cooldown
+	local cast = spec({ state = "Casting", cooldownKey = "Cast", cooldownSeconds = 4 })
+	TestKit.falsy(Fighter.startFromRecovery(f, cast, 1.25), "cooldown refuses")
+	TestKit.equal(f.state, "Recovering")
+	TestKit.equal(f.stateEndsAt, 1.5)
+	TestKit.equal(f.cooldownEnds.Cast, 9, "the cooldown is untouched")
+	-- A spec that could never start (a programmer error) raises before the fighter is touched.
+	TestKit.truthy(
+		throws(function()
+			Fighter.startFromRecovery(f, spec({ state = "Idle" }), 1.25)
+		end),
+		"a bad spec raises"
+	)
+	TestKit.equal(f.state, "Recovering", "still Recovering after the raise")
+	TestKit.equal(f.stateEndsAt, 1.5)
+end
+
+suite["the transition table still refuses a cast from Recovering: only startFromRecovery cuts it"] = function()
+	local f = recovering()
+	local cast = spec({ state = "Casting" })
+	local allowed, why = Fighter.canStart(f, cast, 1.25)
+	TestKit.falsy(allowed, "canStart")
+	TestKit.equal(why, "state")
+	TestKit.falsy(Fighter.start(f, cast, 1.25), "start")
+	TestKit.equal(f.state, "Recovering")
+end
+
 return suite

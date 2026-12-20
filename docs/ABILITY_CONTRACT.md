@@ -14,8 +14,8 @@ Names, numbers and effects of the abilities are T1.0's, not this file's.
   by state and cooldown, recovery, stun interruption (`Casting` can be stunned), death cleanup and the
   one-new-life-resets-everything property for free.
 - It is refused from `Attacking`, `Recovering`, `Blocking`, `Dashing`, `Stunned` and `Dead` by the existing
-  transition table (`Idle` to `Casting` only). Whether an ability may cancel the end of an attack or a dash is a
-  Phase 2 decision (ARCHITECTURE section 4), not a T1.6 one.
+  transition table (`Idle` to `Casting` only). The one exception is Ignition Fist, out of the recovery of a light attack
+  that connected (D-022, Provisional; ARCHITECTURE "Cancels"). A dash cancel stays a Phase 2 decision.
 - Starting one ends the combo, like a dash and a block do (`LightCombo.interrupt`).
 
 ## 2. The request
@@ -50,7 +50,7 @@ ability must not touch `Server/Combat`, which is the test of whether the contrac
 |---|---|---|
 | 1 | Does a block stop an ability's damage? | Yes for direct damage, with the same arc; no for areas that surround. Needs T1.0's numbers. |
 | 2 | Can a hit interrupt a cast? | Only a stunning hit (the finisher), as for every other action. |
-| 3 | Can an ability be started from `Recovering` or cancel a dash? | Not in Phase 1. |
+| 3 | Can an ability be started from `Recovering` or cancel a dash? | Not a dash. Out of `Recovering` only Ignition Fist, after a light attack that connected (D-022, Provisional). |
 | 4 | Resource cost and cooldown display | T1.8 (HUD) reads `CombatCooldown` attributes published like `CombatState`; not built. |
 | 5 | Steam (T1.7): where the reaction hook sits | Next to `Combat.resolveHit`: an ability hit on a target that carries the other element emits one reaction request to the reaction runtime, which owns caps and cleanup (ARCHITECTURE section 8). Not before T1.0 is confirmed. |
 

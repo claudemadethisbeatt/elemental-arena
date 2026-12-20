@@ -37,7 +37,9 @@ local TRANSITIONS: { [State]: { [State]: true } } = {
 	},
 	-- Attacking -> Attacking is the next hit of a combo.
 	Attacking = { Attacking = true, Recovering = true, Stunned = true, Dead = true },
-	-- Recovering -> Attacking is a buffered combo continuation; the server checks the window.
+	-- Recovering -> Attacking is a buffered combo continuation; the server checks the window. Recovering -> Casting
+	-- is NOT a transition: the one cast that may cut a recovery (Ignition Fist, D-022) goes through
+	-- Fighter.startFromRecovery inside LightCombo's cancel window, which leaves this table unchanged.
 	Recovering = { Idle = true, Attacking = true, Stunned = true, Dead = true },
 	Blocking = { Idle = true, Stunned = true, Dead = true },
 	-- A dodge cannot be interrupted by a stun: that is what a dodge is for.

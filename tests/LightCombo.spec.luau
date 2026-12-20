@@ -1,4 +1,6 @@
 --!strict
+local Abilities = require("../src/shared/Abilities")
+local AbilitiesConfig = require("../src/shared/Config/Abilities")
 local Fighter = require("../src/shared/Fighter")
 local LightCombo = require("../src/shared/LightCombo")
 local ShippedConfig = require("../src/shared/Config/LightCombo")
@@ -789,6 +791,290 @@ suite["random play: hits land exactly when the fixture's swings say, and never a
 	TestKit.truthy(stuns >= 20, "coverage: stuns " .. stuns)
 	TestKit.truthy(deaths >= 5, "coverage: deaths " .. deaths)
 	TestKit.truthy(cooldownRefusals >= 1, "coverage: cooldown refusals " .. cooldownRefusals)
+end
+
+-- Recovery cancel (D-022) ------------------------------------------------------------------------------
+
+-- Ignition Fist's real cost; the fixture's own numbers (hit at t + 0.25, swing ends t + 0.5, recovering until
+-- t + 1.0) keep the arithmetic exact.
+local FIST = Abilities.spec(AbilitiesConfig.defs.IgnitionFist)
+local OTHER: Fighter.ActionSpec = {
+	state = "Casting",
+	activeSeconds = 0.25,
+	recoverySeconds = 0.25,
+	cooldownKey = "Other",
+	cooldownSeconds = 8,
+}
+
+-- Run the clock to `now` and tell the combo about every hit that landed in it, as the server does at each hit's
+-- own moment: connected or not is what the server decided (a miss or a block is not).
+local function land(w: World, now: number, connected: boolean, config: LightCombo.Config?)
+	local cfg = config or F
+	for _, event in LightCombo.advance(w.fighter, w.memory, cfg, now) do
+		table.insert(w.hits, event)
+		if connected then
+			LightCombo.connected(w.fighter, w.memory, cfg, event)
+		end
+	end
+end
+
+suite["a connected stage 1 hit lets Ignition Fist start out of its recovery, at once"] = function()
+	local w = world()
+	w.click(0)
+	land(w, 0.25, true)
+	TestKit.equal(w.memory.cancelUntil, 1.0, "the window lasts as long as that recovery")
+	w.advance(0.75)
+	TestKit.equal(w.fighter.state, "Recovering", "set up")
+	TestKit.truthy(LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 0.75), "started")
+	TestKit.equal(w.fighter.state, "Casting")
+	TestKit.equal(w.fighter.stateEndsAt, 0.75 + FIST.activeSeconds, "the cast runs from now")
+	TestKit.equal(w.fighter.cooldownEnds.IgnitionFist, 0.75 + 4, "its cooldown, once")
+	TestKit.equal(w.memory.stage, 0, "the cast ended the combo")
+	TestKit.equal(w.memory.cancelUntil, nil, "and spent the window")
+end
+
+suite["the window is for the recovery: a request during the swing is refused and keeps the window"] = function()
+	local w = world()
+	w.click(0)
+	land(w, 0.25, true)
+	w.advance(0.3)
+	TestKit.falsy(LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 0.3), "still swinging")
+	TestKit.equal(w.fighter.state, "Attacking")
+	TestKit.equal(w.memory.stage, 1, "the swing is untouched")
+	TestKit.equal(w.memory.cancelUntil, 1.0, "the window waits for the recovery")
+	TestKit.truthy(LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 0.6), "then it works")
+end
+
+suite["a miss or a blocked hit opens no window (the server never reports it as connected)"] = function()
+	local w = world()
+	w.click(0)
+	land(w, 0.25, false)
+	TestKit.equal(w.memory.cancelUntil, nil)
+	w.advance(0.75)
+	TestKit.falsy(LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 0.75), "refused")
+	TestKit.equal(w.fighter.state, "Recovering", "the recovery runs on")
+	TestKit.equal(w.fighter.stateEndsAt, 1.0)
+	TestKit.equal(w.fighter.cooldownEnds.IgnitionFist, nil, "nothing was spent")
+end
+
+suite["stages 1 to 3 open a window and the final stage never does, in the fixture"] = function()
+	local w = world()
+	w.click(0)
+	land(w, 0.25, true)
+	TestKit.truthy(w.memory.cancelUntil ~= nil, "stage 1")
+	w.click(0.5)
+	land(w, 0.75, true)
+	TestKit.equal(w.memory.cancelUntil, 1.5, "stage 2: its own recovery, not stage 1's")
+	w.click(1.0)
+	land(w, 1.25, true)
+	TestKit.equal(w.memory.stage, #F.stages, "the final stage")
+	TestKit.equal(w.memory.cancelUntil, nil, "no window after the final stage")
+	w.advance(1.75)
+	TestKit.falsy(LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 1.75), "refused")
+	TestKit.equal(w.fighter.state, "Recovering")
+end
+
+suite["in the shipped combo stages 1 to 3 open a window of their own recovery and stage 4 does not"] = function()
+	local stages = #ShippedConfig.stages
+	for last = 1, stages do
+		local w = world(ShippedConfig)
+		for _ = 1, last do
+			-- The next stage starts as the swing ends, as a held request would.
+			w.click(if w.memory.stage == 0 then 0 else w.memory.swingEndsAt)
+			land(w, w.memory.hitAt :: number, true, ShippedConfig)
+		end
+		TestKit.equal(w.memory.stage, last, "stage " .. last .. " is the one under test")
+		local recovery = ShippedConfig.stages[last].recoverySeconds
+		if last < stages then
+			TestKit.equal(w.memory.cancelUntil, w.memory.swingEndsAt + recovery, "stage " .. last)
+		else
+			TestKit.equal(w.memory.cancelUntil, nil, "stage " .. last .. " is the finisher")
+		end
+		local probe = w.memory.swingEndsAt + recovery / 2
+		w.advance(probe)
+		TestKit.equal(
+			LightCombo.cancelRecovery(w.fighter, w.memory, FIST, probe),
+			last < stages,
+			"cancel after stage " .. last
+		)
+	end
+end
+
+suite["the window ends with the recovery, to the instant"] = function()
+	local early, atEnd = world(), world()
+	for _, w in { early, atEnd } do
+		w.click(0)
+		land(w, 0.25, true)
+	end
+	TestKit.truthy(
+		LightCombo.cancelRecovery(early.fighter, early.memory, FIST, 0.999),
+		"just before"
+	)
+	TestKit.falsy(LightCombo.cancelRecovery(atEnd.fighter, atEnd.memory, FIST, 1.0), "at the end")
+	TestKit.equal(atEnd.fighter.state, "Idle", "an ordinary start is the way after it")
+	TestKit.equal(atEnd.fighter.cooldownEnds.IgnitionFist, nil)
+end
+
+suite["the window is used once: no second ability, and no repeat out of the cast's own recovery"] = function()
+	local w = world()
+	w.click(0)
+	land(w, 0.25, true)
+	w.advance(0.5)
+	TestKit.truthy(LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 0.5), "the first use")
+	w.advance(0.8) -- the cast ended at 0.65 and its recovery runs to 0.85
+	TestKit.equal(w.fighter.state, "Recovering", "set up")
+	TestKit.falsy(LightCombo.cancelRecovery(w.fighter, w.memory, OTHER, 0.8), "a second ability")
+	TestKit.falsy(LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 0.8), "the same one again")
+	TestKit.equal(w.fighter.state, "Recovering", "nothing was cut")
+	TestKit.equal(w.fighter.cooldownEnds.Other, nil, "nothing was spent")
+end
+
+suite["the cooldown is spent once and keeps a second cancel away for its whole length"] = function()
+	local w = world()
+	w.click(0)
+	land(w, 0.25, true)
+	w.advance(0.5)
+	LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 0.5)
+	local readyAt = w.fighter.cooldownEnds.IgnitionFist
+	TestKit.equal(readyAt, 0.5 + 4)
+	-- A fresh combo straight after: stage 1 again, a hit that connects, and a window that opens.
+	w.click(1.0)
+	land(w, 1.25, true)
+	w.advance(1.75)
+	TestKit.truthy(w.memory.cancelUntil ~= nil, "the window opened")
+	TestKit.falsy(
+		LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 1.75),
+		"but the Fist is cooling down"
+	)
+	TestKit.equal(w.fighter.state, "Recovering", "the recovery runs on")
+	TestKit.equal(w.fighter.cooldownEnds.IgnitionFist, readyAt, "the cooldown was not touched")
+	TestKit.equal(w.memory.cancelUntil, 2.0, "a refusal spends nothing")
+	-- Once it is ready the next connected hit can cancel again.
+	w.click(5)
+	land(w, 5.25, true)
+	TestKit.truthy(LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 5.75), "ready again")
+end
+
+suite["a stun, with or without interrupt, and a death close the window"] = function()
+	local reported = world()
+	reported.click(0)
+	land(reported, 0.25, true)
+	reported.advance(0.6)
+	TestKit.truthy(Fighter.stun(reported.fighter, 0.1, 0.6), "stunned")
+	LightCombo.interrupt(reported.memory)
+	TestKit.equal(reported.memory.cancelUntil, nil, "interrupt closes it")
+	TestKit.falsy(
+		LightCombo.cancelRecovery(reported.fighter, reported.memory, FIST, 0.65),
+		"stunned"
+	)
+	TestKit.falsy(
+		LightCombo.cancelRecovery(reported.fighter, reported.memory, FIST, 0.8),
+		"stun over"
+	)
+
+	-- Nobody called interrupt: the window still cannot be used, whatever the fighter does next.
+	local silent = world()
+	silent.click(0)
+	land(silent, 0.25, true)
+	silent.advance(0.6)
+	Fighter.stun(silent.fighter, 0.1, 0.6)
+	TestKit.falsy(LightCombo.cancelRecovery(silent.fighter, silent.memory, FIST, 0.65), "stunned")
+	TestKit.falsy(LightCombo.cancelRecovery(silent.fighter, silent.memory, FIST, 0.7), "idle again")
+	local other: Fighter.ActionSpec = {
+		state = "Dashing",
+		activeSeconds = 0.125,
+		recoverySeconds = 0.5,
+	}
+	TestKit.truthy(Fighter.start(silent.fighter, other, 0.75), "another action")
+	silent.advance(0.9) -- Recovering from the dash, still before 1.0
+	TestKit.equal(silent.fighter.state, "Recovering", "set up")
+	TestKit.falsy(
+		LightCombo.cancelRecovery(silent.fighter, silent.memory, FIST, 0.9),
+		"a recovery of another action is not the window's"
+	)
+
+	local dead = world()
+	dead.click(0)
+	land(dead, 0.25, true)
+	dead.advance(0.6)
+	Fighter.kill(dead.fighter)
+	LightCombo.interrupt(dead.memory)
+	TestKit.falsy(LightCombo.cancelRecovery(dead.fighter, dead.memory, FIST, 0.7), "dead")
+	TestKit.equal(dead.fighter.state, "Dead")
+end
+
+suite["a new life starts with no window"] = function()
+	local memory = LightCombo.new()
+	TestKit.equal(memory.cancelUntil, nil)
+	local fighter = Fighter.new(100)
+	TestKit.falsy(LightCombo.cancelRecovery(fighter, memory, FIST, 1), "idle")
+	TestKit.equal(fighter.state, "Idle")
+end
+
+suite["the next stage, started or held, closes the window"] = function()
+	local started = world()
+	started.click(0)
+	land(started, 0.25, true)
+	TestKit.equal(started.click(0.7), "started", "stage 2 out of the recovery")
+	TestKit.equal(started.memory.cancelUntil, nil, "closed by the new swing")
+	land(started, 0.95, false)
+	started.advance(1.3) -- stage 2's recovery, which no hit opened
+	TestKit.falsy(
+		LightCombo.cancelRecovery(started.fighter, started.memory, FIST, 1.3),
+		"no window"
+	)
+
+	local held = world()
+	held.click(0)
+	land(held, 0.25, true)
+	TestKit.equal(held.click(0.3), "held")
+	TestKit.equal(held.memory.cancelUntil, 1.0, "still open while the held request waits")
+	held.advance(0.5)
+	TestKit.equal(held.memory.stage, 2, "the held request started")
+	TestKit.equal(held.memory.cancelUntil, nil, "and closed it")
+end
+
+suite["a connected report that no longer belongs to the swing opens nothing"] = function()
+	-- Stunned at the instant of the hit (a trade): the hit still landed, the window must not open.
+	local traded = world()
+	traded.click(0)
+	local events = LightCombo.advance(traded.fighter, traded.memory, F, 0.25)
+	TestKit.equal(#events, 1, "the hit")
+	Fighter.stun(traded.fighter, 0.5, 0.25)
+	LightCombo.interrupt(traded.memory)
+	LightCombo.connected(traded.fighter, traded.memory, F, events[1])
+	TestKit.equal(traded.memory.cancelUntil, nil, "stunned")
+
+	-- A report for an older swing, after the next one began.
+	local stale = world()
+	stale.click(0)
+	local old = LightCombo.advance(stale.fighter, stale.memory, F, 0.25)
+	stale.click(0.5)
+	LightCombo.connected(stale.fighter, stale.memory, F, old[1])
+	TestKit.equal(stale.memory.cancelUntil, nil, "an older swing")
+end
+
+suite["a cancel that a cooldown refuses keeps the recovery and the window"] = function()
+	local w = world()
+	w.click(0)
+	land(w, 0.25, true)
+	w.advance(0.75)
+	w.fighter.cooldownEnds.IgnitionFist = 9
+	TestKit.falsy(LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 0.75), "cooling down")
+	TestKit.equal(w.fighter.state, "Recovering")
+	TestKit.equal(w.fighter.stateEndsAt, 1.0)
+	TestKit.equal(w.memory.cancelUntil, 1.0)
+	w.fighter.cooldownEnds.IgnitionFist = 0.5
+	TestKit.truthy(LightCombo.cancelRecovery(w.fighter, w.memory, FIST, 0.8), "ready: now it works")
+end
+
+suite["a cancel only on a finite clock"] = function()
+	local w = world()
+	TestKit.falsy((pcall(LightCombo.cancelRecovery, w.fighter, w.memory, FIST, 0 / 0)), "NaN")
+	TestKit.falsy(
+		(pcall(LightCombo.cancelRecovery, w.fighter, w.memory, FIST, math.huge)),
+		"infinity"
+	)
 end
 
 return suite

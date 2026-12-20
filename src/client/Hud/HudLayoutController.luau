@@ -330,7 +330,9 @@ local function applyWidgetTransform(id: string)
 	ref.frame.AnchorPoint = Vector2.new(clamped.anchorX, clamped.anchorY)
 	ref.frame.Position = UDim2.fromScale(clamped.posX, clamped.posY)
 	ref.frame.Size = UDim2.fromOffset(clamped.width, clamped.height)
-	ref.frame.Visible = if editMode then true else clamped.visible
+	local isActionButton = id == "LightAttack" or id == "Block" or id == "Dash" or id == "Jump"
+	local hideOnDesktop = isActionButton and not UserInputService.TouchEnabled
+	ref.frame.Visible = if editMode then true elseif hideOnDesktop then false else clamped.visible
 	ref.scale.Scale = clamped.scale
 
 	if ref.canvasGroup then

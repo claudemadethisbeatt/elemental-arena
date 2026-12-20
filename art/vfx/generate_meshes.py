@@ -244,7 +244,7 @@ def flame_trail():
     length_studs = 6.0
 
     def center(t):
-        return (0.45 * math.sin(TAU * t), 0.12 * math.sin(math.pi * t), -length_studs * t)
+        return (0.45 * math.sin(TAU * t), 0.12 * math.sin(math.pi * t), length_studs * t)
 
     def notch(t, phase):
         # Teeth that point at the tip (slow rise, quick drop, never a vertical step); none at the

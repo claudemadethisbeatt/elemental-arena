@@ -116,20 +116,23 @@ suite["viewport scale uses 1080p reference and clamps narrow widths to prevent h
 	TestKit.equal(HudModel.scale(24, 800), 0)
 end
 
-suite["malformed viewport dimensions fall back to 1.0 without error"] = function()
+suite["malformed viewport widths fall back to height-based scale across 720, 1080, and 1440"] = function()
 	local nan = 0 / 0
-	for _, pair in
+	local badWidths: { unknown } = { nil, 0, -100, nan, math.huge, -math.huge, "1920" }
+	for _, case in
 		{
-			{ nil, 1080 },
-			{ 1920, nil },
-			{ 0, 1080 },
-			{ 1920, -100 },
-			{ nan, 1080 },
-			{ math.huge, 1080 },
-			{ "1920", 1080 },
+			{ height = 720, expected = 0.85 },
+			{ height = 1080, expected = 1 },
+			{ height = 1440, expected = 1.25 },
 		}
 	do
-		TestKit.equal(HudModel.scale(pair[1], pair[2]), 1)
+		for _, badWidth in badWidths do
+			TestKit.equal(HudModel.scale(badWidth, case.height), case.expected)
+		end
+	end
+	-- Malformed or non-positive heights still fall back to 1.0 without error.
+	for _, badHeight in { nil, 0, -100, nan, math.huge, "1080" } do
+		TestKit.equal(HudModel.scale(1920, badHeight), 1)
 	end
 end
 

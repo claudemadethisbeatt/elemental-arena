@@ -83,6 +83,7 @@ local function suppressCoreHealth(activeSession: number)
 	coreGuiThread = nil
 
 	local function tryDisable(): boolean
+		-- Preserve any unrestored snapshot from a failed prior stop() instead of re-reading CoreGui.
 		if savedCoreHealth == nil then
 			local okGet, current =
 				pcall(StarterGui.GetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health)

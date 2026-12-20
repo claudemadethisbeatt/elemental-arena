@@ -95,16 +95,23 @@ end
 
 -- Computes UIScale from viewport width and height so the 360-wide cluster never clips horizontally
 -- on narrow touch viewports while keeping 1080p as the 1.0 reference scale.
+-- If width is malformed or non-positive, falls back to the height-based scale when height is valid.
 function HudModel.scale(viewportWidth: unknown, viewportHeight: unknown): number
-	if not (isFinite(viewportWidth) and isFinite(viewportHeight)) then
+	if not isFinite(viewportHeight) then
 		return 1
 	end
-	local width = viewportWidth :: number
 	local height = viewportHeight :: number
-	if width <= 0 or height <= 0 then
+	if height <= 0 then
 		return 1
 	end
 	local heightScale = math.clamp(height / REFERENCE_HEIGHT, MIN_SCALE, MAX_SCALE)
+	if not isFinite(viewportWidth) then
+		return heightScale
+	end
+	local width = viewportWidth :: number
+	if width <= 0 then
+		return heightScale
+	end
 	local widthScale =
 		math.clamp(math.max(0, width - HORIZONTAL_MARGIN) / CLUSTER_WIDTH, 0, MAX_SCALE)
 	return math.min(heightScale, widthScale)

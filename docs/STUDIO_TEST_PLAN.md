@@ -2,7 +2,7 @@
 
 Agents cannot run Roblox Studio. Every check here is run by a human, who reports the result (pass,
 fail, notes) in the task or pull request. Results of runs are kept in the "Studio verification log" in
-[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`).
+[TASKS.md](TASKS.md). **S7 passed on 2026-12-19** (developer-reported, `go/combat-core` at `3621461`). **S8 conditionally passed on 2026-12-19** (developer-reported, `go/input-system` at `c8ddbb8`; S8-R1 to R5 and S4 reported completed without Output; see the verification log).
 
 | Kind | Who | Examples |
 |---|---|---|
@@ -90,8 +90,10 @@ A production experience is created later (before Phase 10), never by an agent.
 4. Back on the client, run `for i = 1, 50 do game.ReplicatedStorage.Remotes.ActionRequest:FireServer({ action = "Dash", seq = 10 + i }) end`.
    Expected on the server: `Throttled` rises by roughly 40 (the burst is 10) and `Unhandled` by
    roughly 10.
-5. Not observable yet: `Accepted` (needs a Phase 1 handler) and bucket cleanup on leave (code
-   review only until Phase 1 adds per-player state that can be inspected).
+5. Not observable yet: bucket cleanup on leave (code review only).
+6. Branch dependence. The numbers in step 3 and 4 are those of `main` and `go/combat-core`, where no
+   handler exists. From `go/input-system` on, a valid request reaches the `ActionRequest` handler
+   (T1.2), so `Unhandled` stays 0 and `Accepted` counts the valid ones. See S8-4 for those numbers.
 
 ## S7. Combat core: health, death, respawn, leave (T1.1)
 
@@ -223,13 +225,264 @@ run. Use a fresh **Play** session for S7-1, and a 2-player local server for S7-2
 **S7-3. Unchanged by T1.1.**
 
 1. The network pipeline: repeat S6 steps 1 to 3. Expected `Invalid = 3`, `Unhandled = 2`, no
-   `Accepted`, no `Throttled`.
+   `Accepted`, no `Throttled`. **This is the expectation on `go/combat-core` and `main`, where no
+   handler is registered. On `go/input-system` and later, use S8-4 instead.**
 2. Sync boundaries: after `rojo serve` connects, `ServerScriptService.Server.Combat`,
    `ReplicatedStorage.Shared.Fighter` and `ReplicatedStorage.Shared.Config.Combat` appear and nothing in
    Workspace changes. `ServerStorage.CombatDebug` exists only while a Studio test is running.
 3. S4 (two players, close one) still shows no server errors.
 
 Known: the stock Roblox health bar above a character does not follow `CombatHealth` (D-019).
+
+## S8. Input and request sequencing (T1.2)
+
+Branch `go/input-system` (based on `main`, which has T1.1: its Studio check S7 passed on 2026-12-19,
+developer-reported; a failure here that looks like a fighter problem is worth re-checking with S7-1 on
+this branch). `Server/Actions`
+is the `ActionRequest` handler: sequence gate, then the `LightAttack` executor. In Studio only, it
+counts outcomes as attributes on `ReplicatedStorage.Remotes.ActionRequest`: `Executed` (the action
+started), `Refused` (the fighter refused it: dead, wrong state, cooldown), `Stale` (the sequence gate
+dropped it), `NoExecutor` (valid, but nothing implements that action yet). `Accepted` still counts
+what passed the rate limit and the payload check, before the handler. Use a fresh **Play** for S8-1, S8-2
+and S8-4; S8-3 continues the session of S8-2 without restarting. Paste each script whole.
+
+Revision note: the procedure was first issued for `c8ddbb8`. After that commit only documentation changed
+(source identical): S8-1 now waits for the character, starts its clock at the first `Attacking`, and has
+a focus-loss step 5; its failure criterion counts only eligible clicks. The changed S8-1 script has been
+compile-checked only. Record the commit and the script revision a result was produced with.
+
+Result (developer-reported 2026-12-19, `c8ddbb8`, original S8-1 script): **conditional pass**. S8-1 timings,
+S8-1b respawn, S8-2, S8-3, S8-4, S8-M and the S7-1 and S7-2 regressions matched; the exact click count,
+Command Bar and panel input, unbound keys, focus loss, clicks while dead, clicks after the S8-3 recovery and
+multiplayer movement replication were not confirmed.
+The evidence and the deviations are in the "Studio verification log" in [TASKS.md](TASKS.md). The
+client-side checks are scripted in S8-R after S8-5. The revised S8-1 script has not been run in Studio.
+
+**S8-1. Real input (Play).**
+
+1. Context **Client**. Paste and run:
+   ```lua
+   local player = game.Players.LocalPlayer
+   local t0, lastStart
+   local function watch(c)
+   	c:GetAttributeChangedSignal("CombatState"):Connect(function()
+   		local state = c:GetAttribute("CombatState")
+   		if state == "Attacking" then
+   			t0 = t0 or os.clock() -- the clock starts at the first Attacking
+   		end
+   		local at = if t0 then string.format("+%.2fs", os.clock() - t0) else "before the first Attacking"
+   		local gap = ""
+   		if state == "Attacking" then
+   			gap = lastStart and string.format("  (%.2fs after the previous Attacking)", os.clock() - lastStart) or ""
+   			lastStart = os.clock()
+   		end
+   		print(string.format("state %-10s at %s%s", state, at, gap))
+   	end)
+   end
+   watch(player.Character or player.CharacterAdded:Wait())
+   player.CharacterAdded:Connect(watch)
+   print("watching; click the left mouse button in the 3D view once, then stop touching it")
+   ```
+2. Click the left mouse button once in the 3D view (not on the Command Bar or any panel), whenever you
+   like. Expected: `Attacking` at +0.00 s (the clock starts at the first one), `Recovering` about 0.30 s
+   later, `Idle` about 0.40 s after that, so 0.70 s in all (each within about 0.2 s).
+3. Click as fast as you can for three seconds. Expected: each `Attacking` line says it came at least
+   0.65 s after the previous one (the cooldown is 0.70 s), and the state never goes `Attacking` twice in a
+   row without `Recovering` between. `Idle` may be skipped in this output: a click that lands right at the
+   end of the cooldown starts the next attack before `Idle` is published.
+4. Click on the Command Bar and press keys there. Expected: no `Attacking`.
+5. Focus loss. Hold the left mouse button down in the 3D view (one attack cycle starts), switch to
+   another window with Alt+Tab while still holding, and release the button there. Return to Studio, wait
+   2 s, and click once in the 3D view. Expected: one cycle for the held press, no `Attacking` line from
+   the window switch or the release, and the click after returning starts a normal cycle (`Attacking`,
+   `Recovering` about 0.30 s later, `Idle` about 0.40 s after that). `LightAttack` sends only on press, so
+   this shows no repeated attacks and that later presses still work; it does not show a release being
+   delivered or a stale entry being cleared. The release flush in
+   `Client/Input` exists for hold actions (T1.5) and has no automated test (it needs
+   `UserInputService`), so it is covered by code review and, here, only as far as press-only input
+   allows.
+6. Failure: any red text; an eligible click (the fighter is `Idle` and the 0.70 s cooldown is over) that
+   never starts an attack (clicks during recovery or cooldown are meant to be ignored); `Attacking` twice
+   in a row; an attack from a click on a panel, the window switch or the release in step 5; a timing off
+   by more than 0.3 s.
+
+**S8-1b. Death and respawn (supplemental, first run 2026-12-19; continue the S8-1 session).** Keep the S8-1
+watcher running. Context **Server**, paste and run (standalone: do not paste it together with the client
+watcher, which fails in Server context because `LocalPlayer` is nil there):
+```lua
+local player = game.Players:GetPlayers()[1]
+local before = player.Character
+print("killing", player.Name)
+before.Humanoid.Health = 0
+task.wait(0.3)
+print("server sees", before:GetAttribute("CombatState"), before:GetAttribute("CombatHealth"))
+repeat task.wait(0.25) until player.Character ~= before and player.Character and player.Character:GetAttribute("CombatState") == "Idle"
+print("respawned", player.Character:GetAttribute("CombatState"), player.Character:GetAttribute("CombatHealth"))
+```
+Expected: `server sees Dead 0`, a client `state Dead` line, `respawned Idle 100`, no `Attacking` while dead, and,
+after switching back to Client and clicking once, one normal cycle on the new character. Clicks while dead
+are checked precisely in S8-R3.
+
+**S8-2. Sequence rules (Play, fresh).**
+
+1. Context **Client**. Paste and run. Do not click in the 3D view while it runs (about 4 s):
+   ```lua
+   local r = game.ReplicatedStorage.Remotes.ActionRequest
+   local function counts()
+   	return string.format("Executed=%d Refused=%d Stale=%d NoExecutor=%d", r:GetAttribute("Executed") or 0, r:GetAttribute("Refused") or 0, r:GetAttribute("Stale") or 0, r:GetAttribute("NoExecutor") or 0)
+   end
+   print("start       ", counts())
+   r:FireServer({ action = "LightAttack", seq = 1000 })
+   task.wait(1)
+   print("1 first     ", counts())
+   r:FireServer({ action = "LightAttack", seq = 1000 }) -- duplicate
+   r:FireServer({ action = "LightAttack", seq = 999 }) -- stale
+   r:FireServer({ action = "Dash", seq = 1001 }) -- a new number; no Dash executor until T1.4
+   task.wait(1)
+   print("2 dup+stale ", counts())
+   r:FireServer({ action = "LightAttack", seq = 1002 }) -- starts
+   r:FireServer({ action = "LightAttack", seq = 1003 }) -- fighter is still attacking: refused
+   task.wait(1)
+   print("3 refused   ", counts())
+   ```
+2. Expected, in order:
+
+   | Line | Output |
+   |---|---|
+   | start | `Executed=0 Refused=0 Stale=0 NoExecutor=0` |
+   | 1 first | `Executed=1 Refused=0 Stale=0 NoExecutor=0` |
+   | 2 dup+stale | `Executed=1 Refused=0 Stale=2 NoExecutor=1` |
+   | 3 refused | `Executed=2 Refused=1 Stale=2 NoExecutor=1` |
+
+   If a value is missing on the client, read the attributes on the server instead (Test tab, Current:
+   Server, Explorer, `ReplicatedStorage.Remotes.ActionRequest`, Properties, Attributes).
+3. Failure: any other number, any red text.
+
+**S8-3. A counter far ahead only locks a player out for 30 s (continue in the session of S8-2).**
+
+The server now remembers 1003. Your real client counter is still at 1, as if the client had fallen behind.
+
+1. Click the left mouse button once in the 3D view. Expected: nothing happens, and `Stale` is now 3.
+   Check with the `counts()` script above (paste it again with only `print("after click", counts())`).
+2. Wait 35 seconds counting from the last line of S8-2, without clicking.
+3. Click once. Expected: an attack starts (`Executed` is 3), because 30 s passed without an accepted
+   request and the baseline restarted from your counter. Clicks keep working afterwards.
+   If step 1 is done more than 30 s after S8-2 ended, it executes and the test is moot: do step 1 within
+   20 s of the last S8-2 line, or start S8-2 again.
+4. Failure: the click at step 3 still does nothing; the click at step 1 starts an attack (the gate
+   is not working).
+
+**S8-4. Request pipeline counters on this branch (Play, fresh; replaces S6 steps 3 and 4 here).**
+
+1. Repeat S6 steps 1 and 2 (the five requests); then wait 1 s so the rate-limit bucket refills (the five
+   requests all consume tokens, valid or not). Expected on the server: `Accepted = 2`,
+   `Invalid = 3`, `NoExecutor = 2`, no `Unhandled`, no `Throttled`, no `Stale`.
+2. Repeat S6 step 4 (the 50-request loop) once. Expected: `Throttled` about 40, `Accepted` about 12,
+   `NoExecutor` about 12. No red text.
+3. Why: both are `Dash` requests, which have no executor until T1.4; every request is new to the
+   sequence gate because the numbers rise (1, 3, 11 to 60).
+
+**S8-M. Two players (supplemental, first run 2026-12-19; not the plan's S8-5).** Test > Clients and Servers:
+2 players, Start. Context **Server** (the server window), paste and run:
+```lua
+local t0
+local function watch(p)
+	local function hook(c)
+		c:GetAttributeChangedSignal("CombatState"):Connect(function()
+			t0 = t0 or os.clock()
+			print(string.format("%-8s %-10s +%.2fs", p.Name, tostring(c:GetAttribute("CombatState")), os.clock() - t0))
+		end)
+	end
+	if p.Character then
+		hook(p.Character)
+	end
+	p.CharacterAdded:Connect(hook)
+end
+for _, p in game.Players:GetPlayers() do
+	watch(p)
+end
+game.Players.PlayerAdded:Connect(watch)
+print("watching all players; click once in one client window, wait 2 s, then once in the other")
+```
+Click once in one client window's 3D view (if nothing prints, the first click only focused the window), wait
+2 s, then once in the other; then click in both within about 0.3 s of each other. Expected: only the clicking
+player's name prints `Attacking`, `Recovering` (about 0.30 s later) and `Idle` (about 0.40 s after that);
+overlapping clicks give two independent cycles; the S8-R reader (Server context) shows `Executed` equal to the
+attacks seen, `Stale 0`. Then run S7-2 in the same session. A refused extra click raises `Refused` only.
+
+**S8-5. Not observable in Studio.** Removal of the sequence state when a player leaves (code review:
+`Actions.start` connects `PlayerRemoving`). A gamepad binding (no gamepad binding is shipped).
+
+**S8-R. Remaining checks after the first S8 run (about 10 minutes).** They cover what the first run did
+not confirm: exact click counts, panel and key input, clicks while dead, focus loss and clicks after the
+lockout. R5 repeats the first part of S8-2 only to reach a known baseline. The developer reported on
+2026-12-19 that R1 to R5 were completed, without supplying Output: nothing from them is recorded as observed.
+
+Use one fresh **Play** for R1 to R4. Paste each script whole, and do not retype them.
+
+1. Context **Client**: paste and run the S8-1 watcher script (the current revision above).
+2. Context **Client**: paste and run the click counter. It prints every left click that reaches the game,
+   including clicks the game's own UI already used (`gameProcessed=true`); clicks on Studio's own panels
+   never reach the game, which is expected:
+   ```lua
+   local UserInputService = game:GetService("UserInputService")
+   local clicks = 0
+   UserInputService.InputBegan:Connect(function(input, gameProcessed)
+   	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+   		clicks += 1
+   		print(string.format("click %d gameProcessed=%s", clicks, tostring(gameProcessed)))
+   	end
+   end)
+   print("counting left clicks in the game view")
+   ```
+3. Context **Server**: this reader prints the counters. Run it whenever a step says "reader", about 2 s after
+   the last click so the requests have arrived:
+   ```lua
+   local r = game.ReplicatedStorage.Remotes.ActionRequest
+   for _, k in { "Accepted", "Invalid", "Throttled", "Unhandled", "Executed", "Refused", "Stale", "NoExecutor" } do
+   	print(k, r:GetAttribute(k) or 0)
+   end
+   ```
+
+Only a `click` line with `gameProcessed=false` sends a request. Use the number of such lines, not the number
+of clicks you meant to make, and write down the reader's values after each step; every "higher" below is
+relative to the previous reader.
+
+**R1. Panels and keys.** Click the Command Bar, the Explorer and Properties panels, and type in the Command
+Bar. In the 3D view press Q, E, F, 1, 2, 3, 4 and Shift, and right-click and middle-click (do not left-click
+in the 3D view). Run the reader. Expected: no `state` line; no `click` line with `gameProcessed=false`; every
+counter 0 (nothing was sent).
+
+**R2. Exact click count.** Click the left mouse button 8 times in the 3D view as fast as you can (about 3 s).
+Wait 2 s and run the reader. Expected: 8 `click` lines with `gameProcessed=false` (if there are not 8, use the
+number you got); fewer `Attacking` lines than clicks, at least 0.65 s apart; `Executed` equals the number of
+`Attacking` lines; `Executed + Refused` equals the number of `click` lines; `Accepted` equals that number;
+`Stale` 0. (Each such click sends one request, and 8 is inside the rate limit's burst of 10.)
+
+**R3. Clicks while dead.** Context **Server**:
+```lua
+local player = game.Players:GetPlayers()[1]
+player.Character.Humanoid.Health = 0
+print("killed", player.Name)
+```
+Immediately click 3 times in the 3D view (the respawn takes a few seconds). If an attack starts, the
+character had already respawned: take a fresh reader value and repeat R3. After the respawn, run the
+reader. Expected: 3 more `click` lines with `gameProcessed=false`, no `Attacking` line between `Dead` and the
+respawn, `Executed` unchanged from R2, and `Refused` and `Accepted` each 3 higher than after R2 (the client
+sends every unprocessed press, and the server's fighter refuses it while dead).
+
+**R4. Focus loss.** Do step 5 of S8-1 (hold the button, Alt+Tab away, release, return, wait 2 s, click once).
+Run the reader. Expected: a `click` line for the held press and one for the click after returning, none
+from the window switch or the release; `Executed` and `Accepted` each 2 higher than after R3; `Refused`
+unchanged; every other counter unchanged.
+
+**R5. Clicks after the lockout (fresh Play).** Context **Client**: paste and run the S8-2 script and do not
+click. Wait 35 s after its last line. Then click once, wait 1 s, click again, wait 1 s, click a third time,
+and wait 2 s. Switch to Context **Server** and run the reader. Expected: `Executed 5`, `Refused 1`, `Stale 2`,
+`NoExecutor 1` (the S8-2 end state `2/1/2/1` plus three executed clicks).
+
+Report each step's printed lines, the number of clicks you made, and any red text. Pass criteria are the
+"Expected" lines; a number that differs is a failure to be reported, not rounded.
 
 ## Performance procedures (P1-P3)
 

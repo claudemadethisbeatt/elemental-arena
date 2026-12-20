@@ -195,7 +195,7 @@ suite["every default SFX, VFX, and Animation asset slot stays empty (zero fake A
 		TestKit.equal(entry.soundId, "")
 		TestKit.equal(AssetManifest.SOUNDS[key], "")
 	end
-	TestKit.equal(soundCount, 15)
+	TestKit.equal(soundCount, 20)
 
 	for _, val in VfxConfig.ASSETS do
 		TestKit.equal(val, "")

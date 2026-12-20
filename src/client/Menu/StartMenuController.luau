@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local HudLayoutController = require(script.Parent.Parent.Hud.HudLayoutController)
+local SfxController = require(script.Parent.Parent.Audio.SfxController)
 
 local StartMenuController = {}
 
@@ -153,6 +154,7 @@ local function showDesktopControlsStrip(playerGui: PlayerGui)
 	dismiss.Parent = bar
 
 	dismiss.MouseButton1Click:Connect(function()
+		SfxController.play("UiToggle")
 		if controlsGui then
 			controlsGui:Destroy()
 			controlsGui = nil
@@ -279,6 +281,7 @@ function StartMenuController.start(): boolean
 		desktopBtn = dBtn
 
 		dBtn.MouseButton1Click:Connect(function()
+			SfxController.play("UiClick")
 			selectedPlatform = "Desktop"
 			syncPickerVisuals()
 		end)
@@ -294,6 +297,7 @@ function StartMenuController.start(): boolean
 		mobileBtn = mBtn
 
 		mBtn.MouseButton1Click:Connect(function()
+			SfxController.play("UiClick")
 			selectedPlatform = "Mobile"
 			syncPickerVisuals()
 		end)
@@ -321,6 +325,7 @@ function StartMenuController.start(): boolean
 	playBtn.Parent = card
 
 	playBtn.MouseButton1Click:Connect(function()
+		SfxController.play("UiToggle")
 		stopCameraPan(player)
 		if activeGui then
 			activeGui:Destroy()

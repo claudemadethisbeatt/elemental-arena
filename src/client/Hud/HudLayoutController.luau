@@ -24,9 +24,12 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local AnimationController = require("../Animation/AnimationController")
 local HudLayoutModel = require("./HudLayoutModel")
 local HudModel = require("./HudModel")
 local HudPolishModel = require("./HudPolishModel")
+local InfernoVfx = require("../Vfx/InfernoVfx")
+local SfxController = require("../Audio/SfxController")
 
 type AbilitySlotRef = {
 	key: string,
@@ -133,6 +136,179 @@ local awakeningInitialized = false
 local awakeningActiveOverride = false
 local awakeningEndsAt: number? = nil
 local lastAwakeningActive = false
+local meleeComboStep = 1
+local lastMeleeAt = 0
+local heldBlockInput = false
+local abilitySlots: { [string]: AbilitySlotRef } = {}
+
+local MELEE_COMBO_RESET_SECONDS = 1.15
+local AWAKENING_PREVIEW_DURATION = 15.0
+
+local KEYCODE_LABEL_ALIASES: { [string]: string } = {
+	ZERO = "0",
+	ONE = "1",
+	TWO = "2",
+	THREE = "3",
+	FOUR = "4",
+	FIVE = "5",
+	SIX = "6",
+	SEVEN = "7",
+	EIGHT = "8",
+	NINE = "9",
+}
+
+local function inputToKeybindLabel(input: InputObject): string?
+	if input.UserInputType == Enum.UserInputType.Keyboard then
+		local raw = string.upper(input.KeyCode.Name)
+		return KEYCODE_LABEL_ALIASES[raw] or raw
+	elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+		return "M1"
+	elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
+		return "M2"
+	end
+	return nil
+end
+
+local function getCharacterParts(): (Model?, Humanoid?, BasePart?)
+	local player = Players.LocalPlayer
+	local char = player and player.Character
+	if not char then
+		return nil, nil, nil
+	end
+	local humanoid = char:FindFirstChildOfClass("Humanoid")
+	local root = char:FindFirstChild("HumanoidRootPart")
+	local rootPart = if root and root:IsA("BasePart") then root else nil
+	return char, humanoid, rootPart
+end
+
+local function findActionForInput(label: string): string?
+	for _, action in HudLayoutModel.KEYBIND_ACTIONS do
+		local bound = layoutState.keybinds[action]
+		if bound ~= nil and string.upper(bound) == label then
+			return action
+		end
+	end
+	return nil
+end
+
+local function triggerCombatAction(action: string): boolean
+	if editMode or not started then
+		return false
+	end
+
+	local char, humanoid, root = getCharacterParts()
+	if not (char and humanoid and humanoid.Health > 0) then
+		return false
+	end
+
+	local now = os.clock()
+
+	if action == "LightAttack" then
+		if (now - lastMeleeAt) > MELEE_COMBO_RESET_SECONDS then
+			meleeComboStep = 1
+		end
+		local stage = meleeComboStep
+		local animKey = "MeleeHit" .. tostring(stage)
+		if not AnimationController.play(animKey) then
+			return false
+		end
+		lastMeleeAt = now
+		meleeComboStep = (stage % 4) + 1
+		if root then
+			InfernoVfx.playMeleeHit(root.CFrame * CFrame.new(0, 0, -3.5), stage, char)
+		end
+		AnimationController.triggerHitStop()
+		return true
+	elseif action == "Block" then
+		if heldBlockInput then
+			return false
+		end
+		if not AnimationController.play("Block") then
+			return false
+		end
+		heldBlockInput = true
+		if root then
+			InfernoVfx.playBlockClang(root.CFrame * CFrame.new(0, 0.3, -2.5), char)
+		end
+		return true
+	elseif action == "Dash" then
+		if not AnimationController.play("DirectionalDash") then
+			return false
+		end
+		if root then
+			InfernoVfx.playDashBurst(root.CFrame, root.CFrame.LookVector, char)
+		end
+		return true
+	elseif action == "Jump" then
+		humanoid.Jump = true
+		SfxController.play("JumpBurst", root)
+		return true
+	elseif action == "Ability1" then
+		local slot = abilitySlots["1"]
+		if not slot or slot.readyAt > now then
+			return false
+		end
+		if not AnimationController.play("Fire1EmberBurst") then
+			return false
+		end
+		slot.readyAt = now + slot.duration
+		if root then
+			InfernoVfx.playEmberBurst(root.CFrame * CFrame.new(0, 0.4, -2), 40, char)
+		end
+		return true
+	elseif action == "Ability2" then
+		local slot = abilitySlots["2"]
+		if not slot or slot.readyAt > now then
+			return false
+		end
+		if not AnimationController.play("Fire2BrawlerRush") then
+			return false
+		end
+		slot.readyAt = now + slot.duration
+		if root then
+			InfernoVfx.playBrawlerRush(root.CFrame, 7.5, char)
+		end
+		AnimationController.triggerHitStop()
+		return true
+	elseif action == "Ability3" then
+		local slot = abilitySlots["3"]
+		if not slot or slot.readyAt > now then
+			return false
+		end
+		if not AnimationController.play("Fire3FlameUpper") then
+			return false
+		end
+		slot.readyAt = now + slot.duration
+		if root then
+			InfernoVfx.playFlameUpper(root.CFrame * CFrame.new(0, -2.8, -1.5), char)
+		end
+		AnimationController.triggerHitStop()
+		return true
+	elseif action == "Awakening" then
+		local slot = abilitySlots["G"]
+		if not slot or slot.readyAt > now or lastAwakeningActive then
+			return false
+		end
+		slot.readyAt = now + slot.duration
+		HudLayoutController.setAwakeningActive(true, AWAKENING_PREVIEW_DURATION)
+		SfxController.play("AwakeningActivate", root)
+		if root then
+			InfernoVfx.playFlameUpper(root.CFrame * CFrame.new(0, -2.8, 0), char)
+		end
+		return true
+	end
+
+	return false
+end
+
+local function endCombatAction(action: string)
+	if action == "Block" and heldBlockInput then
+		heldBlockInput = false
+		if AnimationController.getActiveAction() == "Block" then
+			AnimationController.stopAction()
+		end
+	end
+end
 
 local screenGui: ScreenGui? = nil
 local editorDrawer: Frame? = nil
@@ -144,7 +320,6 @@ local rebindLabel: TextLabel? = nil
 local rebindBtn: TextButton? = nil
 local presetButtons: { [string]: TextButton } = {}
 local widgetRefs: { [string]: WidgetRef } = {}
-local abilitySlots: { [string]: AbilitySlotRef } = {}
 local actionButtons: { [string]: ActionButtonRef } = {}
 
 local hpBigLabel: TextLabel? = nil
@@ -880,6 +1055,42 @@ local function buildActionButton(parent: Instance, id: HudLayoutModel.WidgetId, 
 	keyTag.Text = layoutState.keybinds[id] or ""
 	keyTag.Parent = btn
 
+	local pressActive = false
+	btn.InputBegan:Connect(function(input)
+		if editMode then
+			return
+		end
+		if
+			input.UserInputType == Enum.UserInputType.Touch
+			or input.UserInputType == Enum.UserInputType.MouseButton1
+		then
+			if pressActive then
+				return
+			end
+			pressActive = true
+			triggerCombatAction(id)
+		end
+	end)
+	btn.InputEnded:Connect(function(input)
+		if
+			input.UserInputType == Enum.UserInputType.Touch
+			or input.UserInputType == Enum.UserInputType.MouseButton1
+		then
+			pressActive = false
+			if id == "Block" then
+				endCombatAction("Block")
+			end
+		end
+	end)
+	btn.MouseLeave:Connect(function()
+		if pressActive then
+			pressActive = false
+			if id == "Block" then
+				endCombatAction("Block")
+			end
+		end
+	end)
+
 	actionButtons[id] = {
 		id = id,
 		button = btn,
@@ -963,6 +1174,7 @@ local function buildEditorUI(parent: ScreenGui)
 		addCorner(pBtn, CORNER_CONTROL)
 		makeStroke(pBtn, COLOR_BORDER, 1, 0.6)
 		pBtn.MouseButton1Click:Connect(function()
+			SfxController.play("UiClick")
 			layoutState =
 				HudLayoutModel.applyPreset(layoutState, presetName :: HudLayoutModel.PresetName)
 			refreshAllWidgets()
@@ -994,7 +1206,10 @@ local function buildEditorUI(parent: ScreenGui)
 		b.Parent = drawer
 		addCorner(b, CORNER_CONTROL)
 		makeStroke(b, COLOR_BORDER, 1, 0.55)
-		b.MouseButton1Click:Connect(onClick)
+		b.MouseButton1Click:Connect(function()
+			SfxController.play("UiClick")
+			onClick()
+		end)
 		return b
 	end
 
@@ -1109,9 +1324,11 @@ local function buildEditorUI(parent: ScreenGui)
 	end)
 
 	toggle.MouseButton1Click:Connect(function()
+		SfxController.play("UiToggle")
 		HudLayoutController.setEditMode(not editMode)
 	end)
 	closeBtn.MouseButton1Click:Connect(function()
+		SfxController.play("UiToggle")
 		HudLayoutController.setEditMode(false)
 	end)
 end
@@ -1178,6 +1395,8 @@ local function updateFrame(dt: number)
 	if awakeningActiveOverride and awakeningEndsAt and now >= awakeningEndsAt then
 		awakeningActiveOverride = false
 		awakeningEndsAt = nil
+		local _, _, root = getCharacterParts()
+		SfxController.play("AwakeningExpire", root)
 	end
 
 	local attrActive = char and char:GetAttribute("AwakeningActive") == true
@@ -1334,10 +1553,17 @@ end
 function HudLayoutController.setEditMode(enabled: boolean)
 	editMode = enabled
 	dragActiveId = nil
+	if enabled then
+		endCombatAction("Block")
+	end
 	if editorDrawer then
 		editorDrawer.Visible = enabled
 	end
 	refreshAllWidgets()
+end
+
+function HudLayoutController.triggerAction(action: string): boolean
+	return triggerCombatAction(action)
 end
 
 function HudLayoutController.applyPreset(presetName: HudLayoutModel.PresetName)
@@ -1383,6 +1609,9 @@ function HudLayoutController.start(): boolean
 	awakeningActiveOverride = false
 	awakeningEndsAt = nil
 	lastAwakeningActive = false
+	meleeComboStep = 1
+	lastMeleeAt = 0
+	heldBlockInput = false
 
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "InfernoResponsiveHud"
@@ -1402,46 +1631,81 @@ function HudLayoutController.start(): boolean
 	buildEditorUI(gui)
 	refreshAllWidgets()
 
-	-- Build live portrait for current character and keep synced on respawn/removal
-	if player.Character then
-		rebuildPortrait(player.Character)
+	-- Build live portrait + bind Animation/VFX lifecycle for current character and respawns
+	local currentChar = player.Character
+	if currentChar then
+		rebuildPortrait(currentChar)
+		AnimationController.bindCharacter(currentChar)
+		InfernoVfx.bindCharacterLifecycle(currentChar)
 	end
 	table.insert(
 		connections,
 		player.CharacterAdded:Connect(function(newChar)
+			heldBlockInput = false
+			meleeComboStep = 1
 			rebuildPortrait(newChar)
+			if newChar then
+				AnimationController.bindCharacter(newChar)
+				InfernoVfx.bindCharacterLifecycle(newChar)
+			end
 		end)
 	)
 	table.insert(
 		connections,
 		player.CharacterRemoving:Connect(function()
+			heldBlockInput = false
 			clearPortrait()
+			AnimationController.unbind()
 		end)
 	)
 
 	table.insert(
 		connections,
 		UserInputService.InputBegan:Connect(function(input, processed)
-			if not awaitingRebindAction or processed then
-				return
-			end
-			local label: string? = nil
-			if input.UserInputType == Enum.UserInputType.Keyboard then
-				if input.KeyCode == Enum.KeyCode.Escape then
+			if awaitingRebindAction then
+				if processed then
+					return
+				end
+				if
+					input.UserInputType == Enum.UserInputType.Keyboard
+					and input.KeyCode == Enum.KeyCode.Escape
+				then
 					awaitingRebindAction = nil
 					refreshEditorReadouts()
 					return
 				end
-				label = input.KeyCode.Name
-			elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
-				label = "M1"
-			elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-				label = "M2"
+				local label = inputToKeybindLabel(input)
+				if label then
+					HudLayoutModel.setKeybind(layoutState, awaitingRebindAction, label)
+					awaitingRebindAction = nil
+					refreshEditorReadouts()
+				end
+				return
 			end
-			if label then
-				HudLayoutModel.setKeybind(layoutState, awaitingRebindAction, label)
-				awaitingRebindAction = nil
-				refreshEditorReadouts()
+
+			if processed or editMode then
+				return
+			end
+			local label = inputToKeybindLabel(input)
+			if not label then
+				return
+			end
+			local action = findActionForInput(label)
+			if action then
+				triggerCombatAction(action)
+			end
+		end)
+	)
+	table.insert(
+		connections,
+		UserInputService.InputEnded:Connect(function(input)
+			local label = inputToKeybindLabel(input)
+			if not label then
+				return
+			end
+			local action = findActionForInput(label)
+			if action == "Block" then
+				endCombatAction("Block")
 			end
 		end)
 	)
@@ -1487,7 +1751,13 @@ function HudLayoutController.stop()
 	started = false
 	editMode = false
 	dragActiveId = nil
+	heldBlockInput = false
+	meleeComboStep = 1
+	lastMeleeAt = 0
 	clearPortrait()
+	AnimationController.stop()
+	InfernoVfx.clearAll()
+	SfxController.stop()
 	for _, conn in connections do
 		conn:Disconnect()
 	end
@@ -1502,6 +1772,9 @@ function HudLayoutController.stop()
 	awakeningActiveOverride = false
 	awakeningEndsAt = nil
 	lastAwakeningActive = false
+	meleeComboStep = 1
+	lastMeleeAt = 0
+	heldBlockInput = false
 	hpBigLabel = nil
 	hpMaxLabel = nil
 	stateBadgeLabel = nil

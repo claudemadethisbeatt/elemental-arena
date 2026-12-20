@@ -47,14 +47,19 @@ AssetManifest.SOUNDS = table.freeze({
 	HitConfirm = "", -- [MISSING] crisp martial impact (combo stages 1-3)
 	HitConfirmHeavy = "", -- [MISSING] heavy combo finisher / guard-crush impact (stage 4)
 	BlockClang = "", -- [MISSING] guarded forearm/brace impact
+	BlockParry = "", -- [MISSING] crisp perfect-block / parry ring
 	DashBurst = "", -- [MISSING] footwork step burst
+	JumpBurst = "", -- [MISSING] upward jump push-off cue
 	FireCast = "", -- [MISSING] Inferno Brawler ignition burst
 	FireImpact = "", -- [MISSING] Ember/Flame detonation impact
 	SteamHiss = "", -- [MISSING] pressurized Steam reaction hiss
+	AwakeningActivate = "", -- [MISSING] Awakening [G] activation burst
+	AwakeningExpire = "", -- [MISSING] Awakening [G] dissipation cue
 	StaggerLight = "", -- [MISSING] light hit-react flinch / body snap
 	StaggerHeavy = "", -- [MISSING] heavy hit-react stagger / knockback thud
 	LowHealthCue = "", -- [MISSING] low-HP heartbeat/focus cue
 	UiClick = "", -- [MISSING] subtle UI slot cue
+	UiToggle = "", -- [MISSING] HUD layout drawer open/close toggle cue
 })
 
 local VFX_SLOTS: { [string]: string } = {

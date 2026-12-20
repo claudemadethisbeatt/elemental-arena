@@ -115,11 +115,12 @@ local function publish(entry: Entry)
 		entry.dashDirection = nil -- a direction belongs to its dash only
 	end
 	-- A combo stage began since the last publish (a request, or a held one starting): tell clients once, if its
-	-- swing still runs. If a late frame began several, only the latest is told.
+	-- swing ran and nothing cancelled it (a late frame can already be in its recovery). If a late frame began
+	-- several, only the latest is told.
 	local combo = entry.slot.combo
 	if combo.attackId ~= entry.swingSeen then
 		entry.swingSeen = combo.attackId
-		if combo.stage > 0 and fighter.state == "Attacking" then
+		if combo.stage > 0 and (fighter.state == "Attacking" or fighter.state == "Recovering") then
 			emit(Presentation.swing(entry.slot.id, combo.stage))
 		end
 	end

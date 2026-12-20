@@ -249,9 +249,11 @@ local function onInterrupted(event: Presentation.Event)
 	if root == nil then
 		return
 	end
-	local wind = root:FindFirstChild(WIND)
-	if wind and wind:IsA("ParticleEmitter") then
-		wind.Enabled = false
+	-- Casts overlap their lingering emitters, so every wind-up on the root stops, not just the first found.
+	for _, child in root:GetChildren() do
+		if child.Name == WIND and child:IsA("ParticleEmitter") then
+			child.Enabled = false
+		end
 	end
 	burst(root.Position + Vector3.new(0, 1.5, 0), SMOKE_COLOR, 8, 6, 1.4, 0)
 end

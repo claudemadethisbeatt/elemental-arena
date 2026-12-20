@@ -45,8 +45,8 @@ end
 
 local function frame(seconds: number)
 	local moved = humanoid
-	if moved == nil or moved.Parent == nil then
-		rest()
+	if moved == nil or moved.Parent == nil or player:GetAttribute("ReducedMotion") == true then
+		rest() -- reduced motion turned on mid-nudge ends it now
 		return
 	end
 	shake = FeedbackLook.shakeTick(shake, seconds)

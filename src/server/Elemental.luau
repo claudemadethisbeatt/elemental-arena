@@ -55,8 +55,8 @@ export type Launch = { origin: AbilitySweep.Vec, direction: AbilitySweep.Vec, fr
 -- Who caused a hit, for presentation only: the fighter's id and the ability, if it was one.
 export type Cause = { by: number, ability: string? }
 
--- The health a hit removed, and whether the victim lives.
-export type Struck = { applied: number, survives: boolean }
+-- The health a hit removed, whether the victim lives, and whether a block cut the hit.
+export type Struck = { applied: number, survives: boolean, blocked: boolean }
 
 -- What Combat provides. Ids are the fighters' UserIds.
 export type World = {
@@ -89,6 +89,8 @@ export type World = {
 		blockable: boolean,
 		cause: Cause?
 	) -> Struck?,
+	-- Push fighter `victim` away from `from` as `def`'s knockback says, if a wall and its own state allow it.
+	push: (victim: number, from: AbilitySweep.Vec, def: Def) -> (),
 }
 
 local Elemental = {}
@@ -280,6 +282,10 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 				else nil
 			if victim and struck then
 				Elemental.landed(victim, id, effect.owner, def, struck, world, at)
+				-- A block stops the push, and a dead fighter is not pushed.
+				if def.knockbackStuds ~= nil and struck.survives and not struck.blocked then
+					world.push(id, effect.origin, def)
+				end
 			end
 		end
 		if def.shape == "Projectile" and #reached > 0 then

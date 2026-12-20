@@ -3210,6 +3210,8 @@ Run by the automated self-test (SA): `CombatDebug:Invoke("selftest", "", { verbo
 | S15-1 Ignition Fist | A target in front takes 9, then 6 from Burning: health 85 after 4 s. |
 | S15-2 Flame finisher | Four light attacks, each 0.4 s after the last: 29 damage, then 6 from Burning: health 65. |
 | S15-3 Crimson Rush | The caster moves 9 to 13 studs along their starting facing during the cast. |
+| S15-4 Infernal Roar knockback | The target ends 4 to 7.5 studs farther from the caster (6 planned). Physics measure, not a guarantee. |
+| S15-5 Blocked knockback | A target that blocks takes the cut hit and moves under 1.5 studs. |
 
 By hand: press 1, 2 and 3 on a dummy and judge timing, lunge distance and feel. Report what feels wrong; nothing here has been played.
 

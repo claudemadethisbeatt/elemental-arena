@@ -248,7 +248,7 @@ local function strike(
 	at: number,
 	blockable: boolean,
 	cause: Elemental.Cause?
-): (number, boolean)
+): (number, boolean, boolean)
 	local root = rootOf(victim)
 	local blocked = false
 	if blockable and root then
@@ -276,7 +276,7 @@ local function strike(
 			)
 		)
 	end
-	return applied, victim.slot.fighter.state ~= "Dead" and victim.humanoid.Health > 0
+	return applied, victim.slot.fighter.state ~= "Dead" and victim.humanoid.Health > 0, blocked
 end
 
 -- A combo stage's hit landed: pick who it reaches and hurt them. The attacker is not checked for being
@@ -329,7 +329,7 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 			if source then
 				Elemental.settle(victim.elemental, id, world, event.at)
 			end
-			local applied, survives = strike(
+			local applied, survives, blocked = strike(
 				victim,
 				toVec(origin),
 				stage.damage,
@@ -344,7 +344,7 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 					id,
 					attacker.slot.id,
 					source,
-					{ applied = applied, survives = survives },
+					{ applied = applied, survives = survives, blocked = blocked },
 					world,
 					event.at
 				)
@@ -522,8 +522,36 @@ world = {
 		if not victim then
 			return nil
 		end
-		local applied, survives = strike(victim, from, damage, stunSeconds, at, blockable, cause)
-		return { applied = applied, survives = survives }
+		local applied, survives, blocked =
+			strike(victim, from, damage, stunSeconds, at, blockable, cause)
+		return { applied = applied, survives = survives, blocked = blocked }
+	end,
+	push = function(id, from, def)
+		local victim = entryById(id)
+		local root = if victim then rootOf(victim) else nil
+		-- Only a fighter the hit stunned is pushed: one that dodged it (a dash cannot be stunned) keeps its dash,
+		-- and nothing here may replace a run that is already moving the character.
+		if not (victim and root) or victim.slot.fighter.state ~= "Stunned" then
+			return
+		end
+		local at = root.Position
+		if not isFiniteVector(at) then
+			return
+		end
+		-- Away from where the ability left, along the ground. A victim right on top of it has no direction.
+		local x, z = DashRules.direction(at.X - from.x, at.Z - from.z, { x = 0, y = 0, z = 0 })
+		if x == nil or z == nil then
+			return
+		end
+		local push = Abilities.knockback(def, DashConfig, AbilitiesConfig.knockbackSeconds)
+		local clear = Movement.clearDistance(victim.character, root, x, z, push)
+		local plan = if clear ~= nil then DashRules.plan(push, clear) else nil
+		-- The force bound and the easing are the player's dash's: a push is as strong a drive as a dash, just
+		-- shorter, so it moves a character at rest the same way (Dash.maxSpeed).
+		local run = if plan then Movement.prepare(root, x, z, plan, DashConfig) else nil
+		if run then
+			Movement.begin(victim.character, run, os.clock() + AbilitiesConfig.knockbackSeconds)
+		end
 	end,
 }
 
@@ -891,6 +919,7 @@ function Combat.start()
 		defs = AbilitiesConfig.defs,
 		loadout = AbilitiesConfig.loadout,
 		duoLoadout = AbilitiesConfig.duoLoadout,
+		knockbackSeconds = AbilitiesConfig.knockbackSeconds,
 		statuses = Statuses,
 		maxSlot = Contract.MAX_SLOT,
 		bodyRadiusStuds = AbilitiesConfig.bodyRadiusStuds,

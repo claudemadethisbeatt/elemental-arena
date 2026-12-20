@@ -36,12 +36,17 @@ export type AbilityDef = {
 	-- The caster is driven this far ahead, along the aim, during the cast (stopping at walls and fighters like
 	-- a dash); the effect then leaves from where it ended. nil for none.
 	lungeStuds: number?,
+	-- A fighter the ability hits (and does not kill, and does not block) is pushed this far away from where
+	-- the ability left, over AbilitiesConfig.knockbackSeconds. nil for none.
+	knockbackStuds: number?,
 }
 
 export type AbilitiesConfig = {
 	defs: { [string]: AbilityDef },
 	loadout: { string },
 	duoLoadout: { string },
+	-- How long a knockback lasts, for every ability that has one.
+	knockbackSeconds: number,
 	-- A character is hit when its root is within widthStuds / 2 + bodyRadiusStuds of the path, and within
 	-- heightStuds above or below it: the character is a body, not a point.
 	bodyRadiusStuds: number,
@@ -100,6 +105,7 @@ local defs: { [string]: AbilityDef } = {
 		damage = 14,
 		stunSeconds = 0.5,
 		status = "Burning",
+		knockbackStuds = 6, -- moderate: enough to separate, short enough to follow up
 	},
 	EmberBurst = {
 		id = "EmberBurst",
@@ -144,6 +150,7 @@ return table.freeze({
 	defs = table.freeze(defs),
 	loadout = loadout,
 	duoLoadout = duoLoadout,
+	knockbackSeconds = 0.3,
 	bodyRadiusStuds = 1.5,
 	heightStuds = 5,
 } :: AbilitiesConfig)

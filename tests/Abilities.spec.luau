@@ -16,6 +16,7 @@ local function shipped(): Abilities.Config
 		defs = table.clone(AbilitiesConfig.defs),
 		loadout = table.clone(AbilitiesConfig.loadout),
 		duoLoadout = table.clone(AbilitiesConfig.duoLoadout),
+		knockbackSeconds = AbilitiesConfig.knockbackSeconds,
 		statuses = table.clone(Statuses),
 		maxSlot = Contract.MAX_SLOT,
 		bodyRadiusStuds = AbilitiesConfig.bodyRadiusStuds,
@@ -74,6 +75,23 @@ suite["only Crimson Rush lunges, and its lunge is a valid dash as long as its ca
 	DashRules.check(lunge)
 end
 
+suite["only Infernal Roar knocks back, and its push is a valid dash as long as the knockback"] = function()
+	for id, def in AbilitiesConfig.defs do
+		TestKit.equal(def.knockbackStuds ~= nil, id == "InfernalRoar", id .. " knockback")
+	end
+	local roar = AbilitiesConfig.defs.InfernalRoar
+	local push = Abilities.knockback(roar, DashConfig, AbilitiesConfig.knockbackSeconds)
+	TestKit.equal(push.distanceStuds, roar.knockbackStuds, "distance")
+	TestKit.equal(push.durationSeconds, AbilitiesConfig.knockbackSeconds, "lasts the knockback")
+	TestKit.truthy(push.exitSeconds <= push.durationSeconds, "exit fits")
+	TestKit.truthy(push.minDistanceStuds <= push.distanceStuds, "the minimum fits the push")
+	DashRules.check(push)
+	-- A wall that leaves less than the minimum cancels the push; a clear way gives the full distance.
+	TestKit.equal(DashRules.plan(push, 1), nil, "a wall right behind the victim")
+	local plan = DashRules.plan(push, math.huge)
+	TestKit.truthy(plan ~= nil and plan.distance == roar.knockbackStuds, "free way, full push")
+end
+
 suite["casting costs the Fighter the cast, then the recovery, with a cooldown per ability"] = function()
 	local fighter = Fighter.new(100)
 	local ember = AbilitiesConfig.defs.EmberBurst
@@ -121,6 +139,10 @@ suite["bad numbers are rejected"] = function()
 		{ "CrimsonRush", "lungeStuds", -4 },
 		{ "CrimsonRush", "lungeStuds", 0 / 0 },
 		{ "CrimsonRush", "lungeStuds", math.huge },
+		{ "InfernalRoar", "knockbackStuds", 0 },
+		{ "InfernalRoar", "knockbackStuds", -2 },
+		{ "InfernalRoar", "knockbackStuds", 0 / 0 },
+		{ "InfernalRoar", "knockbackStuds", math.huge },
 		{ "TidalPulse", "stunSeconds", -0.1 },
 		{ "TidalPulse", "shape", "Cone" },
 		{ "TidalPulse", "element", "Earth" },

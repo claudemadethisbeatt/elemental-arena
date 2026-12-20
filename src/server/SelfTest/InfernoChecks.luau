@@ -109,6 +109,60 @@ local tests: { Fixture.Test } = {
 			end
 		end,
 	},
+	{
+		id = "S15-4",
+		title = "Infernal Roar pushes the target about 6 studs away (two players)",
+		players = 2,
+		run = function(ctx: Fixture.Context)
+			useShippedLoadout(ctx)
+			local a = ctx.players[1]
+			local ca, cb = ctx.duel()
+			local from = ctx.root(cb).Position
+			local facing = ctx.root(ca).CFrame.LookVector * Vector3.new(1, 0, 1)
+			local accepted = ctx.invoke("ability", a.Name, { slot = 3 })
+			task.wait(1.5)
+			local moved = (ctx.root(cb).Position - from) * Vector3.new(1, 0, 1)
+			local along = moved:Dot(facing.Unit)
+			local detail = string.format(
+				"Infernal Roar accepted %s; target moved %.1f studs, %.1f of them away from the caster (expected 4 to 7.5)",
+				tostring(accepted),
+				moved.Magnitude,
+				along
+			)
+			if accepted ~= true then
+				ctx.inconclusive("knockback", detail)
+			else
+				ctx.check("knockback", along >= 4 and moved.Magnitude <= 7.5, detail)
+			end
+		end,
+	},
+	{
+		id = "S15-5",
+		title = "A block stops the knockback (two players)",
+		players = 2,
+		run = function(ctx: Fixture.Context)
+			useShippedLoadout(ctx)
+			local a, b = ctx.players[1], ctx.players[2]
+			local _, cb = ctx.duel(0)
+			local raised = ctx.invoke("block", b.Name)
+			task.wait(0.2)
+			local from = ctx.root(cb).Position
+			local accepted = ctx.invoke("ability", a.Name, { slot = 3 })
+			task.wait(1.5)
+			local moved = ((ctx.root(cb).Position - from) * Vector3.new(1, 0, 1)).Magnitude
+			local detail = string.format(
+				"block raised %s, Infernal Roar accepted %s; target moved %.1f studs (expected under 1.5)",
+				tostring(raised),
+				tostring(accepted),
+				moved
+			)
+			if raised ~= true or accepted ~= true then
+				ctx.inconclusive("blocked", detail)
+			else
+				ctx.check("blocked", moved < 1.5, detail)
+			end
+		end,
+	},
 }
 
 return tests

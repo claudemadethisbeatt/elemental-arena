@@ -35,12 +35,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
+local Abilities = require(ReplicatedStorage.Shared.Abilities)
+local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
 local BlockConfig = require(ReplicatedStorage.Shared.Config.Block)
 local BlockRules = require(ReplicatedStorage.Shared.Block)
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
 local Contract = require(ReplicatedStorage.Shared.Net.Contract)
 local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
 local DashRules = require(ReplicatedStorage.Shared.Dash)
+local Elemental = require(script.Parent.Elemental)
 local Fighter = require(ReplicatedStorage.Shared.Fighter)
 local Hit = require(ReplicatedStorage.Shared.Hit)
 local HitDebug = require(script.Parent.HitDebug)
@@ -48,6 +51,7 @@ local LightCombo = require(ReplicatedStorage.Shared.LightCombo)
 local LightComboConfig = require(ReplicatedStorage.Shared.Config.LightCombo)
 local Movement = require(script.Parent.Movement)
 local Published = require(ReplicatedStorage.Shared.Published)
+local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 
 type Entry = {
 	slot: LightCombo.Slot, -- the Fighter and the combo, with the player's UserId
@@ -58,6 +62,8 @@ type Entry = {
 	dashDirection: Vector3?,
 	-- What was last written to the character's attributes. A new life starts with nothing written.
 	published: Published.Record,
+	-- The cast, the effects in flight and the statuses: one per life, dropped with the entry.
+	elemental: Elemental.State,
 }
 
 local Combat = {}
@@ -102,6 +108,10 @@ local function rearm()
 		if due ~= nil and (soonest == nil or due < soonest) then
 			soonest = due
 		end
+		local elementalDue = Elemental.nextEventAt(entry.elemental)
+		if elementalDue ~= nil and (soonest == nil or elementalDue < soonest) then
+			soonest = elementalDue
+		end
 	end
 	if soonest == nil then
 		return
@@ -137,6 +147,7 @@ end
 local function die(entry: Entry)
 	Fighter.kill(entry.slot.fighter)
 	LightCombo.interrupt(entry.slot.combo)
+	Elemental.onDeath(entry.elemental)
 	Movement.stop(entry.character, false)
 	publish(entry)
 	rearm()
@@ -175,13 +186,41 @@ local function hurt(entry: Entry, amount: number, stunSeconds: number, at: numbe
 	local applied, died = Fighter.damage(fighter, amount)
 	if died then
 		LightCombo.interrupt(entry.slot.combo)
+		Elemental.onDeath(entry.elemental)
 		Movement.stop(entry.character, false)
 		entry.humanoid.Health = 0
 	elseif stunSeconds > 0 and Fighter.stun(fighter, stunSeconds, at) then
 		LightCombo.interrupt(entry.slot.combo)
+		Elemental.cancelCast(entry.elemental) -- a stunned caster's ability never leaves
 		Movement.stop(entry.character, true)
 	end
 	return applied
+end
+
+-- One hit on `victim` from `from`: a block in front cuts the damage and the stun (unless the hit is damage over
+-- time), then health, stun and death as everywhere. Returns the health removed and whether the victim lives.
+local function strike(
+	victim: Entry,
+	from: Hit.Vec,
+	damage: number,
+	stunSeconds: number,
+	at: number,
+	blockable: boolean
+): (number, boolean)
+	local root = rootOf(victim)
+	if blockable and root then
+		damage, stunSeconds = BlockRules.resolve(
+			victim.slot.fighter.state,
+			toVec(root.Position),
+			toVec(root.CFrame.LookVector),
+			from,
+			BlockConfig,
+			damage,
+			stunSeconds
+		)
+	end
+	local applied = hurt(victim, damage, stunSeconds, at)
+	return applied, victim.slot.fighter.state ~= "Dead" and victim.humanoid.Health > 0
 end
 
 -- A combo stage's hit landed: pick who it reaches and hurt them. The attacker is not checked for being
@@ -226,23 +265,76 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	for _, id in ids do
 		local victim = byId[id]
 		if victim then
-			local damage, stun = stage.damage, stage.stunSeconds
-			local victimRoot = rootOf(victim)
-			if victimRoot then
-				damage, stun = BlockRules.resolve(
-					victim.slot.fighter.state,
-					toVec(victimRoot.Position),
-					toVec(victimRoot.CFrame.LookVector),
-					toVec(origin),
-					BlockConfig,
-					damage,
-					stun
-				)
-			end
-			hurt(victim, damage, stun, event.at)
+			strike(victim, toVec(origin), stage.damage, stage.stunSeconds, event.at, true)
 		end
 	end
 end
+
+local function entryById(id: number): Entry?
+	for _, entry in entries do
+		if entry.slot.id == id then
+			return entry
+		end
+	end
+	return nil
+end
+
+-- What Shared-side elemental rules need from the world: where fighters are, where a wall is, how a hit lands.
+local world: Elemental.World = {
+	targets = function()
+		local targets: { Hit.Target } = {}
+		for _, entry in entries do
+			local root = rootOf(entry)
+			if root then
+				table.insert(targets, {
+					id = entry.slot.id,
+					position = toVec(root.Position),
+					alive = entry.slot.fighter.state ~= "Dead" and entry.humanoid.Health > 0,
+				})
+			end
+		end
+		return targets
+	end,
+	state = function(id)
+		local entry = entryById(id)
+		return if entry then entry.elemental else nil
+	end,
+	launch = function(owner, dx, dz, range)
+		local entry = entryById(owner)
+		local root = if entry then rootOf(entry) else nil
+		if not (entry and root) then
+			return nil
+		end
+		local origin, look = root.Position, root.CFrame.LookVector
+		if not (isFiniteVector(origin) and isFiniteVector(look)) then
+			return nil
+		end
+		local x, z = DashRules.direction(dx, dz, toVec(look))
+		if x == nil or z == nil then
+			return nil
+		end
+		-- Walls stop it; fighters do not (a hit is decided by the sweep, not by the ray).
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.RespectCanCollide = true
+		local characters: { Instance } = {}
+		for _, other in entries do
+			table.insert(characters, other.character)
+		end
+		params.FilterDescendantsInstances = characters
+		local wall = workspace:Raycast(origin, Vector3.new(x, 0, z) * range, params)
+		local free = if wall then math.max(0, wall.Distance - DashConfig.wallSkinStuds) else range
+		return { origin = toVec(origin), direction = { x = x, y = 0, z = z }, freeStuds = free }
+	end,
+	strike = function(id, from, damage, stunSeconds, at, blockable)
+		local victim = entryById(id)
+		if not victim then
+			return nil
+		end
+		local applied, survives = strike(victim, from, damage, stunSeconds, at, blockable)
+		return { applied = applied, survives = survives }
+	end,
+}
 
 -- Bring every fighter up to date: a dead Humanoid means a dead Fighter, then everything due runs in
 -- time order across all of them and the hits that landed are resolved as they come.
@@ -260,6 +352,20 @@ local function sync(now: number)
 			resolveHit(attacker, event)
 		end
 	end)
+	-- Casts that leave, effects that arrive and Burning ticks that are due, lowest id first.
+	local due: { Entry } = {}
+	for _, entry in entries do
+		local at = Elemental.nextEventAt(entry.elemental)
+		if at ~= nil and at <= now then
+			table.insert(due, entry)
+		end
+	end
+	table.sort(due, function(a, b)
+		return a.slot.id < b.slot.id
+	end)
+	for _, entry in due do
+		Elemental.advance(entry.elemental, entry.slot.id, world, now)
+	end
 end
 
 -- Everything that follows an entry point: publish what clients read, and arm the timer.
@@ -290,6 +396,7 @@ local function adopt(player: Player, character: Model, humanoid: Humanoid)
 		connections = {},
 		dashDirection = nil,
 		published = Published.new(),
+		elemental = Elemental.new(),
 	}
 	entries[player] = entry
 	table.insert(
@@ -403,6 +510,29 @@ function Combat.startAction(player: Player, spec: Fighter.ActionSpec): boolean
 	return began
 end
 
+-- An Ability request: the Fighter decides whether the cast may start (alive, Idle, the ability off cooldown); a
+-- cast that started ends the combo, like a dash. The ability leaves when the cast ends, unless a stun or a
+-- death came first. `payload.slot` names the ability in the player's own list and `dx`, `dz` are the aim hint,
+-- normalized when it leaves. Returns whether the cast started.
+function Combat.ability(player: Player, payload: Contract.ActionPayload): boolean
+	local entry = entries[player]
+	local def = if payload.slot then Abilities.inSlot(payload.slot) else nil
+	if not entry or not def then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local fighter = entry.slot.fighter
+	local began = Fighter.start(fighter, Abilities.spec(def), now)
+	if began then
+		LightCombo.interrupt(entry.slot.combo)
+		entry.dashDirection = nil
+		Elemental.beginCast(entry.elemental, def, fighter.at, payload.dx, payload.dz)
+	end
+	settle()
+	return began
+end
+
 -- A LightAttack request: start the next stage of the combo, or hold it for the end of the swing.
 -- Returns whether the request was taken (started or held), not whether it will hit anyone.
 function Combat.lightAttack(player: Player): boolean
@@ -494,6 +624,14 @@ function Combat.start()
 	LightCombo.check(LightComboConfig)
 	DashRules.check(DashConfig)
 	BlockRules.check(BlockConfig)
+	Abilities.check({
+		defs = AbilitiesConfig.defs,
+		loadout = AbilitiesConfig.loadout,
+		statuses = Statuses,
+		maxSlot = Contract.MAX_SLOT,
+		bodyRadiusStuds = AbilitiesConfig.bodyRadiusStuds,
+		heightStuds = AbilitiesConfig.heightStuds,
+	})
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	for _, player in Players:GetPlayers() do
@@ -526,6 +664,13 @@ function Combat.start()
 				return Combat.blockStart(player)
 			elseif name == "unblock" then
 				return Combat.blockEnd(player)
+			elseif name == "ability" then
+				-- argument: { slot = number, dx = number?, dz = number? }
+				local aim = if type(argument) == "table" then argument else {}
+				return Combat.ability(
+					player,
+					{ action = "Ability", seq = 0, slot = aim.slot, dx = aim.dx, dz = aim.dz }
+				)
 			elseif name == "dash" then
 				-- argument: nil (dash the way the character faces) or { dx = number, dz = number }
 				local aim = if type(argument) == "table" then argument else {}

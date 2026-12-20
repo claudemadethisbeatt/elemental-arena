@@ -2,6 +2,7 @@
 local Abilities = require("../src/shared/Abilities")
 local AbilitiesConfig = require("../src/shared/Config/Abilities")
 local Contract = require("../src/shared/Net/Contract")
+local Fighter = require("../src/shared/Fighter")
 local ReactionRules = require("../src/shared/ReactionRules")
 local Statuses = require("../src/shared/Config/Statuses")
 local TestKit = require("./TestKit")
@@ -45,6 +46,24 @@ suite["slot 1 is Fire's Ember Burst and slot 2 Water's Tidal Pulse"] = function(
 	TestKit.equal(second and second.id, "TidalPulse", "slot 2")
 	TestKit.equal(Abilities.inSlot(3), nil, "no slot 3")
 	TestKit.equal(Abilities.inSlot(0), nil, "no slot 0")
+end
+
+suite["casting costs the Fighter the cast, then the recovery, with a cooldown per ability"] = function()
+	local fighter = Fighter.new(100)
+	local ember = AbilitiesConfig.defs.EmberBurst
+	local tidal = AbilitiesConfig.defs.TidalPulse
+	TestKit.truthy(Fighter.start(fighter, Abilities.spec(ember), 10), "starts")
+	TestKit.equal(fighter.state, "Casting", "casting")
+	Fighter.update(fighter, 10.25)
+	TestKit.equal(fighter.state, "Recovering", "recovering after the cast")
+	Fighter.update(fighter, 10.45)
+	TestKit.equal(fighter.state, "Idle", "idle after the recovery")
+	local again, why = Fighter.canStart(fighter, Abilities.spec(ember), 11)
+	TestKit.falsy(again, "the same ability is on cooldown")
+	TestKit.equal(why, "cooldown", "why")
+	TestKit.truthy(Fighter.start(fighter, Abilities.spec(tidal), 11), "the other one is not")
+	Fighter.update(fighter, 16)
+	TestKit.truthy(Fighter.canStart(fighter, Abilities.spec(ember), 16), "off cooldown at 6 s")
 end
 
 suite["each ability's status exists and matches its element, so it can react"] = function()

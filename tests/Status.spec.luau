@@ -24,6 +24,15 @@ suite["applying again refreshes and never stacks"] = function()
 	TestKit.equal(Status.nextEndAt(s), 5, "a shorter status ends at its own moment")
 end
 
+suite["endsAt says when it ends, nil when there is none"] = function()
+	local s = Status.new()
+	TestKit.equal(Status.endsAt(s, "Burning"), nil, "never applied")
+	Status.apply(s, "Burning", 10, 3)
+	TestKit.equal(Status.endsAt(s, "Burning"), 13, "applied")
+	Status.consume(s, "Burning", 11)
+	TestKit.equal(Status.endsAt(s, "Burning"), nil, "used up")
+end
+
 suite["kinds are independent"] = function()
 	local s = Status.new()
 	Status.apply(s, "Burning", 0, 3)

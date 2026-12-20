@@ -20,6 +20,11 @@ function Status.apply(set: Set, kind: string, now: number, seconds: number)
 	set[kind] = now + seconds
 end
 
+-- When the status ends, or nil when it was never applied or was used up. It may already be past.
+function Status.endsAt(set: Set, kind: string): number?
+	return set[kind]
+end
+
 function Status.isActive(set: Set, kind: string, now: number): boolean
 	local endsAt = set[kind]
 	return endsAt ~= nil and endsAt > now

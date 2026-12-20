@@ -6,6 +6,7 @@
 
 local AbilitiesConfig = require("./Config/Abilities")
 local Elements = require("./Config/Elements")
+local Fighter = require("./Fighter")
 local Statuses = require("./Config/Statuses")
 
 type Def = AbilitiesConfig.AbilityDef
@@ -102,6 +103,18 @@ function Abilities.check(config: Config)
 			)
 		end
 	end
+end
+
+-- What casting `def` costs the Fighter: it is Casting for the cast, Recovering after, and the cooldown runs
+-- from the start. The cooldown is per ability.
+function Abilities.spec(def: Def): Fighter.ActionSpec
+	return {
+		state = "Casting",
+		activeSeconds = def.castSeconds,
+		recoverySeconds = def.recoverySeconds,
+		cooldownKey = def.id,
+		cooldownSeconds = def.cooldownSeconds,
+	}
 end
 
 -- The ability in a slot of the shipped loadout, or nil.

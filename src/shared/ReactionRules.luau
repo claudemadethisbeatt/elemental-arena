@@ -6,9 +6,10 @@
 
 local Reactions = require("./Config/Reactions")
 local Status = require("./Status")
+local Statuses = require("./Config/Statuses")
 
 -- What a status is and how long it lasts: Config/Statuses.
-export type StatusDef = { element: string, seconds: number }
+export type StatusDef = Statuses.StatusDef
 
 -- What the hit did: the reaction it caused, the victim's status it used up, the status it gave.
 export type Outcome = { reaction: Reactions.Reaction?, consumed: string?, applied: string? }

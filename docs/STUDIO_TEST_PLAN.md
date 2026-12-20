@@ -566,6 +566,10 @@ Report each step's printed lines, the number of clicks you made, and any red tex
 
 ## S9. Light combo and hit volumes (T1.3)
 
+> The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
+
 Branch `go/light-combo` (stacked on `go/input-system`, which is stacked on `go/combat-core`: a failure that
 looks like a fighter or request problem is an S7 or S8 question). A **2-player local server** (Test >
 Clients and Servers: 2 Players, Start); touch nothing in either client window. Every script runs in the
@@ -2731,6 +2735,10 @@ and the dash under real network latency (a Studio local server has none: test it
 a second device before calling the feel final). Animation, camera and sound: none exist yet.
 
 ## S11. Blocking (T1.5)
+
+> The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
 
 Branch `go/blocking` (stacked on `go/directional-dash`, `go/light-combo`, `go/input-system`, `go/combat-core`:
 a failure that looks like a request, fighter, combo or dash problem is an S7 to S10 question). The block is a

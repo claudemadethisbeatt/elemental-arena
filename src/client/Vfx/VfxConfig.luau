@@ -1,12 +1,14 @@
 --!strict
 --[[
-	Inferno Brawler VFX configuration, budgets, and palette.
+	Inferno Brawler VFX configuration, budgets, and warm martial palette.
 	Pure module: no Roblox APIs, safe to require under Lune.
 
 	ASSET HYGIENE: Never invent fake Roblox AssetIds. Every textureId and meshId starts empty ("")
-	and is marked [MISSING] until original assets are uploaded. InfernoVfx uses clean native
-	Studio primitives as readable fallbacks whenever IDs are empty.
+	in Config/AssetManifest and is marked [MISSING] until original assets are uploaded. InfernoVfx
+	uses clean native Studio primitives as readable fallbacks whenever IDs are empty.
 ]]
+
+local AssetManifest = require("../Config/AssetManifest")
 
 export type VfxSilhouetteSpec = {
 	lifetimeSeconds: number,
@@ -26,7 +28,7 @@ VfxConfig.MAX_ACTIVE_EFFECTS = 12
 VfxConfig.MAX_ACTIVE_LIGHTS = 4
 VfxConfig.MAX_PARTS_PER_EFFECT = 8
 
--- Cohesive Inferno Brawler warm palette (designed to pop against Confluence cool-neutral #586375/#2D3340).
+-- Cohesive Inferno Brawler warm palette (grounded martial fire; pops against cool #586375/#2D3340).
 VfxConfig.PALETTE = table.freeze({
 	coreOrange = "#FF6A1A",
 	emberGold = "#FFB627",
@@ -35,14 +37,8 @@ VfxConfig.PALETTE = table.freeze({
 	whiteHot = "#FFF4D6",
 })
 
--- Optional custom texture/mesh asset slots (all [MISSING]; native primitives render cleanly without them).
-VfxConfig.ASSETS = table.freeze({
-	sparkTextureId = "", -- [MISSING] upload original soft ember spark texture
-	flameRibbonTextureId = "", -- [MISSING] upload original flame ribbon/flipbook
-	smokeTextureId = "", -- [MISSING] upload original high-transparency heat smoke puff
-	arcMeshId = "", -- [MISSING] upload original curved slash arc mesh
-	ringMeshId = "", -- [MISSING] upload original shockwave ring mesh
-})
+-- Optional custom texture/mesh asset slots (all [MISSING] ""; native primitives render cleanly).
+VfxConfig.ASSETS = AssetManifest.VFX
 
 VfxConfig.SILHOUETTES = table.freeze({
 	-- Fire 1: tight focused directional projectile/lance (40 st @ 80 st/s = 0.50 s flight)

@@ -4,11 +4,14 @@
 	PlayerGui.CombatHud (PR #18) without modifying HudController.luau or HudModel.luau.
 
 	Adds:
-	- Trailing damage-drain bar inside HealthTrack (#FFB627 ember gold)
+	- Trailing damage-drain bar inside HealthTrack (#FFB627 ember gold), synced to HudModel.health
+	  so unavailable/between-life states hide cleanly instead of flashing 100%
 	- Subtle low-HP border pulse + rising-edge LowHealthCue SFX hook
 	- Cohesive Inferno Brawler accent rim on the HUD cluster
-	- 3 Fire ability slots (EMBER, RUSH, UPPER) with cooldown sweep & readiness glint
+	- 3 Fire ability slots ([1] EMBER, [2] RUSH, [3] UPPER) with cooldown sweep & readiness glint
 	- Status indicator badge strip (ASCII icon + text, readable without color alone)
+	- Adaptive Desktop (above cluster) vs Mobile Touch (below cluster) dock placement so 300px/320px
+	  top-left portrait layouts never clip off the top edge of the screen
 
 	Presentation-only: zero remotes, zero gameplay state, full cleanup in stop().
 ]]
@@ -16,10 +19,12 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
+local HudModel = require("./HudModel")
 local HudPolishModel = require("./HudPolishModel")
 local SfxController = require("../Audio/SfxController")
 
 export type SlotWidgets = {
+	key: string,
 	frame: Frame,
 	wipe: Frame,
 	glint: UIStroke,
@@ -47,13 +52,15 @@ local SLOT_DEFS = {
 local HudPolish = {}
 
 local started = false
-local drainState = HudPolishModel.newDrain(1)
+local drainState = HudPolishModel.newDrain(0)
+local wasAvailable = false
 local wasLow = false
 local connections: { RBXScriptConnection } = {}
 local createdInstances: { Instance } = {}
 local slots: { [string]: SlotWidgets } = {}
 local statusLabel: TextLabel? = nil
 local drainBar: Frame? = nil
+local polishDock: Frame? = nil
 local accentStroke: UIStroke? = nil
 local elapsed = 0
 
@@ -71,12 +78,23 @@ local function clearCreated()
 	table.clear(slots)
 	statusLabel = nil
 	drainBar = nil
+	polishDock = nil
 	accentStroke = nil
 end
 
 local function track<T>(instance: T & Instance): T
 	table.insert(createdInstances, instance)
 	return instance
+end
+
+local function applyDockPlacement(cluster: Frame)
+	local dock = polishDock
+	if not dock then
+		return
+	end
+	local placement = HudPolishModel.dockPlacement(cluster.AnchorPoint.Y)
+	dock.AnchorPoint = Vector2.new(0.5, placement.anchorY)
+	dock.Position = UDim2.new(0.5, 0, placement.scaleY, placement.offsetY)
 end
 
 local function buildSlotsAndBadges(cluster: Frame)
@@ -95,7 +113,8 @@ local function buildSlotsAndBadges(cluster: Frame)
 	if healthTrack and healthTrack:IsA("Frame") and healthFill and healthFill:IsA("GuiObject") then
 		local bar = track(Instance.new("Frame"))
 		bar.Name = "DamageDrainFill"
-		bar.Size = UDim2.fromScale(1, 1)
+		bar.Size = UDim2.fromScale(0, 1)
+		bar.Visible = false
 		bar.BackgroundColor3 = COLOR_GOLD
 		bar.BackgroundTransparency = 0.15
 		bar.BorderSizePixel = 0
@@ -105,14 +124,14 @@ local function buildSlotsAndBadges(cluster: Frame)
 		drainBar = bar
 	end
 
-	-- Compact polish dock above the cluster: status badge strip + 3 Fire ability slots
+	-- Compact polish dock (above cluster on Desktop, below cluster on top-left Mobile Touch)
 	local dock = track(Instance.new("Frame"))
 	dock.Name = "InfernoPolishDock"
-	dock.AnchorPoint = Vector2.new(0.5, 1)
-	dock.Position = UDim2.new(0.5, 0, 0, -6)
-	dock.Size = UDim2.fromOffset(360, 44)
+	dock.Size = UDim2.fromOffset(HudModel.CLUSTER_WIDTH, 44)
 	dock.BackgroundTransparency = 1
 	dock.Parent = cluster
+	polishDock = dock
+	applyDockPlacement(cluster)
 
 	local status = track(Instance.new("TextLabel"))
 	status.Name = "StatusBadge"
@@ -171,6 +190,7 @@ local function buildSlotsAndBadges(cluster: Frame)
 		lbl.Parent = card
 
 		slots[def.name] = {
+			key = def.key,
 			frame = card,
 			wipe = wipe,
 			glint = glint,
@@ -189,17 +209,29 @@ local function updateFrame(dt: number)
 	local char = player and player.Character
 	local hp = char and char:GetAttribute("CombatHealth")
 	local maxHp = char and char:GetAttribute("CombatMaxHealth")
-	local fraction = 1
-	if type(hp) == "number" and type(maxHp) == "number" and maxHp >= 1 then
-		fraction = math.clamp(hp / maxHp, 0, 1)
+	local healthView = HudModel.health(hp, maxHp)
+
+	if not healthView.available then
+		wasAvailable = false
+		drainState = HudPolishModel.newDrain(0)
+		if drainBar then
+			drainBar.Visible = false
+			drainBar.Size = UDim2.fromScale(0, 1)
+		end
+	else
+		if not wasAvailable then
+			wasAvailable = true
+			drainState = HudPolishModel.newDrain(healthView.fraction)
+		else
+			drainState = HudPolishModel.stepDrain(drainState, healthView.fraction, dt)
+		end
+		if drainBar then
+			drainBar.Visible = true
+			drainBar.Size = UDim2.fromScale(drainState.shownFraction, 1)
+		end
 	end
 
-	drainState = HudPolishModel.stepDrain(drainState, fraction, dt)
-	if drainBar then
-		drainBar.Size = UDim2.fromScale(drainState.shownFraction, 1)
-	end
-
-	local isLow = fraction <= 0.25 and fraction > 0
+	local isLow = healthView.available and healthView.low and healthView.fraction > 0
 	if isLow and not wasLow then
 		SfxController.play("LowHealthCue")
 	end
@@ -228,7 +260,7 @@ local function updateFrame(dt: number)
 		local glintElapsed = if slot.glintStart then (now - slot.glintStart) else nil
 		local view = HudPolishModel.cooldownView(remaining, slot.totalSeconds, glintElapsed)
 		slot.wipe.Size = UDim2.fromScale(1, view.fraction)
-		slot.label.Text = string.format("%s\n%s", name, view.label)
+		slot.label.Text = string.format("[%s] %s\n%s", slot.key, name, view.label)
 		if view.glint then
 			slot.glint.Color = COLOR_GOLD
 			slot.glint.Thickness = 2.4
@@ -260,10 +292,17 @@ function HudPolish.start(): boolean
 
 	started = true
 	elapsed = 0
+	wasAvailable = false
 	wasLow = false
-	drainState = HudPolishModel.newDrain(1)
+	drainState = HudPolishModel.newDrain(0)
 	buildSlotsAndBadges(cluster)
 
+	table.insert(
+		connections,
+		cluster:GetPropertyChangedSignal("AnchorPoint"):Connect(function()
+			applyDockPlacement(cluster)
+		end)
+	)
 	table.insert(connections, RunService.RenderStepped:Connect(updateFrame))
 	table.insert(
 		connections,
@@ -271,6 +310,7 @@ function HudPolish.start(): boolean
 			HudPolish.stop()
 		end)
 	)
+	updateFrame(0)
 	return true
 end
 
@@ -281,6 +321,9 @@ function HudPolish.triggerCooldown(slotName: string, durationSeconds: number?)
 		return
 	end
 	local duration = durationSeconds or slot.totalSeconds
+	if type(duration) ~= "number" or duration ~= duration or duration <= 0 then
+		duration = slot.totalSeconds
+	end
 	slot.totalSeconds = math.max(0.001, duration)
 	slot.readyAt = os.clock() + slot.totalSeconds
 	slot.wasCooling = true
@@ -306,6 +349,7 @@ end
 
 function HudPolish.stop()
 	started = false
+	wasAvailable = false
 	wasLow = false
 	clearCreated()
 end

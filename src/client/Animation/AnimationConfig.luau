@@ -5,10 +5,11 @@
 
 	ASSET HYGIENE: Never invent fake Roblox AssetIds. Every animationId starts empty ("") and is
 	marked [MISSING] until an original R15 animation is uploaded by the experience owner and its
-	real rbxassetid:// ID is recorded here. AnimationController treats empty IDs as clean no-ops
-	while still driving blend/cancel/hit-stop state hooks and SFX triggers.
+	real rbxassetid:// ID is recorded here or in Config/AssetManifest. AnimationController treats
+	empty IDs as clean no-ops while still driving blend/cancel/hit-stop state hooks and SFX triggers.
 ]]
 
+local AssetManifest = require("../Config/AssetManifest")
 local FrameTimings = require("../Config/FrameTimings")
 
 export type AnimationEntry = {
@@ -22,6 +23,12 @@ export type AnimationEntry = {
 	timingKey: string, -- key in FrameTimings.ACTIONS
 }
 
+local MAX_HIT_STOP_SECONDS = 0.25
+
+local function isFinite(value: unknown): boolean
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
 local function makeEntry(
 	timingKey: string,
 	priority: string,
@@ -32,19 +39,26 @@ local function makeEntry(
 	sfxKey: string?
 ): AnimationEntry
 	assert(FrameTimings.ACTIONS[timingKey] ~= nil, "Unknown FrameTimings key: " .. timingKey)
+	local manifestId = AssetManifest.ANIMATIONS[timingKey] or ""
+	assert(
+		AssetManifest.isValidAssetId(manifestId),
+		"Invalid AssetId in AssetManifest: " .. timingKey
+	)
 	return table.freeze({
-		animationId = "", -- [MISSING] upload original R15 animation: Elemental_<Action>
+		animationId = manifestId, -- [MISSING] "" until uploaded in AssetManifest.ANIMATIONS
 		priority = priority,
 		fadeInSeconds = fadeIn,
 		fadeOutSeconds = fadeOut,
 		looped = looped,
-		hitStopSeconds = hitStop,
+		hitStopSeconds = math.clamp(hitStop, 0, MAX_HIT_STOP_SECONDS),
 		sfxKey = sfxKey,
 		timingKey = timingKey,
 	})
 end
 
 local AnimationConfig = {}
+
+AnimationConfig.MAX_HIT_STOP_SECONDS = MAX_HIT_STOP_SECONDS
 
 local ANIMATIONS: { [string]: AnimationEntry } = {
 	MeleeHit1 = makeEntry("MeleeHit1", "Action2", 0.04, 0.08, false, 0.045, "MeleeWhoosh1"),
@@ -72,27 +86,51 @@ local ANIMATIONS: { [string]: AnimationEntry } = {
 table.freeze(ANIMATIONS)
 AnimationConfig.ANIMATIONS = ANIMATIONS
 
--- Pure helper: checks whether currentAction can cancel into targetAction at elapsedSeconds.
+function AnimationConfig.totalDurationSeconds(actionKey: string): number
+	local timing = FrameTimings.ACTIONS[actionKey]
+	if not timing then
+		return 0
+	end
+	return timing.windupSeconds + timing.activeSeconds + timing.recoverySeconds
+end
+
+-- Pure helper: checks whether currentKey can transition/cancel into targetKey at elapsedSeconds.
+-- Finite non-looped actions always unlock once their full windup + active + recovery has elapsed,
+-- even when cancel.phase == "none" (preventing permanent lockout after Fire1/Fire3/HitReact).
 function AnimationConfig.canCancel(
 	currentKey: string?,
 	elapsedSeconds: number,
 	targetKey: string
 ): boolean
+	local target: string = targetKey
+	local isKnownTarget = (ANIMATIONS[target] ~= nil) or (target == "Idle")
+	if not isKnownTarget then
+		return false
+	end
 	if currentKey == nil then
 		return true
 	end
+	local entry = ANIMATIONS[currentKey]
 	local timing = FrameTimings.ACTIONS[currentKey]
-	if not timing then
+	if not entry or not timing then
 		return true
 	end
+
+	local elapsed = 0
+	if type(elapsedSeconds) == "number" and elapsedSeconds == elapsedSeconds then
+		elapsed = math.max(0, elapsedSeconds)
+	end
+
+	local totalSeconds = timing.windupSeconds + timing.activeSeconds + timing.recoverySeconds
+	if not entry.looped and elapsed >= totalSeconds then
+		return true
+	end
+
 	local cancel = timing.cancel
 	if cancel.phase == "none" then
 		return false
 	end
-	local totalSeconds = timing.windupSeconds + timing.activeSeconds + timing.recoverySeconds
-	if elapsedSeconds >= totalSeconds and not AnimationConfig.ANIMATIONS[currentKey].looped then
-		return true
-	end
+
 	local windowStart = 0
 	if cancel.phase == "active" then
 		windowStart = timing.windupSeconds + (cancel.startsAtFrame / FrameTimings.FPS)
@@ -101,7 +139,7 @@ function AnimationConfig.canCancel(
 			+ timing.activeSeconds
 			+ (cancel.startsAtFrame / FrameTimings.FPS)
 	end
-	if elapsedSeconds < windowStart then
+	if elapsed < windowStart then
 		return false
 	end
 	for _, allowed in cancel.targets do
@@ -113,6 +151,23 @@ function AnimationConfig.canCancel(
 		end
 	end
 	return false
+end
+
+-- Clamps a requested hit-stop duration to [0, MAX_HIT_STOP_SECONDS]; NaN/inf/<=0 yield 0.
+function AnimationConfig.clampHitStop(requestedSeconds: unknown, fallbackKey: string?): number
+	local raw: unknown = requestedSeconds
+	if raw == nil and fallbackKey ~= nil then
+		local entry = ANIMATIONS[fallbackKey]
+		raw = if entry then entry.hitStopSeconds else 0
+	end
+	if not isFinite(raw) then
+		return 0
+	end
+	local value = raw :: number
+	if value <= 0 then
+		return 0
+	end
+	return math.min(value, MAX_HIT_STOP_SECONDS)
 end
 
 return table.freeze(AnimationConfig)

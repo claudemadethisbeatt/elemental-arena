@@ -1,33 +1,32 @@
 --!strict
 --[[
-	Lightweight client SFX controller reading SfxConfig.
+	Lightweight client SFX controller reading SfxConfig and pure SfxEngine.
 	Features:
 	- Clean no-op when a SoundId is nil or empty ("[MISSING]") so gameplay/testing never warns.
-	- Per-play pitch and volume jitter for non-repetitive combat feel.
-	- Priority-based ducking: higher-priority cues briefly attenuate lower-priority active voices.
-	- Hard active-voice cap (SfxConfig.MAX_ACTIVE_VOICES) and full teardown in stop().
+	- Same-frame cue deduplication (0.04 s) so Anim + VFX hooks firing FireCast together play once.
+	- Per-play pitch and volume jitter, priority-based ducking, and hard 16-voice cap eviction.
+	- Leak-proof voice teardown on Ended, Stopped, AND AncestryChanged (e.g. parent BasePart destroyed).
+	- 3D world-point playback via playAtPosition() using a self-cleaning Terrain Attachment so
+	  short-lived VFX destruction never chops off audio tails.
 	- Presentation-only: zero remotes, zero gameplay state.
 ]]
 
 local SoundService = game:GetService("SoundService")
 
-local SfxConfig = require("./SfxConfig")
+local SfxEngine = require("./SfxEngine")
 
-type ActiveVoice = {
+type LiveVoice = {
+	id: number,
 	sound: Sound,
-	baseVolume: number,
-	priority: number,
-	endsConnection: RBXScriptConnection,
-	startedAt: number,
+	ownedHost: Instance?, -- optional Terrain Attachment destroyed with the voice
+	connections: { RBXScriptConnection },
 }
 
 local SfxController = {}
 
 local rng = Random.new()
-local activeVoices: { ActiveVoice } = {}
-local activeDuckPriority = 0
-local activeDuckFactor = 1
-local activeDuckUntil = 0
+local engine = SfxEngine.new()
+local liveVoices: { [number]: LiveVoice } = {}
 local soundFolder: Folder? = nil
 
 local function getSoundFolder(): Folder
@@ -42,123 +41,154 @@ local function getSoundFolder(): Folder
 	return folder
 end
 
-local function effectiveDuckFor(priority: number, now: number): number
-	if now < activeDuckUntil and priority < activeDuckPriority then
-		return activeDuckFactor
-	end
-	return 1
-end
-
-local function removeVoice(voice: ActiveVoice)
-	voice.endsConnection:Disconnect()
-	local idx = table.find(activeVoices, voice)
-	if idx then
-		table.remove(activeVoices, idx)
-	end
-	voice.sound:Destroy()
-end
-
-local function applyDucking(priority: number, factor: number, duration: number, now: number)
-	if duration <= 0 or factor >= 1 then
+local function destroyLiveVoice(voiceId: number)
+	local live = liveVoices[voiceId]
+	if not live then
+		SfxEngine.release(engine, voiceId)
 		return
 	end
-	if now >= activeDuckUntil or priority >= activeDuckPriority then
-		activeDuckPriority = priority
-		activeDuckFactor = math.clamp(factor, 0.1, 1)
-		activeDuckUntil = now + duration
+	liveVoices[voiceId] = nil
+	SfxEngine.release(engine, voiceId)
+	for _, conn in live.connections do
+		conn:Disconnect()
 	end
-	for _, voice in activeVoices do
-		voice.sound.Volume = voice.baseVolume * effectiveDuckFor(voice.priority, now)
+	table.clear(live.connections)
+	if live.sound.Parent then
+		live.sound:Destroy()
+	end
+	if live.ownedHost and live.ownedHost.Parent then
+		live.ownedHost:Destroy()
 	end
 end
 
-local function enforceVoiceCap()
-	while #activeVoices >= SfxConfig.MAX_ACTIVE_VOICES do
-		local lowestIndex = 1
-		local lowest = activeVoices[1]
-		for i = 2, #activeVoices do
-			local candidate = activeVoices[i]
-			if
-				candidate.priority < lowest.priority
-				or (
-					candidate.priority == lowest.priority
-					and candidate.startedAt < lowest.startedAt
-				)
-			then
-				lowestIndex = i
-				lowest = candidate
-			end
+local function pruneDeadVoices()
+	local deadIds: { number } = {}
+	for id, live in liveVoices do
+		if not live.sound:IsDescendantOf(game) then
+			table.insert(deadIds, id)
 		end
-		removeVoice(activeVoices[lowestIndex])
+	end
+	for _, id in deadIds do
+		destroyLiveVoice(id)
 	end
 end
 
--- Play a configured SFX key. Optional parent attaches 3D audio to a BasePart/Attachment.
--- Returns true if a sound was started, false if skipped (unknown key or [MISSING] SoundId).
-function SfxController.play(key: string, parent: Instance?): boolean
-	local entry = SfxConfig.SOUNDS[key]
-	if not entry or type(entry.soundId) ~= "string" or entry.soundId == "" then
+local function syncLiveVolumes()
+	for _, record in engine.voices do
+		local live = liveVoices[record.id]
+		if live and live.sound.Parent then
+			live.sound.Volume = record.effectiveVolume
+		end
+	end
+end
+
+local function startSound(key: string, hostParent: Instance?, ownedHost: Instance?): boolean
+	pruneDeadVoices()
+
+	local result =
+		SfxEngine.acquire(engine, key, os.clock(), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1))
+	if result.evictedVoiceId ~= nil then
+		destroyLiveVoice(result.evictedVoiceId)
+	end
+	if not result.accepted or not result.voice then
+		if ownedHost and ownedHost.Parent then
+			ownedHost:Destroy()
+		end
 		return false
 	end
 
-	local now = os.clock()
-	enforceVoiceCap()
-
-	local volumeOffset = if entry.volumeJitter > 0
-		then rng:NextNumber(-entry.volumeJitter, entry.volumeJitter)
-		else 0
-	local pitchOffset = if entry.pitchJitter > 0
-		then rng:NextNumber(-entry.pitchJitter, entry.pitchJitter)
-		else 0
-	local baseVolume = math.clamp(entry.volume + volumeOffset, 0, 1)
-	local pitch = math.max(0.25, entry.pitch + pitchOffset)
-
+	local record = result.voice
 	local sound = Instance.new("Sound")
 	sound.Name = key
-	sound.SoundId = entry.soundId
-	sound.PlaybackSpeed = pitch
-	sound.Volume = baseVolume * effectiveDuckFor(entry.priority, now)
-	if entry.maxDistance and parent then
+	sound.SoundId = result.soundId
+	sound.PlaybackSpeed = record.pitch
+	sound.Volume = record.effectiveVolume
+	if result.maxDistance and hostParent then
 		sound.RollOffMode = Enum.RollOffMode.InverseTapered
 		sound.RollOffMinDistance = 10
-		sound.RollOffMaxDistance = entry.maxDistance
+		sound.RollOffMaxDistance = result.maxDistance
 	end
-	sound.Parent = parent or getSoundFolder()
+	sound.Parent = hostParent or getSoundFolder()
 
-	local voice: ActiveVoice
-	local endsConnection = sound.Ended:Connect(function()
-		removeVoice(voice)
-	end)
-	voice = {
+	local connections: { RBXScriptConnection } = {}
+	local voiceId = record.id
+	table.insert(
+		connections,
+		sound.Ended:Connect(function()
+			destroyLiveVoice(voiceId)
+		end)
+	)
+	table.insert(
+		connections,
+		sound.Stopped:Connect(function()
+			destroyLiveVoice(voiceId)
+		end)
+	)
+	table.insert(
+		connections,
+		sound.AncestryChanged:Connect(function()
+			if not sound:IsDescendantOf(game) then
+				destroyLiveVoice(voiceId)
+			end
+		end)
+	)
+
+	liveVoices[voiceId] = {
+		id = voiceId,
 		sound = sound,
-		baseVolume = baseVolume,
-		priority = entry.priority,
-		endsConnection = endsConnection,
-		startedAt = now,
+		ownedHost = ownedHost,
+		connections = connections,
 	}
-	table.insert(activeVoices, voice)
 
-	if entry.duckFactor then
-		applyDucking(
-			entry.priority,
-			entry.duckFactor,
-			entry.duckSeconds or SfxConfig.DEFAULT_DUCK_SECONDS,
-			now
-		)
-	end
-
+	syncLiveVolumes()
 	sound:Play()
 	return true
 end
 
--- Stop and destroy all active SFX voices and reset ducking state.
-function SfxController.stop()
-	while #activeVoices > 0 do
-		removeVoice(activeVoices[#activeVoices])
+-- Play a configured SFX key. Optional parent attaches 3D audio to a BasePart/Attachment.
+-- Returns true if a sound was started, false if skipped (unknown key, [MISSING] ID, or deduped).
+function SfxController.play(key: string, parent: Instance?): boolean
+	return startSound(key, parent, nil)
+end
+
+-- Play a 3D positional SFX at a world Vector3 using a self-cleaning Terrain Attachment, so
+-- destroying a short-lived VFX projectile/eruption never chops off the sound tail.
+function SfxController.playAtPosition(key: string, worldPosition: Vector3): boolean
+	local terrain = workspace.Terrain
+	if not terrain then
+		return startSound(key, nil, nil)
 	end
-	activeDuckPriority = 0
-	activeDuckFactor = 1
-	activeDuckUntil = 0
+	-- Avoid creating an Attachment if the SoundId is currently [MISSING] ("")
+	if SfxEngine.resolveSoundId(engine, key) == "" then
+		return false
+	end
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "SfxPoint_" .. key
+	attachment.WorldPosition = worldPosition
+	attachment.Parent = terrain
+	return startSound(key, attachment, attachment)
+end
+
+function SfxController.getActiveVoiceCount(): number
+	pruneDeadVoices()
+	return #engine.voices
+end
+
+-- Bulk-bind { [sfxKey]: "rbxassetid://..." | "" } overrides at runtime.
+function SfxController.applyManifest(manifest: { [string]: unknown }): (number, { string })
+	return SfxEngine.applyManifest(engine, manifest)
+end
+
+-- Stop and destroy all active SFX voices, owned attachments, and ducking state.
+function SfxController.stop()
+	local ids: { number } = {}
+	for id in liveVoices do
+		table.insert(ids, id)
+	end
+	for _, id in ids do
+		destroyLiveVoice(id)
+	end
+	SfxEngine.reset(engine)
 	if soundFolder then
 		soundFolder:Destroy()
 		soundFolder = nil

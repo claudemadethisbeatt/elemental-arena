@@ -3,10 +3,12 @@
 	Client SFX configuration table for combat, Inferno Brawler / Fire VFX, Steam, and UI cues.
 	Pure module: no Roblox APIs, safe to require under Lune.
 
-	ASSET HYGIENE: Never invent fake Roblox AssetIds. Every SoundId starts empty ("") and is
-	marked [MISSING] until an original sound is uploaded by the experience owner and its real
-	rbxassetid:// ID is recorded here. SfxController treats empty/nil SoundIds as clean no-ops.
+	ASSET HYGIENE: Never invent fake Roblox AssetIds. Every SoundId starts empty ("") in
+	Config/AssetManifest and is marked [MISSING] until an original sound is uploaded by the
+	experience owner. SfxEngine and SfxController treat empty/nil SoundIds as clean no-ops.
 ]]
+
+local AssetManifest = require("../Config/AssetManifest")
 
 export type SoundCategory = "Combat" | "Ability" | "Reaction" | "UI"
 
@@ -28,10 +30,11 @@ local SfxConfig = {}
 SfxConfig.MAX_ACTIVE_VOICES = 16
 SfxConfig.DEFAULT_DUCK_FACTOR = 0.55
 SfxConfig.DEFAULT_DUCK_SECONDS = 0.18
+SfxConfig.DEDUPE_WINDOW_SECONDS = 0.04 -- prevents Anim + VFX double-firing the same cue on one frame
 
 local SOUNDS: { [string]: SfxEntry } = {
 	MeleeWhoosh1 = {
-		soundId = "", -- [MISSING] upload original light punch/swing whoosh 1
+		soundId = AssetManifest.SOUNDS.MeleeWhoosh1, -- [MISSING] ""
 		category = "Combat",
 		volume = 0.45,
 		volumeJitter = 0.06,
@@ -41,7 +44,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		maxDistance = 55,
 	},
 	MeleeWhoosh2 = {
-		soundId = "", -- [MISSING] upload original light punch/swing whoosh 2
+		soundId = AssetManifest.SOUNDS.MeleeWhoosh2, -- [MISSING] ""
 		category = "Combat",
 		volume = 0.48,
 		volumeJitter = 0.06,
@@ -51,7 +54,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		maxDistance = 55,
 	},
 	MeleeWhoosh3 = {
-		soundId = "", -- [MISSING] upload original medium punch/swing whoosh 3
+		soundId = AssetManifest.SOUNDS.MeleeWhoosh3, -- [MISSING] ""
 		category = "Combat",
 		volume = 0.52,
 		volumeJitter = 0.06,
@@ -61,7 +64,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		maxDistance = 60,
 	},
 	MeleeWhoosh4 = {
-		soundId = "", -- [MISSING] upload original heavy finisher whoosh 4
+		soundId = AssetManifest.SOUNDS.MeleeWhoosh4, -- [MISSING] ""
 		category = "Combat",
 		volume = 0.65,
 		volumeJitter = 0.05,
@@ -73,7 +76,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		maxDistance = 75,
 	},
 	HitConfirm = {
-		soundId = "", -- [MISSING] upload original melee impact / hit confirm
+		soundId = AssetManifest.SOUNDS.HitConfirm, -- [MISSING] ""
 		category = "Combat",
 		volume = 0.70,
 		volumeJitter = 0.05,
@@ -85,7 +88,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		maxDistance = 65,
 	},
 	BlockClang = {
-		soundId = "", -- [MISSING] upload original block / guard impact
+		soundId = AssetManifest.SOUNDS.BlockClang, -- [MISSING] ""
 		category = "Combat",
 		volume = 0.68,
 		volumeJitter = 0.04,
@@ -97,7 +100,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		maxDistance = 65,
 	},
 	DashBurst = {
-		soundId = "", -- [MISSING] upload original directional dash air burst
+		soundId = AssetManifest.SOUNDS.DashBurst, -- [MISSING] ""
 		category = "Combat",
 		volume = 0.50,
 		volumeJitter = 0.05,
@@ -107,7 +110,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		maxDistance = 55,
 	},
 	FireCast = {
-		soundId = "", -- [MISSING] upload original Inferno Brawler / Fire cast ignite
+		soundId = AssetManifest.SOUNDS.FireCast, -- [MISSING] ""
 		category = "Ability",
 		volume = 0.72,
 		volumeJitter = 0.05,
@@ -119,7 +122,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		maxDistance = 90,
 	},
 	FireImpact = {
-		soundId = "", -- [MISSING] upload original Fire burst impact
+		soundId = AssetManifest.SOUNDS.FireImpact, -- [MISSING] ""
 		category = "Ability",
 		volume = 0.80,
 		volumeJitter = 0.04,
@@ -131,7 +134,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		maxDistance = 100,
 	},
 	SteamHiss = {
-		soundId = "", -- [MISSING] upload original Steam reaction hiss
+		soundId = AssetManifest.SOUNDS.SteamHiss, -- [MISSING] ""
 		category = "Reaction",
 		volume = 0.65,
 		volumeJitter = 0.05,
@@ -143,7 +146,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		maxDistance = 95,
 	},
 	LowHealthCue = {
-		soundId = "", -- [MISSING] upload original low-HP heartbeat/alert cue
+		soundId = AssetManifest.SOUNDS.LowHealthCue, -- [MISSING] ""
 		category = "UI",
 		volume = 0.45,
 		volumeJitter = 0.0,
@@ -154,7 +157,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 		duckSeconds = 0.30,
 	},
 	UiClick = {
-		soundId = "", -- [MISSING] upload original crisp UI click
+		soundId = AssetManifest.SOUNDS.UiClick, -- [MISSING] ""
 		category = "UI",
 		volume = 0.35,
 		volumeJitter = 0.02,
@@ -164,7 +167,8 @@ local SOUNDS: { [string]: SfxEntry } = {
 	},
 }
 
-for _, entry in SOUNDS do
+for key, entry in SOUNDS do
+	assert(AssetManifest.isValidAssetId(entry.soundId), "Invalid SoundId in SfxConfig: " .. key)
 	table.freeze(entry)
 end
 table.freeze(SOUNDS)

@@ -3214,6 +3214,7 @@ never seen by the server, so the self-test cannot check them. Report what looks 
 | Soak player 2 (self-test Tidal Pulse), then hit them with fire | A white steam burst, then a pale cloud about 16 studs across for about 5 s that fades out when it ends. |
 | Spam abilities for 20 s, then stand still for 5 s | No error in Output; Workspace.CombatFeedback empties back to nothing (P3). |
 | Player 2 resets mid-burn | The flame is gone with the old character; the new one is not burning. |
+| Start a 2-player test and look at each client's screen | `PlayerGui.CombatHud` exists with a health bar and a state label; the stock Roblox health bar is hidden. Taking a hit lowers the bar; the label follows Idle, Attacking, Stunned, Dead. Respawn rebinds with no Output warning. Rollback: `require(game.Players.LocalPlayer.PlayerScripts.Client.Hud.HudController).stop()` in the Client Command Bar. |
 
 ## S15. Inferno Brawler (D-022)
 

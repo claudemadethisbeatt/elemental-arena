@@ -16,8 +16,9 @@ local ImbuementConfig = require("./Config/Imbuement")
 local LightComboConfig = require("./Config/LightCombo")
 local Presentation = require("./Presentation")
 local Statuses = require("./Config/Statuses")
+local Style = require("./Config/Style")
 
-export type Phase = "Strike" | "Charge" | "Release" | "Fizzle" | "Activate"
+export type Phase = "Strike" | "Charge" | "Release" | "Fizzle" | "Activate" | "Rest"
 
 export type Plan = {
 	phase: Phase,
@@ -29,6 +30,7 @@ export type Plan = {
 }
 
 local STRONGER: { [ImbuementConfig.Level]: ImbuementConfig.Level } = {
+	Smolder = "Ember",
 	Ember = "Flare",
 	Flare = "Blaze",
 	Blaze = "Blaze",
@@ -113,7 +115,26 @@ function Imbuement.forEvent(event: unknown, awakened: boolean): Plan?
 		local cue = ImbuementConfig.casts[AwakeningConfig.cast.id]
 		return plan("Activate", cue, 0.5, AwakeningConfig.cast.element, false)
 	end
+	-- Energy charging (R): the chest and hands gather for as long as the charge lasts. Its end cuts that
+	-- glow: a full bar bursts, anything else gutters out like a cancelled cast.
+	if e.kind == "ChargeStart" then
+		local cue = ImbuementConfig.charging
+		return plan("Charge", cue, cue.seconds, Style.profile.element, awakened)
+	elseif e.kind == "ChargeEnd" then
+		if e.reason == "Full" then
+			local cue = ImbuementConfig.chargeFull
+			return plan("Release", cue, cue.seconds, Style.profile.element, awakened)
+		end
+		local cue = ImbuementConfig.fizzle
+		return plan("Fizzle", cue, cue.seconds, Style.profile.element, false)
+	end
 	return nil
+end
+
+-- What a living fighter carries when nothing else is lit.
+function Imbuement.resting(): Plan
+	local cue = ImbuementConfig.resting
+	return plan("Rest", cue, cue.seconds, Style.profile.element, false)
 end
 
 -- What an Awakened fighter carries for as long as it lasts, and the flare when it runs out.

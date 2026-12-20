@@ -34,8 +34,20 @@ local NEUTRAL = Color3.fromRGB(255, 225, 190)
 
 type Look = { rate: number, size: number, speed: number, lifetime: number, burst: number }
 
+-- A strong cue does not drop to the resting glow in one frame: it steps down a level first.
+local function cooler(level: ImbuementConfig.Level): ImbuementConfig.Level?
+	if level == "Blaze" then
+		return "Flare"
+	elseif level == "Flare" then
+		return "Ember"
+	end
+	return nil
+end
+local AFTERGLOW_SECONDS = 0.18
+
 -- TEMPORARY numbers for the procedural flame of each level.
 local LOOKS: { [ImbuementConfig.Level]: Look } = {
+	Smolder = { rate = 5, size = 0.28, speed = 1, lifetime = 0.3, burst = 0 },
 	Ember = { rate = 10, size = 0.35, speed = 1.5, lifetime = 0.35, burst = 0 },
 	Flare = { rate = 35, size = 0.6, speed = 3, lifetime = 0.3, burst = 8 },
 	Blaze = { rate = 60, size = 0.9, speed = 4.5, lifetime = 0.35, burst = 16 },
@@ -46,6 +58,7 @@ type Held = {
 	-- Bumped by every cue on a limb, so a cue that has been replaced never turns it off when it runs out.
 	tokens: { [string]: number },
 	awakened: boolean,
+	dead: boolean,
 	watchers: { RBXScriptConnection },
 }
 
@@ -100,14 +113,26 @@ local function isSustained(limb: string): boolean
 	return table.find(ImbuementConfig.sustained.limbs, limb) ~= nil
 end
 
--- What a limb shows when no cue is on it: the low Awakened glow on the hands, else nothing.
+local function isResting(limb: string): boolean
+	return table.find(ImbuementConfig.resting.limbs, limb) ~= nil
+end
+
+-- What a limb shows when no cue is on it: the Awakened glow, else the hands smouldering, else nothing.
+-- A defeated fighter shows nothing.
 local function settle(state: Held, limb: string)
 	local emitter: ParticleEmitter? = state.emitters[limb]
 	if emitter == nil then
 		return
 	end
-	if state.awakened and isSustained(limb) then
-		local plan = Imbuement.sustained()
+	local plan: Imbuement.Plan? = nil
+	if not state.dead then
+		if state.awakened and isSustained(limb) then
+			plan = Imbuement.sustained()
+		elseif isResting(limb) then
+			plan = Imbuement.resting()
+		end
+	end
+	if plan then
 		show(emitter, plan.level, plan.element)
 	else
 		emitter.Enabled = false
@@ -125,8 +150,22 @@ local function apply(character: Model, state: Held, plan: Imbuement.Plan)
 			end
 			local token = (state.tokens[limb] or 0) + 1
 			state.tokens[limb] = token
+			local function current(): boolean
+				return state.tokens[limb] == token and held[character] == state
+			end
 			task.delay(plan.seconds, function()
-				if state.tokens[limb] == token and held[character] == state then
+				if not current() then
+					return
+				end
+				local step: ImbuementConfig.Level? = cooler(plan.level)
+				if step and not state.dead then
+					show(emitter, step, plan.element)
+					task.delay(AFTERGLOW_SECONDS, function()
+						if current() then
+							settle(state, limb)
+						end
+					end)
+				else
 					settle(state, limb)
 				end
 			end)
@@ -184,9 +223,13 @@ local function follow(character: Model, state: Held)
 	table.insert(
 		state.watchers,
 		character:GetAttributeChangedSignal("CombatState"):Connect(function()
-			if character:GetAttribute("CombatState") == "Dead" then
+			local dead = character:GetAttribute("CombatState") == "Dead"
+			if dead then
 				state.awakened = false
-				settleAll(state)
+			end
+			if dead ~= state.dead then
+				state.dead = dead
+				settleAll(state) -- out at a defeat, smouldering again when the fighter is back
 			end
 		end)
 	)
@@ -212,7 +255,8 @@ function Imbue.attach(character: Model)
 	if held[character] then
 		return
 	end
-	local state: Held = { emitters = {}, tokens = {}, awakened = false, watchers = {} }
+	local state: Held =
+		{ emitters = {}, tokens = {}, awakened = false, dead = false, watchers = {} }
 	held[character] = state
 	table.insert(
 		state.watchers,
@@ -221,6 +265,7 @@ function Imbue.attach(character: Model)
 		end)
 	)
 	follow(character, state)
+	apply(character, state, Imbuement.resting())
 end
 
 function Imbue.onEvent(event: Presentation.Event)

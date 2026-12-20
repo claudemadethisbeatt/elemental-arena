@@ -34,17 +34,23 @@ local RunService = game:GetService("RunService")
 local ServerStorage = game:GetService("ServerStorage")
 
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
+local Contract = require(ReplicatedStorage.Shared.Net.Contract)
+local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
+local DashRules = require(ReplicatedStorage.Shared.Dash)
 local Fighter = require(ReplicatedStorage.Shared.Fighter)
 local Hit = require(ReplicatedStorage.Shared.Hit)
 local HitDebug = require(script.Parent.HitDebug)
 local LightCombo = require(ReplicatedStorage.Shared.LightCombo)
 local LightComboConfig = require(ReplicatedStorage.Shared.Config.LightCombo)
+local Movement = require(script.Parent.Movement)
 
 type Entry = {
 	slot: LightCombo.Slot, -- the Fighter and the combo, with the player's UserId
 	character: Model,
 	humanoid: Humanoid,
 	connections: { RBXScriptConnection },
+	-- The unit direction of the dash in progress, for presentation to read; nil otherwise.
+	dashDirection: Vector3?,
 }
 
 local Combat = {}
@@ -59,9 +65,13 @@ local timer: thread? = nil
 
 local function publish(entry: Entry)
 	local fighter = entry.slot.fighter
+	if fighter.state ~= "Dashing" then
+		entry.dashDirection = nil -- a direction belongs to its dash only
+	end
 	entry.character:SetAttribute("CombatState", fighter.state)
 	entry.character:SetAttribute("CombatHealth", fighter.health)
 	entry.character:SetAttribute("CombatMaxHealth", fighter.maxHealth)
+	entry.character:SetAttribute("CombatDashDirection", entry.dashDirection)
 end
 
 local refresh: () -> ()
@@ -106,12 +116,14 @@ local function remove(player: Player)
 	for _, connection in entry.connections do
 		connection:Disconnect()
 	end
+	Movement.stop(entry.character, false)
 	rearm() -- nothing of this fighter is due any more
 end
 
 local function die(entry: Entry)
 	Fighter.kill(entry.slot.fighter)
 	LightCombo.interrupt(entry.slot.combo)
+	Movement.stop(entry.character, false)
 	publish(entry)
 	rearm()
 end
@@ -149,9 +161,11 @@ local function hurt(entry: Entry, amount: number, stunSeconds: number, at: numbe
 	local applied, died = Fighter.damage(fighter, amount)
 	if died then
 		LightCombo.interrupt(entry.slot.combo)
+		Movement.stop(entry.character, false)
 		entry.humanoid.Health = 0
 	elseif stunSeconds > 0 and Fighter.stun(fighter, stunSeconds, at) then
 		LightCombo.interrupt(entry.slot.combo)
+		Movement.stop(entry.character, true)
 	end
 	return applied
 end
@@ -247,6 +261,7 @@ local function adopt(player: Player, character: Model, humanoid: Humanoid)
 		character = character,
 		humanoid = humanoid,
 		connections = {},
+		dashDirection = nil,
 	}
 	entries[player] = entry
 	table.insert(
@@ -338,6 +353,7 @@ function Combat.stun(player: Player, seconds: number): boolean
 	local stunned = Fighter.stun(entry.slot.fighter, seconds, now)
 	if stunned then
 		LightCombo.interrupt(entry.slot.combo)
+		Movement.stop(entry.character, true)
 	end
 	settle()
 	return stunned
@@ -352,6 +368,9 @@ function Combat.startAction(player: Player, spec: Fighter.ActionSpec): boolean
 	local now = os.clock()
 	sync(now)
 	local began = Fighter.start(entry.slot.fighter, spec, now)
+	if began then
+		entry.dashDirection = nil -- a debug Dashing state has no direction of its own to show
+	end
 	settle()
 	return began
 end
@@ -371,10 +390,53 @@ function Combat.lightAttack(player: Player): boolean
 	return outcome ~= "refused"
 end
 
+-- A Dash request: the Fighter decides whether it may start (alive, Idle, off cooldown), the sweep decides
+-- how far it may go, and Movement drives it. `payload` carries the aim, a hint: it is normalized here and
+-- nothing in it can lengthen the dash. A dash that a wall leaves too short, or that the character cannot be
+-- driven for, is refused with nothing spent: the constraint is built before the Fighter commits, so a
+-- failure in building it leaves no state, cooldown or combo changed. Returns whether the dash started.
+function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
+	local entry = entries[player]
+	if not entry then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local dashed = false
+	local fighter = entry.slot.fighter
+	local spec = DashRules.spec(DashConfig)
+	local root = rootOf(entry)
+	if root and Fighter.canStart(fighter, spec, now) then
+		local origin, look = root.Position, root.CFrame.LookVector
+		local x, z = DashRules.direction(payload.dx, payload.dz, toVec(look))
+		if x ~= nil and z ~= nil and isFiniteVector(origin) and isFiniteVector(look) then
+			local clear = Movement.clearDistance(entry.character, root, x, z, DashConfig)
+			local plan = if clear ~= nil then DashRules.plan(DashConfig, clear) else nil
+			local run = if plan then Movement.prepare(root, x, z, plan, DashConfig) else nil
+			if run then
+				if Fighter.start(fighter, spec, now) then
+					dashed = true
+					-- A dash ends the combo: the next light attack is stage 1 again.
+					LightCombo.interrupt(entry.slot.combo)
+					entry.dashDirection = Vector3.new(x, 0, z)
+					Movement.begin(entry.character, run, fighter.stateEndsAt :: number)
+				else
+					-- Cannot happen (canStart passed on this very reading), but a constraint must never be
+					-- left behind by a future change that lets the two disagree.
+					Movement.discard(run)
+				end
+			end
+		end
+	end
+	settle()
+	return dashed
+end
+
 function Combat.start()
 	assert(not started, "Combat.start was already called")
 	started = true
 	LightCombo.check(LightComboConfig)
+	DashRules.check(DashConfig)
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	for _, player in Players:GetPlayers() do
@@ -398,6 +460,10 @@ function Combat.start()
 				return Combat.lightAttack(player)
 			elseif command == "stun" then
 				return Combat.stun(player, argument)
+			elseif command == "dash" then
+				-- argument: nil (dash the way the character faces) or { dx = number, dz = number }
+				local aim = if type(argument) == "table" then argument else {}
+				return Combat.dash(player, { action = "Dash", seq = 0, dx = aim.dx, dz = aim.dz })
 			end
 			return "unknown command"
 		end

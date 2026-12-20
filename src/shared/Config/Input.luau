@@ -9,8 +9,8 @@
 	(Keyboard, Gamepad) and Enum.UserInputType (Mouse), kept as strings so this file stays pure.
 
 	Bindings are Provisional defaults (docs/ARCHITECTURE.md section 14); nobody has playtested them.
-	Each task adds the semantic actions it implements (T1.4 Dash, T1.5 Block): an action without a
-	server handler is not bound.
+	Each task adds the semantic actions it implements (T1.5 Block is next): an action without a server
+	handler is not bound.
 ]]
 
 export type Binding = { device: "Keyboard" | "Mouse" | "Gamepad", code: string }
@@ -28,9 +28,13 @@ local InputConfig: InputConfig = {
 		LightAttack = table.freeze({
 			table.freeze({ device = "Mouse", code = "MouseButton1" } :: Binding),
 		}),
+		Dash = table.freeze({
+			table.freeze({ device = "Keyboard", code = "Q" } :: Binding),
+		}),
 	}),
 	actions = table.freeze({
 		LightAttack = table.freeze({ press = "LightAttack" } :: Requests),
+		Dash = table.freeze({ press = "Dash" } :: Requests),
 	}),
 }
 

@@ -20,9 +20,10 @@ local connections: { RBXScriptConnection } = {}
 local perPlayer: { [Player]: RBXScriptConnection } = {}
 
 function Fighters.characterOf(id: number): Model?
-	if id > 0 then
-		local player = Players:GetPlayerByUserId(id)
-		return player and player.Character
+	-- A player first: Studio's test players have negative UserIds too.
+	local player = Players:GetPlayerByUserId(id)
+	if player then
+		return player.Character
 	end
 	local folder = Workspace:FindFirstChild(DUMMIES)
 	if folder then

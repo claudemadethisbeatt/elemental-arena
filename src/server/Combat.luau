@@ -91,6 +91,8 @@ type Entry = {
 	chargeWalk: number?,
 	-- Why the charge in progress is ending, set by whoever ends it; nil means a stun or a death did.
 	chargeEnd: string?,
+	-- When the recovery after a charge ends (os.clock): no light attack before it.
+	chargeRecoveryUntil: number?,
 }
 
 local Combat = {}
@@ -288,6 +290,39 @@ local function interruptCast(entry: Entry)
 	end
 end
 
+-- End a charge the Fighter has left (let go, the time limit, a stun, a death) or that has filled the bar.
+local function settleCharge(entry: Entry, now: number)
+	local energy = entry.energy
+	-- A charge whose energy was already stopped at the moment of its hit still has its WalkSpeed to give back.
+	if not Energy.isCharging(energy) and entry.chargeWalk == nil then
+		return
+	end
+	local fighter = entry.slot.fighter
+	Fighter.update(fighter, now)
+	local reason: string? = nil
+	if fighter.state ~= "Charging" then
+		reason = entry.chargeEnd
+			or (if fighter.state == "Recovering" then "Released" else "Interrupted")
+	elseif Energy.get(energy, EnergyConfig, now) >= EnergyConfig.max then
+		Fighter.release(fighter, now, "Charging")
+		reason = "Full"
+	end
+	if reason == nil then
+		return
+	end
+	Energy.stopCharging(energy, EnergyConfig, now)
+	entry.chargeEnd = nil
+	-- The charge's own recovery is a real punish window: a light attack may not cut it (D-021 lets one cut a dash's
+	-- or an ability's recovery, not this one).
+	entry.chargeRecoveryUntil = if fighter.state == "Recovering" then fighter.stateEndsAt else nil
+	if entry.chargeWalk ~= nil then
+		entry.humanoid.WalkSpeed = entry.chargeWalk :: number
+		entry.chargeWalk = nil
+	end
+	entry.energyVersion += 1
+	emit(Presentation.chargeEnd(entry.slot.id, reason :: string))
+end
+
 -- Defeat ends Awakening and caps the meter (idempotent: a defeat is reported more than once).
 local function defeated(entry: Entry)
 	local state = awakening[entry.slot.id]
@@ -303,6 +338,7 @@ local function die(entry: Entry)
 	interruptCast(entry)
 	Elemental.onDeath(entry.elemental)
 	Movement.stop(entry.character, false)
+	settleCharge(entry, os.clock())
 	publish(entry)
 	rearm()
 end
@@ -338,6 +374,9 @@ end
 local function hurt(entry: Entry, amount: number, stunSeconds: number, at: number): number
 	local fighter = entry.slot.fighter
 	local applied, died = Fighter.damage(fighter, amount)
+	if died or (stunSeconds > 0 and fighter.state == "Charging") then
+		Energy.stopCharging(entry.energy, EnergyConfig, at) -- no charging energy after the blow that ended it
+	end
 	if died then
 		defeated(entry)
 		LightCombo.interrupt(entry.slot.combo)
@@ -401,6 +440,7 @@ local function strike(
 	if cause and damage > 0 and victim.slot.fighter.state == "Charging" then
 		victim.chargeEnd = "Interrupted"
 		Fighter.release(victim.slot.fighter, at, "Charging")
+		Energy.stopCharging(victim.energy, EnergyConfig, at)
 	end
 	local applied = hurt(victim, damage, stunSeconds, at)
 	-- Hits fill the meter, damage over time and Steam do not (they have no cause). The victim of a lethal hit
@@ -798,38 +838,13 @@ local function sync(now: number)
 		elseif next ~= nil then
 			Elemental.advance(next.elemental, next.slot.id, world, nextAt)
 		else
-			return
+			break
 		end
 	end
-end
-
--- End a charge the Fighter has left (let go, the time limit, a stun, a death) or that has filled the bar.
-local function settleCharge(entry: Entry, now: number)
-	local energy = entry.energy
-	if not Energy.isCharging(energy) then
-		return
+	-- Charges the Fighter has left by now (its time limit, a stun) end before any request is judged.
+	for _, entry in entries do
+		settleCharge(entry, now)
 	end
-	local fighter = entry.slot.fighter
-	Fighter.update(fighter, now)
-	local reason: string? = nil
-	if fighter.state ~= "Charging" then
-		reason = entry.chargeEnd
-			or (if fighter.state == "Recovering" then "Released" else "Interrupted")
-	elseif Energy.get(energy, EnergyConfig, now) >= EnergyConfig.max then
-		Fighter.release(fighter, now, "Charging")
-		reason = "Full"
-	end
-	if reason == nil then
-		return
-	end
-	Energy.stopCharging(energy, EnergyConfig, now)
-	entry.chargeEnd = nil
-	if entry.chargeWalk ~= nil then
-		entry.humanoid.WalkSpeed = entry.chargeWalk :: number
-		entry.chargeWalk = nil
-	end
-	entry.energyVersion += 1
-	emit(Presentation.chargeEnd(entry.slot.id, reason :: string))
 end
 
 -- Everything that follows an entry point: publish what clients read, and arm the timer.
@@ -879,6 +894,7 @@ local function adopt(key: Instance, id: number, character: Model, humanoid: Huma
 		energyWritten = 0,
 		chargeWalk = nil,
 		chargeEnd = nil,
+		chargeRecoveryUntil = nil,
 	}
 	entries[key] = entry
 	-- Clients find a fighter's character from an event's `who` by this, players and dummies alike.
@@ -1054,6 +1070,7 @@ function Combat.stun(player: Player, seconds: number): boolean
 	sync(now)
 	local stunned = Fighter.stun(entry.slot.fighter, seconds, now)
 	if stunned then
+		Energy.stopCharging(entry.energy, EnergyConfig, now)
 		LightCombo.interrupt(entry.slot.combo)
 		interruptCast(entry)
 		Elemental.cancelCast(entry.elemental)
@@ -1198,6 +1215,10 @@ function Combat.lightAttack(player: Player): boolean
 	local now = os.clock()
 	sync(now)
 	local slot = entry.slot
+	if entry.chargeRecoveryUntil and now < entry.chargeRecoveryUntil then
+		settle()
+		return false
+	end
 	local outcome = LightCombo.request(slot.fighter, slot.combo, LightComboConfig, now)
 	settle()
 	return outcome ~= "refused"

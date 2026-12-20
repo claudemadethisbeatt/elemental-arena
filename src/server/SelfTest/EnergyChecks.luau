@@ -94,6 +94,7 @@ local tests: { Fixture.Test } = {
 			ctx.invoke("energy", a.Name, 40)
 			local began = ctx.invoke("charge", a.Name)
 			local startedAt = os.clock()
+			local base = energyOf(ctx, a)
 			local twice = ctx.invoke("charge", a.Name)
 			local charging = stateOf(ca)
 			local gainAt = ca:GetAttribute(Presentation.chargeGainAtAttribute())
@@ -102,16 +103,17 @@ local tests: { Fixture.Test } = {
 			task.wait(1.1)
 			local held = os.clock() - startedAt
 			local gained = energyOf(ctx, a)
-			local expected = 40 + (held - Config.chargeStartupSeconds) * Config.chargePerSecond
+			local expected = base + (held - Config.chargeStartupSeconds) * Config.chargePerSecond
 			local released = ctx.invoke("uncharge", a.Name)
 			local recovering = stateOf(ca)
 			task.wait(Config.chargeRecoverySeconds + 0.15)
 			local detail = string.format(
-				"charge %s, second press %s (expected false), state %s, gain-at published %s; in the startup %.1f (expected 40); after %.2f s %.1f (expected %.1f); release %s, then %s, then %s",
+				"charge %s, second press %s (expected false), state %s, gain-at published %s; at the press %.2f, in the startup %.2f (expected the same: no passive either); after %.2f s %.1f (expected %.1f); release %s, then %s, then %s",
 				tostring(began),
 				tostring(twice),
 				charging,
 				tostring(type(gainAt) == "number"),
+				base,
 				inStartup,
 				held,
 				gained,
@@ -128,7 +130,7 @@ local tests: { Fixture.Test } = {
 					twice == false
 						and charging == "Charging"
 						and type(gainAt) == "number"
-						and near(inStartup, 40)
+						and math.abs(inStartup - base) < 0.2
 						and near(gained, expected)
 						and released == true
 						and recovering == "Recovering"
@@ -214,8 +216,23 @@ local tests: { Fixture.Test } = {
 		run = function(ctx: Fixture.Context)
 			prepare(ctx)
 			local a = ctx.players[1]
-			ctx.duel()
+			local ca = ctx.duel()
 			ctx.invoke("energy", a.Name, 50)
+			task.wait(0.2)
+			-- Each reward is written at once (Shared/Presentation): the change between two writes, less the passive
+			-- regeneration between their times, is that hit's reward.
+			local samples: { { value: number, at: number } } = {}
+			local function sample()
+				local value = ca:GetAttribute(Presentation.energyAttribute())
+				local at = ca:GetAttribute(Presentation.energyAtAttribute())
+				if type(value) == "number" and type(at) == "number" then
+					table.insert(samples, { value = value, at = at })
+				end
+			end
+			sample()
+			ctx.track(
+				ca:GetAttributeChangedSignal(Presentation.energyAtAttribute()):Connect(sample)
+			)
 			local from = os.clock()
 			local accepted = 0
 			-- The pace of S9-1's full combo: each request is held for the end of the swing before it.
@@ -233,9 +250,21 @@ local tests: { Fixture.Test } = {
 			end
 			local expected = 50 + rewards + elapsed * Config.passivePerSecond
 			local value = energyOf(ctx, a)
+			local each: { string } = {}
+			local matches = #samples == #Config.meleeRewards + 1
+			for i = 2, #samples do
+				local reward = samples[i].value
+					- samples[i - 1].value
+					- (samples[i].at - samples[i - 1].at) * Config.passivePerSecond
+				table.insert(each, string.format("%.2f", reward))
+				local want = Config.meleeRewards[i - 1]
+				matches = matches and want ~= nil and math.abs(reward - want) < 0.2
+			end
 			local detail = string.format(
-				"%d of 4 light requests taken; energy %.1f (expected %.1f = 50 + %d + %.1f s of passive)",
+				"%d of 4 light requests taken; rewards written %s (expected %s); energy %.1f (expected %.1f = 50 + %d + %.1f s of passive)",
 				accepted,
+				table.concat(each, ", "),
+				table.concat(Config.meleeRewards, ", "),
 				value,
 				expected,
 				rewards,
@@ -244,7 +273,7 @@ local tests: { Fixture.Test } = {
 			if accepted < 4 then
 				ctx.inconclusive("rewards", detail)
 			else
-				ctx.check("rewards", near(value, expected), detail)
+				ctx.check("rewards", matches and near(value, expected), detail)
 			end
 		end,
 	},
@@ -296,17 +325,26 @@ local tests: { Fixture.Test } = {
 			task.wait(0.5)
 			ctx.invoke("energy", a.Name, 10)
 			local began = ctx.invoke("charge", a.Name)
-			ctx.invoke("damage", a.Name, 1000)
+			task.wait(0.2)
+			-- The engine's own death (a fall, a kill plane): no combat call settles anything afterwards.
+			local humanoid0 = ca:FindFirstChildOfClass("Humanoid")
+			if humanoid0 then
+				humanoid0.Health = 0
+			end
 			task.wait(0.3)
 			local deadState = stateOf(ca)
+			local stillCharging = (ctx.invoke("energy", a.Name) :: any).charging == true
+			local gainAtLeft = ca:GetAttribute(Presentation.chargeGainAtAttribute()) ~= nil
 			local nextLife = ctx.fresh(a, false)
 			task.wait(0.5)
 			local humanoid = nextLife:FindFirstChildOfClass("Humanoid")
 			local walk = if humanoid then humanoid.WalkSpeed else -1
 			local detail = string.format(
-				"charge %s; after the defeat %s; the next life has %.1f energy (expected %d), state %s, WalkSpeed %.1f (expected above 0)",
+				"charge %s; after the defeat %s, still charging %s, CombatChargeGainAt left %s (both expected false); the next life has %.1f energy (expected %d), state %s, WalkSpeed %.1f (expected above 0)",
 				tostring(began),
 				deadState,
+				tostring(stillCharging),
+				tostring(gainAtLeft),
 				energyOf(ctx, a),
 				Config.spawn,
 				stateOf(nextLife),
@@ -316,6 +354,8 @@ local tests: { Fixture.Test } = {
 				"new_life",
 				began == true
 					and deadState == "Dead"
+					and not stillCharging
+					and not gainAtLeft
 					and near(energyOf(ctx, a), Config.spawn)
 					and stateOf(nextLife) == "Idle"
 					and walk > 0,

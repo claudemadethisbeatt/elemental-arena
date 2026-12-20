@@ -190,3 +190,13 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 | Q-06 | Developer 2's preferred responsibilities. **Proposed 2026-12-19 by Developer 1, not final until Developer 2 agrees:** Developer 1 leads combat architecture, networking, security and elemental reaction systems; Developer 2 leads arena development, environmental design and HUD development; ability design, animations, VFX, balancing and playtesting are shared. If confirmed, the TASKS ownership table must give Developer 2 the HUD code paths under `src/client` (T1.8), which Developer 1 owns today. | Work package split |
 | Q-07 | Protect `main`? **Decided: D-017, not applied.** | Repository settings |
 | Q-08 | May WP-A, WP-C and WP-D start before Phase 0 sign-off? **WP-A decided on conditions: D-018.** WP-C and WP-D are still open. | WP-C, WP-D start |
+
+### D-021 A light attack may cut a dash's or an ability's recovery
+
+- Decision (Developer 1, 2026-12-19, confirmed): a light attack may start while the fighter is `Recovering` from
+  a dash or an ability cast, with no combo running. This keeps the fast dash-into-attack and ability-into-attack
+  feel and skips the recovery (0.15 s after a dash, 0.2 to 0.25 s after an ability with the shipped numbers).
+- Found by the combat audit (PR 24), where it looked like a defect; it is the rule in `CombatState`'s transition
+  table and is tested (`Dash.spec`, `CombatMatrix` M10).
+- Revisit if playtests show ability recovery is meaningless. Block, dash and a second ability stay refused
+  during recovery.

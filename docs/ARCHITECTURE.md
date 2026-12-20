@@ -178,7 +178,8 @@ Rules for the runtime (Phase 1):
   `Idle`. Releasing a block returns straight to `Idle`.
 - **Input buffering.** The server accepts one buffered request in the last part of `Attacking` (built for
   light attacks in T1.3, section 6) and starts it when the swing ends if still legal. Window lengths are config.
-- **Cancels.** Only the transitions in the table; dash- and ability-cancels are Phase 2 decisions.
+- **Cancels.** Only the transitions in the table. A light attack may cut the recovery of a dash or an ability
+  (D-021); nothing else cancels.
 - **Death.** Any state goes to `Dead`: the server ends all owned effects, clears buffers and cooldown
   timers it no longer needs, and stops accepting requests.
 - **Respawn.** A new character starts in `Idle` with fresh state; nothing from the previous life

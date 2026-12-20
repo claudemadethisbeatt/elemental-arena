@@ -135,3 +135,19 @@ built, because it needs a contract change you should agree to first.
 | Placeholder `Charging` label `[^] CHARGING` | `src/client/Hud/HudModel.luau` | your HUD state |
 | Default R15 body of the training dummy | `src/server/TrainingDummy.luau` | fine as is (Studio only) |
 | Every animation (none exists) | `src/shared/Config/Animations.luau` | uploaded animation IDs |
+
+## 10. A practice dummy to test your animations on (Studio only)
+
+Animations, sounds and effects play on a training dummy as they do on you: the dummy is a fighter on the server
+and shows hits, reactions and the imbuement. To get one without typing a command:
+
+1. In Studio, select `Workspace` and add a Boolean attribute `PracticeDummy`, set to true. (Team Create: the
+   attribute is saved in the shared place, so set it back to false or delete it when you are done, or everyone gets
+   a dummy.)
+2. Play. One second after your character spawns, a dummy stands 6 studs in front of you, facing you. It never
+   attacks. After a defeat it comes back in 3 seconds.
+
+By hand instead: Command Bar (server) `game.ServerStorage.CombatDebug:Invoke("dummy", "<your name>", { distance = 6 })`;
+`"dummyclear"` removes every dummy; `"dummyblock"` with `true` makes it hold a block. Details: S18 in
+[STUDIO_TEST_PLAN.md](STUDIO_TEST_PLAN.md). Limit: the automatic dummy appears on your first life only; use the
+command after that. It is on the server only in Studio, never on a live server. Not run in Studio yet.

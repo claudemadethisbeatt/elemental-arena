@@ -1541,6 +1541,23 @@ function Combat.start()
 		end
 		hook.OnInvoke = command
 		hook.Parent = ServerStorage
+
+		-- Practice dummy for Developer 2's animation and effect work: with the Workspace attribute PracticeDummy set
+		-- to true, each player gets one dummy 6 studs in front of their first character, so nothing has to be typed
+		-- into the Command Bar. Off unless the attribute is set, so the self-test and other playtests are unchanged.
+		-- shortcut: first life only; after a dummyclear, use the "dummy" command again.
+		local function practiceDummy(player: Player)
+			player.CharacterAdded:Once(function()
+				task.wait(1) -- adopt() has made the fighter by then
+				if workspace:GetAttribute("PracticeDummy") == true and next(dummies) == nil then
+					command("dummy", player.Name, { distance = 6 })
+				end
+			end)
+		end
+		Players.PlayerAdded:Connect(practiceDummy)
+		for _, player in Players:GetPlayers() do
+			practiceDummy(player)
+		end
 	end
 end
 

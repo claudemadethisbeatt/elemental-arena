@@ -66,6 +66,12 @@ merges. Your spec's older names (`Ability<N>ReadyAt`, `Ability<N>Duration`, `Com
 Exist: cast start, launch (origin, direction, range), hit with blocked flag, reaction, cloud life, cooldown and
 status end times, dash direction.
 
+Drawn today by `src/client/Feedback/FeedbackController.luau` (Developer 1, Provisional, never seen in play): a
+wind-up glow while casting, a flying wave of the element's color, a flash and sparks on the fighter hit (smaller and
+pale blue when blocked), a heavier burst when Infernal Roar shoves, a flame on a Burning fighter, a steam burst and
+cloud. Parts and emitters only. HUD code should not draw these world effects again; it keeps to the 2D panel.
+Sound and animation are not built (no uploaded assets).
+
 Missing (Proposed, each needs a contract pull request both developers see): a swing-start event with the combo
 stage 1 to 4 (animation sync), a dash-started and a block-ready time, a cast-cancelled event, a refusal signal
 (pressed but refused), and any animation, sound or effect identifier. An identifier enters `Config` only after you

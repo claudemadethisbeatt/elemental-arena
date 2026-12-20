@@ -3201,6 +3201,20 @@ network latency (a local server has none, so the effect of a press that reaches 
 reasoned about: it blocks from the moment the server accepts it); a client that spoofs its facing (its
 orientation is its own to control; limiting turn rate is later work).
 
+## S16. Combat feedback in the world (Provisional, manual)
+
+Needs Studio with 2 players (Test tab, Clients and Servers, 2 players). The effects are local to each client and
+never seen by the server, so the self-test cannot check them. Report what looks wrong; none of this has been seen.
+
+| Step | Expect |
+|---|---|
+| Player 1 presses 1 (Ignition Fist) at player 2 | A short orange glow at player 1 while casting, an orange wave leaves forward, player 2 flashes and throws sparks, then burns (a flame on them for about 3 s). Both clients see it. |
+| Player 2 holds F (block) facing player 1, player 1 presses 1 | Pale blue flash and fewer sparks on player 2. |
+| Player 1 presses 3 (Infernal Roar) at an unblocking player 2 | A heavier burst on player 2 as they are pushed. |
+| Soak player 2 (self-test Tidal Pulse), then hit them with fire | A white steam burst, then a pale cloud about 16 studs across for about 5 s that fades out when it ends. |
+| Spam abilities for 20 s, then stand still for 5 s | No error in Output; Workspace.CombatFeedback empties back to nothing (P3). |
+| Player 2 resets mid-burn | The flame is gone with the old character; the new one is not burning. |
+
 ## S15. Inferno Brawler (D-022)
 
 Run by the automated self-test (SA): `CombatDebug:Invoke("selftest", "", { verbose = true })`, or one test: `CombatDebug:Invoke("selftest", "", { only = { "S15-3" }, verbose = true })`. Player 1 needs 14 studs of open floor ahead of them for S15-3. Everything in S15 is Provisional; a failure may mean a number moved.

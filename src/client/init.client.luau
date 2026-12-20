@@ -1,11 +1,13 @@
 --!strict
 -- Client entry point: the only LocalScript. Waits for the server's remotes, then wires input to requests:
 -- physical input (Input) -> semantic action (Shared/InputMap) -> numbered request (Requests).
--- Camera, HUD and presentation controllers are added in Phase 1 (docs/DEVELOPMENT_ROADMAP.md).
+-- Combat feedback (Feedback/) draws what the server publishes. Camera and the HUD (Hud/, Developer 2) are added
+-- in Phase 1 (docs/DEVELOPMENT_ROADMAP.md).
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local FeedbackController = require(script.Feedback.FeedbackController)
 local Input = require(script.Input)
 local Requests = require(script.Requests)
 
@@ -30,6 +32,7 @@ for name in Contract.remotes do
 end
 
 Requests.start(remotes:FindFirstChild("ActionRequest") :: RemoteEvent)
+FeedbackController.start(remotes:FindFirstChild("CombatHappened") :: RemoteEvent)
 local map = InputMap.new(InputConfig)
 
 -- The direction the player is moving in (camera-relative input already applied), for a dash. nil when

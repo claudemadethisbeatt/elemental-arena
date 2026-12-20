@@ -50,8 +50,9 @@ export type AbilitiesConfig = {
 
 local defs: { [string]: AbilityDef } = {
 	-- The Inferno Brawler: close-range flame martial arts (docs/DECISIONS.md D-022). Nobody has played these.
-	-- A short, fast, wide punch: it lands while the first light attack's recovery is still running, and its
-	-- stun is long enough for the next light attack to connect (a combo extension).
+	-- A short, fast, wide punch, meant to extend a combo: its stun is long enough for a light attack to connect
+	-- after it. -- shortcut: a cast starts only from Idle (CombatState), so it cannot cut a light attack's
+	-- recovery; allowing that is an open decision.
 	IgnitionFist = {
 		id = "IgnitionFist",
 		element = "Fire",

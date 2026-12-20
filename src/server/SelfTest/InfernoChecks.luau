@@ -91,19 +91,21 @@ local tests: { Fixture.Test } = {
 			task.wait(2)
 			local root = ctx.root(character)
 			local start = root.Position
+			local facing = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 			local accepted = ctx.invoke("ability", a.Name, { slot = 2 })
 			task.wait(0.6)
 			local moved = (root.Position - start) * Vector3.new(1, 0, 1)
+			local along = moved:Dot(facing.Unit)
 			local detail = string.format(
-				"Crimson Rush accepted %s; moved %.1f studs (expected 9 to 13), %.1f of them along the facing",
+				"Crimson Rush accepted %s; moved %.1f studs (expected 9 to 13), %.1f of them along the starting facing (expected at least 9)",
 				tostring(accepted),
 				moved.Magnitude,
-				moved:Dot(root.CFrame.LookVector)
+				along
 			)
 			if accepted ~= true then
 				ctx.inconclusive("rush", detail)
 			else
-				ctx.check("rush", moved.Magnitude >= 9 and moved.Magnitude <= 13, detail)
+				ctx.check("rush", along >= 9 and moved.Magnitude <= 13, detail)
 			end
 		end,
 	},

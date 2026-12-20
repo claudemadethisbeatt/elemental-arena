@@ -78,8 +78,11 @@ type Entry = {
 local Combat = {}
 
 -- The abilities in slot order for every player: the shipped loadout, or (Studio self-test only) the Fire and
--- Water pair that Steam needs.
+-- Water pair that Steam needs. `brawler` is whether the light combo's finisher burns (the Inferno Brawler's);
+-- off for the pair, so the older combat checks keep their numbers.
+-- shortcut: one combo and one loadout for every player, until a fighter can be chosen (Q-03).
 local loadout: { string } = AbilitiesConfig.loadout
+local brawler = true
 
 -- Declared here so a melee hit can use it; assigned below, with the other things the elemental rules ask of us.
 local world: Elemental.World
@@ -316,8 +319,9 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	)
 	HitDebug.draw(origin, look, stage.range, stage.halfAngleDegrees)
 	-- A stage with a status carries its element, so the hit leaves the status and can start a reaction.
-	local source: Elemental.Source? = if stage.status
-		then { element = Statuses[stage.status].element, status = stage.status }
+	local status = if brawler then stage.status else nil
+	local source: Elemental.Source? = if status
+		then { element = Statuses[status].element, status = status }
 		else nil
 	for _, id in ids do
 		local victim = byId[id]
@@ -782,7 +786,8 @@ end
 
 -- Studio self-test only: choose the loadout every player has ("duo" is the Fire and Water pair).
 function Combat.useLoadout(name: string)
-	loadout = if name == "duo" then AbilitiesConfig.duoLoadout else AbilitiesConfig.loadout
+	brawler = name ~= "duo"
+	loadout = if brawler then AbilitiesConfig.loadout else AbilitiesConfig.duoLoadout
 end
 
 -- A LightAttack request: start the next stage of the combo, or hold it for the end of the swing.

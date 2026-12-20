@@ -213,7 +213,7 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
   are open (Q-03); nothing in code names an attribute yet.
 - First fighter: the **Inferno Brawler**, a close-range flame martial artist (Physical attribute, Fire
   element). Keys: left mouse the flame-enhanced strike (the light combo; its finisher sets Burning), Q dash,
-  F block, **1 Ignition Fist** (short, fast, wide; a combo extension), **2 Crimson Rush** (a 12-stud lunge
+  F block, **1 Ignition Fist** (short, fast, wide; meant as a combo extension, but an ability starts only from Idle, so it cannot yet cut a light attack's recovery: open), **2 Crimson Rush** (a 12-stud lunge
   then a punch: closes distance and starts a fight), **3 Infernal Roar** (a long, wide, heavy wave: mid-range
   pressure and a finisher). **G Inferno Awakening** is the ultimate, an empowered state: planned, not built.
 - Numbers: `Config/Abilities` (IgnitionFist, CrimsonRush, InfernalRoar) and the finisher's `status` in

@@ -98,8 +98,28 @@ function LocomotionPlayer.attach(
 	local combatUntil = 0
 	local current: string? = nil
 	local applied = 1
-	local awakenCheck = 0
-	local combatCheck = 0
+	-- The two timers: one pending thread each, replaced when rescheduled, cancelled on detach.
+	local awakenTimer: thread? = nil
+	local combatTimer: thread? = nil
+
+	local function cancel(timer: thread?)
+		if timer and coroutine.status(timer) == "suspended" then
+			task.cancel(timer)
+		end
+	end
+
+	-- An Animate script that arrives after the wait would start Roblox's locomotion under the style's: off too.
+	if silenced == nil then
+		table.insert(
+			connections,
+			character.ChildAdded:Connect(function(child)
+				if child.Name == "Animate" and child:IsA("LocalScript") and child.Enabled then
+					child.Enabled = false
+					silenced = child
+				end
+			end)
+		)
+	end
 
 	local function refresh()
 		if dead or not alive then
@@ -127,12 +147,13 @@ function LocomotionPlayer.attach(
 		local untilTime = character:GetAttribute(Presentation.awakeningUntilAttribute())
 		local now = Workspace:GetServerTimeNow()
 		awakened = FeedbackLook.statusOn(untilTime, now)
-		awakenCheck += 1
-		local mine = awakenCheck
+		cancel(awakenTimer)
+		awakenTimer = nil
 		-- The attribute is only cleared at the server's next write: look again when it says it ends.
 		if awakened and type(untilTime) == "number" then
-			task.delay(math.max(0, untilTime - now) + 0.05, function()
-				if alive and awakenCheck == mine then
+			awakenTimer = task.delay(math.max(0, untilTime - now) + 0.05, function()
+				awakenTimer = nil
+				if alive then
 					checkAwakened()
 				end
 			end)
@@ -187,10 +208,10 @@ function LocomotionPlayer.attach(
 	local handle: Handle = {
 		noteCombat = function()
 			combatUntil = os.clock() + config.combatIdleSeconds
-			combatCheck += 1
-			local mine = combatCheck
-			task.delay(config.combatIdleSeconds + 0.05, function()
-				if alive and combatCheck == mine then
+			cancel(combatTimer)
+			combatTimer = task.delay(config.combatIdleSeconds + 0.05, function()
+				combatTimer = nil
+				if alive then
 					refresh()
 				end
 			end)
@@ -208,6 +229,9 @@ function LocomotionPlayer.attach(
 		end,
 		detach = function()
 			alive = false
+			cancel(awakenTimer)
+			cancel(combatTimer)
+			awakenTimer, combatTimer = nil, nil
 			-- A character that outlives the controller (stop()) gets Roblox's animations back.
 			if silenced and silenced.Parent then
 				silenced.Enabled = true

@@ -52,7 +52,9 @@ Rules:
 | `Server/Combat` | server | One Fighter per living character: death, respawn, leave, replicated attributes | Studio S7 |
 | `Shared/Net/Sequence` | shared | Per-player sequence gate with a bounded lockout (T1.2) | `Sequence.spec` |
 | `Shared/InputMap`, `Shared/Config/Input` | shared | Physical input to semantic action to request; bindings as data (T1.2) | `InputMap.spec` |
-| `Shared/Config/LightAttack` | shared | The single placeholder attack of T1.2; T1.3 replaces it (Temporary) | none (data) |
+| `Shared/LightCombo`, `Shared/Config/LightCombo` | shared | One fighter's combo: which stage a request starts, the held request, when a hit lands; stage data (Temporary) | `LightCombo.spec` |
+| `Shared/Hit` | shared | Who a melee wedge reaches: range, angle, height, nearest first | `Hit.spec` |
+| `Server/HitDebug` | server | Studio-only drawing of hit wedges; never read by combat | Studio S9 |
 | `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
 | `Client/Input`, `Client/Requests` | client | Read devices; number and send requests | Studio S8 |
 | `Server` (init) / `Client` (init) | both | Entry points; set `ServerReady` / `ClientReady` | Studio S2-S3 |
@@ -158,8 +160,8 @@ Rules for the runtime (Phase 1):
   current action, its pending hits and its effects.
 - **Recovery.** Every action except `Blocking` ends in `Recovering` for a short time from config, then
   `Idle`. Releasing a block returns straight to `Idle`.
-- **Input buffering.** The server accepts one buffered request during `Recovering` (or the last part
-  of `Attacking` for combos) and starts it when legal. Window lengths are config.
+- **Input buffering.** The server accepts one buffered request in the last part of `Attacking` (built for
+  light attacks in T1.3, section 6) and starts it when the swing ends if still legal. Window lengths are config.
 - **Cancels.** Only the transitions in the table; dash- and ability-cancels are Phase 2 decisions.
 - **Death.** Any state goes to `Dead`: the server ends all owned effects, clears buffers and cooldown
   timers it no longer needs, and stops accepting requests.
@@ -181,14 +183,15 @@ Rules for the runtime (Phase 1):
   caused it, so `damage` and `startAction` first treat a dead Humanoid as a dead Fighter.
 - `Server/Combat` holds one `Fighter` per player with a living character, created when the character
   appears, killed on `Humanoid.Died`, dropped on `CharacterRemoving` and `PlayerRemoving` with its
-  connections and its timer. Respawn is Roblox's own; a new character means a new `Fighter`.
+  connections (the shared timer is re-armed for whoever is left). Respawn is Roblox's own; a new
+  character means a new `Fighter`, and everything due before it appeared is settled first.
 - **Health of record is the Fighter, not `Humanoid.Health`.** The server mirrors the Fighter to
   attributes on the character (`CombatState`, `CombatHealth`, `CombatMaxHealth`) for the HUD and for
   Studio checks. A lethal hit sets `Humanoid.Health = 0` so Roblox runs the death and respawn it
   already has. The stock health bar does not follow CombatHealth.
-- One `task.delay` per fighter, armed for the next state end and cancelled on re-arm or removal. No
-  per-frame loop.
-- Not built yet: combo windows (T1.3), blocking (T1.5), input buffering. In Studio only, `ServerStorage.CombatDebug` (a BindableFunction) lets a
+- One `task.delay` for the whole server, armed for the soonest moment anything is due and re-armed after
+  every change (built in T1.3, section 6). No per-frame loop.
+- Not built yet when T1.1 was written (built since: combos and one held request, T1.3): blocking (T1.5). In Studio only, `ServerStorage.CombatDebug` (a BindableFunction) lets a
   human call `damage` and `act` from the server Command Bar (STUDIO_TEST_PLAN S7).
 
 **Built in T1.2 (`Shared/Net/Sequence`, `Shared/InputMap`, `Server/Actions`, `Client/Input`, `Client/Requests`).**
@@ -199,14 +202,45 @@ Rules for the runtime (Phase 1):
   `Server/Combat` and the Fighter. No other code names a key.
 - `Server/Actions` is the single handler of `ActionRequest`. A combat task registers one executor per action
   with `Actions.register`; an executor takes the player, decides against the Fighter and returns whether the
-  action started. A valid request with no executor is dropped. In Studio only, the outcomes `Executed`,
+  request was accepted: started, or (T1.3) held for the end of the current swing, in which case a later stun
+  can still stop it from ever starting. A valid request with no executor is dropped. In Studio only, the outcomes `Executed`,
   `Refused`, `Stale`, `NoExecutor` are counted on the RemoteEvent for S8.
 - Bindings are data (`Config/Input`, Provisional defaults) and `InputMap.new` rejects a configuration
   with two actions on one input, an unknown device, or a request that is not in the Contract. Keyboard,
   Mouse and Gamepad are valid devices; touch will call the semantic actions directly. A hold action reports
   a release for every press it reported.
-- T1.2 registers one executor, `LightAttack`, with a Temporary single attack so the whole path can be seen in
-  Studio; T1.3 replaces it with the combo.
+- T1.2 registered one executor, `LightAttack`, with a Temporary single attack so the whole path could be seen
+  in Studio; T1.3 replaced it with the combo.
+
+**Built in T1.3 (`Shared/LightCombo`, `Shared/Hit`, `Server/Combat`, `Server/HitDebug`).**
+
+- **One combo per fighter.** `LightCombo.Memory` sits beside the Fighter in `Server/Combat`'s entry, so a new
+  life (a new entry) starts at stage 1 with nothing pending. All numbers are in `Config/LightCombo`
+  (Temporary): per stage damage, startup, active, recovery, stun, range, wedge angle and height; and the
+  continuation window, the hold buffer, the target cap and the cooldown after the final stage.
+- **A stage.** `Attacking` for startup + active; the hit is evaluated **once**, at the end of startup, so one
+  swing can never hit twice. Then `Recovering`. The next stage may start once the swing ends and continues
+  the combo for `continueWindowSeconds` after that, cutting recovery short; later it is stage 1 again. After the
+  final stage the Fighter's cooldown (key `LightCombo`) keeps a new combo from starting for its recovery plus
+  `finalCooldownSeconds`.
+- **Input buffering.** A request in the last `bufferSeconds` of a swing is held (one slot) and starts the
+  instant the swing ends. It is checked again when it fires: a stun, death or respawn drops it, and nothing
+  else queues. A request earlier than that, during the final swing, or with one already held is refused.
+- **One owner of time.** Every entry point of `Server/Combat` first runs `sync`, which brings **all** fighters
+  up to date together: `LightCombo.advanceAll` finds the soonest due moment across them, advances every
+  fighter to it, resolves the hits that landed at that moment (all of them, in player id order: a trade is
+  a trade), and repeats. A kill or stun at one moment therefore cancels what the victim had pending for later,
+  and no hit lands after something that happened after it. One timer for the server wakes the next due moment
+  and is re-armed after every change. A stun or death calls `LightCombo.interrupt`; `advance` also notices an
+  unreported one when it next runs, even a stun that has already ended, so a pending hit or held request
+  cannot outlive it. Positions are read when a hit is resolved (a frame or so after its moment).
+- **Hit resolution.** At the hit moment the server takes the attacker's root position and facing and the
+  other living fighters' root positions (a loop over the few registered fighters, not a world query),
+  `Shared/Hit` picks the targets (not the attacker, not the dead, wedge and height tolerance, nearest first,
+  capped), and each target takes the stage's damage and, for a stunning stage, a stun that also ends their own
+  combo. -- shortcut: root to root ignores body size; no knockback or hit reaction yet.
+- **Debug.** `HitDebug` draws the wedge in Studio only when `workspace` has the attribute `ShowHitboxes`
+  set; it creates short-lived, non-colliding parts and nothing reads them.
 
 ## 7. Elements and kits (built: data; design: runtime)
 

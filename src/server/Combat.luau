@@ -1,22 +1,31 @@
 --!strict
 --[[
-	Server combat core: one Fighter (Shared.Fighter) per living character, and the lifecycle around it.
-	The server decides health, state and cooldowns. Clients only read the result, from attributes on
-	their character: CombatState, CombatHealth, CombatMaxHealth. Nothing here trusts a client.
+	Server combat core: one Fighter (Shared.Fighter) per living character, the lifecycle around it,
+	and the actions that act on fighters. The server decides health, state, cooldowns and hits.
+	Clients only read the result, from attributes on their character: CombatState, CombatHealth,
+	CombatMaxHealth. Nothing here trusts a client.
 
-	Lifecycle. A character appearing creates a fresh Fighter, so nothing from a previous life
-	survives. Humanoid.Died (a hit, a fall, a kill plane) kills the Fighter. Roblox then respawns the
-	player on its own, with its default respawn time. The Fighter is dropped when its character is
-	removed and when the player leaves, together with its connections and its timer.
+	Lifecycle. A character appearing creates a fresh Fighter and a fresh combo Memory, so nothing from
+	a previous life survives. Humanoid.Died (a hit, a fall, a kill plane) kills the Fighter. Roblox
+	then respawns the player on its own, with its default respawn time. The Fighter is dropped when its
+	character is removed and when the player leaves, together with its connections; the shared timer
+	is then re-armed for whoever is left.
 
-	Timers are events, not a per-frame loop: one task.delay per fighter, armed for the next time its
-	state ends, cancelled whenever it is re-armed or the fighter is dropped.
+	Time is events, not a per-frame loop: one task.delay for the whole server, armed for the next moment
+	anything is due (a state ending, a hit landing, a held attack starting) and re-armed after every
+	change. Every entry point first runs sync, which brings ALL fighters up to date together, in time
+	order, and resolves the hits that landed, so nothing acts on stale state and a hit never lands
+	after something that happened later (a victim's own counterattack, for one).
 
 	Humanoid.Health is NOT the health of record. The stock Roblox health bar and its regeneration do not
 	follow CombatHealth; the HUD (T1.8) reads CombatHealth. -- shortcut: no spawn protection yet.
 
-	damage and startAction are the entry points later tasks call (T1.3 and on). Server/Actions (T1.2)
-	registers the ActionRequest handler, so the pipeline counters are those of S8-4, not of S6.
+	Hits. When a combo stage's hit lands, the attacker's root position and facing and the other living
+	fighters' root positions go to Shared.Hit, which picks who is reached; each of them takes the stage's
+	damage and, for a stunning stage, a stun. Hit volumes can be drawn in Studio (HitDebug): drawing
+	changes nothing. Two hits that land at the same instant are both resolved, in player id order: a
+	trade, neither spared. -- shortcut: positions are read when the hit is resolved (a frame or so
+	after its moment), not as they were at that moment; no hit reaction or knockback yet.
 ]]
 
 local Players = game:GetService("Players")
@@ -26,13 +35,16 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
 local Fighter = require(ReplicatedStorage.Shared.Fighter)
+local Hit = require(ReplicatedStorage.Shared.Hit)
+local HitDebug = require(script.Parent.HitDebug)
+local LightCombo = require(ReplicatedStorage.Shared.LightCombo)
+local LightComboConfig = require(ReplicatedStorage.Shared.Config.LightCombo)
 
 type Entry = {
-	fighter: Fighter.Fighter,
+	slot: LightCombo.Slot, -- the Fighter and the combo, with the player's UserId
 	character: Model,
 	humanoid: Humanoid,
 	connections: { RBXScriptConnection },
-	timer: thread?,
 }
 
 local Combat = {}
@@ -42,39 +54,38 @@ local entries: { [Player]: Entry } = {}
 local waiting: { [Player]: RBXScriptConnection } = {}
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
 local started = false
+-- The one timer: armed for the soonest moment anything is due. Owned here, replaced on every arm.
+local timer: thread? = nil
 
 local function publish(entry: Entry)
-	local fighter = entry.fighter
+	local fighter = entry.slot.fighter
 	entry.character:SetAttribute("CombatState", fighter.state)
 	entry.character:SetAttribute("CombatHealth", fighter.health)
 	entry.character:SetAttribute("CombatMaxHealth", fighter.maxHealth)
 end
 
-local settle: (player: Player, entry: Entry) -> ()
+local refresh: () -> ()
 
--- Arm one timer for the moment the fighter's current state ends.
-local function schedule(player: Player, entry: Entry)
-	if entry.timer then
-		task.cancel(entry.timer)
-		entry.timer = nil
+-- Arm the timer for the soonest moment anything about any fighter is due.
+local function rearm()
+	if timer then
+		task.cancel(timer)
+		timer = nil
 	end
-	local endsAt = entry.fighter.stateEndsAt
-	if endsAt == nil then
+	local soonest: number? = nil
+	for _, entry in entries do
+		local due = LightCombo.nextEventAt(entry.slot.fighter, entry.slot.combo)
+		if due ~= nil and (soonest == nil or due < soonest) then
+			soonest = due
+		end
+	end
+	if soonest == nil then
 		return
 	end
-	entry.timer = task.delay(math.max(0, endsAt - os.clock()), function()
-		entry.timer = nil
-		settle(player, entry)
+	timer = task.delay(math.max(0, soonest - os.clock()), function()
+		timer = nil
+		refresh()
 	end)
-end
-
-function settle(player: Player, entry: Entry)
-	if entries[player] ~= entry then
-		return -- this life is over
-	end
-	Fighter.update(entry.fighter, os.clock())
-	publish(entry)
-	schedule(player, entry)
 end
 
 local function stopWaiting(player: Player)
@@ -95,43 +106,157 @@ local function remove(player: Player)
 	for _, connection in entry.connections do
 		connection:Disconnect()
 	end
-	if entry.timer then
-		task.cancel(entry.timer)
-		entry.timer = nil
-	end
+	rearm() -- nothing of this fighter is due any more
 end
 
-local function die(player: Player, entry: Entry)
-	Fighter.kill(entry.fighter)
+local function die(entry: Entry)
+	Fighter.kill(entry.slot.fighter)
+	LightCombo.interrupt(entry.slot.combo)
 	publish(entry)
-	schedule(player, entry)
+	rearm()
 end
 
 -- Humanoid.Died can be delivered after the Health write that caused it (deferred events), so an
 -- entry point must not trust the Fighter alone: a dead Humanoid means a dead Fighter.
-local function reconcile(player: Player, entry: Entry)
+local function reconcile(entry: Entry)
 	if entry.humanoid.Health <= 0 then
-		die(player, entry)
+		die(entry)
 	end
 end
 
+local function toVec(vector: Vector3): Hit.Vec
+	return { x = vector.X, y = vector.Y, z = vector.Z }
+end
+
+-- A NaN or infinite coordinate has a NaN or infinite length.
+local function isFiniteVector(vector: Vector3): boolean
+	local length = vector.Magnitude
+	return length == length and length ~= math.huge
+end
+
+local function rootOf(entry: Entry): BasePart?
+	local root = entry.character:FindFirstChild("HumanoidRootPart")
+	if root and root:IsA("BasePart") then
+		return root
+	end
+	return nil
+end
+
+-- Remove health and, for a stunning hit, stun from `at`. Returns the health removed. A lethal hit
+-- kills the character: Humanoid.Died then runs die() again, which is harmless.
+local function hurt(entry: Entry, amount: number, stunSeconds: number, at: number): number
+	local fighter = entry.slot.fighter
+	local applied, died = Fighter.damage(fighter, amount)
+	if died then
+		LightCombo.interrupt(entry.slot.combo)
+		entry.humanoid.Health = 0
+	elseif stunSeconds > 0 and Fighter.stun(fighter, stunSeconds, at) then
+		LightCombo.interrupt(entry.slot.combo)
+	end
+	return applied
+end
+
+-- A combo stage's hit landed: pick who it reaches and hurt them. The attacker is not checked for being
+-- dead: a hit that landed at the same instant as the blow that killed it is a trade, and one that was
+-- cancelled earlier never reached here.
+local function resolveHit(attacker: Entry, event: LightCombo.Event)
+	local stage = LightComboConfig.stages[event.stage]
+	local root = rootOf(attacker)
+	if not root then
+		return
+	end
+	local origin, look = root.Position, root.CFrame.LookVector
+	if not (isFiniteVector(origin) and isFiniteVector(look)) then
+		return -- a broken character: no hit, and nothing for the timer to trip over
+	end
+
+	local targets: { Hit.Target } = {}
+	local byId: { [number]: Entry } = {}
+	for _, other in entries do
+		local otherRoot = rootOf(other)
+		local id = other.slot.id
+		if id ~= attacker.slot.id and otherRoot then
+			table.insert(targets, {
+				id = id,
+				position = toVec(otherRoot.Position),
+				-- A Humanoid already at 0 is dead even if its Died event has not run yet.
+				alive = other.slot.fighter.state ~= "Dead" and other.humanoid.Health > 0,
+			})
+			byId[id] = other
+		end
+	end
+
+	local ids = Hit.select(
+		toVec(origin),
+		toVec(look),
+		targets,
+		stage,
+		LightComboConfig.maxTargets,
+		attacker.slot.id
+	)
+	HitDebug.draw(origin, look, stage.range, stage.halfAngleDegrees)
+	for _, id in ids do
+		local victim = byId[id]
+		if victim then
+			hurt(victim, stage.damage, stage.stunSeconds, event.at)
+		end
+	end
+end
+
+-- Bring every fighter up to date: a dead Humanoid means a dead Fighter, then everything due runs in
+-- time order across all of them and the hits that landed are resolved as they come.
+local function sync(now: number)
+	local slots: { LightCombo.Slot } = {}
+	local byId: { [number]: Entry } = {}
+	for _, entry in entries do
+		reconcile(entry)
+		table.insert(slots, entry.slot)
+		byId[entry.slot.id] = entry
+	end
+	LightCombo.advanceAll(slots, LightComboConfig, now, function(slot, event)
+		local attacker = byId[slot.id]
+		if attacker then
+			resolveHit(attacker, event)
+		end
+	end)
+end
+
+-- Everything that follows an entry point: publish what clients read, and arm the timer.
+local function settle()
+	for _, entry in entries do
+		publish(entry)
+	end
+	rearm()
+end
+
+function refresh()
+	sync(os.clock())
+	settle()
+end
+
 local function adopt(player: Player, character: Model, humanoid: Humanoid)
+	-- Everything due before this life began is settled first: a new fighter must not take a blow that
+	-- landed before it existed, even if the timer for it ran late.
+	sync(os.clock())
 	local entry: Entry = {
-		fighter = Fighter.new(CombatConfig.maxHealth),
+		slot = {
+			id = player.UserId,
+			fighter = Fighter.new(CombatConfig.maxHealth),
+			combo = LightCombo.new(),
+		},
 		character = character,
 		humanoid = humanoid,
 		connections = {},
-		timer = nil,
 	}
 	entries[player] = entry
 	table.insert(
 		entry.connections,
 		humanoid.Died:Connect(function()
-			die(player, entry)
+			die(entry)
 		end)
 	)
-	reconcile(player, entry) -- already dead before we connected
-	publish(entry)
+	reconcile(entry) -- already dead before we connected
+	settle()
 end
 
 local function onCharacter(player: Player, character: Model)
@@ -195,14 +320,27 @@ function Combat.damage(player: Player, amount: number): number
 	if not entry then
 		return 0
 	end
-	reconcile(player, entry)
-	local applied, died = Fighter.damage(entry.fighter, amount)
-	if died then
-		entry.humanoid.Health = 0 -- Humanoid.Died then runs die() again: harmless
-	end
-	publish(entry)
-	schedule(player, entry)
+	local now = os.clock() -- one reading for the whole operation: nothing may fall between two of them
+	sync(now)
+	local applied = hurt(entry, amount, 0, now)
+	settle()
 	return applied
+end
+
+-- Stun a player's fighter. Returns whether it was stunned (a dodge, and the dead, cannot be).
+function Combat.stun(player: Player, seconds: number): boolean
+	local entry = entries[player]
+	if not entry then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local stunned = Fighter.stun(entry.slot.fighter, seconds, now)
+	if stunned then
+		LightCombo.interrupt(entry.slot.combo)
+	end
+	settle()
+	return stunned
 end
 
 -- Start a timed action if the fighter may. Returns whether it started.
@@ -211,23 +349,39 @@ function Combat.startAction(player: Player, spec: Fighter.ActionSpec): boolean
 	if not entry then
 		return false
 	end
-	reconcile(player, entry)
-	local began = Fighter.start(entry.fighter, spec, os.clock())
-	publish(entry)
-	schedule(player, entry)
+	local now = os.clock()
+	sync(now)
+	local began = Fighter.start(entry.slot.fighter, spec, now)
+	settle()
 	return began
+end
+
+-- A LightAttack request: start the next stage of the combo, or hold it for the end of the swing.
+-- Returns whether the request was taken (started or held), not whether it will hit anyone.
+function Combat.lightAttack(player: Player): boolean
+	local entry = entries[player]
+	if not entry then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local slot = entry.slot
+	local outcome = LightCombo.request(slot.fighter, slot.combo, LightComboConfig, now)
+	settle()
+	return outcome ~= "refused"
 end
 
 function Combat.start()
 	assert(not started, "Combat.start was already called")
 	started = true
+	LightCombo.check(LightComboConfig)
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	for _, player in Players:GetPlayers() do
 		onPlayer(player)
 	end
 
-	-- Studio only: lets a human drive the server from the Command Bar (docs/STUDIO_TEST_PLAN.md S7).
+	-- Studio only: lets a human drive the server from the Command Bar (docs/STUDIO_TEST_PLAN.md S7, S9).
 	-- Not created on live servers.
 	if RunService:IsStudio() then
 		local hook = Instance.new("BindableFunction")
@@ -240,6 +394,10 @@ function Combat.start()
 				return Combat.damage(player, argument)
 			elseif command == "act" then
 				return Combat.startAction(player, argument)
+			elseif command == "light" then
+				return Combat.lightAttack(player)
+			elseif command == "stun" then
+				return Combat.stun(player, argument)
 			end
 			return "unknown command"
 		end

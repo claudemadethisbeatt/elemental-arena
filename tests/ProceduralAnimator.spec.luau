@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Focused regression tests for src/client/Animation/ProceduralAnimator.luau.
-	Loads the real source under a minimal mock of RunService.Stepped, CFrame, Motor6D,
+	Loads the real source under a minimal mock of RunService.PreSimulation, CFrame, Motor6D,
 	and DescendantAdded to verify late-replicated joint binding, Transform playback,
 	clean restoration, and one-shot 0-joint diagnostic warning.
 ]]
@@ -75,6 +75,7 @@ attachCFMethods(IDENTITY)
 local function createHarness()
 	local stepped = makeSignal()
 	local warns: { string } = {}
+	local prints: { string } = {}
 	local delayed: { { fn: () -> (), at: number, cancelled: boolean } } = {}
 	local now = 0
 
@@ -102,7 +103,7 @@ local function createHarness()
 	}
 
 	local mockRunService = {
-		Stepped = stepped,
+		PreSimulation = stepped,
 	}
 
 	local mockGame = {
@@ -126,8 +127,13 @@ local function createHarness()
 		},
 		error = error,
 		math = math,
+		next = next,
 		pairs = pairs,
 		pcall = pcall,
+		print = function(msg: string)
+			table.insert(prints, msg)
+		end,
+		string = string,
 		table = table,
 		tostring = tostring,
 		type = type,
@@ -149,9 +155,10 @@ local function createHarness()
 	return {
 		animator = chunk(),
 		warns = warns,
+		prints = prints,
 		step = function(dt: number)
 			now += dt
-			stepped:Fire(now, dt)
+			stepped:Fire(dt)
 			for _, d in delayed do
 				if not d.cancelled and d.at <= now then
 					d.cancelled = true
@@ -196,6 +203,244 @@ end
 
 local suite: TestKit.Suite = {}
 
+local R15_JOINTS = {
+	"Root",
+	"Waist",
+	"Neck",
+	"LeftShoulder",
+	"RightShoulder",
+	"LeftElbow",
+	"RightElbow",
+	"LeftHip",
+	"RightHip",
+	"LeftKnee",
+	"RightKnee",
+	"LeftAnkle",
+	"RightAnkle",
+}
+
+-- Full R15 rig with a HumanoidRootPart (enables CombatIdle / RunBlend) and an UpperTorso (rig detection)
+local function makeFullRig(name: string)
+	local motors: { [string]: any } = {}
+	local list = {}
+	for _, jointName in R15_JOINTS do
+		local m = makeMotor(jointName)
+		motors[jointName] = m
+		table.insert(list, m)
+	end
+	local root = {
+		Name = "HumanoidRootPart",
+		Parent = true,
+		AssemblyLinearVelocity = { X = 0, Y = 0, Z = 0 },
+		IsA = function(_self: any, cls: string)
+			return cls == "BasePart"
+		end,
+	}
+	local children: { [string]: any } =
+		{ HumanoidRootPart = root, UpperTorso = { Name = "UpperTorso" } }
+	local died = makeSignal()
+	local hum = { Died = died }
+	local rig = {
+		Name = name,
+		Parent = true,
+		DescendantAdded = makeSignal(),
+		GetDescendants = function()
+			return list
+		end,
+		FindFirstChild = function(_self: any, childName: string)
+			return children[childName]
+		end,
+		FindFirstChildOfClass = function(_self: any, cls: string)
+			if cls == "Humanoid" then
+				return hum
+			end
+			return nil
+		end,
+	}
+	return rig, motors, root, died
+end
+
+local function stepFor(h: any, seconds: number)
+	local frames = math.floor(seconds * 240 + 0.5)
+	for _ = 1, frames do
+		h.step(1 / 240)
+	end
+end
+
+local DEG = math.pi / 180
+
+suite["player-facing clip aliases resolve to the rebuilt clips"] = function()
+	local h = createHarness()
+	for _, alias in { "Dash", "IgnitionFist", "CrimsonRush", "InfernalRoar" } do
+		TestKit.truthy(h.animator.hasClip(alias), "missing alias " .. alias)
+	end
+	TestKit.falsy(h.animator.hasClip("NotAClip"), "unknown clips stay unknown")
+end
+
+suite["strike clips use anime hit-stop timing (coil, 2-3 frame snap, held impact, settle)"] = function()
+	local h = createHarness()
+	for _, clipName in
+		{
+			"MeleeHit1",
+			"MeleeHit2",
+			"MeleeHit3",
+			"MeleeHit4",
+			"DirectionalDash",
+			"Fire1EmberBurst",
+			"Fire2BrawlerRush",
+			"Fire3FlameUpper",
+		}
+	do
+		local phases = h.animator.getClipPhases(clipName)
+		local duration = h.animator.getClipDuration(clipName)
+		TestKit.truthy(phases ~= nil and duration ~= nil, clipName .. " has a phase breakdown")
+		local total = phases.anticipation
+			+ phases.snap
+			+ phases.hold
+			+ phases.follow
+			+ phases.settle
+		TestKit.truthy(math.abs(total - 1) < 1e-6, clipName .. " phases sum to the clip")
+		TestKit.truthy(
+			phases.anticipation >= 0.2 and phases.anticipation <= 0.25,
+			clipName .. " anticipation is 20-25%"
+		)
+		TestKit.truthy(
+			phases.snap * duration <= 3 / 60 + 1e-6,
+			clipName .. " strike snap lasts at most 3 frames @ 60 Hz"
+		)
+		TestKit.truthy(
+			phases.hold >= 0.15 and phases.hold <= 0.2,
+			clipName .. " holds impact 15-20%"
+		)
+		TestKit.truthy(phases.settle >= 0.3, clipName .. " keeps >= 30% for follow-through settle")
+	end
+	local finisher = h.animator.getClipDuration("MeleeHit4")
+	TestKit.truthy(
+		finisher > h.animator.getClipDuration("MeleeHit3"),
+		"finisher has the longest recovery of the combo"
+	)
+end
+
+suite["MeleeHit2 coils deep and whips the waist through to the opposite side"] = function()
+	local h = createHarness()
+	local rig, motors = makeFullRig("Brawler")
+	h.animator.bindCharacter(rig)
+	stepFor(h, 0.5)
+	local phases = h.animator.getClipPhases("MeleeHit2")
+	local duration = h.animator.getClipDuration("MeleeHit2")
+	TestKit.truthy(h.animator.play("MeleeHit2"), "play accepted")
+
+	local coilAt = phases.anticipation * duration
+	stepFor(h, coilAt - 0.002)
+	local root, waist = motors.Root.Transform, motors.Waist.Transform
+	TestKit.truthy(
+		root.y <= -0.25 and root.y >= -0.46,
+		"coil drops the pelvis 0.25-0.45 studs (got " .. tostring(root.y) .. ")"
+	)
+	TestKit.truthy(math.abs(waist.ry) >= 40 * DEG, "waist coils at least 40 degrees")
+	TestKit.truthy(waist.rx <= -10 * DEG, "torso tilts forward on the coil")
+	TestKit.truthy(
+		motors.LeftKnee.Transform.rx < -20 * DEG and motors.RightKnee.Transform.rx < -10 * DEG,
+		"both knees bent in a fighting stance, never wooden legs"
+	)
+	local coilYaw = waist.ry
+
+	stepFor(h, phases.snap * duration + phases.hold * duration * 0.5)
+	local impactWaist = motors.Waist.Transform
+	TestKit.truthy(
+		impactWaist.ry * coilYaw < 0 and math.abs(impactWaist.ry) >= 40 * DEG,
+		"impact whips the waist >= 40 degrees the other way"
+	)
+	TestKit.truthy(impactWaist.rx <= -18 * DEG, "impact leans 18+ degrees forward")
+	TestKit.truthy(motors.Root.Transform.z < -0.4, "impact lunges the body forward")
+	TestKit.truthy(
+		motors.RightElbow.Transform.rx < 10 * DEG,
+		"striking elbow snaps to full extension"
+	)
+end
+
+suite["transitions crossfade from the live pose instead of popping"] = function()
+	local h = createHarness()
+	local rig, motors = makeFullRig("Brawler")
+	h.animator.bindCharacter(rig)
+	stepFor(h, 0.5)
+	h.animator.play("MeleeHit2")
+	stepFor(h, 0.2)
+	local before = motors.Waist.Transform.ry
+	TestKit.truthy(math.abs(before) > 30 * DEG, "mid-strike waist is well away from the stance")
+	h.animator.play("MeleeHit1")
+	h.step(1 / 60)
+	local after = motors.Waist.Transform.ry
+	TestKit.truthy(
+		math.abs(after - before) < math.abs(before) * 0.5,
+		"first frame of the next clip moves less than half way (no pop)"
+	)
+	-- Clip end bleeds into CombatIdle, never back to the rest pose
+	stepFor(h, 1.0)
+	TestKit.truthy(
+		motors.LeftKnee.Transform.rx < -15 * DEG,
+		"after the clip the fighter is back in a bent-knee stance"
+	)
+end
+
+suite["CombatIdle blends into RunBlend with speed and back within 0.2 s"] = function()
+	local h = createHarness()
+	local rig, motors, root = makeFullRig("Runner")
+	h.animator.bindCharacter(rig)
+	stepFor(h, 0.6)
+	local idleLean = motors.Root.Transform.rx + motors.Waist.Transform.rx
+	TestKit.truthy(
+		math.abs(motors.Root.Transform.ry) >= 18 * DEG,
+		"idle stance turns the body sideways"
+	)
+
+	root.AssemblyLinearVelocity = { X = 0, Y = 0, Z = -16 }
+	stepFor(h, 0.5)
+	local runLean = motors.Root.Transform.rx + motors.Waist.Transform.rx
+	TestKit.truthy(runLean <= -20 * DEG, "sprint leans the body 20+ degrees forward")
+
+	root.AssemblyLinearVelocity = { X = 0, Y = 0, Z = 0 }
+	stepFor(h, 0.2)
+	local settledLean = motors.Root.Transform.rx + motors.Waist.Transform.rx
+	TestKit.truthy(
+		math.abs(settledLean - idleLean) < 6 * DEG,
+		"stopping returns to the CombatIdle lean within 0.2 s"
+	)
+end
+
+suite["startup diagnostic is a single line naming rig type and bound joints"] = function()
+	local h = createHarness()
+	local rig = makeFullRig("Brawler")
+	h.animator.bindCharacter(rig)
+	stepFor(h, 2.2)
+	stepFor(h, 1.0)
+	TestKit.equal(#h.prints, 1, "exactly one diagnostic line, no per-frame spam")
+	local line = h.prints[1]
+	TestKit.truthy(string.find(line, "rig=R15", 1, true) ~= nil, "reports rig type")
+	TestKit.truthy(string.find(line, "bound=13/13", 1, true) ~= nil, "reports bound count")
+	TestKit.truthy(string.find(line, "LeftShoulder", 1, true) ~= nil, "lists bound joint names")
+	TestKit.truthy(string.find(line, "missing=[none]", 1, true) ~= nil, "lists missing joints")
+	TestKit.equal(#h.warns, 0, "no warnings on a healthy rig")
+end
+
+suite["Died and unbind restore the exact rest transform"] = function()
+	local h = createHarness()
+	local rig, motors, _, died = makeFullRig("Brawler")
+	h.animator.bindCharacter(rig)
+	h.animator.play("MeleeHit4")
+	stepFor(h, 0.25)
+	TestKit.truthy(motors.Waist.Transform ~= IDENTITY, "clip is posing the rig")
+	died:Fire()
+	for _, jointName in R15_JOINTS do
+		TestKit.equal(motors[jointName].Transform, IDENTITY, jointName .. " restored on Died")
+	end
+	stepFor(h, 0.5)
+	TestKit.equal(motors.Waist.Transform, IDENTITY, "nothing writes after death")
+	TestKit.falsy(h.animator.play("MeleeHit1"), "no clips on a dead rig")
+	h.animator.unbind()
+	TestKit.equal(h.animator.getBoundJointCount(), 0, "unbind clears joints")
+end
+
 suite["all 11 procedural anime clips are registered"] = function()
 	local h = createHarness()
 	for _, clipName in
@@ -217,7 +462,7 @@ suite["all 11 procedural anime clips are registered"] = function()
 	end
 end
 
-suite["late-replicated Motor6Ds bind via DescendantAdded, animate on Stepped, and restore cleanly"] = function()
+suite["late-replicated Motor6Ds bind via DescendantAdded, animate on PreSimulation, and restore cleanly"] = function()
 	local h = createHarness()
 	local rig = makeRig("TestR15", {})
 	h.animator.bindCharacter(rig)
@@ -235,11 +480,11 @@ suite["late-replicated Motor6Ds bind via DescendantAdded, animate on Stepped, an
 	h.step(0.18)
 	TestKit.truthy(
 		rightShoulder.Transform.rx ~= 0 or waist.Transform.rx ~= 0,
-		"Motor6D.Transform must visibly move during Stepped"
+		"Motor6D.Transform must visibly move during PreSimulation"
 	)
 
 	-- Finish clip and confirm clean restore back to identity
-	h.step(0.50)
+	h.step(1.0)
 	TestKit.equal(rightShoulder.Transform, IDENTITY, "RightShoulder restored to identity")
 	TestKit.equal(waist.Transform, IDENTITY, "Waist restored to identity")
 	TestKit.equal(#h.warns, 0, "no 0-joint warning when joints arrived in time")
@@ -280,7 +525,7 @@ suite["AnimationConstraint rigs bind, ignore RigidConstraint, apply deltas, and 
 	)
 
 	-- Finish clip: exact rest Transform restored
-	h.step(0.60)
+	h.step(1.0)
 	TestKit.equal(waistC.Transform, restPose, "Waist restored to exact rest Transform")
 	TestKit.equal(shoulderC.Transform, IDENTITY, "RightShoulder restored to identity")
 	TestKit.equal(#h.warns, 0, "zero warnings on AnimationConstraint rig")

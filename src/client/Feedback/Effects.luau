@@ -18,8 +18,7 @@
 	fighter. Everything goes with the character, at defeat, and on stop().
 	shortcut: every fighter in view gets the full effect rate; if many fighters strain phones, skip the effects of
 	fighters far from the camera (measure first).
-	shortcut: a mesh's scale is startSize/endSize applied to the mesh as authored in art/vfx/meshes (1 = native
-	size), not studs; calibrate startSize/endSize against the first mesh that is uploaded.
+	A mesh's scale is the profile's startSize/endSize applied to the mesh as authored (1 = native size).
 ]]
 
 local Debris = game:GetService("Debris")

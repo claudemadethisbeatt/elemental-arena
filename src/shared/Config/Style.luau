@@ -59,7 +59,9 @@ export type EffectDef = {
 	id: string?,
 	source: string,
 	seconds: number,
-	-- Size of the mesh in studs at the start and the end of `seconds` (a one-shot grows and fades).
+	-- Scale of the mesh at the start and the end of `seconds` (a one-shot grows and fades). 1 is the mesh as
+	-- authored (art/vfx/meshes, sizes in docs/ASSET_PIPELINE.md), so a re-sized mesh needs no number change
+	-- here except to taste.
 	startSize: number,
 	endSize: number,
 	-- Where it appears: on the fighter's limb, or under it, or ahead of it.
@@ -150,13 +152,13 @@ local inferno: StyleProfile = {
 	effects = table.freeze({
 		-- The flame arc of a punch, the shockwave of the Roar, the ring when the Awakening lights, and the
 		-- aura that gathers around a charging fighter.
-		LaunchIgnitionFist = effect("flame_arc.obj", 0.3, 3, 7, "Front"),
-		LaunchInfernalRoar = effect("shockwave.obj", 0.45, 3, 16, "Front"),
-		HitHeavy = effect("impact_ring.obj", 0.3, 1.5, 5, "Chest"),
-		Awaken = effect("impact_ring.obj", 0.6, 2, 14, "Feet"),
-		AwakenExpire = effect("impact_ring.obj", 0.4, 6, 2, "Feet"),
-		ChargeLoop = effect("charge_aura.obj", 0, 4, 4, "Feet", true),
-		ChargeFull = effect("impact_ring.obj", 0.4, 2, 9, "Feet"),
+		LaunchIgnitionFist = effect("flame_arc.obj", 0.3, 0.6, 1.2, "Front"),
+		LaunchInfernalRoar = effect("shockwave.obj", 0.45, 0.25, 1.3, "Front"),
+		HitHeavy = effect("impact_ring.obj", 0.3, 0.25, 0.8, "Chest"),
+		Awaken = effect("impact_ring.obj", 0.6, 0.3, 2.3, "Feet"),
+		AwakenExpire = effect("impact_ring.obj", 0.4, 1, 0.3, "Feet"),
+		ChargeLoop = effect("charge_aura.obj", 0, 1, 1, "Feet", true),
+		ChargeFull = effect("impact_ring.obj", 0.4, 0.3, 1.5, "Feet"),
 	}),
 	trails = table.freeze({
 		-- The dash and the Rush leave a ribbon of flame behind the body, along the way it went.

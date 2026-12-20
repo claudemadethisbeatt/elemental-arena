@@ -26,8 +26,10 @@ local Imbuement = require(ReplicatedStorage.Shared.Imbuement)
 local ImbuementConfig = require(ReplicatedStorage.Shared.Config.Imbuement)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
+local Effects = require(script.Parent.Effects)
 local Fighters = require(script.Parent.Fighters)
 local Rig = require(script.Parent.Rig)
+local Sounds = require(script.Parent.Sounds)
 
 local NAME = "EA_Imbue_TEMP"
 local NEUTRAL = Color3.fromRGB(255, 225, 190)
@@ -202,6 +204,8 @@ local function follow(character: Model, state: Held)
 			-- Running out flares; a defeat just goes dark.
 			if character:GetAttribute("CombatState") ~= "Dead" then
 				apply(character, state, Imbuement.expired())
+				Sounds.play(character, "AwakenExpire")
+				Effects.play(character, "AwakenExpire")
 			end
 		end
 		-- The attribute is only cleared at the server's next write: look again when it says it ends.

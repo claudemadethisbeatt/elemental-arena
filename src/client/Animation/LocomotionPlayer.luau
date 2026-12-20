@@ -46,13 +46,22 @@ end
 -- Roblox's Animate script and whatever it has started: off, so only the style's animations play. The
 -- tracks of the style itself (a combat move that started while this waited for the script) stay. Returns the
 -- script if this switched it off, to switch it back on.
-local function silenceDefaults(character: Model, animator: Animator): LocalScript?
+-- Stop every playing track that is not one of the style's.
+local function stopForeign(animator: Animator)
 	local ours: { [string]: true } = {}
 	for _, entry in Animations.moves do
 		if entry.id then
 			ours[entry.id] = true
 		end
 	end
+	for _, track in animator:GetPlayingAnimationTracks() do
+		if not (track.Animation and ours[track.Animation.AnimationId]) then
+			track:Stop(0)
+		end
+	end
+end
+
+local function silenceDefaults(character: Model, animator: Animator): LocalScript?
 	local animate = character:FindFirstChild("Animate")
 		or character:WaitForChild("Animate", ANIMATE_WAIT_SECONDS)
 	local silenced: LocalScript? = nil
@@ -60,11 +69,7 @@ local function silenceDefaults(character: Model, animator: Animator): LocalScrip
 		animate.Enabled = false
 		silenced = animate
 	end
-	for _, track in animator:GetPlayingAnimationTracks() do
-		if not (track.Animation and ours[track.Animation.AnimationId]) then
-			track:Stop(0)
-		end
-	end
+	stopForeign(animator)
 	return silenced
 end
 
@@ -116,6 +121,7 @@ function LocomotionPlayer.attach(
 				if child.Name == "Animate" and child:IsA("LocalScript") and child.Enabled then
 					child.Enabled = false
 					silenced = child
+					stopForeign(animator) -- it may have started a track already
 				end
 			end)
 		)

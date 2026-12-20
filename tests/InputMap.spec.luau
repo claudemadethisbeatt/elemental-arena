@@ -49,6 +49,13 @@ suite["the shipped bindings: left click attacks, Q dashes, each on press only"] 
 	TestKit.equal(map.requestFor("Dash", "release"), nil, "a dash is one press, nothing to release")
 end
 
+suite["the shipped block is held: F raises it on press and lowers it on release"] = function()
+	local map = InputMap.new(InputConfig)
+	TestKit.equal(map.resolve("Keyboard", "F"), "Block")
+	TestKit.equal(map.requestFor("Block", "press"), "BlockStart")
+	TestKit.equal(map.requestFor("Block", "release"), "BlockEnd")
+end
+
 suite["an unbound or unknown physical input resolves to nothing"] = function()
 	local map = InputMap.new(InputConfig)
 	TestKit.equal(map.resolve("Mouse", "MouseButton2"), nil, "unbound button")

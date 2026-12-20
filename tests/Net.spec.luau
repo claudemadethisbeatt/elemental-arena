@@ -69,6 +69,8 @@ suite["an aim is rejected unless it is a pair on a Dash and in range"] = functio
 		onlyDz = { action = "Dash", seq = 1, dz = 0.5 },
 		onAttack = { action = "LightAttack", seq = 1, dx = 0, dz = 1 },
 		onAbility = { action = "Ability", seq = 1, dx = 0, dz = 1 },
+		onBlockStart = { action = "BlockStart", seq = 1, dx = 0, dz = 1 },
+		onBlockEnd = { action = "BlockEnd", seq = 1, dx = 0, dz = 1 },
 		tooBig = { action = "Dash", seq = 1, dx = 1.01, dz = 0 },
 		tooSmall = { action = "Dash", seq = 1, dx = 0, dz = -1.01 },
 		huge = { action = "Dash", seq = 1, dx = 1e300, dz = 0 },

@@ -53,6 +53,7 @@ Rules:
 | `Shared/Net/Sequence` | shared | Per-player sequence gate with a bounded lockout (T1.2) | `Sequence.spec` |
 | `Shared/InputMap`, `Shared/Config/Input` | shared | Physical input to semantic action to request; bindings as data (T1.2) | `InputMap.spec` |
 | `Shared/LightCombo`, `Shared/Config/LightCombo` | shared | One fighter's combo: which stage a request starts, the held request, when a hit lands; stage data (Temporary) | `LightCombo.spec` |
+| `Shared/Block`, `Shared/Config/Block` | shared | Blocking: its Fighter action (held, no recovery, cooldown), which hits a block stops (an arc in front of the defender), what is left of them; numbers (Temporary) | `Block.spec`, `Fighter.spec` |
 | `Shared/Dash`, `Shared/Config/Dash` | shared | The dash's rules: its Fighter action, direction, plan (distance and speed from how far the way is clear), overshoot correction; numbers (Temporary) | `Dash.spec` |
 | `Server/Movement` | server | The Roblox half of the dash: the sweep for walls, one bounded `LinearVelocity`, stop on stun or death, the check at the end | Studio S10 |
 | `Shared/Hit` | shared | Who a melee wedge reaches: range, angle, height, nearest first | `Hit.spec` |
@@ -195,7 +196,7 @@ Rules for the runtime (Phase 1):
   already has. The stock health bar does not follow CombatHealth.
 - One `task.delay` for the whole server, armed for the soonest moment anything is due and re-armed after
   every change (built in T1.3, section 6). No per-frame loop.
-- Not built yet when T1.1 was written (built since: combos and one held request, T1.3): blocking (T1.5). In Studio only, `ServerStorage.CombatDebug` (a BindableFunction) lets a
+- Not built when T1.1 was written (built since: combos and one held request in T1.3, blocking in T1.5). In Studio only, `ServerStorage.CombatDebug` (a BindableFunction) lets a
   human call `damage` and `act` from the server Command Bar (STUDIO_TEST_PLAN S7).
 
 **Built in T1.2 (`Shared/Net/Sequence`, `Shared/InputMap`, `Server/Actions`, `Client/Input`, `Client/Requests`).**
@@ -285,6 +286,51 @@ Rules for the runtime (Phase 1):
 - **Presentation.** Nothing in the authoritative dash depends on it. While `Dashing`, the character attribute
   `CombatDashDirection` (a unit Vector3) and the replicated `CombatState` tell a client what to show.
   -- shortcut: no animation, camera or sound yet; those read these attributes when they exist.
+
+**Built in T1.5 (`Shared/Block`, `Shared/Config/Block`, `Fighter.release`, `Server/Combat`).**
+
+- **Request.** `BlockStart` raises the block and `BlockEnd` lowers it; neither carries a payload (the
+  validator rejects `dx` and `dz` on them). The client sends `BlockStart` on press and `BlockEnd` on release,
+  and releases everything held when the window loses focus (`Client/Input`). Both go through the same
+  sequence gate as every action. If the network delivers a release (sequence 12) before its press (11), the
+  gate accepts the release, the executor finds nothing to lower and counts it `Refused`, and the press then
+  arrives as `Stale` and is dropped: the block is never raised (`Block.spec` has a test for exactly this). A
+  release that is lost or throttled leaves the guard up until `maxHoldSeconds`.
+- **Rules.** Blocking is a Fighter action with no recovery, started from `Idle` only and on its own cooldown
+  from the press (a tap cannot be repeated at once). It ends by release (`Fighter.release`, which does
+  nothing in any other state), by a stun (a guard break: the table's `Blocking` to `Stunned`), by death, or
+  at `maxHoldSeconds`, so a release that never arrives (a lost packet, a crashed client) cannot hold a guard up
+  forever. Raising a block ends the combo, like a dash. No attack, dash or ability starts while it is held.
+- **Mitigation.** When a hit lands (`Server/Combat.resolveHit`), `Shared/Block.blocks` asks whether the victim
+  is `Blocking` and the attacker is within `halfAngleDegrees` of the way the victim faces, on the ground plane
+  (height is not part of the arc; whether the hit reaches the victim at all, height included, is `Shared/Hit`).
+  If so the hit does `damageMultiplier` of its damage and, with
+  `blocksStun`, none of its stun. A hit from outside the arc does full damage and its full stun, so a stunning
+  blow from behind breaks the guard. An attacker at the defender's own ground position counts as in front;
+  anything not finite is never blocked. The state read is the victim's at the hit's own instant (the global
+  stepping of section 6), so a block that ended or was broken at that moment does not block it. Two hits at
+  the same instant resolve in attacker-id order, so a stunning blow from behind breaks the guard for the hits
+  resolved after it and not for those before it; that order is deterministic but arbitrary. A press counts from
+  when the server accepts it: one that reaches the server after a hit's moment does not block that hit, and
+  network latency is not compensated.
+- **Not built:** guard meter, parry, perfect block, movement penalty while blocking, blocking projectiles or
+  areas. None is specified yet; each would need its own design before it is added to `Config/Block`,
+  `Shared/Block` and the hook in `resolveHit`.
+- **Spec check.** `Fighter` refuses a `Blocking` spec with a recovery when an action starts (the table sends
+  `Blocking` to `Idle`, never to `Recovering`), so a hand-built spec like that is a programmer error at its
+  first use rather than an illegal transition. `Block.spec` always has no recovery, and `Block.check` validates
+  the configuration at startup.
+- **Where the rules run.** `Combat.blockStart` calls `Block.raise` (start the Fighter action, then end the combo)
+  and `resolveHit` calls `Block.resolve` (whether the block stops this hit and what is left of it), so
+  `tests/Block.spec` exercises the same code that the server runs. What remains in `Server/Combat` is the
+  Roblox part: reading positions, writing `Humanoid.Health`, stopping the dash movement. Two hits at one
+  instant resolve through that adapter, which the tests mirror but cannot run; Studio S11-3 covers a stunning
+  blow from behind, not two attackers landing together.
+- **Presentation.** The replicated `CombatState` attribute (`Blocking`) is all a client needs.
+  -- shortcut: no animation, sound or hit feedback yet.
+- -- shortcut: the defender's facing is its character's orientation, which its owner turns like any other
+  turn; a limit on turn rate is later work. The attacker's position is read when the hit lands, not at
+  the swing's start.
 
 ## 7. Elements and kits (built: data; design: runtime)
 

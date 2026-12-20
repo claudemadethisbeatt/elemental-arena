@@ -13,8 +13,7 @@
 
 	This module decides only what the state model allows. It invents no gameplay numbers: durations
 	and cooldowns arrive in an ActionSpec built from Config data. It does not check combo windows;
-	LightAttack combos (Attacking -> Attacking, Recovering -> Attacking) are legal here and the
-	window check arrives with T1.3.
+	that is Shared/LightCombo.
 ]]
 
 local CombatState = require("./CombatState")
@@ -22,7 +21,9 @@ local CombatState = require("./CombatState")
 export type State = CombatState.State
 
 -- The time an action costs. Only the timed action states can be started this way: Attacking,
--- Dodging, Dashing and Casting. Blocking has no end time and arrives with T1.5.
+-- Dodging, Dashing, Casting and Blocking. A block's "active" time is the longest it can be held (a
+-- release that never arrives must not hold a guard forever), and its recovery is 0: releasing it, or
+-- holding it that long, returns straight to Idle.
 export type ActionSpec = {
 	state: State,
 	activeSeconds: number,
@@ -53,6 +54,7 @@ local ACTION_STATES: { [State]: boolean } = table.freeze({
 	Dodging = true,
 	Dashing = true,
 	Casting = true,
+	Blocking = true,
 })
 
 local Fighter = {}
@@ -67,6 +69,10 @@ local function checkSpec(spec: ActionSpec)
 	assert(
 		isFinite(spec.recoverySeconds) and spec.recoverySeconds >= 0,
 		"recoverySeconds must be >= 0"
+	)
+	assert(
+		spec.state ~= "Blocking" or spec.recoverySeconds == 0,
+		"a block has no recovery: the table sends Blocking to Idle, never to Recovering"
 	)
 	assert(
 		(spec.cooldownKey == nil) == (spec.cooldownSeconds == nil),
@@ -152,6 +158,18 @@ function Fighter.start(fighter: Fighter, spec: ActionSpec, now: number): boolean
 	if spec.cooldownKey ~= nil then
 		fighter.cooldownEnds[spec.cooldownKey] = fighter.at + (spec.cooldownSeconds :: number)
 	end
+	return true
+end
+
+-- End a block early (the player let go). Returns whether the fighter was blocking. Any other state is
+-- left alone: a release that arrives late, twice, or after a stun changes nothing.
+function Fighter.release(fighter: Fighter, now: number): boolean
+	Fighter.update(fighter, now)
+	if fighter.state ~= "Blocking" then
+		return false
+	end
+	fighter.state = "Idle"
+	fighter.stateEndsAt = nil
 	return true
 end
 

@@ -351,9 +351,9 @@ end
 suite["canStart rejects malformed specs"] = function()
 	local bad: { { [string]: any } } = {
 		{ state = "Idle" },
-		{ state = "Blocking" },
 		{ state = "Stunned" },
 		{ state = "Dead" },
+		{ state = "Blocking", recoverySeconds = 2 }, -- the table has no Blocking -> Recovering
 		{ state = "Recovering" },
 		{ state = "Nonsense" },
 		{ activeSeconds = 0 },
@@ -378,6 +378,107 @@ suite["canStart rejects malformed specs"] = function()
 			"accepted bad spec #" .. index
 		)
 	end
+end
+
+-- Blocking ------------------------------------------------------------------------------------
+
+local function block(overrides: { [string]: any }?): Fighter.ActionSpec
+	local base: { [string]: any } = { state = "Blocking", activeSeconds = 5, recoverySeconds = 0 }
+	for key, value in overrides or {} do
+		base[key] = value
+	end
+	return base :: Fighter.ActionSpec
+end
+
+suite["a block is held until released, and ends by itself at its longest hold"] = function()
+	local f = fresh()
+	TestKit.truthy(Fighter.start(f, block(), 10), "starts from Idle")
+	TestKit.equal(f.state, "Blocking")
+	Fighter.update(f, 14.9)
+	TestKit.equal(f.state, "Blocking", "still held")
+	Fighter.update(f, 15)
+	TestKit.equal(f.state, "Idle", "straight to Idle at the longest hold, no recovery")
+	TestKit.equal(f.stateEndsAt, nil)
+	-- One call long after: the same.
+	local g = fresh()
+	Fighter.start(g, block(), 0)
+	Fighter.update(g, 1000)
+	TestKit.equal(g.state, "Idle")
+end
+
+suite["release ends a block at once and only a block"] = function()
+	local f = fresh()
+	Fighter.start(f, block(), 0)
+	TestKit.truthy(Fighter.release(f, 1), "released")
+	TestKit.equal(f.state, "Idle")
+	TestKit.equal(f.stateEndsAt, nil)
+	TestKit.falsy(Fighter.release(f, 2), "nothing to release")
+
+	local attacking = fresh()
+	Fighter.start(attacking, spec(), 0)
+	TestKit.falsy(Fighter.release(attacking, 0.1), "an attack is not a block")
+	TestKit.equal(attacking.state, "Attacking")
+
+	local stunned = fresh()
+	Fighter.start(stunned, block(), 0)
+	Fighter.stun(stunned, 1, 0.5)
+	TestKit.falsy(
+		Fighter.release(stunned, 0.6),
+		"a late release after a guard break changes nothing"
+	)
+	TestKit.equal(stunned.state, "Stunned")
+
+	local dead = fresh()
+	Fighter.start(dead, block(), 0)
+	Fighter.kill(dead)
+	TestKit.falsy(Fighter.release(dead, 1), "the dead")
+	TestKit.equal(dead.state, "Dead")
+
+	local lapsed = fresh()
+	Fighter.start(lapsed, block(), 0)
+	TestKit.falsy(Fighter.release(lapsed, 6), "the hold ended by itself before the release arrived")
+end
+
+suite["a block starts from Idle only, and nothing else starts while it is held"] = function()
+	for _, from in { "Attacking", "Recovering", "Stunned", "Dashing", "Dodging", "Casting" } do
+		local f = fresh()
+		if from == "Stunned" then
+			Fighter.stun(f, 1, 0)
+		elseif from == "Recovering" then
+			Fighter.start(f, spec({ activeSeconds = 0.1 }), 0)
+			Fighter.update(f, 0.2)
+		else
+			Fighter.start(f, spec({ state = from }), 0)
+		end
+		local ok, why =
+			Fighter.canStart(f, block(), 0.3 * (if from == "Recovering" then 1 else 0.1))
+		TestKit.falsy(ok, "block from " .. from)
+		TestKit.equal(why, "state", from)
+	end
+	local f = fresh()
+	Fighter.start(f, block(), 0)
+	for _, to in { "Attacking", "Dashing", "Dodging", "Casting", "Blocking" } do
+		-- A block has no recovery (checkSpec enforces it), so the second block is built without one.
+		local ok, why = Fighter.canStart(
+			f,
+			spec({ state = to, recoverySeconds = if to == "Blocking" then 0 else nil }),
+			1
+		)
+		TestKit.falsy(ok, to .. " while blocking")
+		TestKit.equal(why, "state", to)
+	end
+	TestKit.truthy(Fighter.stun(f, 0.5, 1), "a guard break (stun) is allowed")
+end
+
+suite["a block's cooldown runs from its start, so a tap cannot be repeated at once"] = function()
+	local f = fresh()
+	local tap = block({ cooldownKey = "Block", cooldownSeconds = 0.6 })
+	Fighter.start(f, tap, 0)
+	Fighter.release(f, 0.1)
+	local ok, why = Fighter.canStart(f, tap, 0.3)
+	TestKit.falsy(ok, "too soon after a tap")
+	TestKit.equal(why, "cooldown")
+	TestKit.truthy(Fighter.start(f, tap, 0.6), "at the cooldown's end")
 end
 
 -- Stun ----------------------------------------------------------------------------------------

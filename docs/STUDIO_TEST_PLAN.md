@@ -3373,6 +3373,43 @@ safety of the new code, not the final look. Report what you see.
    `Config/Style.luau` and repeat only the relevant step. Locomotion takes over from Roblox's only when Idle, Walk,
    Run, Jump and Fall all have an id.
 Report: anything that looked wrong, anything that felt different about movement (it should not), any error line.
+## S22. Phase 2 and 2.5 consolidated session (Provisional, never run, about 30 minutes)
+
+One session that replaces running S18, S19, S20 and S21 separately. Build from `go/phase2-5-style-polish` (it holds
+all of Phase 2, the consolidation fixes and Phase 2.5). Report each part's result; a part not run is "not run",
+never "pass".
+
+**Part A, automatic (4 players, about 12 minutes).** Test > Clients and Servers, 4 Players, Start. In the Server
+context:
+
+```lua
+game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true, verbose = true })
+```
+
+Expect every group to pass, including S18 (dummy) and S19 (energy; S19-2 now also checks "planted": jump height
+and power are 0 while charging and come back after). Paste the summary line and every `[FAIL]` and
+`[INCONCLUSIVE]` line.
+
+**Part B, by hand (1 player, about 15 minutes).** Play. In the Server context, define the two names the steps use and spawn a dummy:
+`local d = game.ServerStorage.CombatDebug; local name = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", name, { distance = 6 })`.
+
+1. Rest: hands smoulder; walking, running and jumping feel exactly as before (no animation ids yet).
+2. Light combo and the three abilities on the dummy: hit feedback shows on the dummy, the imbuement brightens and
+   steps down, Ignition Fist and Infernal Roar show their mesh effect stand-ins, Crimson Rush leaves a trail.
+3. Dash in four directions: a trail behind each time.
+4. Charge: hold R. You cannot walk **or jump** (new). Release: you can move again after a short pause. Hold to full:
+   the burst, and the charge ends by itself. Spam keys while releasing R a few times: the charge must never stay on
+   after R is up for more than about a second (the release is now resent).
+5. Block: hold F, spam light attacks, release F: the block drops within about a second.
+6. Awakening (`d:Invoke("awakening", name, 100)`, G): sustained flames 20 s, expiry flare then rest glow; defeat
+   while Awakened: dark, next life has the rest glow.
+7. Dummy: defeat it, it returns in 3 s. Then delete it by hand in the Explorer: it must **not** come back, and
+   `d:Invoke("dummyclear", "")` returns 0.
+8. Respawn three times, reset while charging once: you can walk and jump on the next life, no `EA_` parts left on
+   old bodies, no red Output lines.
+
+Report: Part A summary and failures; for Part B, each step "as described", "different (what)" or "not run".
+
 ## Performance procedures (P1-P3)
 
 Record numbers only from real measurements, with the date, device and player count.

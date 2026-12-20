@@ -111,6 +111,7 @@ Branch `go/phase2-inferno-identity` (Developer 1), committed locally, not pushed
 | T2.8 | Animations, imbuement and Awakening art, sounds through the hooks | D2 | waiting on D2 |
 | T2.9 | Customisable HUD and controls (design in PHASE2_TECHNICAL_NOTES.md section 5) | D2, D1 for validation | Proposed |
 | T2.10 | Phase 2.5: fighting-style profile, custom locomotion runtime, directional dashes, resting and charging imbuement, style sounds, mesh effects and trails, asset inventory (D-025, S21) | D1 | built on `go/phase2-5-style-polish`; S21 not run; all ids empty |
+| T2.11 | Phase 2 consolidation: review fixes (charge release resend, jump off while charging, dummy lifecycle, Awaken refusal publish, locomotion timers), S22 consolidated session, Phase 3 plan (PHASE3_PLAN.md) | D1 | built; S22 not run |
 
 ## Phase 1: Vertical slice (implementation sequence, not started)
 

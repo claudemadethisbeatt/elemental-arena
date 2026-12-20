@@ -192,7 +192,7 @@ interactions ([AWAKENING_AND_INTERACTIONS.md](AWAKENING_AND_INTERACTIONS.md) Par
 
 ## 10. Questions for the project lead
 
-1. **Phase 3 name and scope** (PHASE3_PLAN section 8, D-026).
+1. ~~Phase 3 name and scope~~ confirmed 2026-12-20: tracks A and B (D-026). The roadmap wording is still open.
 2. **Second style:** the Tidal Vanguard, as recommended, or another candidate (Storm Striker, Flame Sovereign, Anti-Magic)?
 3. **Clash:** in Phase 3 (A4), later, or not at all? If yes: effects only (recommended) or melee too?
 4. **Forms:** does the second style get a form in Phase 3 (A5), or only Awakening for now?

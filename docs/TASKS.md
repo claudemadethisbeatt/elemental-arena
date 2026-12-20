@@ -112,7 +112,7 @@ Branch `go/phase2-inferno-identity` (Developer 1), committed locally, not pushed
 | T2.9 | Customisable HUD and controls (design in PHASE2_TECHNICAL_NOTES.md section 5) | D2, D1 for validation | Proposed |
 | T2.10 | Phase 2.5: fighting-style profile, custom locomotion runtime, directional dashes, resting and charging imbuement, style sounds, mesh effects and trails, asset inventory (D-025, S21) | D1 | built on `go/phase2-5-style-polish`; S21 not run; all ids empty |
 | T2.11 | Phase 2 consolidation: review fixes (charge release resend, jump off while charging, dummy lifecycle, Awaken refusal publish, locomotion timers), S22 consolidated session, Phase 3 plan (PHASE3_PLAN.md) | D1 | built; S22 Part A passed (338/338, developer-reported 2026-12-20, at `9ab91ab`); Part B not run |
-| T2.12 | Phase 2 closure: client boundary test (`ClientBoundaries.spec`), animator evaluation, Developer 2 integration brief, Phase 3 plan and design proposals (D-026, D-027 Proposed) | D1 | built; nothing merged; waiting on the project lead's answers (PHASE3_PLAN section 8) and S22 Part B |
+| T2.12 | Phase 2 closure: client boundary test (`ClientBoundaries.spec`), animator evaluation, Developer 2 integration brief, Phase 3 plan and design proposals (D-026, D-027 Proposed) | D1 | built; nothing merged; Phase 3 scope confirmed (D-026: tracks A and B); waiting on the other answers (PHASE3_PLAN section 8) and S22 Part B |
 
 ## Phase 1: Vertical slice (implementation sequence, not started)
 

@@ -296,7 +296,11 @@ D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
   rig, imbuement, the animation controller, the single event router); Developer 2's animations, VFX and sounds plug
   into it. The unwired controllers on Developer 2's draft PR #28 are to be retired in favour of it, their content
   ported. Handoff: [DEVELOPER2_PHASE2_HANDOFF.md](DEVELOPER2_PHASE2_HANDOFF.md).
-### D-026 Phase 3: Anime Combat and Power Identity (Proposed, an agent proposal)
+### D-026 Phase 3: Anime Combat and Power Identity (scope confirmed by the project lead 2026-12-20; tasks Proposed)
+- **Decision (the project lead, 2026-12-20, confirmed):** Phase 3 covers both tracks below, A and B. Confirmed is the scope
+  only. Not yet done: the edit of [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md), which still names Phase 3 "Initial
+  elemental kits" (the lead's edit, or an instruction to make it); the "Current phase" line of AGENTS.md; the task
+  breakdown, order and numbers, which stay Proposed until each task is started.
 - The project lead's 2026-12-20 brief names Phase 3 "Anime Combat and Power Identity": distinct fighting styles and power
   attributes, transformations, ability interactions and clashes, anime-inspired movement, and style-specific animation and
   visual identity (D-022 already confirms the direction). The roadmap still names Phase 3 "Initial elemental kits"

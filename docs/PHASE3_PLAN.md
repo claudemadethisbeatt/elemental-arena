@@ -1,11 +1,11 @@
 # Phase 2 closure and the Phase 3 plan: Anime Combat and Power Identity
 
 **Status: Proposed** (Developer 1's agent, 2026-12-20, from the project lead's "Final Phase 2 closure" brief; revises the
-first version of this file, whose task numbers P3.1 to P3.11 are replaced). Nothing here is a confirmed decision. The
-project lead now calls the next phase "Phase 3: Anime Combat and Power Identity"; the first version called it "Player
+first version of this file, whose task numbers P3.1 to P3.11 are replaced). Only the Phase 3 scope is confirmed (tracks A and B, D-026, 2026-12-20); the rest is
+proposed. The project lead now calls the next phase "Phase 3: Anime Combat and Power Identity"; the first version called it "Player
 Experience and Production Assets", and [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md) still names Phase 3 "Initial
 elemental kits". Naming and ordering phases is the project lead's change to make there. This plan keeps both bodies of
-work, as tracks A and B in section 7, so either name fits.
+work, as tracks A and B in section 7, which is the confirmed scope.
 
 The direction is not new: [DECISIONS.md](DECISIONS.md) D-022 (confirmed by Developer 1) already says fighters are original
 fighting styles of an anime-inspired archetype, a power attribute says what the powers are, and several styles can share
@@ -230,8 +230,8 @@ Not in Phase 3 unless the project lead adds it: progression, monetization, a thi
 These are proposals; each becomes confirmed only when the project lead says so. D-026 and D-027 in
 [DECISIONS.md](DECISIONS.md) carry the first two.
 
-1. **D-026, Phase 3 scope and name:** Phase 3 is combat identity (track A) and player experience and production assets
-   (track B), or A only first. Roadmap edit: the lead's.
+1. **D-026, Phase 3 scope: confirmed 2026-12-20, tracks A and B.** Roadmap name and the AGENTS.md phase line are not
+   edited yet (the lead's, or on instruction).
 2. **D-027, the animator's role:** procedural clips are the authoring source and a local fallback behind
    `animationDriver`, production is baked tracks (section 3.3). The alternative is to drop it as the first version said.
 3. **Whether a second style is next** (Tidal Vanguard, as FIGHTING_STYLES section 9 recommends) before or after the HUD

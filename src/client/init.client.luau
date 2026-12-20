@@ -28,3 +28,5 @@ Players.LocalPlayer:SetAttribute("ClientReady", true)
 print("[Client] ready")
 
 require(script.Hud.HudController).start()
+require(script.Hud.HudLayoutController).start()
+require(script.Hud.HudPolish).start()

@@ -95,6 +95,35 @@ buttons later) and never names a key. The client sends `ActionRequest` with an i
 `Dash` request also carries `dx` and `dz` (each from -1 to 1, together, only on `Dash`; the server treats them
 as intent and may refuse the dash).
 
+### Presentation interface (W5, branch `go/elemental-presentation`; Studio S14 not run; Provisional)
+
+Everything below is read-only for clients: show it, never decide with it. Times are **server time**
+(`workspace:GetServerTimeNow()`, the same clock on every client), written once when a cooldown or status
+starts, so no per-frame replication. A time in the past means ready or ended.
+
+Attributes on the character Model (change only when the value changes):
+
+| Attribute | Type | Meaning |
+|---|---|---|
+| `CombatAbility1ReadyAt`, `CombatAbility2ReadyAt` | number | When that slot can be cast again. Absent until the first cast of that slot in this life |
+| `CombatStatusBurningUntil`, `CombatStatusSoakedUntil` | number | When the status ends. Absent when none or used up by a reaction; a status that just ran out keeps its (past) time until the next write |
+
+Events on `ReplicatedStorage.Remotes.CombatHappened` (`RemoteEvent`, server to every client; one table per
+event with a `kind`; fields are flat numbers or strings; ids are `UserId`s; positions are studs):
+
+| `kind` | Fields | When |
+|---|---|---|
+| `Cast` | `who`, `ability` | the caster began the cast (the cooldown has started) |
+| `Launch` | `who`, `ability`, `x`, `y`, `z`, `dx`, `dz`, `range` | the ability left; `range` is already cut short by a wall; speed and width are in `Config/Abilities` |
+| `Hit` | `who`, `amount`, `blocked`, optional `by`, `ability` | `who` lost `amount` health (after a block). `by` is absent for damage over time; `ability` for melee |
+| `Reaction` | `reaction`, `who`, `by`, `x`, `y`, `z` | a hit made a reaction (`Steam`) on `who` |
+| `CloudStart` | `id`, `by`, `x`, `y`, `z`, `seconds` | a Steam cloud appeared |
+| `CloudRefresh` | `id`, `seconds` | the cloud lasts `seconds` more from now |
+| `CloudEnd` | `id` | the cloud is gone (ended, evicted or its owner left) |
+
+`Shared/Presentation.check(event)` says whether a table is well formed. Clients never send on this remote.
+There is no `CombatElement` attribute: the slice has no element choice yet, so there is nothing to show.
+
 ## 3. Proposed
 
 None of these exist. They are what presentation work will most likely need, in rough order. Ask for them
@@ -103,8 +132,7 @@ through the change request process; this list shows what Developer 1 plans to pr
 | Proposed | Needed by | Notes |
 |---|---|---|
 | A character attribute for the current element | HUD, effects | Depends on Q-03 (how an element is chosen). |
-| Ability slot and cooldown presentation (slot, ready-at time) | HUD | A ready-at time lets the client animate a cooldown without per-frame replication. |
-| Presentation events from the server to clients (attack stage started, hit, blocked, dash started with direction, reaction happened) | effects, animation, audio, camera | One server-to-client remote with a small payload. Clients may show these; they never change an outcome. |
+| Events for a light-combo stage started, a dash started with its direction | effects, animation, audio, camera | The ability, hit, reaction and cloud events exist (above); these two do not. Add them to `CombatHappened` when animation work needs them. |
 | Animation, sound and effect identifiers in Config | animation, audio | Only after a human uploaded the asset and reported its ID. |
 | Reduced-motion setting | effects, camera | A client-side preference read by the presentation code. |
 

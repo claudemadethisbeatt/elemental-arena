@@ -25,6 +25,23 @@ suite["every client-to-server remote has a validator and a rate limit"] = functi
 	end
 end
 
+suite["remote names follow the naming rule, and a server-to-client remote takes no requests"] = function()
+	for key, remote in Contract.remotes do
+		if remote.direction == "ClientToServer" then
+			TestKit.truthy(key:match("Request$") ~= nil, key .. " should end in Request")
+		else
+			TestKit.truthy(
+				key:match("Changed$") ~= nil or key:match("Happened$") ~= nil,
+				key .. " should end in Changed or Happened"
+			)
+			TestKit.truthy(
+				remote.validate == nil and remote.perSecond == nil,
+				key .. " is server-sent"
+			)
+		end
+	end
+end
+
 suite["ActionRequest accepts every known action"] = function()
 	for action in Contract.ACTIONS do
 		local request: { [string]: unknown } = { action = action, seq = 0 }

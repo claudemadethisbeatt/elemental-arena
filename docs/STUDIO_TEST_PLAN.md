@@ -15,7 +15,7 @@ fail, notes) in the task or pull request. Results of runs are kept in the "Studi
 ## SA. Automated self-test (Studio only, one command, about 10 minutes)
 
 `ServerStorage.CombatDebug` (Studio only) has the command `selftest`. It runs the server-side checks of S7-1,
-S9, S10, S11, S12 (Fire and Water abilities, `src/server/SelfTest/ElementalChecks.luau`: casting and cooldowns, damage, Burning, Soaked and the Steam reaction, walls, dodging, blocks, a stunned or dead caster, a death while burning) and S13 (Steam clouds, `src/server/SelfTest/SteamChecks.luau`: the cloud's place, who it hurts and slows, its end, its owner leaving; the last one is a destructive test) in one go, in a fixed order, and reports every check by id. It is **manual** (nothing runs it
+S9, S10, S11, S12 (Fire and Water abilities, `src/server/SelfTest/ElementalChecks.luau`: casting and cooldowns, damage, Burning, Soaked and the Steam reaction, walls, dodging, blocks, a stunned or dead caster, a death while burning) S13 (Steam clouds, `src/server/SelfTest/SteamChecks.luau`: the cloud's place, who it hurts and slows, its end, its owner leaving; the last one is a destructive test) and S14 (what clients are told, `src/server/SelfTest/PresentationChecks.luau`: ability ready-at and status times in server time, events sent) in one go, in a fixed order, and reports every check by id. It is **manual** (nothing runs it
 on its own; a live server never loads it) and **Studio only** (it refuses to run anywhere else). It changes
 only the characters of the players in the test server, temporary Parts in the Workspace and the hook itself;
 nothing is saved, published or sent. Players a test does not use are parked far away, anchored, and put back

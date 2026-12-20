@@ -50,6 +50,18 @@ function Network.handle(name: string, handler: Handler)
 	handlers[name] = handler
 end
 
+-- Send a payload to every client on a server-to-client remote. Fire and forget; clients cannot answer.
+function Network.broadcast(name: string, payload: any)
+	local remote = Contract.remotes[name]
+	assert(
+		remote and remote.direction == "ServerToClient",
+		"not a server-to-client remote: " .. name
+	)
+	local event = Network.event(name)
+	count(event, "Sent")
+	event:FireAllClients(payload)
+end
+
 function Network.event(name: string): RemoteEvent
 	return assert(events[name], "unknown remote: " .. name)
 end

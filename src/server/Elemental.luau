@@ -48,6 +48,9 @@ export type State = {
 
 export type Launch = { origin: AbilitySweep.Vec, direction: AbilitySweep.Vec, freeStuds: number }
 
+-- Who caused a hit, for presentation only: the fighter's id and the ability, if it was one.
+export type Cause = { by: number, ability: string? }
+
 -- The health a hit removed, and whether the victim lives.
 export type Struck = { applied: number, survives: boolean }
 
@@ -60,6 +63,14 @@ export type World = {
 	launch: (owner: number, dx: number?, dz: number?, range: number) -> Launch?,
 	-- A hit made a reaction (the victim's id, where they are is Combat's to read). `owner` landed the hit.
 	reacted: (owner: number, victim: number, reaction: Reactions.Reaction, at: number) -> (),
+	-- An ability left: from `origin` along `direction` (flat, unit), for at most `range` studs (cut by a wall).
+	launched: (
+		owner: number,
+		ability: string,
+		origin: AbilitySweep.Vec,
+		direction: AbilitySweep.Vec,
+		range: number
+	) -> (),
 	-- One hit through the damage path. A blockable hit is cut by a block; a damage-over-time tick is not and
 	-- has no origin. Returns the health removed and whether the victim lives, or nil if the victim is gone.
 	strike: (
@@ -68,7 +79,8 @@ export type World = {
 		damage: number,
 		stunSeconds: number,
 		at: number,
-		blockable: boolean
+		blockable: boolean,
+		cause: Cause?
 	) -> Struck?,
 }
 
@@ -160,6 +172,13 @@ local function launch(state: State, owner: number, world: World, now: number)
 	if #slices == 0 then
 		return -- a wall right in front: nothing to send
 	end
+	world.launched(
+		owner,
+		def.id,
+		start.origin,
+		start.direction,
+		math.min(def.rangeStuds, start.freeStuds)
+	)
 	table.insert(state.effects, {
 		def = def,
 		owner = owner,
@@ -209,7 +228,15 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 				tickBurning(victim, id, world, at)
 			end
 			local struck = if victim
-				then world.strike(id, effect.origin, def.damage, def.stunSeconds, at, true)
+				then world.strike(
+					id,
+					effect.origin,
+					def.damage,
+					def.stunSeconds,
+					at,
+					true,
+					{ by = effect.owner, ability = def.id }
+				)
 				else nil
 			if victim and struck then
 				local outcome = applyHit(victim, def, struck.survives, at)
@@ -235,7 +262,7 @@ function tickBurning(state: State, id: number, world: World, now: number)
 			state.burnNextAt = nil -- it ended, or was used up by a reaction
 			return
 		end
-		local result = world.strike(id, NOWHERE, tickDamage, 0, at, false)
+		local result = world.strike(id, NOWHERE, tickDamage, 0, at, false, nil)
 		if result == nil then
 			state.burnNextAt = nil -- the victim is gone
 			return

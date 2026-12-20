@@ -1,0 +1,237 @@
+--!strict
+--[[
+	What the server tells clients so they can show combat, pure. Two parts, both read-only for clients (they
+	never change an outcome):
+
+	State, as attributes on the character: how long until an ability is ready and until a status ends, in
+	SERVER time (workspace:GetServerTimeNow(), the same clock on every client), so a client animates a
+	cooldown or a status icon without any per-frame replication. A value is computed once, when the cooldown
+	or status starts, and written only then; a time in the past means "ready" or "ended".
+	  CombatAbility<slot>ReadyAt   absent before the first cast of that slot; a new life is a new character
+	  CombatStatus<kind>Until      present while the status is active at the last write; cleared when it ends
+	                               or is used up (a status that simply runs out stays past until the next write)
+
+	Events, on one server-to-client remote (Contract: CombatHappened): something happened that a client wants to
+	show once (a cast, a launch, a hit, a reaction, a cloud). Small flat tables; `check` says whether a table
+	is a well-formed event, for clients that want to trust nothing and for tests.
+
+	Provisional (docs/INTEGRATION_CONTRACTS.md): Developer 2 builds against it; changes go through a PR both see.
+]]
+
+export type Event = {
+	kind: string,
+	who: number?, -- the fighter it happened to or the one acting (a UserId)
+	by: number?, -- the one who caused it
+	ability: string?,
+	amount: number?, -- health a hit removed
+	blocked: boolean?,
+	reaction: string?,
+	id: number?, -- a cloud's id
+	seconds: number?,
+	x: number?,
+	y: number?,
+	z: number?,
+	dx: number?, -- a unit direction on the ground plane
+	dz: number?,
+	range: number?, -- how far an effect can travel, studs (already cut short by a wall)
+}
+
+type Kind = { required: { string }, optional: { string } }
+
+-- Which fields each kind has. Anything else is malformed.
+local KINDS: { [string]: Kind } = {
+	-- `who` started casting `ability`.
+	Cast = { required = { "who", "ability" }, optional = {} },
+	-- `who`'s ability left from (x, y, z) along (dx, dz) for at most `range` studs. Speed and width are Config.
+	Launch = {
+		required = { "who", "ability", "x", "y", "z", "dx", "dz", "range" },
+		optional = {},
+	},
+	-- `who` was hit for `amount` (after any block) by `by`, with `ability` unless it was a melee hit.
+	Hit = { required = { "who", "amount", "blocked" }, optional = { "by", "ability" } },
+	-- `by`'s hit made `reaction` on `who`, at (x, y, z).
+	Reaction = { required = { "reaction", "who", "by", "x", "y", "z" }, optional = {} },
+	-- A cloud `id` appeared at (x, y, z), made by `by`, for `seconds`.
+	CloudStart = { required = { "id", "by", "x", "y", "z", "seconds" }, optional = {} },
+	-- Cloud `id` lasts `seconds` more from now.
+	CloudRefresh = { required = { "id", "seconds" }, optional = {} },
+	CloudEnd = { required = { "id" }, optional = {} },
+}
+
+local NUMBER_FIELDS: { [string]: boolean } = {
+	who = true,
+	by = true,
+	amount = true,
+	id = true,
+	seconds = true,
+	x = true,
+	y = true,
+	z = true,
+	dx = true,
+	dz = true,
+	range = true,
+}
+local STRING_FIELDS: { [string]: boolean } = { ability = true, reaction = true }
+
+local Presentation = {}
+
+function Presentation.readyAttribute(slot: number): string
+	return "CombatAbility" .. slot .. "ReadyAt"
+end
+
+function Presentation.statusAttribute(kind: string): string
+	return "CombatStatus" .. kind .. "Until"
+end
+
+local function round(value: number): number
+	return math.floor(value * 1000 + 0.5) / 1000
+end
+
+-- The server time `seconds` from now, to the millisecond.
+function Presentation.after(serverNow: number, seconds: number): number
+	return round(serverNow + seconds)
+end
+
+export type Cache = { [string]: { endsAt: number, until_: number } }
+
+-- The server time a status ends, stable while its end does not change (so an unchanged status writes nothing).
+-- `endsAt` is on the local clock `now`; nil clears.
+function Presentation.statusUntil(
+	cache: Cache,
+	kind: string,
+	endsAt: number?,
+	now: number,
+	serverNow: number
+): number?
+	if endsAt == nil then
+		cache[kind] = nil
+		return nil
+	end
+	local known = cache[kind]
+	if known and known.endsAt == endsAt then
+		return known.until_
+	end
+	local value = Presentation.after(serverNow, endsAt - now)
+	cache[kind] = { endsAt = endsAt, until_ = value }
+	return value
+end
+
+local function finite(value: unknown): boolean
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+-- Is `value` a well-formed event: a known kind, every required field, no unknown field, right types.
+function Presentation.check(value: unknown): boolean
+	if type(value) ~= "table" then
+		return false
+	end
+	local event = value :: { [any]: any }
+	local kind = KINDS[event.kind]
+	if type(event.kind) ~= "string" or not kind then
+		return false
+	end
+	local allowed: { [string]: boolean } = { kind = true }
+	for _, name in kind.required do
+		allowed[name] = true
+		if event[name] == nil then
+			return false
+		end
+	end
+	for _, name in kind.optional do
+		allowed[name] = true
+	end
+	for key, field in event do
+		if type(key) ~= "string" or not allowed[key] then
+			return false
+		end
+		if key == "kind" then
+			continue
+		elseif key == "blocked" then
+			if type(field) ~= "boolean" then
+				return false
+			end
+		elseif NUMBER_FIELDS[key] then
+			if not finite(field) then
+				return false
+			end
+		elseif STRING_FIELDS[key] then
+			if type(field) ~= "string" or field == "" then
+				return false
+			end
+		else
+			return false
+		end
+	end
+	return true
+end
+
+local function make(kind: string, fields: { [string]: any }): Event
+	fields.kind = kind
+	assert(Presentation.check(fields), "malformed " .. kind .. " event")
+	return table.freeze(fields) :: any
+end
+
+function Presentation.cast(who: number, ability: string): Event
+	return make("Cast", { who = who, ability = ability })
+end
+
+function Presentation.launch(
+	who: number,
+	ability: string,
+	x: number,
+	y: number,
+	z: number,
+	dx: number,
+	dz: number,
+	range: number
+): Event
+	return make(
+		"Launch",
+		{ who = who, ability = ability, x = x, y = y, z = z, dx = dx, dz = dz, range = range }
+	)
+end
+
+function Presentation.hit(
+	who: number,
+	by: number?,
+	ability: string?,
+	amount: number,
+	blocked: boolean
+): Event
+	return make(
+		"Hit",
+		{ who = who, by = by, ability = ability, amount = amount, blocked = blocked }
+	)
+end
+
+function Presentation.reaction(
+	reaction: string,
+	who: number,
+	by: number,
+	x: number,
+	y: number,
+	z: number
+): Event
+	return make("Reaction", { reaction = reaction, who = who, by = by, x = x, y = y, z = z })
+end
+
+function Presentation.cloudStart(
+	id: number,
+	by: number,
+	x: number,
+	y: number,
+	z: number,
+	seconds: number
+): Event
+	return make("CloudStart", { id = id, by = by, x = x, y = y, z = z, seconds = seconds })
+end
+
+function Presentation.cloudRefresh(id: number, seconds: number): Event
+	return make("CloudRefresh", { id = id, seconds = seconds })
+end
+
+function Presentation.cloudEnd(id: number): Event
+	return make("CloudEnd", { id = id })
+end
+
+return Presentation

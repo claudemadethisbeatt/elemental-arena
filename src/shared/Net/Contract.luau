@@ -84,6 +84,12 @@ local remotes: { [string]: Remote } = {
 		burst = 10,
 		validate = validateActionRequest,
 	},
+	-- Server to every client: something to show once (Shared/Presentation). Clients never reply and the
+	-- payload never changes an outcome. Provisional.
+	CombatHappened = {
+		name = "CombatHappened",
+		direction = "ServerToClient",
+	},
 }
 for _, remote in remotes do
 	table.freeze(remote)

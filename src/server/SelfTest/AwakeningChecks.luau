@@ -301,12 +301,14 @@ local tests: { Fixture.Test } = {
 			task.wait(1.5)
 			local after = ((ctx.root(cb).Position - ctx.root(ca).Position) * Vector3.new(1, 0, 1)).Magnitude
 			local detail = string.format(
-				"Awakened %s, Hook Roar accepted %s; distance to the caster %.1f before, %.1f after (expected closer, and over 1 stud: it stops about %d studs short)",
+				"Awakened %s, Hook Roar accepted %s; distance to the caster %.1f before, %.1f after (expected closer, and over 1 stud: it stops about %d studs short); target health %.1f, state %s",
 				tostring(on),
 				tostring(accepted),
 				before,
 				after,
-				Config.hookStopStuds
+				Config.hookStopStuds,
+				healthOf(cb),
+				tostring(cb:GetAttribute("CombatState"))
 			)
 			if not on or accepted ~= true then
 				ctx.inconclusive("pull", detail)

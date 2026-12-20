@@ -650,14 +650,18 @@ world = {
 		if x == nil or z == nil or studs <= 0 then
 			return
 		end
-		local push = Abilities.knockback(def, DashConfig, AbilitiesConfig.knockbackSeconds, studs)
+		-- A shortened push (a pull that stops short) keeps the speed of a full one: it takes proportionally less
+		-- time. At the full time a 2-stud pull ran at a third of the speed and did not move a character at rest.
+		local seconds = AbilitiesConfig.knockbackSeconds
+			* math.min(1, studs / (def.knockbackStuds or studs))
+		local push = Abilities.knockback(def, DashConfig, seconds, studs)
 		local clear = Movement.clearDistance(victim.character, root, x, z, push)
 		local plan = if clear ~= nil then DashRules.plan(push, clear) else nil
 		-- The force bound and the easing are the player's dash's: a push is as strong a drive as a dash, just
 		-- shorter, so it moves a character at rest the same way (Dash.maxSpeed).
 		local run = if plan then Movement.prepare(root, x, z, plan, DashConfig) else nil
 		if run then
-			Movement.begin(victim.character, run, os.clock() + AbilitiesConfig.knockbackSeconds)
+			Movement.begin(victim.character, run, os.clock() + seconds)
 		end
 	end,
 	awakened = function(owner, at)

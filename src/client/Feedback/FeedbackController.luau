@@ -28,8 +28,10 @@ local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 
 local AnimationController = require(script.Parent.Parent.Animation.AnimationController)
 local CameraFeel = require(script.Parent.CameraFeel)
+local Effects = require(script.Parent.Effects)
 local Fighters = require(script.Parent.Fighters)
 local Imbue = require(script.Parent.Imbue)
+local Sounds = require(script.Parent.Sounds)
 
 local MAX_EFFECTS = 60 -- at once; past it new bursts are skipped, never queued
 local MELEE_COLOR = Color3.fromRGB(255, 205, 130)
@@ -512,6 +514,8 @@ function FeedbackController.start(remote: RemoteEvent)
 		end
 		Imbue.onEvent(event :: Presentation.Event)
 		AnimationController.onEvent(event :: Presentation.Event)
+		Sounds.onEvent(event :: Presentation.Event)
+		Effects.onEvent(event :: Presentation.Event)
 		CameraFeel.onEvent(event :: Presentation.Event)
 	end))
 	Fighters.watch(watchCharacter)
@@ -524,6 +528,8 @@ function FeedbackController.stop()
 	AnimationController.stop()
 	Fighters.stop()
 	Imbue.stop()
+	Sounds.stop()
+	Effects.stop()
 	for _, connection in connections do
 		connection:Disconnect()
 	end

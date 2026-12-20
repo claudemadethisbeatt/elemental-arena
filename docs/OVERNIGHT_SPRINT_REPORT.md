@@ -1,8 +1,8 @@
 # Overnight sprint report (Inferno Brawler combat, presentation hooks and design)
 
 Status: **report, 2026-12-20.** Nothing here is a human decision. Everything marked Provisional or Proposed waits for
-the project lead. Nothing was merged, published or pushed by the sprint. The work sits on the local branch
-`go/inferno-sprint`, which starts from `go/knockback` (pushed, no pull request).
+the project lead. Nothing was merged or published. The work is on `go/inferno-sprint` (it contains `go/knockback`), pushed on
+the project lead's instruction as a draft pull request.
 
 ## Executive summary
 
@@ -102,8 +102,8 @@ timing). The four destructive checks (S9-4f, S10-4e, S11-4f, S13-3) stay documen
 
 ## Morning decisions (only the genuine ones)
 
-1. **Shipping the work.** The sprint is on a local branch. Options: push `go/inferno-sprint` and open one pull request that
-   carries knockback and the sprint (recommended, after your Studio run), or push it onto `go/knockback`. Neither is done.
+1. **Merging.** The draft pull request carries knockback and the sprint together. It stays a draft and is not merged until
+   you have played it and say so.
 2. **The Fist cancel and Roar 0.25 s are Provisional.** Keep them for the playtest (recommended), or revert either.
 3. **Camera nudge.** Keep (recommended, it is bounded and off under reduced motion) or remove one line in `FeedbackController`.
 4. **Second style.** Tidal Vanguard first (recommended in FIGHTING_STYLES). Steam in a duel needs a design choice first.
@@ -113,4 +113,4 @@ timing). The four destructive checks (S9-4f, S10-4e, S11-4f, S13-3) stay documen
 ## Next milestone recommendation
 
 Run the consolidated playtest with a second player. Fix what feels wrong in the Brawler before any second style or mode.
-Developer 2 starts the clips in the animation brief and the Stage 1B HUD. Open the pull request once the Studio run is back.
+Developer 2 starts the clips in the animation brief and the Stage 1B HUD. Play the build first; design and balance decisions follow from actual gameplay, not from the paper analysis.

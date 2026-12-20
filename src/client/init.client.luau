@@ -27,4 +27,4 @@ end
 Players.LocalPlayer:SetAttribute("ClientReady", true)
 print("[Client] ready")
 
-require(script.Hud.HudLayoutController).start()
+require(script.Menu.StartMenuController).start()

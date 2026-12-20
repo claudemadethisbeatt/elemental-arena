@@ -120,6 +120,7 @@ local ABILITY_DEFS = {
 local HudLayoutController = {}
 
 local started = false
+local touchControlsOverride: boolean? = nil
 local editMode = false
 local selectedId: HudLayoutModel.WidgetId = "HealthHeader"
 local selectedKeybindIndex = 1
@@ -331,8 +332,11 @@ local function applyWidgetTransform(id: string)
 	ref.frame.Position = UDim2.fromScale(clamped.posX, clamped.posY)
 	ref.frame.Size = UDim2.fromOffset(clamped.width, clamped.height)
 	local isActionButton = id == "LightAttack" or id == "Block" or id == "Dash" or id == "Jump"
-	local hideOnDesktop = isActionButton and not UserInputService.TouchEnabled
-	ref.frame.Visible = if editMode then true elseif hideOnDesktop then false else clamped.visible
+	local showTouchButtons = if touchControlsOverride ~= nil
+		then touchControlsOverride
+		else UserInputService.TouchEnabled
+	local hideActionButton = isActionButton and not showTouchButtons
+	ref.frame.Visible = if editMode then true elseif hideActionButton then false else clamped.visible
 	ref.scale.Scale = clamped.scale
 
 	if ref.canvasGroup then
@@ -418,7 +422,17 @@ local function refreshAllWidgets()
 	for _, id in HudLayoutModel.WIDGET_IDS do
 		applyWidgetTransform(id)
 	end
-	refreshEditorReadouts()
+	local showTouchButtons = if touchControlsOverride ~= nil
+		then touchControlsOverride
+		else UserInputService.TouchEnabled
+	for id, btnRef in actionButtons do
+		local clamped = layoutState and layoutState.widgets and layoutState.widgets[id]
+		local baseVisible = if clamped then clamped.visible else true
+		btnRef.button.Visible = if editMode
+			then true
+			elseif not showTouchButtons then false
+			else baseVisible
+	end
 end
 
 local function registerWidget(parent: Instance, id: HudLayoutModel.WidgetId): (Frame, CanvasGroup)
@@ -1299,6 +1313,21 @@ local function updateFrame(dt: number)
 				slot.keyPlate.TextColor3 = COLOR_INK
 			end
 		end
+	end
+end
+
+function HudLayoutController.setTouchControlsEnabled(enabled: boolean?)
+	touchControlsOverride = enabled
+	if enabled == true and layoutState and layoutState.widgets then
+		for _, id in { "LightAttack", "Block", "Dash", "Jump" } do
+			local w = layoutState.widgets[id]
+			if w then
+				w.visible = true
+			end
+		end
+	end
+	if started then
+		refreshAllWidgets()
 	end
 end
 

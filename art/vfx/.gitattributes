@@ -1,0 +1,2 @@
+# Generated meshes stay byte-identical to the generator's LF output on every OS.
+*.obj text eol=lf

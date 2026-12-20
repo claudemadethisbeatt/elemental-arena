@@ -215,6 +215,7 @@ Keep it short and current. When you change behavior, update the doc that describ
 | Manual Studio checks | [docs/STUDIO_TEST_PLAN.md](docs/STUDIO_TEST_PLAN.md) |
 | Developer 2 entry point and orientation | [GEMINI.md](GEMINI.md), [docs/GEMINI_HANDOFF.md](docs/GEMINI_HANDOFF.md) |
 | Developer 2 setup, work packages, workflow, contracts | [docs/DEVELOPER2_ONBOARDING.md](docs/DEVELOPER2_ONBOARDING.md), [docs/DEVELOPER2_TASKS.md](docs/DEVELOPER2_TASKS.md), [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md), [docs/INTEGRATION_CONTRACTS.md](docs/INTEGRATION_CONTRACTS.md) |
+| HUD mockup read element by element: data sources, gaps, questions (Proposed) | [docs/HUD_DESIGN_DETAIL.md](docs/HUD_DESIGN_DETAIL.md) |
 | Paste-ready Gemini session prompt | [docs/prompts/GEMINI_START_HERE.md](docs/prompts/GEMINI_START_HERE.md) |
 | Combat numbers (lookup) and the combat design review | [docs/COMBAT_BALANCE.md](docs/COMBAT_BALANCE.md), [docs/COMBAT_DESIGN_REVIEW.md](docs/COMBAT_DESIGN_REVIEW.md) |
 | Inferno Brawler handoff, sprint handoff and animation brief for Developer 2 | [docs/INFERNO_BRAWLER_HANDOFF.md](docs/INFERNO_BRAWLER_HANDOFF.md), [docs/DEVELOPER2_SPRINT_HANDOFF.md](docs/DEVELOPER2_SPRINT_HANDOFF.md), [docs/INFERNO_BRAWLER_ANIMATION_BRIEF.md](docs/INFERNO_BRAWLER_ANIMATION_BRIEF.md) |

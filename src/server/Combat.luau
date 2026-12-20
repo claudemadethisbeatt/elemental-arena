@@ -646,13 +646,15 @@ world = {
 		local studs = def.knockbackStuds or 0
 		if def.knockbackToward then
 			local gap = math.sqrt(dx * dx + dz * dz)
-			-- A pull is a full push toward the caster, cut at the caster's own position and stopped by the caster's
-			-- body. Two shorter tries failed in Studio: a slow pull does not move a character at rest, and a
-			-- constraint that lives 0.1 s may never reach the client that simulates the victim.
+			-- A pull is the Roar's own full push turned around, and the caster's body stops it. Every shorter or
+			-- slower pull tried failed in Studio (S17-7): 2 studs in 0.3 s and 4 studs in 0.3 s (8 and 15 studs a
+			-- second) never moved the victim, and 2 studs in 0.1 s moved it once in two runs. Only the full push
+			-- (6 studs in 0.3 s, about 23 a second) has moved a character every time (S15-4).
+			-- shortcut: a victim closer than the push's length runs into the caster and may shove them; measure
+			-- in Studio and give the pull its own stop if that feels wrong.
 			if gap <= AwakeningConfig.hookStopStuds then
 				return
 			end
-			studs = math.min(studs, gap)
 			dx, dz = -dx, -dz
 		end
 		local x, z = DashRules.direction(dx, dz, { x = 0, y = 0, z = 0 })

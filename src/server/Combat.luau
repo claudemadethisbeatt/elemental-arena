@@ -640,22 +640,26 @@ world = {
 		if not isFiniteVector(at) then
 			return
 		end
-		-- Away from where the ability left, along the ground (toward it, for a pull, and stopping a little short
-		-- of it). A victim right on top of it has no direction.
+		-- Away from where the ability left, along the ground (toward it, for a pull). A victim right on top of it
+		-- has no direction.
 		local dx, dz = at.X - from.x, at.Z - from.z
 		local studs = def.knockbackStuds or 0
 		if def.knockbackToward then
-			studs = math.min(studs, math.sqrt(dx * dx + dz * dz) - AwakeningConfig.hookStopStuds)
+			local gap = math.sqrt(dx * dx + dz * dz)
+			-- A pull is a full push toward the caster, cut at the caster's own position and stopped by the caster's
+			-- body. Two shorter tries failed in Studio: a slow pull does not move a character at rest, and a
+			-- constraint that lives 0.1 s may never reach the client that simulates the victim.
+			if gap <= AwakeningConfig.hookStopStuds then
+				return
+			end
+			studs = math.min(studs, gap)
 			dx, dz = -dx, -dz
 		end
 		local x, z = DashRules.direction(dx, dz, { x = 0, y = 0, z = 0 })
 		if x == nil or z == nil or studs <= 0 then
 			return
 		end
-		-- A shortened push (a pull that stops short) keeps the speed of a full one: it takes proportionally less
-		-- time. At the full time a 2-stud pull ran at a third of the speed and did not move a character at rest.
 		local seconds = AbilitiesConfig.knockbackSeconds
-			* math.min(1, studs / (def.knockbackStuds or studs))
 		local push = Abilities.knockback(def, DashConfig, seconds, studs)
 		local clear = Movement.clearDistance(victim.character, root, x, z, push)
 		local plan = if clear ~= nil then DashRules.plan(push, clear) else nil

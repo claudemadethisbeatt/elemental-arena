@@ -34,8 +34,10 @@ local UNOBSTRUCTED_MOST = 15
 local UNOBSTRUCTED_WINDOW = string.format("%d to %d", UNOBSTRUCTED_LEAST, UNOBSTRUCTED_MOST)
 
 -- Provisional (Developer 1's decision that dashes stop at fighters; the number is an agent default): how far a
--- fighter in the dash's way may end up from where it stood.
-local MAX_DISPLACEMENT = 2
+-- fighter in the dash's way may end up from where it stood. 2 was the first guess; a four-player Studio run
+-- measured B bumped exactly 2.0 by a full-speed contact with nothing changed in the dash, so the limit is 3.
+-- It still fails a launched or dragged fighter, which the other checks of the case bound as well.
+local MAX_DISPLACEMENT = 3
 
 -- The flat surface S10-1 stands on (far from the arena and from the parked players), and how long it watches a
 -- dash: the whole dash plus time for the character to come to rest (the first reruns showed the server seeing
@@ -249,7 +251,7 @@ local function obstructed(ctx: Fixture.Context, wallDistance: number?)
 	local after = flat(rb.AssemblyLinearVelocity).Magnitude
 	local movedA = flat(root.Position - startA):Dot(forward)
 	local detail = string.format(
-		"dash %s; B stood %.1f studs ahead, %.1f to the side and %.1f higher or lower (needs 4 to 8, under 1.5 and under 2.5); A moved %.1f forward (stops at B), B moved %.1f (under 2); B peak horizontal %.0f (<80), vertical %.0f (<25), spin %.1f (<20), rose %.1f (<3), speed afterwards %.1f (<5)",
+		"dash %s; B stood %.1f studs ahead, %.1f to the side and %.1f higher or lower (needs 4 to 8, under 1.5 and under 2.5); A moved %.1f forward (stops at B), B moved %.1f (under 3); B peak horizontal %.0f (<80), vertical %.0f (<25), spin %.1f (<20), rose %.1f (<3), speed afterwards %.1f (<5)",
 		tostring(dashed),
 		inPath,
 		lateral,

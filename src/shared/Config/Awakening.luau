@@ -24,7 +24,7 @@ export type AwakeningConfig = {
 	burnMultiplier: number,
 	-- Other fighters see the meter in steps of this much.
 	publicStep: number,
-	-- A Hook Roar pulls a fighter to about this far from where the Roar left.
+	-- A Hook Roar pulls a fighter toward where the Roar left, unless it is already this close.
 	hookStopStuds: number,
 	-- Activating is a cast, like an ability's: it can be stunned, and it spends nothing until it ends.
 	cast: AbilitiesConfig.AbilityDef,

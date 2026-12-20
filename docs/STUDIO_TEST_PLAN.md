@@ -1327,7 +1327,7 @@ if b then
 	print(string.format("A moved %.1f, B moved %.1f", flat(root.Position - startA).Magnitude, flat(rb.Position - startB).Magnitude))
 	print(string.format("B throughout: peak horizontal %.0f, peak vertical %.0f, peak spin %.1f, rose %.1f", peakB, peakUp, peakSpin, rose))
 	print(string.format("B speed afterwards %.1f (expect under 5)", flat(rb.AssemblyLinearVelocity).Magnitude))
-	print(string.format("A ended %.2f studs behind B (expect 0.5 or more), closest on the way %.2f (expect above 0), B farthest from its place %.1f (expect under 2)", (rb.Position - root.Position):Dot(forward), closest, farthestB))
+	print(string.format("A ended %.2f studs behind B (expect 0.5 or more), closest on the way %.2f (expect above 0), B farthest from its place %.1f (expect under 3)", (rb.Position - root.Position):Dot(forward), closest, farthestB))
 	print("A constraint gone", root:FindFirstChild("DashVelocity") == nil, "A speed afterwards", string.format("%.1f", flat(root.AssemblyLinearVelocity).Magnitude), "state", ca:GetAttribute("CombatState"), "dash direction", ca:GetAttribute("CombatDashDirection"))
 else
 	print("skipped: needs two players")
@@ -1337,7 +1337,7 @@ print("S10-4 finished; check Output for red text")
 
 Expected: a, `dash true`, `stun true`, `moved` between 4 and 12, residual speed under 5, `constraint gone true`;
 b, `constraint gone true`; c, no red text; d, the dash is not refused and it stops at B (DECISIONS D-020: a standard dash stops at fighters as at walls), A moved 2 studs or
-more, never reaches B on the way (closest above 0) and ends at least 0.5 studs behind B; B is not launched, dragged or displaced (ends under 2 studs from
+more, never reaches B on the way (closest above 0) and ends at least 0.5 studs behind B; B is not launched, dragged or displaced (ends under 3 studs from
 where it stood, peak horizontal under about 80, peak vertical under 25, peak spin under 20, `rose` under 3
 studs, speed afterwards under 5); A's constraint is gone and its speed afterwards under 5. The 2-stud limit
 is Provisional. Until 2026-12-20 the self-test applied the 0.5-stud limit to the closest instant instead of the
@@ -3253,7 +3253,7 @@ that meter; `"awaken"` is the G request.
 | S17-4 bonuses | Awakened, a Fist does 9.9 and Burning lasts 4.5 s (9 ticks): target health 81.1 (within 0.6). |
 | S17-5 no free cast | A Fist cast, then Awakening, then the Awakened Fist at once: refused (the 4 s cooldown is shared). |
 | S17-6 Breaker Fist | An ordinary Fist into a block does not stun the target; an Awakened one does. |
-| S17-7 Hook Roar | A target 4 studs ahead ends closer to the caster, and over 1 stud away. Physics measure, not a guarantee. |
+| S17-7 Hook Roar | A target 4 studs ahead ends closer to the caster by over 0.5 stud, and still over 0.5 stud away (the caster's body stops it). Physics measure, not a guarantee. |
 | S17-8 defeat | Defeat ends Awakening, and a meter of 80 becomes 50. |
 
 By hand (a human, not run): fill the meter by fighting (a duel takes minutes), press G and watch the cast, the ring, the

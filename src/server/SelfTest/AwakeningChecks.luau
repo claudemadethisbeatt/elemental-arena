@@ -290,7 +290,7 @@ local tests: { Fixture.Test } = {
 	},
 	{
 		id = "S17-7",
-		title = "Hook Roar pulls a target 4 studs ahead toward the caster and stops short of it (two players)",
+		title = "Hook Roar pulls a target 4 studs ahead toward the caster (two players)",
 		players = 2,
 		run = function(ctx: Fixture.Context)
 			prepare(ctx)
@@ -302,19 +302,18 @@ local tests: { Fixture.Test } = {
 			task.wait(1.5)
 			local after = ((ctx.root(cb).Position - ctx.root(ca).Position) * Vector3.new(1, 0, 1)).Magnitude
 			local detail = string.format(
-				"Awakened %s, Hook Roar accepted %s; distance to the caster %.1f before, %.1f after (expected closer, and over 1 stud: it stops about %d studs short); target health %.1f, state %s",
+				"Awakened %s, Hook Roar accepted %s; distance to the caster %.1f before, %.1f after (expected closer by over 0.5 stud, and not through the caster: over 0.5 stud away); target health %.1f, state %s",
 				tostring(on),
 				tostring(accepted),
 				before,
 				after,
-				Config.hookStopStuds,
 				healthOf(cb),
 				tostring(cb:GetAttribute("CombatState"))
 			)
 			if not on or accepted ~= true then
 				ctx.inconclusive("pull", detail)
 			else
-				ctx.check("pull", after < before - 0.5 and after > 1, detail)
+				ctx.check("pull", after < before - 0.5 and after > 0.5, detail)
 			end
 		end,
 	},

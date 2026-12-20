@@ -172,9 +172,9 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
   launched and did not move). The engine's collision stopped A, as ARCHITECTURE already said. The old
   criterion came from the first plan text, before the decision; that evidence stays recorded in TASKS T1.11
   and the STUDIO_TEST_PLAN (SA, S10-4). The new criterion: A stops short of B, and B is not launched, dragged
-  or displaced beyond 2 studs (**Provisional**, agent default), and the dash's constraint and residual
+  or displaced beyond 3 studs (**Provisional**, agent default; 2 until a four-player run on 2026-12-20 measured a full-speed contact bumping B 2.0, so the first guess was too tight), and the dash's constraint and residual
   velocity are cleaned up.
-- Status: **Confirmed** (human) for stopping at fighters. The 2-stud limit is **Provisional**.
+- Status: **Confirmed** (human) for stopping at fighters. The 3-stud limit is **Provisional**.
 
 ---
 

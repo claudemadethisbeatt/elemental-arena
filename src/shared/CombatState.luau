@@ -19,6 +19,7 @@ export type State =
 	| "Dodging"
 	| "Dashing"
 	| "Casting"
+	| "Charging"
 	| "Stunned"
 	| "Dead"
 
@@ -32,6 +33,7 @@ local TRANSITIONS: { [State]: { [State]: true } } = {
 		Dodging = true,
 		Dashing = true,
 		Casting = true,
+		Charging = true,
 		Stunned = true,
 		Dead = true,
 	},
@@ -46,6 +48,9 @@ local TRANSITIONS: { [State]: { [State]: true } } = {
 	Dodging = { Recovering = true, Dead = true },
 	Dashing = { Recovering = true, Stunned = true, Dead = true },
 	Casting = { Recovering = true, Stunned = true, Dead = true },
+	-- Holding R for Elemental Energy (Shared/Energy). Letting go, a full bar or the time limit end it in
+	-- Recovering; a damaging hit stuns it out.
+	Charging = { Recovering = true, Stunned = true, Dead = true },
 	-- Stunned -> Stunned refreshes a stun.
 	Stunned = { Idle = true, Stunned = true, Dead = true },
 	-- Only respawn leaves Dead, and it always lands in Idle.

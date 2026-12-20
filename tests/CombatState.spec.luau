@@ -13,13 +13,23 @@ end
 -- The whole table, written out independently of the implementation (docs/ARCHITECTURE.md §6).
 -- Any added, removed or changed state or edge fails "the transition table is exactly as documented".
 local EXPECTED: { [string]: { string } } = {
-	Idle = { "Attacking", "Blocking", "Dodging", "Dashing", "Casting", "Stunned", "Dead" },
+	Idle = {
+		"Attacking",
+		"Blocking",
+		"Dodging",
+		"Dashing",
+		"Casting",
+		"Charging",
+		"Stunned",
+		"Dead",
+	},
 	Attacking = { "Attacking", "Recovering", "Stunned", "Dead" },
 	Recovering = { "Idle", "Attacking", "Stunned", "Dead" },
 	Blocking = { "Idle", "Stunned", "Dead" },
 	Dodging = { "Recovering", "Dead" },
 	Dashing = { "Recovering", "Stunned", "Dead" },
 	Casting = { "Recovering", "Stunned", "Dead" },
+	Charging = { "Recovering", "Stunned", "Dead" },
 	Stunned = { "Idle", "Stunned", "Dead" },
 	Dead = { "Idle" },
 }

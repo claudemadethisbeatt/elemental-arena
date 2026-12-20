@@ -1,0 +1,177 @@
+--!strict
+--[[
+	Elemental Energy of one fighter, pure. The server holds one per life (a new life starts at the spawn value)
+	and is the only one that changes it; clients read the published value. Time is `now` from any monotonic
+	clock, as in Shared/Fighter: every function first brings the value up to `now`, so a read is never stale,
+	and an earlier `now` is treated as the latest already seen. Requests cannot speed it up: regeneration
+	depends only on time, never on how often anything is asked.
+
+	Regeneration: passive whenever the fighter is not charging; while charging, nothing during the startup, then
+	the charging rate. The two never add up. The value stays within 0 and max.
+
+	Whether the fighter may charge (its combat state) is Shared/Fighter's; this module only says what charging
+	does to the energy and when it is full.
+]]
+
+local EnergyConfig = require("./Config/Energy")
+
+export type Energy = {
+	value: number,
+	-- When charging began; nil when not charging.
+	chargingSince: number?,
+	-- The latest `now` seen.
+	at: number,
+}
+
+local Energy = {}
+
+local function isFinite(value: unknown): boolean
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+function Energy.new(config: EnergyConfig.EnergyConfig, now: number): Energy
+	assert(isFinite(now), "now must be a finite number")
+	return { value = math.clamp(config.spawn, 0, config.max), chargingSince = nil, at = now }
+end
+
+-- Bring the value up to `now`.
+function Energy.update(energy: Energy, config: EnergyConfig.EnergyConfig, now: number)
+	assert(isFinite(now), "now must be a finite number")
+	if now <= energy.at then
+		return
+	end
+	local since = energy.chargingSince
+	local gained: number
+	if since == nil then
+		gained = (now - energy.at) * config.passivePerSecond
+	else
+		-- Only the part of (at, now] after the startup counts.
+		local from = math.max(energy.at, since + config.chargeStartupSeconds)
+		gained = math.max(0, now - from) * config.chargePerSecond
+	end
+	energy.value = math.min(config.max, energy.value + gained)
+	energy.at = now
+end
+
+function Energy.get(energy: Energy, config: EnergyConfig.EnergyConfig, now: number): number
+	Energy.update(energy, config, now)
+	return energy.value
+end
+
+function Energy.isCharging(energy: Energy): boolean
+	return energy.chargingSince ~= nil
+end
+
+-- Begin charging. False (and nothing changes) if already charging or already full.
+function Energy.startCharging(
+	energy: Energy,
+	config: EnergyConfig.EnergyConfig,
+	now: number
+): boolean
+	Energy.update(energy, config, now)
+	if energy.chargingSince ~= nil or energy.value >= config.max then
+		return false
+	end
+	energy.chargingSince = energy.at
+	return true
+end
+
+-- End charging (released, interrupted, full, or the life ended). False if it was not charging.
+function Energy.stopCharging(
+	energy: Energy,
+	config: EnergyConfig.EnergyConfig,
+	now: number
+): boolean
+	Energy.update(energy, config, now)
+	if energy.chargingSince == nil then
+		return false
+	end
+	energy.chargingSince = nil
+	return true
+end
+
+-- When a charge in progress fills the bar, for the server's timer. nil when not charging.
+function Energy.fullAt(energy: Energy, config: EnergyConfig.EnergyConfig): number?
+	local since = energy.chargingSince
+	if since == nil then
+		return nil
+	end
+	local from = math.max(energy.at, since + config.chargeStartupSeconds)
+	return from + math.max(0, config.max - energy.value) / config.chargePerSecond
+end
+
+-- What ability `abilityId` costs. Unlisted abilities cost nothing.
+function Energy.costOf(config: EnergyConfig.EnergyConfig, abilityId: string): number
+	return config.costs[abilityId] or 0
+end
+
+function Energy.canSpend(
+	energy: Energy,
+	config: EnergyConfig.EnergyConfig,
+	cost: number,
+	now: number
+): boolean
+	assert(isFinite(cost) and cost >= 0, "cost must be a finite number >= 0")
+	return Energy.get(energy, config, now) >= cost
+end
+
+-- Take `cost`, or nothing at all if there is not enough. Returns whether it was taken.
+function Energy.spend(
+	energy: Energy,
+	config: EnergyConfig.EnergyConfig,
+	cost: number,
+	now: number
+): boolean
+	if not Energy.canSpend(energy, config, cost, now) then
+		return false
+	end
+	energy.value -= cost
+	return true
+end
+
+-- A light combo hit of `stage` (1 up) landed and did damage. Stages past the table get the last entry.
+function Energy.reward(
+	energy: Energy,
+	config: EnergyConfig.EnergyConfig,
+	stage: number,
+	now: number
+)
+	Energy.update(energy, config, now)
+	local rewards = config.meleeRewards
+	local index = math.clamp(math.floor(if isFinite(stage) then stage else 1), 1, #rewards)
+	energy.value = math.min(config.max, energy.value + rewards[index])
+end
+
+-- Check a configuration: programmer errors only.
+function Energy.check(config: EnergyConfig.EnergyConfig)
+	assert(isFinite(config.max) and config.max > 0, "max must be > 0")
+	assert(
+		isFinite(config.spawn) and config.spawn >= 0 and config.spawn <= config.max,
+		"spawn in 0..max"
+	)
+	assert(isFinite(config.passivePerSecond) and config.passivePerSecond >= 0, "passive >= 0")
+	assert(isFinite(config.chargePerSecond) and config.chargePerSecond > 0, "charging rate > 0")
+	assert(
+		isFinite(config.chargeStartupSeconds) and config.chargeStartupSeconds >= 0,
+		"startup >= 0"
+	)
+	assert(
+		isFinite(config.chargeRecoverySeconds) and config.chargeRecoverySeconds >= 0,
+		"recovery >= 0"
+	)
+	assert(
+		isFinite(config.chargeMaxSeconds)
+			and config.chargeMaxSeconds
+				> config.chargeStartupSeconds + config.max / config.chargePerSecond,
+		"a charge must be able to fill the bar from empty before it ends by itself"
+	)
+	assert(#config.meleeRewards >= 1, "melee rewards need at least one stage")
+	for _, reward in config.meleeRewards do
+		assert(isFinite(reward) and reward >= 0, "melee rewards >= 0")
+	end
+	for id, cost in config.costs do
+		assert(isFinite(cost) and cost >= 0 and cost <= config.max, id .. ": cost in 0..max")
+	end
+end
+
+return table.freeze(Energy)

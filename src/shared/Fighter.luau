@@ -55,6 +55,7 @@ local ACTION_STATES: { [State]: boolean } = table.freeze({
 	Dashing = true,
 	Casting = true,
 	Blocking = true,
+	Charging = true,
 })
 
 local Fighter = {}
@@ -182,15 +183,22 @@ function Fighter.startFromRecovery(fighter: Fighter, spec: ActionSpec, now: numb
 	return Fighter.start(fighter, spec, now)
 end
 
--- End a block early (the player let go). Returns whether the fighter was blocking. Any other state is
--- left alone: a release that arrives late, twice, or after a stun changes nothing.
-function Fighter.release(fighter: Fighter, now: number): boolean
+-- End a held action early (the player let go): a block goes straight to Idle, a charge to its recovery.
+-- Returns whether the fighter was holding `state`. Any other state is left alone: a release that arrives
+-- late, twice, or after a stun changes nothing.
+function Fighter.release(fighter: Fighter, now: number, state: State?): boolean
 	Fighter.update(fighter, now)
-	if fighter.state ~= "Blocking" then
+	local held = state or "Blocking"
+	if fighter.state ~= held or (held ~= "Blocking" and held ~= "Charging") then
 		return false
 	end
-	fighter.state = "Idle"
-	fighter.stateEndsAt = nil
+	if held == "Charging" then
+		fighter.state = "Recovering"
+		fighter.stateEndsAt = fighter.at + fighter.recoverySeconds
+	else
+		fighter.state = "Idle"
+		fighter.stateEndsAt = nil
+	end
 	return true
 end
 

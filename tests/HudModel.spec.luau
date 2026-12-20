@@ -14,7 +14,7 @@ suite["every combat state has a known icon and label"] = function()
 		TestKit.truthy(view.known, state .. " is not known to the HUD")
 		TestKit.truthy(#view.label > 0 and #view.icon > 0, state .. " lacks a label or icon")
 	end
-	TestKit.equal(count, 9)
+	TestKit.equal(count, 10)
 end
 
 suite["state icons and labels are unique, so no state depends on color"] = function()

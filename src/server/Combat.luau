@@ -50,8 +50,11 @@ local HitDebug = require(script.Parent.HitDebug)
 local LightCombo = require(ReplicatedStorage.Shared.LightCombo)
 local LightComboConfig = require(ReplicatedStorage.Shared.Config.LightCombo)
 local Movement = require(script.Parent.Movement)
+local Network = require(script.Parent.Network)
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Published = require(ReplicatedStorage.Shared.Published)
 local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
+local Status = require(ReplicatedStorage.Shared.Status)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 local SteamField = require(ReplicatedStorage.Shared.SteamField)
 
@@ -68,6 +71,8 @@ type Entry = {
 	elemental: Elemental.State,
 	-- The character's WalkSpeed from before Steam slowed it, while it is slowed.
 	slowBase: number?,
+	-- The server times last written for each status (Shared/Presentation), so an unchanged status writes nothing.
+	statusUntil: Presentation.Cache,
 }
 
 local Combat = {}
@@ -87,6 +92,11 @@ local function write(entry: Entry, name: string, value: any)
 	end
 end
 
+-- Tell every client something to show once. Clients never change an outcome with it.
+local function emit(event: Presentation.Event)
+	Network.broadcast("CombatHappened", event)
+end
+
 local function publish(entry: Entry)
 	local fighter = entry.slot.fighter
 	if fighter.state ~= "Dashing" then
@@ -96,6 +106,17 @@ local function publish(entry: Entry)
 	write(entry, "CombatHealth", fighter.health)
 	write(entry, "CombatMaxHealth", fighter.maxHealth)
 	write(entry, "CombatDashDirection", entry.dashDirection)
+	local now, serverNow = os.clock(), workspace:GetServerTimeNow()
+	for kind in Statuses do
+		local until_ = Presentation.statusUntil(
+			entry.statusUntil,
+			kind,
+			Status.endsAt(entry.elemental.statuses, kind),
+			now,
+			serverNow
+		)
+		write(entry, Presentation.statusAttribute(kind), until_)
+	end
 end
 
 local refresh: () -> ()
@@ -217,10 +238,13 @@ local function strike(
 	damage: number,
 	stunSeconds: number,
 	at: number,
-	blockable: boolean
+	blockable: boolean,
+	cause: Elemental.Cause?
 ): (number, boolean)
 	local root = rootOf(victim)
+	local blocked = false
 	if blockable and root then
+		local fullDamage, fullStun = damage, stunSeconds
 		damage, stunSeconds = BlockRules.resolve(
 			victim.slot.fighter.state,
 			toVec(root.Position),
@@ -230,8 +254,20 @@ local function strike(
 			damage,
 			stunSeconds
 		)
+		blocked = damage < fullDamage or stunSeconds < fullStun
 	end
 	local applied = hurt(victim, damage, stunSeconds, at)
+	if applied > 0 or blocked then
+		emit(
+			Presentation.hit(
+				victim.slot.id,
+				if cause then cause.by else nil,
+				if cause then cause.ability else nil,
+				applied,
+				blocked
+			)
+		)
+	end
 	return applied, victim.slot.fighter.state ~= "Dead" and victim.humanoid.Health > 0
 end
 
@@ -277,7 +313,15 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	for _, id in ids do
 		local victim = byId[id]
 		if victim then
-			strike(victim, toVec(origin), stage.damage, stage.stunSeconds, event.at, true)
+			strike(
+				victim,
+				toVec(origin),
+				stage.damage,
+				stage.stunSeconds,
+				event.at,
+				true,
+				{ by = attacker.slot.id, ability = nil }
+			)
 		end
 	end
 end
@@ -332,7 +376,7 @@ local function tickCloud(zone: SteamField.Zone, at: number)
 		end
 	end
 	for _, entry in hit do
-		strike(entry, NOWHERE, STEAM.tickDamage, 0, at, false)
+		strike(entry, NOWHERE, STEAM.tickDamage, 0, at, false, nil)
 	end
 end
 
@@ -395,21 +439,45 @@ local world: Elemental.World = {
 	reacted = function(owner, victim, reaction, at)
 		local entry = entryById(victim)
 		local root = if entry then rootOf(entry) else nil
-		if reaction.id ~= STEAM.id or not root then
+		if not root or not isFiniteVector(root.Position) then
 			return
 		end
 		local p = root.Position
-		if isFiniteVector(p) then
-			SteamField.admit(steam, owner, p.X, p.Y, p.Z, at, STEAM)
+		emit(Presentation.reaction(reaction.id, victim, owner, p.X, p.Y, p.Z))
+		if reaction.id == STEAM.id then
+			local newId = steam.nextId
+			local decision = SteamField.admit(steam, owner, p.X, p.Y, p.Z, at, STEAM)
+			if decision.kind == "create" then
+				if decision.evictId then
+					emit(Presentation.cloudEnd(decision.evictId))
+				end
+				emit(Presentation.cloudStart(newId, owner, p.X, p.Y, p.Z, STEAM.durationSeconds))
+			elseif decision.kind == "refresh" and decision.zoneId then
+				emit(Presentation.cloudRefresh(decision.zoneId, STEAM.durationSeconds))
+			end
 			updateSlow()
 		end
 	end,
-	strike = function(id, from, damage, stunSeconds, at, blockable)
+	launched = function(owner, ability, origin, direction, range)
+		emit(
+			Presentation.launch(
+				owner,
+				ability,
+				origin.x,
+				origin.y,
+				origin.z,
+				direction.x,
+				direction.z,
+				range
+			)
+		)
+	end,
+	strike = function(id, from, damage, stunSeconds, at, blockable, cause)
 		local victim = entryById(id)
 		if not victim then
 			return nil
 		end
-		local applied, survives = strike(victim, from, damage, stunSeconds, at, blockable)
+		local applied, survives = strike(victim, from, damage, stunSeconds, at, blockable, cause)
 		return { applied = applied, survives = survives }
 	end,
 }
@@ -448,7 +516,9 @@ local function sync(now: number)
 			end
 		end
 		if steamAt ~= nil and steamAt <= now and steamAt < nextAt then
-			SteamField.advance(steam, STEAM, steamAt, tickCloud)
+			SteamField.advance(steam, STEAM, steamAt, tickCloud, function(zone)
+				emit(Presentation.cloudEnd(zone.id))
+			end)
 			updateSlow()
 		elseif next ~= nil then
 			Elemental.advance(next.elemental, next.slot.id, world, nextAt)
@@ -486,6 +556,7 @@ local function adopt(player: Player, character: Model, humanoid: Humanoid)
 		connections = {},
 		dashDirection = nil,
 		published = Published.new(),
+		statusUntil = {},
 		elemental = Elemental.new(),
 	}
 	entries[player] = entry
@@ -545,7 +616,9 @@ end
 local function onPlayerRemoving(player: Player)
 	remove(player)
 	-- The owner left: their clouds go at once (a cloud outlives its owner's death, not their leaving).
-	SteamField.removeOwner(steam, player.UserId)
+	for _, id in SteamField.removeOwner(steam, player.UserId) do
+		emit(Presentation.cloudEnd(id))
+	end
 	updateSlow()
 	rearm()
 	local connections = playerConnections[player]
@@ -628,6 +701,14 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 		LightCombo.interrupt(entry.slot.combo)
 		entry.dashDirection = nil
 		Elemental.beginCast(entry.elemental, def, fighter.at, payload.dx, payload.dz)
+		-- Server time of the cooldown's end, written once now: the HUD animates it with no per-frame traffic.
+		local readyIn = (fighter.cooldownEnds[def.id] or fighter.at) - now
+		write(
+			entry,
+			Presentation.readyAttribute(payload.slot :: number),
+			Presentation.after(workspace:GetServerTimeNow(), readyIn)
+		)
+		emit(Presentation.cast(entry.slot.id, def.id))
 	end
 	settle()
 	return began

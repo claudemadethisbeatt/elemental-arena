@@ -100,12 +100,14 @@ function SteamField.nextEventAt(field: Field, config: Config): number?
 end
 
 -- Run every tick and end due by `now`, in time order (equal moments: lower id first). `onTick(zone, at)` is
--- called for each tick; it must not change the field. Returns whether anything ran.
+-- called for each tick, `onEnd(zone, at)` for each cloud that ends; neither may change the field. Returns
+-- whether anything ran.
 function SteamField.advance(
 	field: Field,
 	config: Config,
 	now: number,
-	onTick: (zone: Zone, at: number) -> ()
+	onTick: (zone: Zone, at: number) -> (),
+	onEnd: ((zone: Zone, at: number) -> ())?
 ): boolean
 	local ran = false
 	while true do
@@ -131,19 +133,24 @@ function SteamField.advance(
 			if index then
 				table.remove(field.zones, index)
 			end
+			if onEnd then
+				onEnd(next, nextAt)
+			end
 		end
 	end
 end
 
--- The owner left: every cloud of theirs goes at once. Returns how many.
-function SteamField.removeOwner(field: Field, owner: number): number
+-- The owner left: every cloud of theirs goes at once. Returns the ids that went.
+function SteamField.removeOwner(field: Field, owner: number): { number }
 	local kept: { Zone } = {}
+	local removed: { number } = {}
 	for _, zone in field.zones do
 		if zone.owner ~= owner then
 			table.insert(kept, zone)
+		else
+			table.insert(removed, zone.id)
 		end
 	end
-	local removed = #field.zones - #kept
 	field.zones = kept
 	return removed
 end

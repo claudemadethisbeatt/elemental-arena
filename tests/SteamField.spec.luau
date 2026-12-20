@@ -92,6 +92,20 @@ suite["dedupe, the per-owner cap and the global cap come from SteamRules"] = fun
 	TestKit.equal(#field.zones, CONFIG.maxActive, "unchanged")
 end
 
+suite["advance tells when a cloud ends, and the ticks come first"] = function()
+	local field = SteamField.new()
+	SteamField.admit(field, 1, 0, 0, 0, 0, CONFIG)
+	local log: { string } = {}
+	SteamField.advance(field, CONFIG, 9, function(zone, at)
+		table.insert(log, string.format("tick%d@%.1f", zone.id, at))
+	end, function(zone, at)
+		table.insert(log, string.format("end%d@%.1f", zone.id, at))
+	end)
+	TestKit.equal(#log, 11, "ten ticks and one end")
+	TestKit.equal(log[10], "tick1@5.0", "last tick")
+	TestKit.equal(log[11], "end1@5.0", "then the end, on the same moment")
+end
+
 suite["ids are never reused"] = function()
 	local field = SteamField.new()
 	SteamField.admit(field, 1, 0, 0, 0, 0, CONFIG)
@@ -105,10 +119,11 @@ suite["removeOwner removes only that owner's clouds"] = function()
 	SteamField.admit(field, 1, 0, 0, 0, 0, CONFIG)
 	SteamField.admit(field, 2, 50, 0, 0, 0, CONFIG)
 	SteamField.admit(field, 1, 100, 0, 0, 0, CONFIG)
-	TestKit.equal(SteamField.removeOwner(field, 1), 2, "two removed")
+	local removed = SteamField.removeOwner(field, 1)
+	TestKit.equal(table.concat(removed, ","), "1,3", "their ids")
 	TestKit.equal(#field.zones, 1, "one left")
 	TestKit.equal(field.zones[1].owner, 2, "the other owner's")
-	TestKit.equal(SteamField.removeOwner(field, 1), 0, "nothing to remove twice")
+	TestKit.equal(#SteamField.removeOwner(field, 1), 0, "nothing to remove twice")
 end
 
 suite["inside is a flat circle with a height limit, edge included"] = function()

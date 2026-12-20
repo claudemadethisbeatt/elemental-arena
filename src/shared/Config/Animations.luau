@@ -86,6 +86,9 @@ local moves: { [string]: Animation } = {
 	}),
 	-- Held for as long as CombatState is Blocking.
 	Block = move({ priority = "Action", fadeIn = 0.08, fadeOut = 0.1, looped = true, speed = 1 }),
+	-- Held for as long as CombatState is Charging (R, Elemental Energy). Its first 0.35 s is the startup
+	-- (Config/Energy chargeStartupSeconds), when no energy comes in yet.
+	Charge = move({ priority = "Action", fadeIn = 0.1, fadeOut = 0.12, looped = true, speed = 1 }),
 	IgnitionFist = move({
 		priority = "Action2",
 		fadeIn = 0.04,

@@ -278,4 +278,15 @@ suite["speed stretches a fitted clip to the move and keeps a fixed one"] = funct
 	)
 end
 
+suite["Charging holds Charge, and leaving it, a stun or a defeat ends it"] = function()
+	local start = AnimationCues.forState("Idle", "Charging") :: AnimationCues.Cue
+	TestKit.equal(start.play, "Charge", "charging plays Charge")
+	TestKit.truthy(table.find(start.stop :: { string }, "Light1") ~= nil, "and stops the moves")
+	local stop = AnimationCues.forState("Charging", "Recovering") :: AnimationCues.Cue
+	TestKit.equal(stop.play, nil, "letting go plays nothing")
+	TestKit.truthy(table.find(stop.stop :: { string }, "Charge") ~= nil, "and ends Charge")
+	local stunned = AnimationCues.forState("Charging", "Stunned") :: AnimationCues.Cue
+	TestKit.truthy(table.find(stunned.stop :: { string }, "Charge") ~= nil, "a hit cuts the charge")
+end
+
 return suite

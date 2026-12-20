@@ -26,6 +26,7 @@ local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 
+local AnimationController = require(script.Parent.Parent.Animation.AnimationController)
 local CameraFeel = require(script.Parent.CameraFeel)
 local Fighters = require(script.Parent.Fighters)
 local Imbue = require(script.Parent.Imbue)
@@ -510,14 +511,17 @@ function FeedbackController.start(remote: RemoteEvent)
 			handle(event :: Presentation.Event)
 		end
 		Imbue.onEvent(event :: Presentation.Event)
+		AnimationController.onEvent(event :: Presentation.Event)
 		CameraFeel.onEvent(event :: Presentation.Event)
 	end))
 	Fighters.watch(watchCharacter)
+	AnimationController.start(Fighters.characterOf)
 	CameraFeel.start()
 end
 
 function FeedbackController.stop()
 	CameraFeel.stop()
+	AnimationController.stop()
 	Fighters.stop()
 	Imbue.stop()
 	for _, connection in connections do

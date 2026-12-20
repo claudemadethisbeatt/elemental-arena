@@ -43,7 +43,7 @@ local function keys(keep: (string) -> boolean): { string }
 end
 
 local function isMove(key: string): boolean
-	return key ~= "Block" and not REACTIONS[key]
+	return key ~= "Block" and key ~= "Charge" and not REACTIONS[key]
 end
 
 local ALL = keys(function()
@@ -154,6 +154,10 @@ function AnimationCues.forState(from: unknown, to: unknown): Cue?
 		return table.freeze({ play = "Block", stop = MOVES })
 	elseif from == "Blocking" then
 		return table.freeze({ stop = table.freeze({ "Block" }) })
+	elseif to == "Charging" then
+		return table.freeze({ play = "Charge", stop = MOVES })
+	elseif from == "Charging" then
+		return table.freeze({ stop = table.freeze({ "Charge" }) })
 	end
 	return nil
 end

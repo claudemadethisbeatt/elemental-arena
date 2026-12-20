@@ -116,7 +116,8 @@ local tests: { Fixture.Test } = {
 			local water = ctx.invoke("ability", a.Name, { slot = 2 })
 			task.wait(1)
 			local fire = ctx.invoke("ability", a.Name, { slot = 1 })
-			task.wait(0.1)
+			-- After the cast (0.25 s) so Ember Burst has left from where the creator stood, before it lands (0.5 s).
+			task.wait(0.35)
 			-- 12 studs to the side of the target, the cloud's centre: outside its 8 studs.
 			ca:PivotTo(cb:GetPivot() * CFrame.new(12, 0, 0))
 			task.wait(CLOUD_OVER)

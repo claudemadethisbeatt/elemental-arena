@@ -26,3 +26,5 @@ end
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S3).
 Players.LocalPlayer:SetAttribute("ClientReady", true)
 print("[Client] ready")
+
+require(script.Hud.HudController).start()

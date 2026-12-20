@@ -19,6 +19,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
 local AbilitySweep = require(ReplicatedStorage.Shared.AbilitySweep)
 local ReactionRules = require(ReplicatedStorage.Shared.ReactionRules)
+local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local Status = require(ReplicatedStorage.Shared.Status)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 
@@ -56,6 +57,8 @@ export type World = {
 	-- Where an ability launched by `owner` starts, which way it goes (flat, unit) and how far it can go
 	-- before a wall, up to `range`. nil when the character is gone or broken.
 	launch: (owner: number, dx: number?, dz: number?, range: number) -> Launch?,
+	-- A hit made a reaction (the victim's id, where they are is Combat's to read). `owner` landed the hit.
+	reacted: (owner: number, victim: number, reaction: Reactions.Reaction, at: number) -> (),
 	-- One hit through the damage path. A blockable hit is cut by a block; a damage-over-time tick is not and
 	-- has no origin. Returns the health removed and whether the victim lives, or nil if the victim is gone.
 	strike: (
@@ -208,7 +211,10 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 				then world.strike(id, effect.origin, def.damage, def.stunSeconds, at, true)
 				else nil
 			if victim and struck then
-				applyHit(victim, def, struck.survives, at)
+				local outcome = applyHit(victim, def, struck.survives, at)
+				if outcome.reaction then
+					world.reacted(effect.owner, id, outcome.reaction, at)
+				end
 			end
 		end
 		if def.shape == "Projectile" and #ids > 0 then

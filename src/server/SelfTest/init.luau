@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Studio self-test: runs the server-side checks of docs/STUDIO_TEST_PLAN.md S7, S9, S10, S11 and S12 in one go and
+	Studio self-test: runs the server-side checks of docs/STUDIO_TEST_PLAN.md S7, S9, S10, S11, S12 and S13 in one go and
 	reports each check by id. STUDIO ONLY and MANUAL: Server/Combat loads this module only when the Studio-only
 	CombatDebug hook receives the command "selftest" from a human; nothing runs it on its own, and a live server
 	never even requires it.
@@ -40,6 +40,7 @@ local SUITES: { { Fixture.Test } } = {
 	require(script.DashChecks),
 	require(script.BlockChecks),
 	require(script.ElementalChecks),
+	require(script.SteamChecks),
 }
 
 export type Options = { only: { string }?, destructive: boolean?, verbose: boolean? }

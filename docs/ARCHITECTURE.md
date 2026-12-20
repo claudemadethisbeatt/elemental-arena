@@ -64,6 +64,7 @@ Rules:
 | `Shared/ReactionRules` (`applyHit`) | shared | One landed hit: reaction before status, a lethal hit still reacts | `ReactionHit.spec` |
 | `Shared/Abilities`, `Shared/Config/Abilities` | shared | Ability data and its check; slot to ability; the Fighter action a cast costs (Provisional, M5) | `Abilities.spec` |
 | `Shared/AbilitySweep` | shared | Where an ability is and who it reaches: equal slices checked when their far end arrives; a Projectile stops at the nearest fighter, a Wave reaches each once | `AbilitySweep.spec` |
+| `Shared/SteamField` | shared | The clouds that exist: appear, refresh, tick (ten ticks, the last on the end), end, leave with their owner, `inside` | `SteamField.spec` |
 | `Server/Elemental` | server | Per fighter: the cast, effects in flight, statuses, Burning ticks; it asks `Combat` (a `World`) for positions, walls and the damage path (W3) | Studio S12 |
 | `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
 | `Client/Input`, `Client/Requests` | client | Read devices; number and send requests | Studio S8 |

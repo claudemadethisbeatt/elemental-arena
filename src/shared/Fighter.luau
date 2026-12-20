@@ -234,7 +234,9 @@ function Fighter.damage(fighter: Fighter, amount: number): (number, boolean)
 	end
 	local applied = math.min(amount, fighter.health)
 	fighter.health -= applied
-	if fighter.health <= 0 then
+	-- Scaled damage (Awakening's 10%) leaves float dust: 100 minus a sum that is exactly 100 on paper can be 3e-15.
+	if fighter.health < 1e-9 then
+		fighter.health = 0
 		Fighter.kill(fighter)
 		return applied, true
 	end

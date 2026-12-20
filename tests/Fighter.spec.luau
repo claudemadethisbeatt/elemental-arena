@@ -549,6 +549,17 @@ suite["damage removes health and reports what it removed"] = function()
 	TestKit.equal(f.health, 70)
 end
 
+suite["damage that adds up to the health on paper kills, whatever the float dust"] = function()
+	local f = fresh()
+	Fighter.damage(f, 6.6)
+	for _ = 1, 13 do
+		Fighter.damage(f, 6)
+	end
+	local _, died = Fighter.damage(f, 15.4)
+	TestKit.truthy(died, "100 = 6.6 + 13 * 6 + 15.4 must kill")
+	TestKit.equal(f.health, 0)
+end
+
 suite["damage does not change the action state of a survivor"] = function()
 	local f = fresh()
 	Fighter.start(f, spec(), 0)

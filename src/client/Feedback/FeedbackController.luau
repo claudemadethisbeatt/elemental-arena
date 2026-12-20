@@ -98,6 +98,10 @@ local function abilityDef(abilityId: string?, who: number?): AbilitiesConfig.Abi
 	return base
 end
 
+-- What each caster's current cast was, decided when it began: the server fixes the form at the start, and
+-- Awakening may run out before the effect leaves.
+local castDefs: { [number]: AbilitiesConfig.AbilityDef } = {}
+
 local function colorOf(abilityId: string?): Color3
 	local def = abilityDef(abilityId, nil)
 	if def then
@@ -281,6 +285,9 @@ end
 
 local function onCast(event: Presentation.Event)
 	local def = abilityDef(event.ability, event.who :: number)
+	if def then
+		castDefs[event.who :: number] = def
+	end
 	local character = characterOf(event.who :: number)
 	local root = character and rootPart(character)
 	if def == nil or root == nil or live >= MAX_EFFECTS then
@@ -298,7 +305,11 @@ local function onCast(event: Presentation.Event)
 end
 
 local function onLaunch(event: Presentation.Event)
-	local def = abilityDef(event.ability, event.who :: number)
+	local cast = castDefs[event.who :: number]
+	castDefs[event.who :: number] = nil
+	local def = if cast and cast.id == event.ability
+		then cast
+		else abilityDef(event.ability, event.who :: number)
 	if def == nil or live >= MAX_EFFECTS then
 		return
 	end

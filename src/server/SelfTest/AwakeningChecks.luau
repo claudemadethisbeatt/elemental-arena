@@ -264,11 +264,12 @@ local tests: { Fixture.Test } = {
 			local controlOk, controlStunned = stunnedAfterFist()
 			ctx.check(
 				"ordinary",
-				controlOk and not controlStunned,
+				controlOk and not controlStunned and healthOf(cb) < 100, -- it landed, and the block cut it
 				string.format(
-					"ordinary Fist into a block: accepted %s, target stunned %s (expected false)",
+					"ordinary Fist into a block: accepted %s, target stunned %s (expected false), target health %.1f (expected under 100: it landed)",
 					tostring(controlOk),
-					tostring(controlStunned)
+					tostring(controlStunned),
+					healthOf(cb)
 				)
 			)
 			task.wait(5) -- past the Fist's cooldown and the control's burn, and the block's own cooldown

@@ -302,6 +302,15 @@ local function hurt(entry: Entry, amount: number, stunSeconds: number, at: numbe
 	return applied
 end
 
+local function entryById(id: number): Entry?
+	for _, entry in entries do
+		if entry.slot.id == id then
+			return entry
+		end
+	end
+	return nil
+end
+
 -- One hit on `victim` from `from`: a block in front cuts the damage and the stun (unless the hit is damage over
 -- time), then health, stun and death as everywhere. Returns the health removed and whether the victim lives.
 local function strike(
@@ -344,7 +353,9 @@ local function strike(
 			then awakeningOf(victim.slot.id)
 			else nil
 		local half = applied * AwakeningConfig.gainPerHealth
-		if attacker then
+		-- A dead attacker (its wave or Burning outlived it) gains nothing: defeat capped its meter.
+		local by = if cause then entryById(cause.by) else nil
+		if attacker and by and by.slot.fighter.state ~= "Dead" then
 			Awakening.gain(attacker, half, at, AwakeningConfig)
 		end
 		if taken then
@@ -502,15 +513,6 @@ local function tickCloud(zone: SteamField.Zone, at: number)
 	for _, entry in hit do
 		strike(entry, NOWHERE, STEAM.tickDamage, 0, at, false, nil)
 	end
-end
-
-local function entryById(id: number): Entry?
-	for _, entry in entries do
-		if entry.slot.id == id then
-			return entry
-		end
-	end
-	return nil
 end
 
 -- What Shared-side elemental rules need from the world: where fighters are, where a wall is, how a hit lands.

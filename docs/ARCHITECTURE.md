@@ -207,6 +207,12 @@ Rules for the runtime (Phase 1):
   appears, killed on `Humanoid.Died`, dropped on `CharacterRemoving` and `PlayerRemoving` with its
   connections (the shared timer is re-armed for whoever is left). Respawn is Roblox's own; a new
   character means a new `Fighter`, and everything due before it appeared is settled first.
+- Every fighter's character carries `CombatFighterId`, its slot id (the UserId), written once per life, so a
+  client can find the character an event's `who` names. A **Studio training dummy** (`Server/TrainingDummy`,
+  CombatDebug `dummy`, STUDIO_TEST_PLAN S18) is the same `Fighter` with no Player: its entry is keyed by its
+  Model, its id is negative (from -1000001 down, clear of Studio's test-player UserIds), its body sits in
+  `Workspace.TrainingDummies` with server-owned physics, it has no Awakening state and never acts, and its
+  defeat runs the same `die()`; 3 s later the body is replaced by a fresh one with a fresh `Fighter`.
 - **Health of record is the Fighter, not `Humanoid.Health`.** The server mirrors the Fighter to
   attributes on the character (`CombatState`, `CombatHealth`, `CombatMaxHealth`) for the HUD and for
   Studio checks. A lethal hit sets `Humanoid.Health = 0` so Roblox runs the death and respawn it

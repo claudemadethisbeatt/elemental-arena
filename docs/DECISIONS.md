@@ -279,7 +279,7 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 - Agent choices inside it (**Provisional**, for the project lead to confirm or change): `Charging` is a combat
   state (Idle to Charging; Charging to Recovering, Stunned or Dead); a charge refuses at full, ends itself at full
   and after 10 s; damage over time (Burning, Steam) does not end a charge, a damaging hit does; a light attack may not
-  cut the charge's recovery; a charging fighter's WalkSpeed is 0 (jumping is not restricted); melee rewards are once
+  cut the charge's recovery; a charging fighter's WalkSpeed is 0 and, since the 2026-12-20 Phase 2 consolidation review, its jump too (a charge is a planted stance; both restored when it ends or the body goes; self-test S19-2 "planted"); melee rewards are once
   per swing, not per target. Balance analysis: [PHASE2_TECHNICAL_NOTES.md](PHASE2_TECHNICAL_NOTES.md) section 7.
 
 ### D-025 Fighting-style presentation profile (Phase 2.5, Provisional, an agent proposal)

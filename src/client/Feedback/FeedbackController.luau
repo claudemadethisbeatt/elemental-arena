@@ -270,6 +270,7 @@ end
 
 -- A cast that never left: its wind-up stops at once, and a small grey puff marks it.
 local function onInterrupted(event: Presentation.Event)
+	castDefs[event.who :: number] = nil -- the cast never launches: forget it
 	local character = characterOf(event.who :: number)
 	local root = character and rootPart(character)
 	if root == nil then
@@ -546,6 +547,7 @@ function FeedbackController.stop()
 		end
 	end
 	table.clear(auraWatchers)
+	table.clear(castDefs)
 	session += 1
 	-- What a character carries is not under the folder: remove it by name.
 	for _, character in Fighters.all() do

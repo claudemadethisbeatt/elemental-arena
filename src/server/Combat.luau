@@ -89,6 +89,9 @@ type Entry = {
 	energyWritten: number,
 	-- While charging: the WalkSpeed to give back when the charge ends (the fighter stands still meanwhile).
 	chargeWalk: number?,
+	-- While charging: the jump to give back. A charge is a planted stance, so jumping is off too (both properties:
+	-- which one the Humanoid reads depends on UseJumpPower).
+	chargeJump: { height: number, power: number }?,
 	-- Why the charge in progress is ending, set by whoever ends it; nil means a stun or a death did.
 	chargeEnd: string?,
 	-- When the recovery after a charge ends (os.clock): no light attack before it.
@@ -264,6 +267,20 @@ local function stopWaiting(player: Player)
 	end
 end
 
+-- Give back the walk and the jump a charge took (idempotent): at the charge's end, and when the entry goes.
+local function unplant(entry: Entry)
+	if entry.chargeWalk ~= nil then
+		entry.humanoid.WalkSpeed = entry.chargeWalk :: number
+		entry.chargeWalk = nil
+	end
+	local jump = entry.chargeJump
+	if jump then
+		entry.humanoid.JumpHeight = jump.height
+		entry.humanoid.JumpPower = jump.power
+		entry.chargeJump = nil
+	end
+end
+
 local function drop(key: Instance)
 	local entry = entries[key]
 	if not entry then
@@ -273,6 +290,8 @@ local function drop(key: Instance)
 	for _, connection in entry.connections do
 		connection:Disconnect()
 	end
+	-- A body removed mid-charge without dying (reset by a script, kept somewhere) must not stay planted.
+	unplant(entry)
 	Movement.stop(entry.character, false)
 	rearm() -- nothing of this fighter is due any more
 end
@@ -315,10 +334,7 @@ local function settleCharge(entry: Entry, now: number)
 	-- The charge's own recovery is a real punish window: a light attack may not cut it (D-021 lets one cut a dash's
 	-- or an ability's recovery, not this one).
 	entry.chargeRecoveryUntil = if fighter.state == "Recovering" then fighter.stateEndsAt else nil
-	if entry.chargeWalk ~= nil then
-		entry.humanoid.WalkSpeed = entry.chargeWalk :: number
-		entry.chargeWalk = nil
-	end
+	unplant(entry)
 	entry.energyVersion += 1
 	emit(Presentation.chargeEnd(entry.slot.id, reason :: string))
 end
@@ -897,6 +913,7 @@ local function adopt(key: Instance, id: number, character: Model, humanoid: Huma
 		energyVersion = 1,
 		energyWritten = 0,
 		chargeWalk = nil,
+		chargeJump = nil,
 		chargeEnd = nil,
 		chargeRecoveryUntil = nil,
 	}
@@ -1006,6 +1023,9 @@ local function liveDummy(id: number)
 		return
 	end
 	dummy.model = model
+	-- The id goes on before the body is parented: a client that sees the body appear must already find it
+	-- (Animation/AnimationController attaches dummies on sight).
+	model:SetAttribute("CombatFighterId", id)
 	TrainingDummy.place(model, dummy.home)
 	adopt(model, id, model, humanoid)
 	local entry = entries[model]
@@ -1022,12 +1042,20 @@ local function liveDummy(id: number)
 			end
 		end)
 	)
-	-- Deleted by hand in Studio, or fallen out of the world: the fighter goes, like a removed character.
+	-- Deleted by hand in Studio: the fighter goes, like a removed character, and so does the dummy (no respawn, no
+	-- longer counted by dummyclear). A body this module replaces is never its dummy's model any more by then.
 	table.insert(
 		entry.connections,
 		model.AncestryChanged:Connect(function()
 			if dummy.model == model and not model:IsDescendantOf(workspace) then
 				dummy.model = nil
+				if dummy.respawn then
+					task.cancel(dummy.respawn)
+					dummy.respawn = nil
+				end
+				if dummies[id] == dummy then
+					dummies[id] = nil
+				end
 				drop(model)
 			end
 		end)
@@ -1190,6 +1218,7 @@ function Combat.awaken(player: Player): boolean
 	local fighter = entry.slot.fighter
 	local def = AwakeningConfig.cast
 	if not Awakening.canActivate(state, now, AwakeningConfig) then
+		settle() -- sync may have moved something due (a full charge); publish it like every other refusal
 		return false
 	end
 	local began = Fighter.start(fighter, Abilities.spec(def), now)
@@ -1290,6 +1319,9 @@ function Combat.chargeStart(player: Player): boolean
 		entry.dashDirection = nil
 		entry.chargeWalk = entry.humanoid.WalkSpeed
 		entry.humanoid.WalkSpeed = 0
+		entry.chargeJump = { height = entry.humanoid.JumpHeight, power = entry.humanoid.JumpPower }
+		entry.humanoid.JumpHeight = 0
+		entry.humanoid.JumpPower = 0
 		entry.energyVersion += 1
 		emit(Presentation.chargeStart(entry.slot.id))
 	end

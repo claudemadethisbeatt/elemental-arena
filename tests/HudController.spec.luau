@@ -4,7 +4,7 @@
 	(HUD-01 and HUD-02).
 
 	Scope note: These tests load the real HudController.luau source under a minimal mock of Roblox
-	globals (StarterGui, Players, task, Instance, etc.) to verify session management, snapshot
+	globals (StarterGui, Players, task) to verify session management, snapshot
 	preservation, cancellation guards, and single-worker capped backoff. They do NOT verify real
 	Roblox CoreGui / CoreScripts rendering; final CoreGui visual verification remains Studio-only.
 ]]
@@ -12,7 +12,6 @@
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
 
-local HudModel = require("../src/client/Hud/HudModel")
 local TestKit = require("./TestKit")
 
 type TaskEntry = {
@@ -45,78 +44,11 @@ local function makeSignal()
 	return sig
 end
 
-local function makeInstance(className: string)
-	local inst: any = {
-		ClassName = className,
-		Name = className,
-		Size = nil,
-		Position = nil,
-		AnchorPoint = nil,
-		BackgroundColor3 = nil,
-		BackgroundTransparency = 0,
-		BorderSizePixel = 0,
-		ZIndex = 1,
-		Parent = nil,
-		CornerRadius = nil,
-		Color = nil,
-		Thickness = 1,
-		Text = "",
-		TextColor3 = nil,
-		TextSize = 12,
-		TextXAlignment = nil,
-		Font = nil,
-		ResetOnSpawn = false,
-		IgnoreGuiInset = false,
-		ZIndexBehavior = nil,
-	}
-	function inst:IsA(target: string)
-		return target == className
-	end
-	function inst:FindFirstChildOfClass(_name: string)
-		return nil
-	end
-	function inst:WaitForChild(_name: string, _timeout: number?)
-		return nil
-	end
-	function inst:GetAttribute(_name: string)
-		return nil
-	end
-	function inst:GetAttributeChangedSignal(_name: string)
-		return makeSignal()
-	end
-	function inst:GetPropertyChangedSignal(_name: string)
-		return makeSignal()
-	end
-	function inst:IsDescendantOf(_ancestor: any)
-		return true
-	end
-	function inst:Destroy()
-		inst.Parent = nil
-	end
-	return inst
-end
-
 local function createHarness(initialCoreHealth: boolean): Harness
 	local now = 0
 	local tasks: { TaskEntry } = {}
-	local mockPlayerGui = makeInstance("PlayerGui")
-	local mockPlayer: any = {
-		Character = nil,
-		CharacterAdded = makeSignal(),
-		CharacterRemoving = makeSignal(),
-	}
-	function mockPlayer:FindFirstChildOfClass(className: string)
-		if className == "PlayerGui" then
-			return mockPlayerGui
-		end
-		return nil
-	end
-	function mockPlayer:WaitForChild(name: string, _timeout: number?)
-		if name == "PlayerGui" then
-			return mockPlayerGui
-		end
-		return nil
-	end
+	-- The controller only compares the player it was started for with the one that is leaving.
+	local mockPlayer: any = {}
 
 	local harness: Harness
 	local localPlayerPresent = true
@@ -206,35 +138,12 @@ local function createHarness(initialCoreHealth: boolean): Harness
 		end,
 	})
 
-	local mockUis = {
-		LastInputTypeChanged = makeSignal(),
-		GetLastInputType = function()
-			return "MouseMovement"
-		end,
-	}
-
-	local mockCamera = {
-		ViewportSize = { X = 1920, Y = 1080 },
-		GetPropertyChangedSignal = function()
-			return makeSignal()
-		end,
-	}
-
-	local mockWorkspace = {
-		CurrentCamera = mockCamera,
-		GetPropertyChangedSignal = function()
-			return makeSignal()
-		end,
-	}
-
 	local mockGame = {
 		GetService = function(_self: any, name: string)
 			if name == "Players" then
 				return mockPlayers
 			elseif name == "StarterGui" then
 				return mockStarterGui
-			elseif name == "UserInputService" then
-				return mockUis
 			end
 			error("Unexpected service: " .. name)
 		end,
@@ -242,10 +151,6 @@ local function createHarness(initialCoreHealth: boolean): Harness
 
 	local mockEnum = {
 		CoreGuiType = { Health = "Health" },
-		Font = { RobotoMono = "RobotoMono" },
-		TextXAlignment = { Left = "Left" },
-		ZIndexBehavior = { Sibling = "Sibling" },
-		UserInputType = { Touch = "Touch" },
 	}
 
 	local env = {
@@ -266,46 +171,10 @@ local function createHarness(initialCoreHealth: boolean): Harness
 		tostring = tostring,
 		type = type,
 		game = mockGame,
-		workspace = mockWorkspace,
 		task = mockTask,
 		Enum = mockEnum,
-		Instance = {
-			new = function(className: string, parent: any?)
-				local obj = makeInstance(className)
-				obj.Parent = parent
-				return obj
-			end,
-		},
-		Color3 = {
-			fromHex = function(hex: string)
-				return hex
-			end,
-		},
-		UDim = {
-			new = function(s: number, o: number)
-				return { Scale = s, Offset = o }
-			end,
-		},
-		UDim2 = {
-			new = function(xs: number, xo: number, ys: number, yo: number)
-				return { xs, xo, ys, yo }
-			end,
-			fromOffset = function(x: number, y: number)
-				return { 0, x, 0, y }
-			end,
-			fromScale = function(x: number, y: number)
-				return { x, 0, y, 0 }
-			end,
-		},
-		Vector2 = {
-			new = function(x: number, y: number)
-				return { X = x, Y = y }
-			end,
-		},
+		-- The controller needs nothing of ours: a require would mean it grew a dependency this test does not model.
 		require = function(path: string)
-			if path == "./HudModel" then
-				return HudModel
-			end
 			error("Unexpected require: " .. path)
 		end,
 	}

@@ -25,6 +25,11 @@ function Styles.comboOf(id: unknown): LightComboConfig.LightComboConfig
 end
 
 -- The element of the first combo stage that sets a status: the style's melee glows in it. nil: plain melee.
+-- What the HUD calls a style; the default style's name for an unknown one.
+function Styles.displayNameOf(id: unknown): string
+	return defOf(id).displayName
+end
+
 function Styles.meleeElement(id: unknown): Elements.ElementId?
 	for _, stage in defOf(id).combo.stages do
 		local status = if stage.status then Statuses[stage.status] else nil
@@ -51,6 +56,10 @@ function Styles.check(config: StylesConfig.StylesConfig, abilities: Abilities.Co
 	)
 	for id, style in config.defs do
 		local where = "style " .. id
+		assert(
+			type(style.displayName) == "string" and style.displayName ~= "",
+			where .. ": needs a displayName"
+		)
 		Abilities.checkLoadout(abilities, where .. " loadout", style.loadout)
 		LightCombo.check(style.combo)
 		for index, stage in style.combo.stages do

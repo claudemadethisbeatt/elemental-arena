@@ -1,0 +1,151 @@
+--!strict
+--[[
+	What every HUD widget shares: the palette, the fonts, a few draw helpers, and the two types that make a widget
+	(what the controller gives it, what it gives back). Presentation only: no state of its own, no connections, and
+	nothing here reads the game.
+
+	A widget is one file in Hud/Widgets: `build(host)` makes its frame through `host.register` (so the controller owns
+	its place on screen and its removal) and returns a Widget whose `update` the controller calls once a frame with
+	what the server published. A widget keeps its state in its own closure, so starting the HUD twice starts clean.
+]]
+
+local UserInputService = game:GetService("UserInputService")
+
+local HudLayoutModel = require("./HudLayoutModel")
+local Input = require("../Input")
+
+export type Ctx = {
+	-- The local fighter, nil between lives.
+	character: Model?,
+	-- workspace:GetServerTimeNow(): the clock every published ReadyAt and Until value is on.
+	serverNow: number,
+	dt: number,
+}
+
+export type Widget = {
+	update: (ctx: Ctx) -> (),
+	-- Called before the HUD's frames are destroyed: let go of what the widget holds (a finger-held button).
+	destroy: (() -> ())?,
+}
+
+export type Host = {
+	-- The frame a widget draws in, and its CanvasGroup. The controller places it from the layout and destroys it.
+	register: (id: HudLayoutModel.WidgetId) -> (Frame, CanvasGroup),
+	controls: Input.Controls,
+}
+
+local HudKit = {}
+
+export type Binding = {
+	-- Let go of every hold this control has (it is about to be hidden, or the layout editor opened).
+	releaseAll: () -> (),
+	-- Release, then stop listening. The widget calls it from its own destroy.
+	destroy: () -> (),
+}
+
+HudKit.COLOR = table.freeze({
+	BG = Color3.fromHex("#130E10"),
+	BG_ELEV = Color3.fromHex("#1F171A"),
+	EMBER = Color3.fromHex("#FF6A1A"),
+	GOLD = Color3.fromHex("#FFB627"),
+	CRIMSON = Color3.fromHex("#D7263D"),
+	TEXT = Color3.fromHex("#F8FAFC"),
+	MUTED = Color3.fromHex("#B8C2D1"),
+	TRACK = Color3.fromHex("#261D20"),
+	BORDER = Color3.fromHex("#525E70"),
+	WIPE = Color3.fromHex("#090607"),
+	SPENT = Color3.fromHex("#9A4A3A"),
+	INK = Color3.fromHex("#120C0E"),
+})
+
+HudKit.FONT = table.freeze({
+	NUM = Enum.Font.GothamBlack,
+	TITLE = Enum.Font.GothamBold,
+	BODY = Enum.Font.GothamMedium,
+	MONO = Enum.Font.RobotoMono,
+})
+
+function HudKit.corner(parent: Instance, radius: UDim): UICorner
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = radius
+	corner.Parent = parent
+	return corner
+end
+
+function HudKit.gradient(parent: Instance, from: Color3, to: Color3, rotation: number?): UIGradient
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new(from, to)
+	gradient.Rotation = rotation or 0
+	gradient.Parent = parent
+	return gradient
+end
+
+function HudKit.stroke(
+	parent: Instance,
+	color: Color3,
+	thickness: number,
+	transparency: number
+): UIStroke
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = color
+	stroke.Thickness = thickness
+	stroke.Transparency = transparency
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = parent
+	return stroke
+end
+
+-- Make `button` hold `action` for as long as a finger or the mouse button is down on it, through the controls every
+-- press shares (Input.start). The finger is the owner, so two fingers on one button release it when the last lifts
+-- (Shared/HeldActions). Lifting ends the hold wherever the finger is by then: sliding off the button does not.
+-- `enabled` says whether a press counts right now (false while the layout editor is open).
+function HudKit.bindControl(
+	button: GuiButton,
+	action: string,
+	host: Host,
+	enabled: (() -> boolean)?
+): Binding
+	local held: { [InputObject]: boolean } = {}
+	local function isPress(input: InputObject): boolean
+		return input.UserInputType == Enum.UserInputType.Touch
+			or input.UserInputType == Enum.UserInputType.MouseButton1
+	end
+	local began = button.InputBegan:Connect(function(input: InputObject)
+		if held[input] or not isPress(input) or (enabled and not enabled()) then
+			return
+		end
+		held[input] = true
+		host.controls.press(action, input)
+	end)
+	local ended = UserInputService.InputEnded:Connect(function(input: InputObject)
+		if held[input] then
+			held[input] = nil
+			host.controls.release(action, input)
+		end
+	end)
+	local function releaseAll()
+		for input in held do
+			held[input] = nil
+			host.controls.releaseOwner(input)
+		end
+	end
+	return {
+		releaseAll = releaseAll,
+		destroy = function()
+			releaseAll()
+			began:Disconnect()
+			ended:Disconnect()
+		end,
+	}
+end
+
+-- The camera's viewport in pixels; a placeholder before there is a camera, never zero.
+function HudKit.viewport(): (number, number)
+	local camera = workspace.CurrentCamera
+	if camera then
+		return math.max(1, camera.ViewportSize.X), math.max(1, camera.ViewportSize.Y)
+	end
+	return 1920, 1080
+end
+
+return HudKit

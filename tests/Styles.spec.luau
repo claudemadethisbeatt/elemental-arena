@@ -154,6 +154,25 @@ suite["a style's loadout must name known, distinct abilities that fit the slots"
 	)
 end
 
+suite["a style needs a name to show"] = function()
+	TestKit.equal(StyleRules.displayNameOf("inferno_brawler"), "Inferno Brawler")
+	TestKit.equal(StyleRules.displayNameOf("tidal_vanguard"), "Tidal Vanguard")
+	TestKit.equal(
+		StyleRules.displayNameOf(nil),
+		"Inferno Brawler",
+		"none yet is the default style's"
+	)
+	TestKit.equal(StyleRules.displayNameOf("nope"), "Inferno Brawler", "an unknown style too")
+	for _, bad in { "", 5 } do
+		TestKit.falsy(
+			accepts(with("duo", function(style)
+				style.displayName = bad
+			end)),
+			"name " .. tostring(bad)
+		)
+	end
+end
+
 suite["every style is checked, not only the default"] = function()
 	TestKit.falsy(accepts(with("duo", function(style)
 		style.loadout = { "Nope" }

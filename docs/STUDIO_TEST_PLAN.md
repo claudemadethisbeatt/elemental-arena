@@ -3514,3 +3514,23 @@ Also rotate the emulated phone and restart Play: still `Phone`. Report the whole
 Risk to look at: Studio on a PC may keep `mouse true` (or `keyboard true`) while emulating a touch device, which the rule
 reads as Desktop. If a phone or tablet emulation prints `Desktop`, the printed facts say why and the rule needs to change
 (for example, trust the emulator's touch flag over a mouse); it is not a failure of the pure code.
+
+## S26. HUD (N3, Provisional, never run in Studio)
+
+The HUD arrives in steps; each step adds checks here. The pure rules (layout, the feed model, no overlap between
+widgets at four viewport sizes) are covered by Lune tests; this checks what only the engine shows.
+
+### S26a. Health header and one health bar (N3.4)
+
+Play a client on Computer, then on a phone and a tablet in the device emulator.
+
+1. One health bar only: the new header (top right on Computer and Phone, right on Tablet) with the style name, a state pill
+   and the health numbers. Roblox's own bar is hidden, and no second bar sits at the bottom centre.
+2. The style name reads the fighter's style (`INFERNO BRAWLER`; after a style switch, `TIDAL VANGUARD`).
+3. The state pill follows the server: `[.] IDLE` at rest; `[/] ATTACKING` on a swing; `[#] BLOCKING` while F is held;
+   `[>>] DASHING`; `[*] CASTING` on an ability; `[^] CHARGING` while R is held; `[!] STUNNED`; `[X] DEFEATED`.
+4. Health: the bar and the numbers drop on a hit, a white-to-red ghost drains behind it, and the bar turns red at 25
+   percent or less. Between lives the numbers read `--`.
+5. Resize the Studio window or rotate the emulated phone: the header stays inside the screen.
+
+Report what you saw, and anything that overlaps or looks cut off. Not run until a human reports it.

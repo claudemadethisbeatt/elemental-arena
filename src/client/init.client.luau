@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DeviceClass = require(script.DeviceClass)
 local FeedbackController = require(script.Feedback.FeedbackController)
 local HudController = require(script.Hud.HudController)
+local HudLayoutController = require(script.Hud.HudLayoutController)
 local Input = require(script.Input)
 local Requests = require(script.Requests)
 
@@ -133,8 +134,17 @@ local function onIntent(action: string, phase: "press" | "release")
 	end
 end
 
--- shortcut: nothing uses the on-screen controls yet; the HUD (N3) takes them, one call to HudLayoutController.start.
-local _controls = Input.start(map.resolve, onIntent)
+local controls = Input.start(map.resolve, onIntent)
+
+-- The HUD draws the server's state and sends its own buttons through the same controls as the keys. HudController
+-- (above) already hid Roblox's health bar. Started here, after the controls exist, and once the device class is known.
+task.spawn(function()
+	if not game:IsLoaded() then
+		game.Loaded:Wait()
+	end
+	local class = DeviceClass.current()
+	HudLayoutController.start(controls, class)
+end)
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S3).
 Players.LocalPlayer:SetAttribute("ClientReady", true)

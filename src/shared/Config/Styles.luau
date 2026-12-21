@@ -16,6 +16,8 @@
 local LightComboData = require("./LightCombo")
 
 export type StyleDef = {
+	-- What the HUD calls the style.
+	displayName: string,
 	-- Ability ids in slot order (keys of Config/Abilities `defs`).
 	loadout: { string },
 	combo: LightComboData.LightComboConfig,
@@ -90,14 +92,17 @@ return table.freeze({
 	default = "inferno_brawler",
 	defs = table.freeze({
 		inferno_brawler = table.freeze({
+			displayName = "Inferno Brawler",
 			loadout = table.freeze({ "IgnitionFist", "CrimsonRush", "InfernalRoar" }),
 			combo = LightComboData,
 		}),
 		tidal_vanguard = table.freeze({
+			displayName = "Tidal Vanguard",
 			loadout = table.freeze({ "TidalLance", "CurrentShift", "CrushingWave" }),
 			combo = vanguardCombo,
 		}),
 		duo = table.freeze({
+			displayName = "Fire and Water Duo",
 			loadout = table.freeze({ "EmberBurst", "TidalPulse" }),
 			combo = withoutStatus(LightComboData),
 		}),

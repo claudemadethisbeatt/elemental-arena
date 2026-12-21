@@ -6,11 +6,13 @@
 	(Shared/Presentation) through HudFeed.awakeningLook: ready only at a full meter, the time left on the server's
 	clock, nothing at all for a style with nothing to awaken (the frame stays registered so the layout stays valid,
 	its content is hidden).
-	Charging, a small tracked AWAKENING label and the percent sit on the gauge. The lit cells carry the style's
-	gradient (deep, base, highlight) and heat with the meter (a slow shimmer); from CHARGE_START flames lick inside the
-	gauge, more and taller toward full; close to ready the label and the percent take the accent and the percent
-	grows. Ready, a bright sweep crosses the cells once, a large AWAKENING READY headline in the style's gradient pops
-	in with a PRESS <key> chip beside it (not on a touch screen), and the gauge breathes slowly under a full blaze.
+	Charging, a small quiet AWAKENING label and a big percent sit on the gauge. The lit cells carry the style's
+	gradient (deep, base, highlight) flowing slowly, and warm with the meter; behind the text, inside the box, flames
+	rise from the gauge: small embers at first, then more, taller, faster and hotter toward a blaze at full. Close to
+	ready the label and the percent take the accent and the percent grows. Ready, a bright sweep crosses the cells
+	once, a large AWAKENING READY headline in the style's gradient pops in with a PRESS <key> chip beside it (not on a
+	touch screen), a one-time AWAKENING READY banner sweeps in above the dock at the screen's center and fades, and
+	the gauge breathes slowly under a full blaze. This widget alone shows the percent and the Awakened seconds.
 	Awakened, the transformation's name takes the band at a smaller size with the seconds, the gauge drains with the
 	time left, deeper and with faster flames in the last stretch; when it ends the name fades as the flames die down.
 	The look by element is data in Hud/AwakeningLook; all of this motion is cosmetic and runs on the frame time, never
@@ -33,16 +35,30 @@ local FACE = HudKit.FACE
 local MOTION = HudStyle.MOTION
 local CELLS = HudFeed.AWAKENING_CELLS
 local CAST_NAME = string.upper(AwakeningConfig.cast.displayName)
-local CHIP_TEXT = AwakeningLook.tracked("PRESS " .. (HudFeed.bindingLabel("Awaken") or "--"))
+local CHIP_TEXT = "PRESS " .. (HudFeed.bindingLabel("Awaken") or "--")
 local PAD = HudStyle.SPACE.XS
 local GAP = HudStyle.SPACE.S
 -- The headline's ink outline: solid, since its gradient fill can sit on a sky as bright as its gold end. May belong in
 -- HudStyle beside TEXT_STROKE.
-local HEADLINE_STROKE = 1.5
+local HEADLINE_STROKE = 2.5
+-- The ready banner: its text size, its box, how far it sweeps in from the left, and the gap to the widget below.
+local BANNER_SIZE = 44
+local BANNER_BOX = Vector2.new(560, 56)
+local BANNER_SWEEP = 160
+local BANNER_GAP = 8
 -- How far the gauge fades at the bottom of a ready breath, before MOTION.INTENSITY.
 local BREATH_DEPTH = 0.35
--- An ember's side, as a share of the gauge's height.
-local EMBER_SIZE = 0.28
+-- The largest flame's side and an ember's, as shares of the box's height; under TIP_FROM pixels a flame is a bare
+-- ember, without the tip that makes it a tongue.
+local MOTE_SIZE = 0.5
+local EMBER_SIZE = 0.09
+local TIP_FROM = 7
+-- How far the flames' roots are tucked under the gauge's top edge, and the least of the gauge they spread over.
+local ROOT_TUCK = 3
+local LEAST_REACH = 0.12
+-- The gauge's gradient flows at least this hard while any of it is lit, one cell behind the other.
+local FLOW_LEAST = 0.4
+local FLOW_LAG = 0.18
 -- The motes' gradients run bottom to top on screen: they are diamonds, turned 45 degrees.
 local MOTE_ROTATION = -135
 local WHITE = Color3.new(1, 1, 1)
@@ -65,6 +81,7 @@ type Cell = {
 	left: number,
 	span: number,
 	drawn: number,
+	shimmer: number,
 }
 -- One mote of the flame pool: a teardrop (a body diamond under a smaller tip) or, for a spark or an ember, the body.
 type Mote = { box: Frame, body: Frame, tip: Frame, bodyBlend: UIGradient, tipBlend: UIGradient }
@@ -74,7 +91,16 @@ type Mode = "charging" | "ready" | "active" | "ending"
 local AwakeningMeter = {}
 
 function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
-	local root, group = host.register("AwakeningMeter")
+	-- How far into the ready banner we are (nil: not showing), and the banner itself (built below).
+	local bannerAge: number? = nil
+	local banner: TextLabel? = nil
+	local function endBanner()
+		bannerAge = nil
+		if banner and banner.Visible then
+			banner.Visible = false
+		end
+	end
+	local root, group = host.register("AwakeningMeter", endBanner)
 
 	-- Charging: the tracked label on the left and the percent on the right, both standing on the gauge.
 	local stateText =
@@ -86,6 +112,8 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 	)
 	percentText.Name = "Percent"
 	percentText.TextYAlignment = Enum.TextYAlignment.Bottom
+	-- Solid ink around the percent: flames burn behind it.
+	percentText.TextStrokeTransparency = 0
 
 	-- Ready and Awakened: the headline, anchored on its right so its pop grows out of the gem's side.
 	local headline = Instance.new("Frame")
@@ -117,21 +145,35 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 	seconds.Name = "Seconds"
 	seconds.Size = UDim2.fromScale(1, 1)
 
+	-- The banner sits above the widget, outside its CanvasGroup (which would clip it), and follows the widget's
+	-- opacity by hand. A label takes no input.
+	local bannerLabel =
+		HudKit.text(root, FACE.DISPLAY, BANNER_SIZE, WHITE, Enum.TextXAlignment.Center)
+	bannerLabel.Name = "ReadyBanner"
+	bannerLabel.AnchorPoint = Vector2.new(0.5, 1)
+	bannerLabel.Size = UDim2.fromOffset(BANNER_BOX.X, BANNER_BOX.Y)
+	bannerLabel.Text = "AWAKENING READY"
+	bannerLabel.ZIndex = 3
+	bannerLabel.Visible = false
+	local bannerBlend = HudKit.blend(bannerLabel, WHITE, WHITE)
+	local bannerStroke = HudKit.stroke(bannerLabel, STYLE.INK, HEADLINE_STROKE, 0)
+	bannerStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	banner = bannerLabel
+
 	-- The flames live in an overlay on the widget's own frame, outside its CanvasGroup: they move every frame while
-	-- they burn, and inside the group each of those frames would re-render the whole meter. They burn inside the
-	-- gauge's height, so they cover neither the text above it nor the widget above the meter. Over the content, under
-	-- the layout editor's handle.
+	-- they burn, and inside the group each of those frames would re-render the whole meter. Under the content, so
+	-- they burn behind the text and the gauge, and inside the box, so they cover no other widget.
 	local overlay = Instance.new("Frame")
 	overlay.Name = "Flames"
 	overlay.BackgroundTransparency = 1
 	overlay.Size = UDim2.fromScale(1, 1)
-	overlay.ZIndex = 2
+	overlay.ZIndex = 0
 	overlay.Visible = false
 	overlay.Parent = root
 	local motes: { Mote } = {}
 	-- The flame records, filled in place every frame (no new tables while the meter burns).
 	local flameData: { HudMotion.Flame } = {}
-	for index = 1, HudStyle.LIFE.FLAMES do
+	for index = 1, AwakeningLook.POOL do
 		local box = Instance.new("Frame")
 		box.Name = "Mote" .. index
 		box.BackgroundTransparency = 1
@@ -159,17 +201,19 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 	local cells: { Cell } = {}
 	local metrics = AwakeningLook.metrics(1)
 	local inner, chipWidth, secondsWidth = 1, 0, 0
-	-- Where the gauge's top edge starts, its length and size, for the flames.
-	local flameLeft, flameSpan, gaugeHeight, gaugeBottom = 0, 0, 1, 1
+	-- Where the gauge's top edge starts and its length, where the flames' roots are, the box's height, and where the
+	-- percent begins.
+	local flameLeft, flameSpan, flameBase, boxHeight, percentLeft = 0, 0, 1, 1, 0
 	-- What is drawn, so a frame where nothing moved changes nothing inside a CanvasGroup.
 	local cellsKey: number? = nil
-	local shimmerDrawn = 0
 	local breathDrawn = 0
 	local modeKey: string? = nil
 	local titleKey: string? = nil
 	local wordDrawn: string? = nil
 	local fadeDrawn = 0
 	local stageDrawn: string? = nil
+
+	local sweepAge: number? = nil
 
 	-- The box comes from the layout and a preset can change it: rebuild the gauge and the chip to the new size.
 	local function layout()
@@ -193,12 +237,16 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			Enum.Font.Oswald
 		)
 
+		-- A rebuilt box starts clean: no half-run sweep or banner.
+		sweepAge = nil
+		endBanner()
+
 		if chip then
 			chip.group:Destroy()
 		end
 		local chipSize = math.max(7, m.chip - 3)
 		chipWidth = textWidth(CHIP_TEXT, chipSize, Enum.Font.TitilliumWeb)
-			+ 2 * GAP
+			+ GAP
 			+ m.chip * HudStyle.SHAPE.SLANT_RATIO
 		local press = HudKit.slantBar(headline, chipWidth, m.chip, "PressChip")
 		press.group.AnchorPoint = Vector2.new(1, 0.5)
@@ -230,6 +278,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 				left = cell.left,
 				span = cell.span,
 				drawn = 0,
+				shimmer = 0,
 			})
 		end
 		local sweep = bar.layer("Sweep", HudKit.color(HudStyle.FLAME_CORE), 1)
@@ -239,10 +288,10 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		-- Along the gauge's top edge (shifted right by the slant), standing on its bottom.
 		flameLeft = PAD + m.gauge * HudStyle.SHAPE.SLANT_RATIO
 		flameSpan = bar.span
-		gaugeHeight = m.gauge
-		gaugeBottom = m.gaugeTop + m.gauge
+		flameBase = m.gaugeTop + ROOT_TUCK
+		boxHeight = height
+		percentLeft = PAD + inner - percentWidth
 		cellsKey, modeKey, stageDrawn = nil, nil, nil
-		shimmerDrawn = 0
 		breathDrawn = 0
 	end
 	layout()
@@ -251,14 +300,13 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 	local lastStyle: unknown = nil
 	local accent = HudKit.accent(nil)
 	local theme = AwakeningLook.theme(nil)
-	-- The motes' colors drawn: the theme and the edge color they were painted for.
+	-- The motes' colors drawn: the theme and the temperature they were painted for.
 	local motesTheme: AwakeningLook.Theme? = nil
-	local motesEdge: Color3? = nil
+	local motesKey: number? = nil
 	local shown = 0
 	local breath = 0
 	-- The state seen last frame (nil while nothing is drawn), and how long ago each one-time motion started.
 	local previous: AwakeningLook.State? = nil
-	local sweepAge: number? = nil
 	local popAge: number? = nil
 	local dieAge: number? = nil
 	-- The flames' and the shimmer's own clocks: the flames' runs faster in the last stretch without a jump.
@@ -270,16 +318,18 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		end
 	end
 
-	local function paintMotes(edge: Color3)
-		if motesTheme == theme and motesEdge == edge then
+	-- Deep red embers warm to the accent with a near-white core; the last stretch of an Awakening is deep again.
+	local function paintMotes(temperature: number, urgent: boolean)
+		local key = if urgent then -1 else temperature
+		if motesTheme == theme and motesKey == key then
 			return
 		end
-		motesTheme, motesEdge = theme, edge
-		local core = if theme.core then HudKit.color(theme.core) else accent.highlight
+		motesTheme, motesKey = theme, key
+		local hot = if theme.core then HudKit.color(theme.core) else accent.highlight
+		local core = if urgent then accent.base else accent.base:Lerp(hot, temperature)
+		local edge = if urgent then accent.deep else accent.deep:Lerp(accent.base, temperature)
 		local mid = core:Lerp(edge, 0.5)
-		for index, mote in motes do
-			local whole = theme.shape == "flame" and not AwakeningLook.isEmber(theme, index, #motes)
-			mote.tip.Visible = whole
+		for _, mote in motes do
 			mote.bodyBlend.Color = ColorSequence.new(core, edge)
 			mote.tipBlend.Color = ColorSequence.new(mid, edge)
 		end
@@ -288,51 +338,86 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 	local function drawFlames(
 		intensity: number,
 		reach: number,
-		edge: Color3,
-		dt: number,
-		speed: number
+		state: AwakeningLook.State,
+		urgent: boolean,
+		dt: number
 	)
 		if MOTION.INTENSITY <= 0 or intensity <= 0 or reach <= 0 then
 			hideFlames()
 			return
 		end
-		paintMotes(edge)
+		paintMotes(AwakeningLook.temperature(intensity), urgent)
 		if not overlay.Visible then
 			overlay.Visible = true
 		end
-		flameClock += math.max(0, dt) * speed
+		flameClock += math.max(0, dt) * AwakeningLook.speed(state, urgent, intensity)
 		-- The layout's opacity setting fades the widget's group; the overlay is outside it, so it follows by hand.
 		local opacity = (1 - group.GroupTransparency) * MOTION.INTENSITY
 		local lick = AwakeningLook.lick(intensity)
+		local largest = boxHeight * MOTE_SIZE * AwakeningLook.girth(intensity)
+		local textFloor = metrics.band - metrics.percent * 0.25
 		local count = #motes
-		for index, flame in HudMotion.flames(flameClock, count, reach, intensity, flameData) do
+		local lit = math.max(LEAST_REACH, reach)
+		for index, flame in HudMotion.flames(flameClock, count, lit, intensity, flameData) do
 			local mote = motes[index]
-			local alpha = math.clamp(flame.alpha * opacity, 0, 1)
-			if alpha <= 0.02 then
+			if flame.alpha <= 0 then
 				if mote.box.Visible then
 					mote.box.Visible = false
 				end
 				continue
 			end
 			local ember = AwakeningLook.isEmber(theme, index, count)
-			local side = if ember
-				then math.max(2, gaugeHeight * EMBER_SIZE)
-				else math.max(3, gaugeHeight * 0.9 * flame.size)
-			-- The theme's rise sets how far up the gauge a mote climbs; it never leaves the gauge.
-			local room = math.max(0, gaugeHeight - side)
-			local climb = math.min(
-				1,
-				(if ember then theme.emberRise else theme.rise) / HudStyle.LIFE.FLAME_RISE
+			local side = math.floor(
+				math.max(2, if ember then boxHeight * EMBER_SIZE else largest * flame.size) + 0.5
 			)
+			-- A flame climbs part of the way to the top of the box, an ember farther: neither leaves it.
+			local room = math.max(0, flameBase - side)
+			local climb = if ember then 1 else theme.rise / theme.emberRise
 			local up = math.floor(flame.rise * lick * climb * room + 0.5)
+			local half = side / 2
+			local x = math.floor(flameLeft + half + flame.x * math.max(0, flameSpan - side) + 0.5)
+			local veil = AwakeningLook.veil(flameBase - up - side < textFloor, x > percentLeft)
+			local alpha = math.clamp(flame.alpha * opacity * veil, 0, 1)
 			if not mote.box.Visible then
 				mote.box.Visible = true
 			end
-			mote.box.Position = UDim2.fromOffset(flameLeft + flame.x * flameSpan, gaugeBottom - up)
+			local tongue = theme.shape == "flame" and not ember and side >= TIP_FROM
+			if mote.tip.Visible ~= tongue then
+				mote.tip.Visible = tongue
+			end
+			mote.box.Position = UDim2.fromOffset(x, flameBase - up)
 			mote.box.Size = UDim2.fromOffset(side, side)
 			mote.body.BackgroundTransparency = 1 - alpha
 			mote.tip.BackgroundTransparency = 1 - alpha
 		end
+	end
+
+	-- The banner over the dock, centered on the screen's center line wherever the widget sits (on the desktop dock
+	-- that is the widget's left edge).
+	local function drawBanner(dt: number)
+		local age = bannerAge
+		if not age then
+			return
+		end
+		age += dt
+		local sweepLeft, alpha = AwakeningLook.banner(age)
+		if not sweepLeft or host.isEditing() then
+			endBanner()
+			return
+		end
+		bannerAge = age
+		local screenWidth = HudKit.viewport()
+		local uiScale = root:FindFirstChildOfClass("UIScale")
+		local scale = math.max(0.01, if uiScale then uiScale.Scale else 1)
+		local center = root.AnchorPoint.X * root.Size.X.Offset
+			+ (0.5 - root.Position.X.Scale) * screenWidth / scale
+		local x = math.floor(center - sweepLeft * BANNER_SWEEP * MOTION.INTENSITY + 0.5)
+		local transparency = 1 - alpha * (1 - group.GroupTransparency)
+		bannerLabel.Position = UDim2.fromOffset(x, -BANNER_GAP)
+		bannerLabel.TextTransparency = transparency
+		bannerStroke.Transparency = transparency
+		bannerBlend.Offset = Vector2.new(-math.floor(sweepLeft * 20 + 0.5) / 20, 0)
+		bannerLabel.Visible = true
 	end
 
 	-- Show the band's parts for a mode, and size the title for it: the ready headline fills the band and hugs the chip
@@ -397,26 +482,43 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 				headScale.Scale = 1
 			end
 			previous, sweepAge, popAge, dieAge = nil, nil, nil, nil
+			endBanner()
 			hideFlames()
 			return
 		end
 		if styleId ~= lastStyle then
 			lastStyle = styleId
+			-- Another style's full meter did not just fill.
+			previous, sweepAge, popAge, dieAge = nil, nil, nil, nil
+			endBanner()
 			local element = HudFeed.element(styleId)
 			accent = HudKit.accent(element)
 			theme = AwakeningLook.theme(element)
-			cellsKey, titleKey, stageDrawn = nil, nil, nil
+			cellsKey, titleKey, stageDrawn, motesTheme = nil, nil, nil, nil
+			bannerBlend.Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, accent.highlight),
+				ColorSequenceKeypoint.new(0.5, accent.hot),
+				ColorSequenceKeypoint.new(1, accent.base),
+			})
 		end
 		local dt = math.max(0, ctx.dt)
 		local state: AwakeningLook.State = look.state
 		if state ~= previous then
 			local events = AwakeningLook.events(previous, state)
-			previous = state
+			-- Until the server publishes a meter nothing has been seen, so a full one arriving after a respawn is not
+			-- a meter that just filled.
+			previous = if type(meter) == "number" or state == "active" then state else nil
+			if state ~= "ready" then
+				endBanner()
+			end
 			-- One-time motion is decoration: none at all when motion is turned off.
 			if MOTION.INTENSITY > 0 then
 				if events.sweep then
 					-- A readiness sound would play here, once, if an authorized sound asset is ever added.
 					sweepAge = 0
+					if not host.isEditing() then
+						bannerAge = 0
+					end
 				end
 				if events.pop then
 					popAge = 0
@@ -459,16 +561,17 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 				)
 			end
 		end
-		local shimmer = 0
-		if MOTION.INTENSITY > 0 and heat > 0 then
+		-- The gradient flows along the gauge, each cell a little behind the one before it; still when nothing is lit.
+		local flow = 0
+		if MOTION.INTENSITY > 0 and shown > 0 then
 			heatClock += dt
-			shimmer = AwakeningLook.shimmer(heatClock, heat * MOTION.INTENSITY)
+			flow = math.max(FLOW_LEAST, heat) * MOTION.INTENSITY
 		end
-		if shimmer ~= shimmerDrawn then
-			shimmerDrawn = shimmer
-			local offset = Vector2.new(shimmer, 0)
-			for _, cell in cells do
-				cell.blend.Offset = offset
+		for index, cell in cells do
+			local shimmer = AwakeningLook.shimmer(heatClock - index * FLOW_LAG, flow)
+			if shimmer ~= cell.shimmer then
+				cell.shimmer = shimmer
+				cell.blend.Offset = Vector2.new(shimmer, 0)
 			end
 		end
 
@@ -509,13 +612,8 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			intensity = math.max(intensity, glow)
 			reach = math.max(reach, glowReach)
 		end
-		drawFlames(
-			intensity,
-			reach,
-			if urgent then accent.deep else accent.base,
-			dt,
-			AwakeningLook.speed(state, look.urgent)
-		)
+		drawFlames(intensity, reach, state, urgent, dt)
+		drawBanner(dt)
 
 		-- The band. An Awakening that just ended keeps its name, fading with the flames, before the charging line
 		-- comes back.
@@ -530,12 +628,11 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			local stage = AwakeningLook.stage(state, look.fill, look.urgent)
 			if stage ~= stageDrawn then
 				stageDrawn = stage
-				local tone = if stage == "empty"
+				stateText.TextColor3 = if stage == "near" then accent.highlight else STYLE.MUTED
+				percentText.TextColor3 = if stage == "empty"
 					then STYLE.MUTED
 					elseif stage == "near" then accent.highlight
 					else STYLE.TEXT
-				stateText.TextColor3 = tone
-				percentText.TextColor3 = tone
 				percentText.TextSize = if stage == "near"
 					then metrics.percentNear
 					else metrics.percent

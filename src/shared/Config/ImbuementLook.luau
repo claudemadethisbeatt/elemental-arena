@@ -8,7 +8,8 @@
 	not uploaded assets and not invented ids. Developer 2's art replaces `shapes[*].texture` and `bodyTextures`
 	with ids a human uploaded and reported, and nothing else needs to change.
 	Budget (a ceiling checked in tests/ImbuementLook.spec): a fighter holds at most 18 emitters and 3 lights, and
-	a cue at full strength on every limb it lights stays under `liveBudget` particles alive at once.
+	a cue at full strength on every limb it lights, with its one-off burst, stays under `liveBudget` particles
+	alive at once.
 ]]
 export type Tint = "hot" | "mid" | "deep"
 -- One strength of one layer. `size` is the peak size in studs; `speed` and `life` are the upper ends of a range.
@@ -50,7 +51,8 @@ export type ImbuementLook = {
 	neutral: TintSet,
 	lightLimbs: { [string]: boolean },
 	levels: { [string]: LevelLook },
-	-- The most particles one fighter may have alive at once at any cue (rate x life, summed over its limbs).
+	-- The most particles one fighter may have alive at once at any cue: rate x life plus the burst, summed over
+	-- its limbs (Provisional, unmeasured on a phone).
 	liveBudget: number,
 }
 local PARTICLES = "rbxasset://textures/particles/"
@@ -263,5 +265,5 @@ return table.freeze({
 			11
 		),
 	}),
-	liveBudget = 260,
+	liveBudget = 350,
 } :: ImbuementLook)

@@ -440,6 +440,7 @@ local function watchTimed(
 	watchers: { [Model]: { RBXScriptConnection } }
 )
 	local token = 0
+	local retries = 8 -- looks for a root that has not replicated yet (the attribute can arrive first)
 	local function refresh()
 		local root = rootPart(character)
 		local found = if root then root:FindFirstChild(name) else nil
@@ -462,6 +463,14 @@ local function watchTimed(
 			made.Name = name
 			made.Parent = root
 			flame = made
+		elseif root == nil and retries > 0 then
+			retries -= 1
+			local waiting = token
+			task.delay(0.3, function()
+				if token == waiting and character.Parent then
+					refresh()
+				end
+			end)
 		end
 		if flame then
 			flame.Enabled = true

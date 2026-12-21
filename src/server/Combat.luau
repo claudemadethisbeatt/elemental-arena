@@ -1272,6 +1272,7 @@ end
 local function setEntryStyle(entry: Entry, id: string)
 	if entry.style ~= id then
 		entry.style = id
+		write(entry, Presentation.styleAttribute(), id) -- an idle fighter publishes nothing else, and clients draw from this
 		LightCombo.interrupt(entry.slot.combo)
 	end
 end

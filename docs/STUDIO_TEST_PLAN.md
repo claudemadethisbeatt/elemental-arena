@@ -3475,5 +3475,5 @@ attribute `CombatStyle`, and the client draws from it). Two players, one a Vangu
 3. A Vanguard's Lance, Current Shift and Crushing Wave each glow the hands in blue while they gather, and flare as
    they leave.
 4. A target the Vanguard has Soaked drips blue drops for about four seconds (Soaked); a Burning one still burns.
-Explorer: the Soaked drops are a `SoakDrops` emitter under the target's root, gone after the status ends and after
-a respawn.
+Explorer: the Soaked drops are a `SoakDrops` emitter under the target's root, switched off (not removed) when the
+status ends, and gone after a respawn.

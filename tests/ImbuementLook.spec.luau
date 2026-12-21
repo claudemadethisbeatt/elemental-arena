@@ -11,11 +11,18 @@ local function finite(value: number): boolean
 	return value == value and value > -math.huge and value < math.huge
 end
 -- Particles alive at once on one limb: the rate times how long each lives, over its layers (the longest
--- life, so this errs high).
+-- life, so this errs high), plus the one-off burst a cue may add on top.
 local function live(level: string): number
 	local total = 0
 	for _, look in ImbuementLook.levels[level].layers do
 		total += look.rate * look.life
+	end
+	return total
+end
+local function withBurst(level: string): number
+	local total = live(level)
+	for _, look in ImbuementLook.levels[level].layers do
+		total += look.burst
 	end
 	return total
 end
@@ -38,6 +45,19 @@ local function allCues(): { [string]: ImbuementConfig.Cue }
 		cues["release " .. id] = cue
 	end
 	return cues
+end
+suite["the renderer's three layers are all there, once each"] = function()
+	TestKit.equal(#ImbuementLook.layers, 3, "three layers")
+	for _, name in { "core", "body", "embers" } do
+		TestKit.equal(table.find(ImbuementLook.layers, name) ~= nil, true, name .. " is listed")
+		TestKit.truthy(ImbuementLook.shapes[name] ~= nil, name .. " has a shape")
+		for _, level in LEVELS do
+			TestKit.truthy(
+				ImbuementLook.levels[level].layers[name] ~= nil,
+				level .. " has " .. name
+			)
+		end
+	end
 end
 suite["every strength has every layer and a light, with numbers that can be drawn"] = function()
 	for _, level in LEVELS do
@@ -103,7 +123,7 @@ suite["no cue puts more particles on a fighter than the budget, even one level s
 	for name, cue in allCues() do
 		for _, level in { cue.level, STRONGER[cue.level] } do
 			TestKit.truthy(
-				#cue.limbs * live(level) <= ImbuementLook.liveBudget,
+				#cue.limbs * withBurst(level) <= ImbuementLook.liveBudget,
 				name .. " at " .. level .. " is over the particle budget"
 			)
 		end
@@ -143,13 +163,17 @@ suite["lit limbs are rig points, textures are engine sprites, tints and curves a
 		for _, curve in { shape.size, shape.transparency } do
 			TestKit.equal(curve[1][1], 0, name .. " curve starts at 0")
 			TestKit.equal(curve[#curve][1], 1, name .. " curve ends at 1")
-			for i = 2, #curve do
-				TestKit.truthy(curve[i][1] >= curve[i - 1][1], name .. " curve in order")
+			for i, point in curve do
+				TestKit.truthy(finite(point[1]) and finite(point[2]), name .. " curve is finite")
+				TestKit.truthy(point[2] >= 0, name .. " curve is not negative")
+				TestKit.truthy(i == 1 or point[1] > curve[i - 1][1], name .. " curve times rise")
 			end
+			TestKit.truthy(curve[1][2] >= 0, name .. " curve")
 		end
 		TestKit.equal(shape.colors[1].t, 0, name .. " colors start at 0")
 		TestKit.equal(shape.colors[#shape.colors].t, 1, name .. " colors end at 1")
-		for _, stop in shape.colors do
+		for i, stop in shape.colors do
+			TestKit.truthy(i == 1 or stop.t > shape.colors[i - 1].t, name .. " color times rise")
 			TestKit.truthy(stop.shade >= -1 and stop.shade <= 1, name .. " shade")
 			TestKit.truthy(stop.tint == "hot" or stop.tint == "mid" or stop.tint == "deep", "tint")
 		end

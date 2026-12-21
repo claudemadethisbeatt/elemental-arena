@@ -85,6 +85,8 @@ local function styleOf(character: Model): string?
 	return if type(style) == "string" then style else nil
 end
 -- A flame whose limb was replaced (a new avatar description) died with the old attachment.
+-- shortcut: it is rebuilt at the fighter's next cue or state change, not the moment the limb is replaced;
+-- upgrade by watching the character's descendants if a game flow replaces limbs mid-life.
 local function alive(flame: Flame?): boolean
 	return flame ~= nil and flame.layers.body.Parent ~= nil
 end

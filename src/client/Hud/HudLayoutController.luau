@@ -100,8 +100,8 @@ local function placeAll()
 		widget.group.GroupTransparency = math.clamp(1 - clamped.opacity, 0, 0.75)
 		widget.handle.Visible = editing
 		widget.outline.Enabled = editing
-		widget.outline.Color = if id == selected then HudKit.COLOR.GOLD else HudKit.COLOR.EMBER
-		widget.outline.Thickness = if id == selected then 2.4 else 1.2
+		widget.outline.Color = if id == selected then HudKit.STYLE.TEXT else HudKit.STYLE.LINE
+		widget.outline.Thickness = if id == selected then 2 else 1
 	end
 	for _, handler in changeHandlers do
 		handler()
@@ -172,26 +172,21 @@ local function register(id: HudLayoutModel.WidgetId, onHide: (() -> ())?): (Fram
 	group.Size = UDim2.fromScale(1, 1)
 	group.BackgroundTransparency = 1
 	group.Parent = root
-	local outline = HudKit.stroke(root, HudKit.COLOR.EMBER, 1.2, 0.12)
+	local outline = HudKit.stroke(root, HudKit.STYLE.LINE, 1, 0)
 	outline.Enabled = false
 	-- Over the content, so a press while editing grabs the widget and never reaches the control under it.
 	local handle = Instance.new("TextButton")
 	handle.Name = "DragHandle"
 	handle.Size = UDim2.fromScale(1, 1)
-	handle.BackgroundColor3 = HudKit.COLOR.GOLD
-	handle.BackgroundTransparency = 0.86
+	-- A faint charcoal veil over the widget; the editor tags the selected one with its name (Widgets/LayoutEditor).
+	handle.BackgroundColor3 = HudKit.STYLE.BG
+	handle.BackgroundTransparency = 0.7
+	handle.BorderSizePixel = 0
 	handle.AutoButtonColor = false
-	handle.Text = id
-	handle.Font = HudKit.FONT.TITLE
-	handle.TextColor3 = HudKit.COLOR.TEXT
-	handle.TextScaled = true
+	handle.Text = ""
 	handle.Visible = false
 	handle.ZIndex = 20
 	handle.Parent = root
-	HudKit.corner(handle, UDim.new(0, 8))
-	local textLimit = Instance.new("UITextSizeConstraint")
-	textLimit.MaxTextSize = 11
-	textLimit.Parent = handle
 	handle.InputBegan:Connect(function(input: InputObject)
 		if HudKit.isPress(input) then
 			beginDrag(id, input)

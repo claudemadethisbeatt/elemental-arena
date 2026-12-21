@@ -213,13 +213,17 @@ suite["an essential widget cannot be hidden; a button can, and comes back"] = fu
 	for _, id in { "HealthHeader", "AbilityStack", "AwakeningMeter", "EnergyBar" } do
 		TestKit.falsy(LayoutEditorModel.toggleVisible(state, id, 1920, 1080), id .. " is locked")
 		TestKit.truthy(state.widgets[id].visible, id .. " is still shown")
-		TestKit.equal(LayoutEditorModel.visibilityText(state.widgets[id]), "LOCKED ON", id)
+		TestKit.equal(
+			LayoutEditorModel.visibilityText(state.widgets[id]),
+			"ALWAYS ON (ESSENTIAL)",
+			id
+		)
 	end
 	TestKit.equal(state.preset, "ThreeFingerClaw", "a refused toggle is not an edit")
-	TestKit.equal(LayoutEditorModel.visibilityText(state.widgets.Dash), "HIDE", "shown")
+	TestKit.equal(LayoutEditorModel.visibilityText(state.widgets.Dash), "SHOWN", "shown")
 	TestKit.truthy(LayoutEditorModel.toggleVisible(state, "Dash", 1920, 1080), "hidden")
 	TestKit.falsy(state.widgets.Dash.visible, "now hidden")
-	TestKit.equal(LayoutEditorModel.visibilityText(state.widgets.Dash), "SHOW", "hidden")
+	TestKit.equal(LayoutEditorModel.visibilityText(state.widgets.Dash), "HIDDEN", "hidden")
 	TestKit.truthy(LayoutEditorModel.toggleVisible(state, "Dash", 1920, 1080), "shown again")
 	TestKit.truthy(state.widgets.Dash.visible, "back")
 	TestKit.falsy(LayoutEditorModel.toggleVisible(state, "Nope", 1920, 1080), "no such widget")
@@ -379,6 +383,65 @@ suite["resetting one widget to another preset's marks the layout Custom"] = func
 	local same = HudLayoutModel.new("ThreeFingerClaw")
 	LayoutEditorModel.resetWidget(same, "Dash", "ThreeFingerClaw")
 	TestKit.equal(same.preset, "ThreeFingerClaw", "the preset's own widget keeps the name")
+end
+
+suite["every widget and every preset has a name the player reads"] = function()
+	for _, id in HudLayoutModel.WIDGET_IDS do
+		local name = LayoutEditorModel.WIDGET_NAMES[id]
+		TestKit.truthy(type(name) == "string" and #name > 0, id .. " has a name")
+	end
+	TestKit.equal(LayoutEditorModel.WIDGET_NAMES.HealthHeader, "Health", "health")
+	TestKit.equal(LayoutEditorModel.WIDGET_NAMES.LightAttack, "Attack", "attack")
+	for _, preset in HudLayoutModel.PRESET_ORDER do
+		local name = LayoutEditorModel.PRESET_NAMES[preset]
+		TestKit.truthy(type(name) == "string" and #name > 0, preset .. " has a name")
+	end
+	TestKit.equal(LayoutEditorModel.PRESET_NAMES.ThreeFingerClaw, "Three-finger claw", "spaced")
+end
+
+suite["the panel docks to the side away from the selected widget"] = function()
+	-- Standard puts the health header top left, left-handed puts it top right.
+	local standard = HudLayoutModel.new("Standard")
+	TestKit.equal(
+		LayoutEditorModel.panelSide(standard, "HealthHeader", 1920, 1080),
+		"Right",
+		"left"
+	)
+	local lefty = HudLayoutModel.new("LeftHanded")
+	TestKit.equal(LayoutEditorModel.panelSide(lefty, "HealthHeader", 1920, 1080), "Left", "right")
+	-- Dragged across the middle, the panel changes sides with it.
+	local header = standard.widgets.HealthHeader
+	LayoutEditorModel.drag(standard, "HealthHeader", header.posX, header.posY, 1500, 0, 1920, 1080)
+	TestKit.equal(
+		LayoutEditorModel.panelSide(standard, "HealthHeader", 1920, 1080),
+		"Left",
+		"moved"
+	)
+	-- The side follows the box the controller draws, so a small screen agrees with a large one.
+	TestKit.equal(LayoutEditorModel.panelSide(lefty, "HealthHeader", 568, 284), "Left", "small")
+end
+
+suite["the bars show where scale and opacity sit between their limits"] = function()
+	local state = HudLayoutModel.new("Standard")
+	local dash = state.widgets.Dash
+	dash.scale = HudLayoutModel.MIN_SCALE
+	near(LayoutEditorModel.scaleFraction(dash), 0, "smallest")
+	dash.scale = HudLayoutModel.MAX_SCALE
+	near(LayoutEditorModel.scaleFraction(dash), 1, "largest")
+	dash.scale = 1
+	local expected = (1 - HudLayoutModel.MIN_SCALE)
+		/ (HudLayoutModel.MAX_SCALE - HudLayoutModel.MIN_SCALE)
+	near(LayoutEditorModel.scaleFraction(dash), expected, "in between")
+	dash.scale = NAN
+	near(LayoutEditorModel.scaleFraction(dash), 0, "not a number")
+	dash.opacity = HudLayoutModel.MIN_OPACITY
+	near(LayoutEditorModel.opacityFraction(dash), 0, "a button's faintest")
+	-- An essential widget's bar starts at its legibility floor, the lowest it can go.
+	local health = state.widgets.HealthHeader
+	health.opacity = HudLayoutModel.MIN_VISIBLE_OPACITY
+	near(LayoutEditorModel.opacityFraction(health), 0, "an essential widget's faintest")
+	health.opacity = HudLayoutModel.MAX_OPACITY
+	near(LayoutEditorModel.opacityFraction(health), 1, "full")
 end
 
 return suite

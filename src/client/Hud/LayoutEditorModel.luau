@@ -1,8 +1,8 @@
 --!strict
 --[[
 	What the layout editor (Hud/Widgets/LayoutEditor) decides, without a screen: where a dragged widget lands, how far
-	a step moves scale and opacity, which presets the buttons offer, what a reset goes back to, and where the editor's
-	own chip sits so it never covers a widget. Every change goes through HudLayoutModel, so the clamp that keeps a
+	a step moves scale and opacity, which presets the buttons offer, what a reset goes back to, where the editor's
+	own chip sits so it never covers a widget, which side its panel docks to, and the names the player reads. Every change goes through HudLayoutModel, so the clamp that keeps a
 	widget on the screen and the floor that keeps an essential widget visible apply to every edit. Pure: no Roblox APIs.
 ]]
 
@@ -13,9 +13,10 @@ export type Rect = { l: number, t: number, r: number, b: number }
 local SCALE_STEP = 0.05
 local OPACITY_STEP = 0.05
 
--- The chip is a small button; its distance from the screen edge matches the widgets' safe margin plus a hair.
+-- The chip is a small button, as tall as a thumb's target; its distance from the screen edge matches the widgets'
+-- safe margin plus a hair.
 local CHIP_WIDTH = 60
-local CHIP_HEIGHT = 24
+local CHIP_HEIGHT = 32
 local CHIP_MARGIN = 10
 
 -- "Custom" is what an edit turns the layout into, not a layout to pick: applying it would only be Standard renamed.
@@ -33,6 +34,29 @@ LayoutEditorModel.OPACITY_STEP = OPACITY_STEP
 LayoutEditorModel.CHIP_WIDTH = CHIP_WIDTH
 LayoutEditorModel.CHIP_HEIGHT = CHIP_HEIGHT
 LayoutEditorModel.PRESET_BUTTONS = table.freeze(presetButtons)
+
+-- What the player reads for each widget and preset; the ids stay internal.
+LayoutEditorModel.WIDGET_NAMES = table.freeze({
+	HealthHeader = "Health",
+	AbilityStack = "Abilities",
+	AwakeningMeter = "Awakening",
+	EnergyBar = "Energy",
+	LightAttack = "Attack",
+	Block = "Block",
+	Dash = "Dash",
+	Charge = "Charge",
+}) :: { [string]: string }
+
+LayoutEditorModel.PRESET_NAMES = table.freeze({
+	Desktop = "Desktop",
+	Standard = "Standard",
+	ThreeFingerClaw = "Three-finger claw",
+	FourFingerClaw = "Four-finger claw",
+	Tablet = "Tablet",
+	LeftHanded = "Left-handed",
+	Minimalist = "Minimalist",
+	Custom = "Custom",
+}) :: { [string]: string }
 
 local function isFinite(value: number): boolean
 	return value == value and math.abs(value) ~= math.huge
@@ -163,11 +187,55 @@ function LayoutEditorModel.opacityText(widget: HudLayoutModel.WidgetTransform): 
 	return string.format("OPACITY  %d%%", math.floor(widget.opacity * 100 + 0.5))
 end
 
+-- What the widget is now, not what a press would do: the toggle row reads like a setting.
 function LayoutEditorModel.visibilityText(widget: HudLayoutModel.WidgetTransform): string
 	if widget.essential then
-		return "LOCKED ON"
+		return "ALWAYS ON (ESSENTIAL)"
 	end
-	return if widget.visible then "HIDE" else "SHOW"
+	return if widget.visible then "SHOWN" else "HIDDEN"
+end
+
+-- Where a value sits between its limits (0 at the lowest, 1 at the highest), for the bar under its stepper.
+local function fraction(value: number, low: number, high: number): number
+	return if isFinite(value) then math.clamp((value - low) / (high - low), 0, 1) else 0
+end
+
+function LayoutEditorModel.scaleFraction(widget: HudLayoutModel.WidgetTransform): number
+	return fraction(widget.scale, HudLayoutModel.MIN_SCALE, HudLayoutModel.MAX_SCALE)
+end
+
+-- An essential widget's lowest opacity is its legibility floor, so its bar starts there.
+function LayoutEditorModel.opacityFraction(widget: HudLayoutModel.WidgetTransform): number
+	local low = if widget.essential
+		then HudLayoutModel.MIN_VISIBLE_OPACITY
+		else HudLayoutModel.MIN_OPACITY
+	return fraction(widget.opacity, low, HudLayoutModel.MAX_OPACITY)
+end
+
+-- A widget's box on this screen, in pixels, as the controller draws it (clamped onto the screen, fitted to it).
+function LayoutEditorModel.widgetBox(
+	state: HudLayoutModel.LayoutState,
+	id: string,
+	viewportWidth: number,
+	viewportHeight: number
+): Rect
+	local widget = HudLayoutModel.clampToScreen(state.widgets[id], viewportWidth, viewportHeight)
+	local width, height = widget.width * widget.scale, widget.height * widget.scale
+	local left = widget.posX * viewportWidth - widget.anchorX * width
+	local top = widget.posY * viewportHeight - widget.anchorY * height
+	return { l = left, t = top, r = left + width, b = top + height }
+end
+
+-- The editor's panel docks to the side away from the selected widget, so the widget stays in view while it is
+-- edited: left when the widget's center is on the right half of the screen, else right.
+function LayoutEditorModel.panelSide(
+	state: HudLayoutModel.LayoutState,
+	id: string,
+	viewportWidth: number,
+	viewportHeight: number
+): "Left" | "Right"
+	local box = LayoutEditorModel.widgetBox(state, id, viewportWidth, viewportHeight)
+	return if (box.l + box.r) / 2 > viewportWidth / 2 then "Left" else "Right"
 end
 
 -- The top-left corner, in pixels, of the editor's chip: the corner where it covers the least of any widget (all of
@@ -181,12 +249,7 @@ function LayoutEditorModel.chipPosition(
 ): (number, number)
 	local boxes: { Rect } = {}
 	for _, id in HudLayoutModel.WIDGET_IDS do
-		local widget =
-			HudLayoutModel.clampToScreen(state.widgets[id], viewportWidth, viewportHeight)
-		local width, height = widget.width * widget.scale, widget.height * widget.scale
-		local left = widget.posX * viewportWidth - widget.anchorX * width
-		local top = widget.posY * viewportHeight - widget.anchorY * height
-		table.insert(boxes, { l = left, t = top, r = left + width, b = top + height })
+		table.insert(boxes, LayoutEditorModel.widgetBox(state, id, viewportWidth, viewportHeight))
 	end
 	local right = viewportWidth - CHIP_MARGIN - CHIP_WIDTH
 	local bottom = viewportHeight - CHIP_MARGIN - CHIP_HEIGHT

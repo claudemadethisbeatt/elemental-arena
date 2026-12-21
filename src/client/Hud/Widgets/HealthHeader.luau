@@ -1,10 +1,10 @@
 --!strict
 --[[
 	The health header, floating on the world with no panel behind it. Top row: the identity chip (a slanted chip
-	filled with the style's gradient, a hot gem and the style's name in ink) and, beside it, the white state tag, shown
-	only when the fighter is doing something. Middle row: the health number, big, with "/ max" small after it, and the
-	slanted health bar to its right with a red ghost that trails behind the fill and the light combo's pips under its
-	right end. Bottom row, only when needed: a LOW HP chip and the statuses on the fighter (Burning, Soaked), each a
+	filled with the style's slowly drifting gradient, a hot gem and the style's name in ink) and, beside it, the white
+	state tag, shown only when the fighter is doing something. Middle: health as one object, the number (big, with
+	"/ max" small on its baseline) standing on the slanted bar, which runs the box's full width, with a red ghost that
+	trails behind the fill and the light combo's pips under its right end. The number counts with the fill. Bottom row, only when needed: a LOW HP chip and the statuses on the fighter (Burning, Soaked), each a
 	chip in its element's color whose paler stretch grows as its seconds run out.
 	Everything comes from what the server publishes on the character (Shared/Presentation) through HudModel and
 	HudFeed; a missing or malformed value shows "--", never a guess. Hud/HeaderLook holds the pure choices (danger,
@@ -37,14 +37,15 @@ local SLANT = HudStyle.SHAPE.SLANT_RATIO
 local X0 = 2
 local ID_Y, ID_H = 0, 20
 local TAG_Y, TAG_H, TAG_W, TAG_GAP = 2, 16, 86, 4
-local NUM_Y, NUM_H, NUM_W = 22, 38, 104
-local BAR_Y, BAR_H = 38, 12
-local BAR_X = X0 + NUM_W + 6
-local PIP_Y, PIP_H, PIP_W, FINISHER_W, PIP_GAP = 56, 5, 12, 18, 4
-local CHIPS_Y, CHIPS_H, CHIP_W, LOW_W, CHIP_GAP = 64, 18, 88, 60, HudStyle.SPACE.S
+local BAR_Y, BAR_H = 46, 16
+-- The number stands on the bar, its left edge at the bar's top-left corner. Its line box reaches NUM_DROP under the
+-- bar's top, so the digits' baseline (about a fifth of the text size above the box's bottom) meets the bar with no gap.
+local NUMBER_SIZE, NUM_DROP, NUM_W = 44, 10, 200
+local NUM_X = X0 + math.ceil(BAR_H * SLANT)
+-- PIP_Y is the pips' center.
+local PIP_Y, PIP_H, PIP_W, FINISHER_W, PIP_GAP = 67, 5, 12, 18, 4
+local CHIPS_Y, CHIPS_H, CHIP_W, LOW_W, CHIP_GAP = 65, 18, 88, 60, HudStyle.SPACE.S
 
--- The health value is the header's primary number.
-local NUMBER_SIZE = HudStyle.TEXT.NUMBER
 local MAX_SIZE = 16
 -- A status's seconds, in the number face, a little larger than its name.
 local SECONDS_SIZE = 12
@@ -55,7 +56,7 @@ local GHOST_TRANSPARENCY = 0.2
 -- An unlit pip: the off-white, mostly see-through, so lit and unlit differ in more than hue.
 local PIP_UNLIT = 0.72
 -- The fill's bright leading edge and a heal's glint, in pixels along the bar.
-local EDGE_W, GLINT_W = 2, 14
+local EDGE_W, GLINT_W = 3, 14
 local LOW_COLOR = HudKit.color(HudStyle.HEALTH.LOW)
 
 -- The "/ max" part of the numbers, smaller and muted, in the same label as the current value.
@@ -143,8 +144,10 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 	-- The numbers: the current value big, "/ max" smaller and muted, outlined over the world.
 	local numbers = HudKit.outline(HudKit.text(group, FACE.NUMBER, NUMBER_SIZE, STYLE.TEXT))
 	numbers.Name = "HpNumeric"
-	numbers.Position = UDim2.fromOffset(X0, NUM_Y)
-	numbers.Size = UDim2.fromOffset(NUM_W, NUM_H)
+	numbers.Position = UDim2.fromOffset(NUM_X, BAR_Y + NUM_DROP - NUMBER_SIZE)
+	numbers.Size = UDim2.fromOffset(NUM_W, NUMBER_SIZE)
+	numbers.TextYAlignment = Enum.TextYAlignment.Bottom
+	numbers.ZIndex = 3
 	numbers.RichText = true
 
 	local chipRow = Instance.new("Frame")
@@ -171,8 +174,8 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 	-- The bar, the identity chip and the pips depend on the box's width, which a preset can change.
 	local width = 0
 	local function makeBar()
-		local bar = HudKit.slantBar(group, width - BAR_X - X0, BAR_H, "HealthBar")
-		bar.group.Position = UDim2.fromOffset(BAR_X, BAR_Y)
+		local bar = HudKit.slantBar(group, width - 2 * X0, BAR_H, "HealthBar")
+		bar.group.Position = UDim2.fromOffset(X0, BAR_Y)
 		bar.layer("Track", STYLE.BG, HudStyle.TRACK_TRANSPARENCY)
 		local ghost = bar.layer("Drain", STYLE.DANGER, GHOST_TRANSPARENCY)
 		-- White under the blend: the gradient carries the fill's color.
@@ -219,6 +222,7 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 	local drawnFlash, drawnGlint, drawnBeat, drawnBeatFill = -1, -1, -1, -1
 	local drawnLow: boolean? = nil
 	local drawnHealth = ""
+	local drawnDrift = math.huge
 	local drawnState = ""
 	local drawnTagFade = -1
 	local drawnLit = -1
@@ -279,6 +283,7 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 		idChip = makeIdChip()
 		remaking = false
 		drawnGlow = -1
+		drawnDrift = math.huge
 		-- The state tag sits just past the chip's lower corner.
 		drawnTagFade = -1
 	end
@@ -286,7 +291,7 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 		width = root.Size.X.Offset
 		drawn.bar.group:Destroy()
 		drawn = makeBar()
-		drawnFill, drawnGhost, drawnNudge, drawnLow = -1, -1, 0, nil
+		drawnFill, drawnGhost, drawnNudge, drawnLow = -1, -1, -1, nil
 		drawnColor = ""
 		drawnFlash, drawnGlint, drawnBeat, drawnBeatFill = -1, -1, -1, -1
 		remakeIdChip()
@@ -384,6 +389,12 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 			})
 		end
 
+		local drift = HeaderLook.chipDrift(clock)
+		if drift ~= drawnDrift then
+			drawnDrift = drift
+			idChip.gradient.Offset = Vector2.new(drift, 0)
+		end
+
 		-- The state tag shows only while the fighter does something; it fades and slides in when the word changes.
 		local tag =
 			HeaderLook.stateTag(if character then character:GetAttribute("CombatState") else nil)
@@ -442,17 +453,6 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 		)
 		local fraction = if health.available then health.fraction else 0
 		local low = health.available and HeaderLook.low(fraction)
-		if health.text ~= drawnHealth then
-			drawnHealth = health.text
-			local current, maximum = string.match(health.text, "^(%d+)%s*/%s*(%d+)$")
-			numbers.Text = string.format(
-				MAX_FORMAT,
-				current or "--",
-				MAX_SIZE,
-				HudStyle.COLOR.MUTED,
-				maximum or "--"
-			)
-		end
 		if low ~= drawnLow then
 			drawnLow = low
 			numbers.TextColor3 = if low then LOW_COLOR else STYLE.TEXT
@@ -483,6 +483,23 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 			fillShown = fraction
 			sinceFlash, sinceGlint, sinceHit = math.huge, math.huge, math.huge
 		end
+		local current, maximum = string.match(health.text, "^(%d+)%s*/%s*(%d+)$")
+		local value, most = tonumber(current), tonumber(maximum)
+		local healthText = "--"
+		if value and most then
+			healthText = tostring(HeaderLook.shownHealth(fillShown, fraction, value, most))
+		end
+		local healthKey = healthText .. "/" .. (maximum or "--")
+		if healthKey ~= drawnHealth then
+			drawnHealth = healthKey
+			numbers.Text = string.format(
+				MAX_FORMAT,
+				healthText,
+				MAX_SIZE,
+				HudStyle.COLOR.MUTED,
+				maximum or "--"
+			)
+		end
 		local span = drawn.bar.span
 		if fillShown ~= drawnFill then
 			drawnFill = fillShown
@@ -506,7 +523,9 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 		local nudge = HeaderLook.nudge(sinceHit)
 		if nudge ~= drawnNudge then
 			drawnNudge = nudge
-			drawn.bar.group.Position = UDim2.fromOffset(BAR_X + nudge, BAR_Y)
+			-- The number and the bar are one object: they are knocked together.
+			drawn.bar.group.Position = UDim2.fromOffset(X0 + nudge, BAR_Y)
+			numbers.Position = UDim2.fromOffset(NUM_X + nudge, BAR_Y + NUM_DROP - NUMBER_SIZE)
 		end
 
 		-- The hit's flash covers only the stretch just lost (the fill's value up to the held ghost).

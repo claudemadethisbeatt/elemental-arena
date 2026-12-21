@@ -86,23 +86,6 @@ local function read(character: Model?, name: string): unknown
 	return nil
 end
 
--- shortcut: HudKit.icon paints its text-tone shapes off-white only; this inks every shape for a pressed disc, and
--- `paint` puts them back. Move it into HudKit as a color argument once a second widget needs it.
-local function inkIcon(icon: HudKit.IconView)
-	for _, part in icon.frame:GetChildren() do
-		if part:IsA("Frame") then
-			local stroke = part:FindFirstChildOfClass("UIStroke")
-			if stroke then
-				stroke.Color = STYLE.INK
-				stroke.Transparency = 0
-			else
-				part.BackgroundColor3 = STYLE.INK
-				part.BackgroundTransparency = 0
-			end
-		end
-	end
-end
-
 local function same(a: Look, b: Look?): boolean
 	return b ~= nil
 		and a.pressed == b.pressed
@@ -133,7 +116,7 @@ local function draw(button: Button)
 	local icon = button.icon
 	if icon then
 		if look.pressed then
-			inkIcon(icon)
+			icon.paint(STYLE.INK, 0, STYLE.INK)
 		else
 			icon.paint(STYLE.TEXT, math.max(fade, if look.cooling then COOLING_FADE else 0))
 		end

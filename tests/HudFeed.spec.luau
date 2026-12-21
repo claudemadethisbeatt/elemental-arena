@@ -468,4 +468,18 @@ suite["a style's HUD color is the element most of its abilities have"] = functio
 	)
 end
 
+suite["the Awakening gauge has a cell per published step, filled cell by cell"] = function()
+	TestKit.equal(HudFeed.AWAKENING_CELLS, 10, "100 in steps of 10")
+	TestKit.equal(HudFeed.cellShare(0.6, 6, 10), 1, "60 lights the sixth cell")
+	TestKit.equal(HudFeed.cellShare(0.6, 7, 10), 0, "and not the seventh")
+	TestKit.truthy(
+		math.abs(HudFeed.cellShare(0.65, 7, 10) - 0.5) < 1e-9,
+		"65 lights half the seventh"
+	)
+	TestKit.equal(HudFeed.cellShare(1, 10, 10), 1, "full lights the last")
+	TestKit.equal(HudFeed.cellShare(0, 1, 10), 0, "empty lights none")
+	TestKit.equal(HudFeed.cellShare(0 / 0, 1, 10), 0, "a bad fill lights none")
+	TestKit.equal(HudFeed.cellShare(2, 1, 10), 1, "an overfull bar is full, not more")
+end
+
 return suite

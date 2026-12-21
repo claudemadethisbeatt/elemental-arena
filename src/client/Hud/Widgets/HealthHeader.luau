@@ -65,14 +65,8 @@ local function buildChip(parent: Instance, kind: string): Chip
 	frame.Visible = false
 	frame.Parent = parent
 
-	local dot = Instance.new("Frame")
-	dot.Name = "Element"
-	dot.AnchorPoint = Vector2.new(0.5, 0.5)
+	local dot = HudKit.diamond(frame, DOT, STYLE.TEXT, "Element")
 	dot.Position = UDim2.fromOffset(8, CHIPS_H / 2 - 1)
-	dot.Size = UDim2.fromOffset(DOT, DOT)
-	dot.Rotation = 45
-	dot.BorderSizePixel = 0
-	dot.Parent = frame
 
 	local label = HudKit.text(frame, FACE.LABEL, TEXT.LABEL, STYLE.TEXT)
 	label.Position = UDim2.fromOffset(15, 0)
@@ -202,13 +196,7 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 		table.clear(pips)
 		for index = 1, total do
 			local side = if index == total then FINISHER else PIP
-			local pip = Instance.new("Frame")
-			pip.Name = "ComboPip" .. index
-			pip.AnchorPoint = Vector2.new(0.5, 0.5)
-			pip.Size = UDim2.fromOffset(side, side)
-			pip.Rotation = 45
-			pip.BorderSizePixel = 0
-			pip.Parent = plate
+			local pip = HudKit.diamond(plate, side, STYLE.SURFACE, "ComboPip" .. index)
 			table.insert(pips, pip)
 		end
 		placePips()

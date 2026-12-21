@@ -203,6 +203,19 @@ function HudFeed.element(styleId: unknown): string?
 	return best
 end
 
+-- The Awakening gauge has one cell per step the server publishes the meter in (10 today).
+HudFeed.AWAKENING_CELLS =
+	math.max(1, math.floor(AwakeningConfig.meterMax / AwakeningConfig.publicStep))
+
+-- How much of cell `index` (1 up) of `count` a gauge filled to `fill` (0 to 1) lights, 0 to 1: the cells before the
+-- fill's end are full, the one it ends in partly, the rest empty.
+function HudFeed.cellShare(fill: number, index: number, count: number): number
+	if fill ~= fill then
+		return 0
+	end
+	return math.clamp(fill * count - (index - 1), 0, 1)
+end
+
 -- What the Awakening meter draws, for the style and the two published attributes. The value reads the published
 -- meter, in the steps the server publishes it; while Awakened it is the time left. The key is not here: the AWAKEN
 -- tile shows it.

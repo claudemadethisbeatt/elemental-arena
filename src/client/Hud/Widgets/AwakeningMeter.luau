@@ -21,7 +21,7 @@ local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
 local STYLE = HudKit.STYLE
 local FACE = HudKit.FACE
-local CELLS = math.max(1, math.floor(AwakeningConfig.meterMax / AwakeningConfig.publicStep))
+local CELLS = HudFeed.AWAKENING_CELLS
 local CAST_NAME = string.upper(AwakeningConfig.cast.displayName)
 local PAD = HudStyle.SPACE.XS
 local LABEL_H = 10
@@ -148,7 +148,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			end
 		end
 		for index, cell in cells do
-			local share = math.clamp(shown * CELLS - (index - 1), 0, 1)
+			local share = HudFeed.cellShare(shown, index, CELLS)
 			if share ~= cell.drawn then
 				cell.drawn = share
 				cell.layer.setPixels(cell.left, cell.span * share)

@@ -230,6 +230,19 @@ function HudKit.text(
 	return label
 end
 
+-- A square turned 45 degrees, `side` pixels a side, centered on its Position (pips, status dots, gauge marks).
+function HudKit.diamond(parent: Instance, side: number, color: Color3, name: string?): Frame
+	local diamond = Instance.new("Frame")
+	diamond.Name = name or "Diamond"
+	diamond.AnchorPoint = Vector2.new(0.5, 0.5)
+	diamond.Size = UDim2.fromOffset(side, side)
+	diamond.Rotation = 45
+	diamond.BackgroundColor3 = color
+	diamond.BorderSizePixel = 0
+	diamond.Parent = parent
+	return diamond
+end
+
 -- A charcoal plate with sharp corners, the surface everything sits on.
 function HudKit.plate(parent: Instance, name: string?): Frame
 	local plate = Instance.new("Frame")
@@ -318,8 +331,9 @@ end
 
 export type IconView = {
 	frame: Frame,
-	-- Recolor the "accent" shapes (a style change) and fade the whole icon (0 bright, 1 gone).
-	paint: (accent: Color3, fade: number) -> (),
+	-- Recolor the "accent" shapes (a style change) and fade the whole icon (0 bright, 1 gone). `base` replaces the
+	-- off-white and muted shapes' colors (ink on a lit button).
+	paint: (accent: Color3, fade: number, base: Color3?) -> (),
 }
 
 -- An icon from Hud/HudIcons, `size` pixels square, drawn with frames.
@@ -352,11 +366,12 @@ function HudKit.icon(parent: Instance, id: string, size: number): IconView
 		part.Parent = box
 		table.insert(parts, { shape = shape, frame = part, stroke = stroke })
 	end
-	local function paint(accent: Color3, fade: number)
+	local function paint(accent: Color3, fade: number, base: Color3?)
 		for _, part in parts do
 			local tone = part.shape.tone
 			local color = if tone == "accent"
 				then accent
+				elseif base then base
 				elseif tone == "muted" then HudKit.STYLE.MUTED
 				else HudKit.STYLE.TEXT
 			local stroke = part.stroke

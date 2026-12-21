@@ -619,7 +619,8 @@ function HudLayoutModel.noticeBottom(
 	local vw, vh = screenSize(viewportWidth, viewportHeight)
 	local margin = HudLayoutModel.SAFE_MARGIN_PX
 	local left, right = (vw - width) / 2, (vw + width) / 2
-	local bottom = vh - margin
+	local lowest = vh - margin
+	local overDock = lowest
 	-- The top and bottom of every widget under the notice.
 	local spans: { { number } } = {}
 	for id, widget in state.widgets do
@@ -630,29 +631,31 @@ function HudLayoutModel.noticeBottom(
 			local y = placed.posY * vh - placed.anchorY * ownHeight
 			if x < right and x + ownWidth > left then
 				table.insert(spans, { y, y + ownHeight })
-				-- A column of tiles at the side is not the dock: only the meters and a hotbar row are.
-				local dock = id == "EnergyBar"
-					or id == "AwakeningMeter"
-					or (id == "AbilityStack" and isRow(widget))
+				-- A column of tiles at the side, or a meter dragged away, is not the dock.
+				local dock = widget.docked or (id == "AbilityStack" and isRow(widget))
 				-- A notice belongs over the dock, not in the margin under it.
 				if dock and y + ownHeight / 2 > vh / 2 then
-					bottom = math.min(bottom, y - margin)
+					overDock = math.min(overDock, y - margin)
 				end
 			end
 		end
 	end
-	-- Up past whatever is in the way; it only ever rises, so this ends.
-	local moved = true
-	while moved do
-		moved = false
-		for _, span in spans do
-			if span[1] < bottom and span[2] > bottom - height then
-				bottom = span[1] - margin
-				moved = true
+	-- Up from `bottom` past whatever is in the way (it only ever rises, so this ends); nil when that leaves the screen.
+	local function climb(bottom: number): number?
+		local moved = true
+		while moved do
+			moved = false
+			for _, span in spans do
+				if span[1] < bottom and span[2] > bottom - height then
+					bottom = span[1] - margin
+					moved = true
+				end
 			end
 		end
+		return if bottom - height >= margin then bottom else nil
 	end
-	return math.max(bottom, margin + height)
+	-- Over the dock, else any free space, else the top margin.
+	return climb(overDock) or climb(lowest) or margin + height
 end
 
 -- What a layout keeps: the position clamped onto this screen, and the scale the player chose. The fit to a small screen

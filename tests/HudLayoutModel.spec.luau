@@ -584,6 +584,15 @@ suite["a notice stays on screen and clear of the widgets, in every preset"] = fu
 	end
 end
 
+suite["a notice finds the free space when a widget was dragged away from the dock"] = function()
+	local meter = HudLayoutModel.new("Standard")
+	HudLayoutModel.updateWidget(meter, "EnergyBar", { posY = 0.58 }, 733, 391)
+	assertNoticeClear(meter, 733, 391, "Standard, dragged meter")
+	local strip = HudLayoutModel.new("Minimalist")
+	HudLayoutModel.updateWidget(strip, "AbilityStack", { posY = 0.61 }, 733, 391)
+	assertNoticeClear(strip, 733, 391, "Minimalist, dragged strip")
+end
+
 suite["a notice stays clear of widgets the player resized"] = function()
 	for _, resized in
 		{ { "HealthHeader", 1.45 }, { "AwakeningMeter", 0.65 }, { "AwakeningMeter", 1.45 } }

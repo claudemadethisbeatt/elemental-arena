@@ -32,6 +32,9 @@ local ACTIONS: { [string]: boolean } = table.freeze({
 	Ability = true,
 	-- Inferno Awakening: no slot and no aim, like a block.
 	Awaken = true,
+	-- Elemental Energy: hold to charge (R), let go to stop. No slot and no aim, like a block.
+	ChargeStart = true,
+	ChargeEnd = true,
 })
 
 -- What a validated ActionRequest holds. dx and dz travel together, and only with a Dash or an Ability:

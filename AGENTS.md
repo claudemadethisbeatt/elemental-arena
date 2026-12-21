@@ -11,7 +11,8 @@ something matters, it must be written in this repository.
 elemental interaction: abilities of different elements react with each other (Fire + Water = Steam).
 
 - Repository: <https://github.com/claudemadethisbeatt/elemental-arena> (public). Default branch: `main`.
-- Current phase: **1, Playable vertical slice** (authorized by Developer 1 on 2026-12-19). Phase 0 is
+- Current phase: **2, Combat identity, asset integration and gameplay refinement** (started by the project
+  lead on 2026-12-20). Phase 1, Playable vertical slice, was authorized by Developer 1 on 2026-12-19. Phase 0 is
   closed with documented exceptions (TASKS, "Phase 0 closure"). See
   [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md). Current tasks: [docs/TASKS.md](docs/TASKS.md).
 - Do not start work from a later phase than the current one without human approval.
@@ -214,9 +215,14 @@ Keep it short and current. When you change behavior, update the doc that describ
 | Manual Studio checks | [docs/STUDIO_TEST_PLAN.md](docs/STUDIO_TEST_PLAN.md) |
 | Developer 2 entry point and orientation | [GEMINI.md](GEMINI.md), [docs/GEMINI_HANDOFF.md](docs/GEMINI_HANDOFF.md) |
 | Developer 2 setup, work packages, workflow, contracts | [docs/DEVELOPER2_ONBOARDING.md](docs/DEVELOPER2_ONBOARDING.md), [docs/DEVELOPER2_TASKS.md](docs/DEVELOPER2_TASKS.md), [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md), [docs/INTEGRATION_CONTRACTS.md](docs/INTEGRATION_CONTRACTS.md) |
+| HUD mockup read element by element: data sources, gaps, questions (Proposed) | [docs/HUD_DESIGN_DETAIL.md](docs/HUD_DESIGN_DETAIL.md) |
+| Phase 2 closure: PR map and integration order, animator evaluation, Phase 3 plan and asset status (Proposed) | [docs/PHASE3_PLAN.md](docs/PHASE3_PLAN.md) |
+| Phase 3 design proposals (styles, clashes, forms, movement, identity) and the Developer 2 integration brief (Proposed) | [docs/PHASE3_COMBAT_IDENTITY.md](docs/PHASE3_COMBAT_IDENTITY.md), [docs/DEVELOPER2_INTEGRATION_BRIEF.md](docs/DEVELOPER2_INTEGRATION_BRIEF.md) |
 | Paste-ready Gemini session prompt | [docs/prompts/GEMINI_START_HERE.md](docs/prompts/GEMINI_START_HERE.md) |
 | Combat numbers (lookup) and the combat design review | [docs/COMBAT_BALANCE.md](docs/COMBAT_BALANCE.md), [docs/COMBAT_DESIGN_REVIEW.md](docs/COMBAT_DESIGN_REVIEW.md) |
 | Inferno Brawler handoff, sprint handoff and animation brief for Developer 2 | [docs/INFERNO_BRAWLER_HANDOFF.md](docs/INFERNO_BRAWLER_HANDOFF.md), [docs/DEVELOPER2_SPRINT_HANDOFF.md](docs/DEVELOPER2_SPRINT_HANDOFF.md), [docs/INFERNO_BRAWLER_ANIMATION_BRIEF.md](docs/INFERNO_BRAWLER_ANIMATION_BRIEF.md) |
 | Future styles, Awakening, interactions, game direction (all Proposed) | [docs/FIGHTING_STYLES.md](docs/FIGHTING_STYLES.md), [docs/AWAKENING_AND_INTERACTIONS.md](docs/AWAKENING_AND_INTERACTIONS.md), [docs/GAME_DIRECTION.md](docs/GAME_DIRECTION.md) |
+| Phase 2: Developer 2 handoff, technical notes, animation and asset integration | [docs/DEVELOPER2_PHASE2_HANDOFF.md](docs/DEVELOPER2_PHASE2_HANDOFF.md), [docs/PHASE2_TECHNICAL_NOTES.md](docs/PHASE2_TECHNICAL_NOTES.md), [docs/ANIMATION_INTEGRATION.md](docs/ANIMATION_INTEGRATION.md), [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) |
+| Phase 2.5: style profile and the Developer 2 asset inventory (animations, sounds, meshes, stand-ins) | [docs/PHASE2_5_ASSET_INVENTORY.md](docs/PHASE2_5_ASSET_INVENTORY.md) |
 
 Never present an agent proposal as a confirmed human decision. Label status explicitly.

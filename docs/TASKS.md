@@ -95,6 +95,25 @@ reasonable first choice. These gaps must be closed before T1.0 can be marked Con
 
 A second review of the draft, against the combat systems built since (T1.1 on `main`, T1.2 to T1.5 on unmerged branches), and the list of decisions both developers must make, is in [DEVELOPER2_REVIEWS.md](DEVELOPER2_REVIEWS.md) section 3 and 4.
 
+## Phase 2: Combat identity, asset integration and refinement (started 2026-12-20)
+
+Branch `go/phase2-inferno-identity` (Developer 1), committed locally, not pushed, never run in Studio.
+
+| ID | Task | Owner | Status |
+|---|---|---|---|
+| T2.1 | Elemental imbuement, R15 attachment rig, fighter lookup (Shared/Imbuement, Feedback/Imbue, Rig, Fighters) | D1 | built; S20 by hand |
+| T2.2 | Animation integration layer (Shared/AnimationCues, Config/Animations, Animation/AnimationController) | D1 | built; needs animation IDs from D2 |
+| T2.3 | Awakening presentation phases (activation, sustained, expiry, interrupted) | D1 hooks, D2 art | hooks built; art missing |
+| T2.4 | Training dummy (Server/TrainingDummy, CombatDebug dummy commands, S18) | D1 | built; S18 not run |
+| T2.5 | Elemental Energy and R charging (D-023, S19) | D1 | built; S19 not run |
+| T2.6 | VFX mesh generator and asset pipeline (`art/vfx/`, ASSET_PIPELINE.md) | D1 for D2 | meshes generated, never imported |
+| T2.7 | Energy bar, charge button, Charging HUD state, ability name switch | D2 | waiting on D2 |
+| T2.8 | Animations, imbuement and Awakening art, sounds through the hooks | D2 | waiting on D2 |
+| T2.9 | Customisable HUD and controls (design in PHASE2_TECHNICAL_NOTES.md section 5) | D2, D1 for validation | Proposed |
+| T2.10 | Phase 2.5: fighting-style profile, custom locomotion runtime, directional dashes, resting and charging imbuement, style sounds, mesh effects and trails, asset inventory (D-025, S21) | D1 | built on `go/phase2-5-style-polish`; S21 not run; all ids empty |
+| T2.11 | Phase 2 consolidation: review fixes (charge release resend, jump off while charging, dummy lifecycle, Awaken refusal publish, locomotion timers), S22 consolidated session, Phase 3 plan (PHASE3_PLAN.md) | D1 | built; S22 Part A passed (338/338, developer-reported 2026-12-20, at `9ab91ab`); Part B not run |
+| T2.12 | Phase 2 closure: client boundary test (`ClientBoundaries.spec`), animator evaluation, Developer 2 integration brief, Phase 3 plan and design proposals (D-026, D-027 Proposed) | D1 | built; nothing merged; Phase 3 scope confirmed (D-026: tracks A and B); waiting on the other answers (PHASE3_PLAN section 8) and S22 Part B |
+
 ## Phase 1: Vertical slice (implementation sequence, not started)
 
 Do not start before T0.9, except T1.0 and WP-B (design documents) and WP-A under D-018 once its

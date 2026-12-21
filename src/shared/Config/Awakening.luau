@@ -44,6 +44,7 @@ return table.freeze({
 	hookStopStuds = 2,
 	cast = table.freeze({
 		id = "Awaken",
+		displayName = "Inferno Awakening",
 		element = "Fire",
 		shape = "Wave",
 		castSeconds = 0.5,

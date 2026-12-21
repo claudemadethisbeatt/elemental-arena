@@ -15,6 +15,8 @@ Actions.register("BlockStart", Combat.blockStart)
 Actions.register("BlockEnd", Combat.blockEnd)
 Actions.register("Ability", Combat.ability)
 Actions.register("Awaken", Combat.awaken)
+Actions.register("ChargeStart", Combat.chargeStart)
+Actions.register("ChargeEnd", Combat.chargeEnd)
 Actions.start()
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S2): proves the server booted without errors.

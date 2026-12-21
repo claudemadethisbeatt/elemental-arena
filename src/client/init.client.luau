@@ -61,6 +61,37 @@ local function lookAim(): Vector3?
 	return nil
 end
 
+-- A release the server never took (dropped by the rate limit under a burst of presses) would keep a charge planted
+-- until the bar fills, or a block raised. While the character still shows the held state after a release, send the
+-- release again a few times, unless the same action was pressed again meanwhile. A late extra release is refused by
+-- the server and changes nothing.
+local RELEASE_RETRY_SECONDS = 0.4
+local RELEASE_RETRIES = 3
+local HELD: { [string]: { start: string, state: string } } = {
+	ChargeEnd = { start = "ChargeStart", state = "Charging" },
+	BlockEnd = { start = "BlockStart", state = "Blocking" },
+}
+local heldInput: { [string]: number } = { ChargeEnd = 0, BlockEnd = 0 } -- bumped by every press and release
+
+local function retryRelease(release: string)
+	heldInput[release] += 1
+	local mine = heldInput[release]
+	local state = HELD[release].state
+	task.spawn(function()
+		for _ = 1, RELEASE_RETRIES do
+			task.wait(RELEASE_RETRY_SECONDS)
+			if heldInput[release] ~= mine then
+				return
+			end
+			-- The state can lag the release by more than one wait: keep looking through the window, send on a match.
+			local character = Players.LocalPlayer.Character
+			if character and character:GetAttribute("CombatState") == state then
+				Requests.send(release)
+			end
+		end
+	end)
+end
+
 Input.start(map.resolve, function(action, phase)
 	local request = map.requestFor(action, phase)
 	if request then
@@ -69,6 +100,15 @@ Input.start(map.resolve, function(action, phase)
 			elseif request == "Ability" then lookAim()
 			else nil
 		Requests.send(request, aim, if request == "Ability" then map.slotFor(action) else nil)
+		if HELD[request] then
+			retryRelease(request)
+		else
+			for release, held in HELD do
+				if held.start == request then
+					heldInput[release] += 1
+				end
+			end
+		end
 	end
 end)
 

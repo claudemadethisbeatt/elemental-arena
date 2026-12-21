@@ -267,3 +267,51 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
   instant a fighter is removed can be lost; a melee hit and a Crimson Rush punch due in the same late frame can
   cancel the punch; the code lets a dead caster's in-flight ability land while two older docs say it is dropped;
   a cancelled cast sends no event; the hand-run S6 and S8 scripts in the Studio test plan are stale.
+
+### D-023 Elemental Energy (Phase 2)
+
+- Decision (the project lead, 2026-12-20, confirmed concept): a server-authoritative Elemental Energy resource next
+  to the cooldowns, not instead of them. Abilities cost energy; melee, dashing, blocking and the Awakening activation
+  are free; light hits that land earn it; holding R charges it. No separate stamina system.
+- Numbers: **Provisional**, the project lead's initial values (Config/Energy): max 100, spawn 100, passive 2/s,
+  charging 15/s after a 0.35 s startup, 0.2 s recovery, melee 2/2/2/4 by stage, Fist 15, Rush 20, Roar 30
+  (Awakened forms the same).
+- Agent choices inside it (**Provisional**, for the project lead to confirm or change): `Charging` is a combat
+  state (Idle to Charging; Charging to Recovering, Stunned or Dead); a charge refuses at full, ends itself at full
+  and after 10 s; damage over time (Burning, Steam) does not end a charge, a damaging hit does; a light attack may not
+  cut the charge's recovery; a charging fighter's WalkSpeed is 0 and, since the 2026-12-20 Phase 2 consolidation review, its jump too (a charge is a planted stance; both restored when it ends or the body goes; self-test S19-2 "planted"); melee rewards are once
+  per swing, not per target. Balance analysis: [PHASE2_TECHNICAL_NOTES.md](PHASE2_TECHNICAL_NOTES.md) section 7.
+
+### D-025 Fighting-style presentation profile (Phase 2.5, Provisional, an agent proposal)
+- `src/shared/Config/Style.luau` holds, per style, the data the runtime needs beyond animations and imbuement:
+  locomotion thresholds, sound slots, mesh effects, trails. The controllers read it and know nothing about the
+  Inferno Brawler; a second style is another profile and other assets, not new code. Locomotion animations are
+  keys in `Config/Animations.luau`; the custom set replaces Roblox's Animate only when Idle, Walk, Run, Jump and
+  Fall all have an id. Presentation only: no speed, timing or damage changes. No second style is built.
+  Asset list: [PHASE2_5_ASSET_INVENTORY.md](PHASE2_5_ASSET_INVENTORY.md).
+
+D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
+
+- Decision (the project lead, 2026-12-20, confirmed): Developer 1 owns one runtime integration layer (attachment
+  rig, imbuement, the animation controller, the single event router); Developer 2's animations, VFX and sounds plug
+  into it. The unwired controllers on Developer 2's draft PR #28 are to be retired in favour of it, their content
+  ported. Handoff: [DEVELOPER2_PHASE2_HANDOFF.md](DEVELOPER2_PHASE2_HANDOFF.md).
+### D-026 Phase 3: Anime Combat and Power Identity (scope confirmed by the project lead 2026-12-20; tasks Proposed)
+- **Decision (the project lead, 2026-12-20, confirmed):** Phase 3 covers both tracks below, A and B. Confirmed is the scope
+  only. Not yet done: the edit of [DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md), which still names Phase 3 "Initial
+  elemental kits" (the lead's edit, or an instruction to make it); the "Current phase" line of AGENTS.md; the task
+  breakdown, order and numbers, which stay Proposed until each task is started.
+- The project lead's 2026-12-20 brief names Phase 3 "Anime Combat and Power Identity": distinct fighting styles and power
+  attributes, transformations, ability interactions and clashes, anime-inspired movement, and style-specific animation and
+  visual identity (D-022 already confirms the direction). The roadmap still names Phase 3 "Initial elemental kits"
+  ([DEVELOPMENT_ROADMAP.md](DEVELOPMENT_ROADMAP.md)); renaming or re-scoping a phase is the project lead's edit, so it is
+  not made here.
+- Proposal: two tracks, A combat identity (Developer 1) and B player experience and production assets (Developer 2). Tasks,
+  order and the questions: [PHASE3_PLAN.md](PHASE3_PLAN.md) sections 7 and 8, design in
+  [PHASE3_COMBAT_IDENTITY.md](PHASE3_COMBAT_IDENTITY.md). Progression, levels and cooldown reduction stay out of scope.
+### D-027 The procedural animator: authoring source and fallback behind one animation owner (Proposed, an agent proposal)
+- Developer 2's procedural animator (PR #31) is not discarded and not merged as it stands. Its pose and clip authoring is
+  kept; it becomes (a) a fallback animation driver chosen per style by data (`animationDriver`), never running on a
+  character beside the track-based runtime, driven by the server's cues and fitted to the server's timing, and (b) the
+  source for tracks baked to `KeyframeSequence`s and uploaded by a human, which is how other players see an animation.
+  Reasons and the exact gaps: [PHASE3_PLAN.md](PHASE3_PLAN.md) section 3. Complements D-024.

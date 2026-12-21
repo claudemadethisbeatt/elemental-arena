@@ -1,254 +1,296 @@
 --!strict
 --[[
-	Client animation & combat-feel hook layer reading AnimationConfig, AnimationState, and FrameTimings.
-	- Clean no-op for missing/empty AnimationIds ("[MISSING]") or missing Animator while still firing
-	  SfxController triggers, cancel-window tracking, and bounded hit-stop callbacks.
-	- Handles delayed Humanoid replication on respawn (tracked ChildAdded connection).
-	- Pre-loads tracks per character Animator and disconnects/destroys everything cleanly on
-	  character removal or stop(), leaving zero orphan threads, connections, or tracks.
-	- Supports 30-second bulk AnimationId binding via applyManifest().
-	- Presentation-only: never delays or gates server-authoritative damage.
+	Combat animations (docs/ANIMATION_INTEGRATION.md, Provisional): plays Config/Animations on the fighters this
+	client owns the animation of, when Shared/AnimationCues says a CombatHappened event or a CombatState change
+	calls for it. Presentation only: it never sends anything, and the server has already decided the outcome.
+
+	Whose: the local player's own character only (its Animator replicates the tracks to everyone, so playing
+	another player's here would double them up), and the training dummies (Models under
+	Workspace.TrainingDummies with a CombatFighterId attribute; nobody owns their Animator, so their tracks are
+	seen only by this client, which is enough for practice). Every other fighter's event is ignored.
+
+	Tracks load lazily per character from its Animator, the first time a key with an id plays, and are
+	destroyed with the character and on stop(). A key with no id plays nothing (in Studio, one line per key per
+	session says so). onEvent never yields: waiting for a respawned character's Animator runs on its own thread.
 ]]
 
-local AnimationConfig = require("./AnimationConfig")
-local AnimationState = require("./AnimationState")
-local SfxController = require("../Audio/SfxController")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 
-type TrackMap = { [string]: AnimationTrack }
+local AnimationCues = require(ReplicatedStorage.Shared.AnimationCues)
+local Animations = require(ReplicatedStorage.Shared.Config.Animations)
+local FeedbackLook = require(ReplicatedStorage.Shared.FeedbackLook)
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
+
+local LocomotionPlayer = require(script.Parent.LocomotionPlayer)
+
+local DUMMIES = "TrainingDummies"
+local STATE = "CombatState"
+local ANIMATOR_WAIT_SECONDS = 10 -- a character with no Animator by then is not animated
+
+type Rig = {
+	animator: Animator?,
+	tracks: { [string]: AnimationTrack },
+	state: unknown, -- the CombatState last acted on, recorded once the Animator exists
+	connections: { RBXScriptConnection },
+	waiter: thread?,
+	-- The local fighter's body-following stances (nil for a dummy, and while the style has no whole set).
+	locomotion: LocomotionPlayer.Handle?,
+}
 
 local AnimationController = {}
 
-local state = AnimationState.new()
-local boundCharacter: Model? = nil
-local boundAnimator: Animator? = nil
-local tracks: TrackMap = {}
-local activeTrack: AnimationTrack? = nil
-local hitStopThread: thread? = nil
-local ancestryConn: RBXScriptConnection? = nil
-local waitingHumanoidConn: RBXScriptConnection? = nil
+local player = Players.LocalPlayer
+local find: ((id: number) -> Model?)? = nil
+local rigs: { [Model]: Rig } = {}
+local connections: { RBXScriptConnection } = {}
+local noted: { [string]: true } = {}
 
-local PRIORITY_MAP: { [string]: Enum.AnimationPriority } = {
-	Core = Enum.AnimationPriority.Core,
-	Idle = Enum.AnimationPriority.Idle,
-	Movement = Enum.AnimationPriority.Movement,
-	Action = Enum.AnimationPriority.Action,
-	Action2 = Enum.AnimationPriority.Action2,
-	Action3 = Enum.AnimationPriority.Action3,
-	Action4 = Enum.AnimationPriority.Action4,
-}
+local function note(key: string)
+	if noted[key] then
+		return
+	end
+	noted[key] = true
+	if RunService:IsStudio() then
+		print(string.format("[Animation] %s has no id yet, so nothing plays", key))
+	end
+end
 
-local function cancelHitStop()
-	if hitStopThread then
-		if
-			coroutine.running() ~= hitStopThread
-			and coroutine.status(hitStopThread) == "suspended"
-		then
-			pcall(task.cancel, hitStopThread)
+local function trackFor(rig: Rig, key: string): AnimationTrack?
+	local loaded = rig.tracks[key]
+	if loaded then
+		return loaded
+	end
+	local entry = Animations.moves[key]
+	local animator = rig.animator
+	if animator == nil or entry == nil or entry.id == nil then
+		return nil
+	end
+	local animation = Instance.new("Animation")
+	animation.AnimationId = entry.id
+	local track = animator:LoadAnimation(animation)
+	track.Priority = (Enum.AnimationPriority :: any)[entry.priority]
+	track.Looped = entry.looped
+	rig.tracks[key] = track
+	return track
+end
+
+local function apply(rig: Rig, cue: AnimationCues.Cue)
+	local play = if cue.play then AnimationCues.playable(cue.play, Animations.moves) else nil
+	if cue.play and play == nil then
+		note(cue.play)
+	end
+	for _, key in cue.stop or {} :: { string } do
+		local resolved = AnimationCues.playable(key, Animations.moves)
+		if resolved == nil or resolved == play then
+			continue -- a fallback shares its base's track: never stop what is about to play
 		end
-		hitStopThread = nil
+		local track = rig.tracks[resolved]
+		if track and track.IsPlaying then
+			track:Stop(Animations.moves[resolved].fadeOut)
+		end
 	end
-	if activeTrack and activeTrack.IsPlaying then
-		pcall(function()
-			activeTrack:AdjustSpeed(1)
+	if play == nil then
+		return
+	end
+	local track = trackFor(rig, play)
+	if track == nil then
+		return
+	end
+	local entry = Animations.moves[play]
+	if cue.rate and track.IsPlaying then
+		track:AdjustSpeed(cue.rate) -- the body sped up or slowed down: no restart
+		return
+	end
+	-- shortcut: Length is 0 until the asset has downloaded, so a fitted move's very first play runs at the
+	-- authored speed; preload on attach if that shows in Studio.
+	track:Play(
+		entry.fadeIn,
+		1,
+		cue.rate or AnimationCues.speed(entry, track.Length, cue.fitSeconds)
+	)
+end
+
+local function onState(character: Model, rig: Rig)
+	if rig.animator == nil then
+		return -- recorded once the Animator exists, so a state seen before then still plays
+	end
+	local state = character:GetAttribute(STATE)
+	local cue = AnimationCues.forState(rig.state, state)
+	rig.state = state
+	if cue then
+		apply(rig, cue)
+	end
+	-- After the cue: leaving Dead stops every track, and the stance restarted by setDead(false) must outlive it.
+	if rig.locomotion then
+		rig.locomotion.setDead(state == "Dead")
+	end
+end
+
+local function detach(character: Model)
+	local rig = rigs[character]
+	if rig == nil then
+		return
+	end
+	rigs[character] = nil
+	if rig.locomotion then
+		rig.locomotion.detach()
+	end
+	for _, connection in rig.connections do
+		connection:Disconnect()
+	end
+	local waiter = rig.waiter
+	if waiter and coroutine.status(waiter) ~= "dead" then
+		task.cancel(waiter)
+	end
+	for _, track in rig.tracks do
+		track:Stop(0)
+		track:Destroy()
+	end
+end
+
+-- `own`: the local player's character, whose body the style's locomotion follows.
+local function attach(character: Model, own: boolean)
+	if rigs[character] then
+		return
+	end
+	local rig: Rig = { tracks = {}, state = nil, connections = {} }
+	rigs[character] = rig
+	table.insert(
+		rig.connections,
+		character:GetAttributeChangedSignal(STATE):Connect(function()
+			onState(character, rig)
 		end)
-	end
-end
-
-local function clearTracks()
-	cancelHitStop()
-	if activeTrack then
-		pcall(function()
-			activeTrack:Stop(0.05)
+	)
+	table.insert(
+		rig.connections,
+		character.Destroying:Connect(function()
+			detach(character)
 		end)
-		activeTrack = nil
-	end
-	for _, track in tracks do
-		pcall(function()
-			track:Stop(0)
-			track:Destroy()
-		end)
-	end
-	table.clear(tracks)
-end
-
-local function stopWaitingHumanoid()
-	if waitingHumanoidConn then
-		waitingHumanoidConn:Disconnect()
-		waitingHumanoidConn = nil
-	end
-end
-
-local function adoptHumanoid(humanoid: Humanoid)
-	local animator = humanoid:FindFirstChildOfClass("Animator")
-	if animator then
-		boundAnimator = animator
-	else
-		local created = Instance.new("Animator")
-		created.Parent = humanoid
-		boundAnimator = created
-	end
-	AnimationState.setAnimatorAvailable(state, boundAnimator ~= nil)
-end
-
-local function loadTrack(animator: Animator, actionKey: string, resolvedId: string): AnimationTrack?
-	local existing = tracks[actionKey]
-	if existing then
-		return existing
-	end
-	local entry = AnimationConfig.ANIMATIONS[actionKey]
-	if not entry or resolvedId == "" then
-		return nil
-	end
-	local anim = Instance.new("Animation")
-	anim.Name = actionKey
-	anim.AnimationId = resolvedId
-	local ok, loaded = pcall(function()
-		return animator:LoadAnimation(anim)
+	)
+	-- A respawned character gets its Humanoid and Animator after it appears.
+	rig.waiter = task.spawn(function()
+		local humanoid = character:WaitForChild("Humanoid", ANIMATOR_WAIT_SECONDS)
+		local animator = if humanoid
+			then humanoid:WaitForChild("Animator", ANIMATOR_WAIT_SECONDS)
+			else nil
+		if animator and animator:IsA("Animator") and rigs[character] == rig then
+			rig.animator = animator
+			if own and humanoid and humanoid:IsA("Humanoid") then
+				rig.locomotion = LocomotionPlayer.attach(
+					character,
+					humanoid,
+					animator,
+					function(cue)
+						apply(rig, cue)
+					end
+				)
+			end
+			if rigs[character] ~= rig then
+				-- Detached while it waited for the Animate script: nothing is left to own its connections.
+				if rig.locomotion then
+					rig.locomotion.detach()
+				end
+				return
+			end
+			onState(character, rig)
+		end
 	end)
-	anim:Destroy()
-	if not ok or not loaded then
-		return nil
-	end
-	loaded.Looped = entry.looped
-	loaded.Priority = PRIORITY_MAP[entry.priority] or Enum.AnimationPriority.Action2
-	tracks[actionKey] = loaded
-	return loaded
 end
 
-function AnimationController.unbind()
-	stopWaitingHumanoid()
-	clearTracks()
-	AnimationState.reset(state)
-	if ancestryConn then
-		ancestryConn:Disconnect()
-		ancestryConn = nil
+local function attachDummy(child: Instance)
+	-- shortcut: a dummy must have CombatFighterId before it is parented to the folder; watch the attribute if
+	-- the dummy builder ever sets it later.
+	if child:IsA("Model") and child:GetAttribute("CombatFighterId") ~= nil then
+		attach(child, false)
 	end
-	boundCharacter = nil
-	boundAnimator = nil
 end
 
-function AnimationController.bindCharacter(character: Model)
-	AnimationController.unbind()
-	boundCharacter = character
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		adoptHumanoid(humanoid)
-	else
-		-- Humanoid may replicate after the Character Model; wait cleanly and cancel on unbind.
-		waitingHumanoidConn = character.ChildAdded:Connect(function()
-			local found = character:FindFirstChildOfClass("Humanoid")
-			if found and boundCharacter == character then
-				stopWaitingHumanoid()
-				adoptHumanoid(found)
+local function watchDummies(folder: Instance)
+	for _, child in folder:GetChildren() do
+		attachDummy(child)
+	end
+	table.insert(connections, folder.ChildAdded:Connect(attachDummy))
+	table.insert(
+		connections,
+		folder.ChildRemoved:Connect(function(child)
+			if child:IsA("Model") then
+				detach(child)
 			end
 		end)
-	end
-	ancestryConn = character.AncestryChanged:Connect(function()
-		if not character:IsDescendantOf(game) then
-			AnimationController.unbind()
-		end
-	end)
+	)
 end
 
-function AnimationController.getActiveAction(): string?
-	AnimationState.settle(state, os.clock())
-	return state.activeKey
-end
-
-function AnimationController.canCancelInto(targetKey: string): boolean
-	return AnimationState.canCancelInto(state, targetKey, os.clock())
-end
-
--- Play an action hook (track if AnimationId is wired, always updates state & plays SFX hook).
--- Returns true if the action was accepted (no active action, completed action, or inside cancel window).
-function AnimationController.play(actionKey: string, force: boolean?): boolean
-	local prevKey = state.activeKey
-	local decision = AnimationState.play(state, actionKey, os.clock(), force)
-	if not decision.accepted then
-		return false
+-- `characterOf` maps an event's fighter id to its character (players and dummies alike), or nil.
+function AnimationController.start(characterOf: (id: number) -> Model?)
+	assert(find == nil, "AnimationController is already started")
+	find = characterOf
+	if player.Character then
+		attach(player.Character, true)
 	end
-	if decision.noopSameLooped then
-		return true
-	end
-
-	cancelHitStop()
-	if activeTrack and activeTrack.IsPlaying then
-		local prevEntry = prevKey and AnimationConfig.ANIMATIONS[prevKey]
-		local fadeOut = if prevEntry then prevEntry.fadeOutSeconds else 0.08
-		pcall(function()
-			activeTrack:Stop(fadeOut)
+	table.insert(
+		connections,
+		player.CharacterAdded:Connect(function(character)
+			attach(character, true)
 		end)
+	)
+	table.insert(connections, player.CharacterRemoving:Connect(detach))
+	local folder = Workspace:FindFirstChild(DUMMIES)
+	if folder then
+		watchDummies(folder)
 	end
-	activeTrack = nil
-
-	local entry = AnimationConfig.ANIMATIONS[actionKey]
-	if decision.shouldLoadTrack and boundAnimator and entry then
-		local track = loadTrack(boundAnimator, actionKey, decision.animationId)
-		if track then
-			activeTrack = track
-			pcall(function()
-				track:Play(entry.fadeInSeconds, 1, 1)
-			end)
-		end
-	end
-
-	if decision.sfxKey then
-		local parent = boundCharacter and boundCharacter:FindFirstChild("HumanoidRootPart")
-		SfxController.play(decision.sfxKey, parent)
-	end
-
-	return true
-end
-
--- Trigger a bounded hit-stop freeze pulse ([0, 0.25 s]) on the active track; rejects NaN/inf.
-function AnimationController.triggerHitStop(durationSeconds: number?): number
-	local duration = AnimationState.triggerHitStop(state, durationSeconds, os.clock())
-	if duration <= 0 then
-		return 0
-	end
-	cancelHitStop()
-	local track = activeTrack
-	if not track or not track.IsPlaying then
-		return duration
-	end
-	local capturedTrack = track
-	pcall(function()
-		capturedTrack:AdjustSpeed(0)
-	end)
-	hitStopThread = task.delay(duration, function()
-		hitStopThread = nil
-		if capturedTrack.IsPlaying then
-			pcall(function()
-				capturedTrack:AdjustSpeed(1)
-			end)
-		end
-	end)
-	return duration
-end
-
--- Stop the currently playing action cleanly (e.g. releasing Block or clearing Stun).
-function AnimationController.stopAction(fadeOutSeconds: number?)
-	local prevKey = state.activeKey
-	cancelHitStop()
-	AnimationState.stopAction(state)
-	if activeTrack and activeTrack.IsPlaying then
-		local entry = prevKey and AnimationConfig.ANIMATIONS[prevKey]
-		local fade = fadeOutSeconds or (if entry then entry.fadeOutSeconds else 0.08)
-		pcall(function()
-			activeTrack:Stop(fade)
+	table.insert(
+		connections,
+		Workspace.ChildAdded:Connect(function(child)
+			if child.Name == DUMMIES then
+				watchDummies(child)
+			end
 		end)
-	end
-	activeTrack = nil
+	)
 end
 
--- Bulk-bind { [actionKey]: "rbxassetid://..." | "" } overrides and refresh cached tracks.
-function AnimationController.applyManifest(manifest: { [string]: unknown }): (number, { string })
-	clearTracks()
-	return AnimationState.applyManifest(state, manifest)
+-- A dash's direction against the way the body faces, for its clip (nil for anything that is not a dash).
+local function facingOf(character: Model, event: Presentation.Event): AnimationCues.Facing?
+	local root = character.PrimaryPart
+	if event.kind ~= "Dash" or root == nil then
+		return nil
+	end
+	local local_ = root.CFrame:VectorToObjectSpace(Vector3.new(event.dx or 0, 0, event.dz or 0))
+	return { forward = -local_.Z, right = local_.X }
+end
+
+function AnimationController.onEvent(event: Presentation.Event)
+	local who = event.who
+	if find == nil or who == nil then
+		return
+	end
+	local character = (find :: (id: number) -> Model?)(who)
+	local rig = if character then rigs[character] else nil
+	if character == nil or rig == nil or rig.state == "Dead" then
+		return -- not a fighter this client animates, or already down (Defeat holds)
+	end
+	local until_ = character:GetAttribute(Presentation.awakeningUntilAttribute())
+	local awakened = FeedbackLook.statusOn(until_, Workspace:GetServerTimeNow())
+	if rig.locomotion then
+		rig.locomotion.noteCombat()
+	end
+	local cue = AnimationCues.forEvent(event, awakened, facingOf(character, event))
+	if cue then
+		apply(rig, cue)
+	end
 end
 
 function AnimationController.stop()
-	AnimationController.unbind()
+	for _, connection in connections do
+		connection:Disconnect()
+	end
+	table.clear(connections)
+	for character in rigs do
+		detach(character)
+	end
+	find = nil
 end
 
 return AnimationController

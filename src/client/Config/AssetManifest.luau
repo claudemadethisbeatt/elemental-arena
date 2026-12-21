@@ -5,7 +5,7 @@
 
 	ASSET HYGIENE: Never invent fake Roblox AssetIds. Every slot starts as "" ([MISSING]) until
 	an original asset is uploaded in Roblox Studio and its real "rbxassetid://<digits>" string is
-	pasted here. Pass sub-tables to AnimationController.applyManifest, SfxController.applyManifest,
+	pasted here. Pass sub-tables to ActionAnimator.applyManifest, SfxController.applyManifest,
 	and InfernoVfx.applyManifest (or edit the defaults here) for 30-second bulk binding.
 ]]
 

@@ -3269,6 +3269,153 @@ Still open for the next gameplay session (consolidated, not run one by one):
 - Crimson Rush feel and reach (delivers 8 to 11 of 12 planned), the 0.25 s recovery, and the Roar knockback on a client-owned character.
 - Stale punch origin from replicated position lag (about 4 studs at 100 ms) and AutoRotate against the lunge direction: both suspected, not proven.
 
+## S18. Training dummy (Studio only, built 2026-12-20, never run in Studio)
+
+A practice target for one human: a default R15 body with no Player that the real combat rules treat as a fighter
+(same hits, block, stun, knockback, Burning, defeat, and the attacker's meter gain). It never attacks, dashes or
+gains meter. Commands, from the Command Bar of a running test (`local d = game.ServerStorage.CombatDebug`):
+
+- `d:Invoke("dummy", "<YourName>", { distance = 6 })`: a new dummy that many studs (2 to 50, default 6) in front of you, facing you. Returns its id (negative).
+- `d:Invoke("dummyreset", "")`: every dummy back to its spot at full health. Returns how many.
+- `d:Invoke("dummyblock", "", true)` / `false`: every dummy holds its block up (raised again after its 5 s limit and after a stun) or lowers it.
+- `d:Invoke("dummyclear", "")`: removes every dummy and the `Workspace.TrainingDummies` folder. Returns how many. The self-test runs this first.
+
+A defeated dummy is replaced at its spot after 3 s.
+
+Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S18" }, verbose = true })` (one player).
+
+| Check | What it expects |
+|---|---|
+| S18-1 spawned | The dummy is in `TrainingDummies`, its id is negative, health 100, state Idle, meter 0, and its root is server-owned. The player's own character has `CombatFighterId` = their UserId. |
+| S18-2 fist | Ignition Fist: dummy at 85 after the burn; the attacker's meter gains 4.5, as against a player (S17-1). |
+| S18-3 combo | Four light attacks: dummy at 65 (29 combo, 6 burn), as S15-2. |
+| S18-4 knockback | Infernal Roar moves the dummy 4 to 7.5 studs away, as S15-4. |
+| S18-5 pull | Awakened Hook Roar brings it closer by over 0.5 stud, as S17-7. |
+| S18-6 block | A held block cuts a stage 1 hit to 1.5 (98.5 left), is still up 5 s later, and `false` lowers it. |
+| S18-7 respawn | Health 0 makes it Dead; after 3 s a new body is at its spot (within 1 stud) at 100, Idle; `dummyclear` leaves no folder. |
+
+By hand (a human, not run): spawn one, fight it with every move, watch the hit feedback on it (it needs the client's
+`CombatFighterId` lookup), defeat it and see it come back; leave the server with a dummy up and check nothing errors.
+
+## S19. Elemental Energy (Provisional, built 2026-12-20, never run in Studio)
+
+Energy (Shared/Energy, Config/Energy): max 100, a new life starts full, passive 2/s, R held charges 15/s after a
+0.35 s startup (no passive meanwhile), letting go recovers 0.2 s. Ignition Fist costs 15, Crimson Rush 20,
+Infernal Roar 30 (Awakened forms the same); melee, dash, block and G are free. A light hit that lands and is not
+blocked earns 2, 2, 2, 4 by stage. A damaging hit (not Burning or Steam ticks), a stun or a defeat ends a charge;
+a full bar ends it by itself. Debug: `d:Invoke("energy", name)` reads `{ value, charging }`, `d:Invoke("energy",
+name, 30)` sets it; `"charge"` and `"uncharge"` press and release R for a player.
+
+Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S19" }, verbose = true })` (two players;
+S19-1, -2, -3 and -7 need one).
+
+| Check | What it expects |
+|---|---|
+| S19-1 costs | A new life has 100. The Roar with 10 is refused and 10 is still there; with exactly 30 it is accepted and leaves about 0. |
+| S19-2 charge | From 40: charging accepted, a second press refused, state Charging, `CombatChargeGainAt` published; still about 40 inside the startup; then 15 per second; letting go gives Recovering, then Idle. |
+| S19-3 full | A full bar refuses R. From 95, a charge stops by itself at 100. |
+| S19-4 hit | A light hit on a charging player ends the charge; afterwards it gains about 2 a second, not 15. |
+| S19-5 rewards | A full four-hit combo that lands earns 10 on top of passive. |
+| S19-6 Awakened | Charging while Awakened is allowed; `CombatAwakeningUntil` and the meter do not change. |
+| S19-7 defeat | Defeated while charging: Dead, then the next life has 100, is Idle and can walk. |
+
+Each value is judged within 1.5 energy of what the elapsed time predicts.
+
+## S20. Phase 2 presentation and practice (by hand, Provisional, never run)
+
+One consolidated session for the project lead, about 15 minutes, with one player and a training dummy. Nothing
+here is automatic: report what you see. All the effects are TEMPORARY procedural looks
+([DEVELOPER2_PHASE2_HANDOFF.md](DEVELOPER2_PHASE2_HANDOFF.md) section 9).
+
+1. Rojo Disconnect then Connect. Play (one player). Command Bar (server): `local d = game.ServerStorage.CombatDebug;
+   local yourName = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", yourName, { distance = 6 })`.
+2. **Imbuement:** four light attacks on the dummy. Each strike lights a hand briefly; the fourth lights both hands
+   and forearms, brighter and longer. Ignition Fist glows on the right arm through its wind-up and flares as it
+   leaves. Crimson Rush glows on both fists and low on the body. Infernal Roar gathers in the chest.
+3. **Cancelled cast:** the dummy never attacks, so run `d:Invoke("stun", yourName, 0.5)` right after pressing 3:
+   the glow goes out and a puff shows.
+4. **Awakening:** `d:Invoke("awakening", yourName, 100)`, press G. During the 0.5 s cast the chest, hands and
+   forearms glow; then the ring; the hands stay lit low for 20 s and every glow is brighter; when it runs out the
+   hands flare once and go dark. Defeat while Awakened (`d:Invoke("damage", yourName, 1000)`): everything dark at
+   once, nothing left on the next life.
+5. **Energy** (no bar on the HUD yet, Developer 2's; read it with `print(d:Invoke("energy", yourName).value)`):
+   cast 1, 2, 3 in a row (65 spent), then try 3 again before you have 30: refused. Hold R: you stand still,
+   nothing comes in for a moment, then it fills fast; let go and you can act after a short pause. In a 2-player
+   server, have the other player hit you while charging: the charge stops.
+6. **Feel notes for the project lead:** does Hook Roar's pull feel right or does it shove you; does energy run out
+   too fast; is charging too strong a habit.
+7. Leave with a dummy up: no red text in the output.
+
+Report: what looked wrong, what felt wrong, any error line.
+
+## S21. Phase 2.5 one-session playtest (by hand, Provisional, never run)
+One session, about 10 minutes, one player and a dummy, to see the Inferno Brawler recognizable before any
+ability is used. Every animation, sound and mesh id is still empty, so this checks the temporary visuals and the
+safety of the new code, not the final look. Report what you see.
+1. Rojo Disconnect then Connect, Play. Spawn the dummy as in S20 step 1.
+2. **Rest:** stand still: both hands smoulder faintly (small, low). Walk, run, jump: nothing about movement
+   changes (no animations yet, Roblox's own keep playing; the Output may show one line saying custom locomotion is
+   off). Speed and jump feel exactly as before.
+3. **Strikes and step-down:** four light attacks: each strike brightens a hand, then steps down to the rest glow
+   with no sudden pop. Ignition Fist, Crimson Rush, Infernal Roar as in S20, one at a time.
+4. **Dash trails:** dash forward, backward, left and right (hold a movement key while dashing): a flame ribbon trails behind the body each
+   time, opposite to where it went. Crimson Rush leaves one too. It disappears about half a second later.
+5. **Charging:** hold R: chest and hands gather and brighten while held; let go: they gutter out to the rest glow.
+   Hold until full: both hands and forearms burst once. Hit yourself out of a charge (`d:Invoke("stun", yourName,
+   0.5)`): it gutters out.
+6. **Awakening:** `d:Invoke("awakening", yourName, 100)`, G: hands and forearms burn for 20 s (brighter than the
+   rest glow, more limbs); expiry: one last flare, then back to the rest glow, not dark. Defeat: all dark; the next
+   life has the rest glow again.
+7. **Lifecycle:** die and respawn three times, reset the character once while charging: no ribbon, glow or
+   `EA_` part is left on the dead body, no red text. `print(#workspace:GetDescendants())` before and after a
+   minute of fighting should not grow.
+8. Optional, when a human has uploaded an animation or sound: fill its id in `Config/Animations.luau` or
+   `Config/Style.luau` and repeat only the relevant step. Locomotion takes over from Roblox's only when Idle, Walk,
+   Run, Jump and Fall all have an id.
+Report: anything that looked wrong, anything that felt different about movement (it should not), any error line.
+## S22. Phase 2 and 2.5 consolidated session (Provisional, about 30 minutes)
+
+**Results.** Part A, at `9ab91ab`, 4 players, developer-reported 2026-12-20: **SELFTEST PASS, 338 passed, 0 failed,
+0 skipped, 0 inconclusive (338 checks in 61 tests)**, including S18-1 to S18-7, S19-1 to S19-7 and the new S19-2
+"planted" (jump 7.2/50.0 before, 0.0/0.0 while charging, 7.2/50.0 after). The only non-selftest Output error was a
+Studio line (`ContentId: rbxassetid://203785492 failed due to: Asset type does not match requested type`, source
+Studio, no project script). Part B: not run yet.
+
+One session that replaces running S18, S19, S20 and S21 separately. Build from `go/phase2-5-style-polish` (it holds
+all of Phase 2, the consolidation fixes and Phase 2.5). Report each part's result; a part not run is "not run",
+never "pass".
+
+**Part A, automatic (4 players, about 12 minutes).** Test > Clients and Servers, 4 Players, Start. In the Server
+context:
+
+```lua
+game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true, verbose = true })
+```
+
+Expect every group to pass, including S18 (dummy) and S19 (energy; S19-2 now also checks "planted": jump height
+and power are 0 while charging and come back after). Paste the summary line and every `[FAIL]` and
+`[INCONCLUSIVE]` line.
+
+**Part B, by hand (1 player, about 15 minutes).** Play. In the Server context, define the two names the steps use and spawn a dummy:
+`local d = game.ServerStorage.CombatDebug; local name = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", name, { distance = 6 })`.
+
+1. Rest: hands smoulder; walking, running and jumping feel exactly as before (no animation ids yet).
+2. Light combo and the three abilities on the dummy: hit feedback shows on the dummy, the imbuement brightens and
+   steps down, Ignition Fist and Infernal Roar show their mesh effect stand-ins, Crimson Rush leaves a trail.
+3. Dash in four directions: a trail behind each time.
+4. Charge: hold R. You cannot walk **or jump** (new). Release: you can move again after a short pause. Hold to full:
+   the burst, and the charge ends by itself. Spam keys while releasing R a few times: the charge must never stay on
+   after R is up for more than about a second (the release is now resent).
+5. Block: hold F, spam light attacks, release F: the block drops within about a second.
+6. Awakening (`d:Invoke("awakening", name, 100)`, G): sustained flames 20 s, expiry flare then rest glow; defeat
+   while Awakened: dark, next life has the rest glow.
+7. Dummy: defeat it, it returns in 3 s. Then delete it by hand in the Explorer: it must **not** come back, and
+   `d:Invoke("dummyclear", "")` returns 0.
+8. Respawn three times, reset while charging once: you can walk and jump on the next life, no `EA_` parts left on
+   old bodies, no red Output lines.
+
+Report: Part A summary and failures; for Part B, each step "as described", "different (what)" or "not run".
+
 ## Performance procedures (P1-P3)
 
 Record numbers only from real measurements, with the date, device and player count.

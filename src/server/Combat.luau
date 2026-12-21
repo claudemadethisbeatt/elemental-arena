@@ -11,7 +11,9 @@
 	a previous life survives. Humanoid.Died (a hit, a fall, a kill plane) kills the Fighter. Roblox
 	then respawns the player on its own, with its default respawn time. The Fighter is dropped when its
 	character is removed and when the player leaves, together with its connections; the shared timer
-	is then re-armed for whoever is left.
+	is then re-armed for whoever is left. A Studio training dummy (S18) is the same Fighter with no Player: its
+	Entry is keyed by its Model, its defeat runs the same die(), and a few seconds later the body is replaced by a
+	fresh one with a fresh Entry, at its home.
 
 	Time is events, not a per-frame loop: one task.delay for the whole server, armed for the next moment
 	anything is due (a state ending, a hit landing, a held attack starting) and re-armed after every
@@ -46,6 +48,8 @@ local Contract = require(ReplicatedStorage.Shared.Net.Contract)
 local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
 local DashRules = require(ReplicatedStorage.Shared.Dash)
 local Elemental = require(script.Parent.Elemental)
+local Energy = require(ReplicatedStorage.Shared.Energy)
+local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
 local Fighter = require(ReplicatedStorage.Shared.Fighter)
 local Hit = require(ReplicatedStorage.Shared.Hit)
 local HitDebug = require(script.Parent.HitDebug)
@@ -59,9 +63,10 @@ local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local Status = require(ReplicatedStorage.Shared.Status)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 local SteamField = require(ReplicatedStorage.Shared.SteamField)
+local TrainingDummy = require(script.Parent.TrainingDummy)
 
 type Entry = {
-	slot: LightCombo.Slot, -- the Fighter and the combo, with the player's UserId
+	slot: LightCombo.Slot, -- the Fighter and the combo, with the player's UserId (a dummy's own negative id)
 	character: Model,
 	humanoid: Humanoid,
 	connections: { RBXScriptConnection },
@@ -77,6 +82,20 @@ type Entry = {
 	statusUntil: Presentation.Cache,
 	-- The last light combo attack id announced to clients as a Swing, so each stage is announced once.
 	swingSeen: number,
+	-- Elemental Energy, one per life (a new life starts at the spawn value).
+	energy: Energy.Energy,
+	-- Bumped by every change to the energy other than regenerating; published when it moved since the last write.
+	energyVersion: number,
+	energyWritten: number,
+	-- While charging: the WalkSpeed to give back when the charge ends (the fighter stands still meanwhile).
+	chargeWalk: number?,
+	-- While charging: the jump to give back. A charge is a planted stance, so jumping is off too (both properties:
+	-- which one the Humanoid reads depends on UseJumpPower).
+	chargeJump: { height: number, power: number }?,
+	-- Why the charge in progress is ending, set by whoever ends it; nil means a stun or a death did.
+	chargeEnd: string?,
+	-- When the recovery after a charge ends (os.clock): no light attack before it.
+	chargeRecoveryUntil: number?,
 }
 
 local Combat = {}
@@ -91,7 +110,8 @@ local brawler = true
 -- Declared here so a melee hit can use it; assigned below, with the other things the elemental rules ask of us.
 local world: Elemental.World
 
-local entries: { [Player]: Entry } = {}
+-- Keyed by the Player, or by a training dummy's Model (a dummy has no Player).
+local entries: { [Instance]: Entry } = {}
 -- A character whose Humanoid has not arrived yet: the listener that waits for it.
 local waiting: { [Player]: RBXScriptConnection } = {}
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
@@ -99,6 +119,22 @@ local playerConnections: { [Player]: { RBXScriptConnection } } = {}
 -- Dropped when the player leaves.
 local awakening: { [number]: Awakening.State } = {}
 local started = false
+
+-- Studio training dummies (CombatDebug "dummy"): a practice target that is an ordinary fighter to every rule here,
+-- with no Player, so it never acts and never has an Awakening state (awakeningOf finds no Player for its id). Ids
+-- count down from DUMMY_FIRST_ID, far below the negative UserIds of Studio's test players (-1, -2, ...).
+-- shortcut: Movement's sweep ignores player characters only, so a dash, lunge or push toward a dummy stops short of
+-- it where against a player it would run into them; exclude the dummies' folder there if that skews practice.
+type Dummy = {
+	home: CFrame, -- where every life of it starts, facing whoever it was placed in front of
+	guard: boolean, -- hold a block: raised again whenever the fighter is Idle
+	model: Model?, -- the current life's body; nil while it is being built or after it was removed
+	respawn: thread?, -- the pending respawn after a defeat
+}
+local DUMMY_FIRST_ID = -1000001
+local DUMMY_RESPAWN_SECONDS = 3 -- Temporary: long enough to see the defeat
+local dummies: { [number]: Dummy } = {}
+local nextDummyId = DUMMY_FIRST_ID
 -- The one timer: armed for the soonest moment anything is due. Owned here, replaced on every arm.
 local timer: thread? = nil
 
@@ -160,6 +196,19 @@ local function publish(entry: Entry)
 		Presentation.awakeningMeterAttribute(),
 		if awake then Awakening.publicMeter(awake, AwakeningConfig) else 0
 	)
+	-- Energy is written only when it changed other than by regenerating: clients add the regeneration
+	-- (Shared/Energy.predict), so a fighter regenerating writes nothing.
+	if entry.energyWritten ~= entry.energyVersion then
+		entry.energyWritten = entry.energyVersion
+		write(entry, Presentation.energyAttribute(), Energy.get(entry.energy, EnergyConfig, now))
+		write(entry, Presentation.energyAtAttribute(), serverNow)
+		local since = entry.energy.chargingSince
+		write(
+			entry,
+			Presentation.chargeGainAtAttribute(),
+			if since then serverNow + (since + EnergyConfig.chargeStartupSeconds - now) else nil
+		)
+	end
 	for kind in Statuses do
 		-- A dead fighter shows no status: nothing ticks on a corpse. The set stays for a hit of the same instant.
 		local endsAt = if fighter.state == "Dead"
@@ -192,6 +241,10 @@ local function rearm()
 		if elementalDue ~= nil and (soonest == nil or elementalDue < soonest) then
 			soonest = elementalDue
 		end
+		local full = Energy.fullAt(entry.energy, EnergyConfig)
+		if full ~= nil and (soonest == nil or full < soonest) then
+			soonest = full
+		end
 	end
 	local steamDue = SteamField.nextEventAt(steam, STEAM)
 	if steamDue ~= nil and (soonest == nil or steamDue < soonest) then
@@ -214,18 +267,38 @@ local function stopWaiting(player: Player)
 	end
 end
 
-local function remove(player: Player)
-	stopWaiting(player)
-	local entry = entries[player]
+-- Give back the walk and the jump a charge took (idempotent): at the charge's end, and when the entry goes.
+local function unplant(entry: Entry)
+	if entry.chargeWalk ~= nil then
+		entry.humanoid.WalkSpeed = entry.chargeWalk :: number
+		entry.chargeWalk = nil
+	end
+	local jump = entry.chargeJump
+	if jump then
+		entry.humanoid.JumpHeight = jump.height
+		entry.humanoid.JumpPower = jump.power
+		entry.chargeJump = nil
+	end
+end
+
+local function drop(key: Instance)
+	local entry = entries[key]
 	if not entry then
 		return
 	end
-	entries[player] = nil
+	entries[key] = nil
 	for _, connection in entry.connections do
 		connection:Disconnect()
 	end
+	-- A body removed mid-charge without dying (reset by a script, kept somewhere) must not stay planted.
+	unplant(entry)
 	Movement.stop(entry.character, false)
 	rearm() -- nothing of this fighter is due any more
+end
+
+local function remove(player: Player)
+	stopWaiting(player)
+	drop(player)
 end
 
 -- A cast that is cancelled before it leaves (a stun or a death): tell clients, so its wind-up can stop.
@@ -234,6 +307,36 @@ local function interruptCast(entry: Entry)
 	if casting then
 		emit(Presentation.interrupted(entry.slot.id, casting.def.id))
 	end
+end
+
+-- End a charge the Fighter has left (let go, the time limit, a stun, a death) or that has filled the bar.
+local function settleCharge(entry: Entry, now: number)
+	local energy = entry.energy
+	-- A charge whose energy was already stopped at the moment of its hit still has its WalkSpeed to give back.
+	if not Energy.isCharging(energy) and entry.chargeWalk == nil then
+		return
+	end
+	local fighter = entry.slot.fighter
+	Fighter.update(fighter, now)
+	local reason: string? = nil
+	if fighter.state ~= "Charging" then
+		reason = entry.chargeEnd
+			or (if fighter.state == "Recovering" then "Released" else "Interrupted")
+	elseif Energy.get(energy, EnergyConfig, now) >= EnergyConfig.max then
+		Fighter.release(fighter, now, "Charging")
+		reason = "Full"
+	end
+	if reason == nil then
+		return
+	end
+	Energy.stopCharging(energy, EnergyConfig, now)
+	entry.chargeEnd = nil
+	-- The charge's own recovery is a real punish window: a light attack may not cut it (D-021 lets one cut a dash's
+	-- or an ability's recovery, not this one).
+	entry.chargeRecoveryUntil = if fighter.state == "Recovering" then fighter.stateEndsAt else nil
+	unplant(entry)
+	entry.energyVersion += 1
+	emit(Presentation.chargeEnd(entry.slot.id, reason :: string))
 end
 
 -- Defeat ends Awakening and caps the meter (idempotent: a defeat is reported more than once).
@@ -251,6 +354,7 @@ local function die(entry: Entry)
 	interruptCast(entry)
 	Elemental.onDeath(entry.elemental)
 	Movement.stop(entry.character, false)
+	settleCharge(entry, os.clock())
 	publish(entry)
 	rearm()
 end
@@ -286,6 +390,9 @@ end
 local function hurt(entry: Entry, amount: number, stunSeconds: number, at: number): number
 	local fighter = entry.slot.fighter
 	local applied, died = Fighter.damage(fighter, amount)
+	if died or (stunSeconds > 0 and fighter.state == "Charging") then
+		Energy.stopCharging(entry.energy, EnergyConfig, at) -- no charging energy after the blow that ended it
+	end
 	if died then
 		defeated(entry)
 		LightCombo.interrupt(entry.slot.combo)
@@ -344,6 +451,16 @@ local function strike(
 		if blocked and cause and cause.breaksGuard then
 			stunSeconds = fullStun -- Breaker Fist: the block cut the damage, not the stun
 		end
+	end
+	-- A damaging hit ends a charge (into its recovery, which a stun then cuts). Damage over time does not.
+	if cause and damage > 0 then
+		if victim.slot.fighter.state == "Charging" then
+			victim.chargeEnd = "Interrupted"
+			Fighter.release(victim.slot.fighter, at, "Charging")
+		end
+		-- Also when the charge has just ended: a blow of the same late frame that was earlier in time, but is
+		-- resolved after a later one (melee first), moves the end of the charge back to its own moment.
+		Energy.stopCharging(victim.energy, EnergyConfig, at)
 	end
 	local applied = hurt(victim, damage, stunSeconds, at)
 	-- Hits fill the meter, damage over time and Steam do not (they have no cause). The victim of a lethal hit
@@ -458,6 +575,12 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	-- A hit that did damage and was not blocked opens the attacker's cancel window (Shared/LightCombo).
 	if connected then
 		LightCombo.connected(attacker.slot.fighter, attacker.slot.combo, LightComboConfig, event)
+		-- A melee hit that landed and did damage earns energy by its stage, once per swing (not per target). A
+		-- dead attacker's trade earns nothing.
+		if attacker.slot.fighter.state ~= "Dead" then
+			Energy.reward(attacker.energy, EnergyConfig, event.stage, event.at)
+			attacker.energyVersion += 1
+		end
 	end
 end
 
@@ -479,11 +602,20 @@ local function updateSlow()
 				STEAM,
 				AbilitiesConfig.heightStuds
 			)
+		-- A charging fighter stands still: its slow applies to the speed it gets back when the charge ends.
+		local walk = entry.chargeWalk or entry.humanoid.WalkSpeed
+		local function setWalk(value: number)
+			if entry.chargeWalk ~= nil then
+				entry.chargeWalk = value
+			else
+				entry.humanoid.WalkSpeed = value
+			end
+		end
 		if inside and entry.slowBase == nil then
-			entry.slowBase = entry.humanoid.WalkSpeed
-			entry.humanoid.WalkSpeed = entry.humanoid.WalkSpeed * (1 - STEAM.slowFraction)
+			entry.slowBase = walk
+			setWalk(walk * (1 - STEAM.slowFraction))
 		elseif not inside and entry.slowBase ~= nil then
-			entry.humanoid.WalkSpeed = entry.slowBase
+			setWalk(entry.slowBase :: number)
 			entry.slowBase = nil
 		end
 	end
@@ -726,14 +858,28 @@ local function sync(now: number)
 		elseif next ~= nil then
 			Elemental.advance(next.elemental, next.slot.id, world, nextAt)
 		else
-			return
+			break
 		end
+	end
+	-- Charges the Fighter has left by now (its time limit, a stun) end before any request is judged.
+	for _, entry in entries do
+		settleCharge(entry, now)
 	end
 end
 
 -- Everything that follows an entry point: publish what clients read, and arm the timer.
 local function settle()
+	local now = os.clock()
 	for _, entry in entries do
+		settleCharge(entry, now)
+	end
+	for _, entry in entries do
+		local dummy = dummies[entry.slot.id]
+		if dummy and dummy.guard then
+			-- shortcut: a raise refused by the block cooldown (a stun shorter than 0.6 s broke it) waits for the
+			-- next event to be tried again; give the guard its own timer if a held block must never drop.
+			BlockRules.raise(entry.slot.fighter, entry.slot.combo, BlockConfig, os.clock())
+		end
 		publish(entry)
 	end
 	rearm()
@@ -744,13 +890,14 @@ function refresh()
 	settle()
 end
 
-local function adopt(player: Player, character: Model, humanoid: Humanoid)
+-- `key` is the Player, or a dummy's Model; `id` the fighter's slot id.
+local function adopt(key: Instance, id: number, character: Model, humanoid: Humanoid)
 	-- Everything due before this life began is settled first: a new fighter must not take a blow that
 	-- landed before it existed, even if the timer for it ran late.
 	sync(os.clock())
 	local entry: Entry = {
 		slot = {
-			id = player.UserId,
+			id = id,
 			fighter = Fighter.new(CombatConfig.maxHealth),
 			combo = LightCombo.new(),
 		},
@@ -762,10 +909,19 @@ local function adopt(player: Player, character: Model, humanoid: Humanoid)
 		statusUntil = {},
 		swingSeen = 0,
 		elemental = Elemental.new(),
+		energy = Energy.new(EnergyConfig, os.clock()),
+		energyVersion = 1,
+		energyWritten = 0,
+		chargeWalk = nil,
+		chargeJump = nil,
+		chargeEnd = nil,
+		chargeRecoveryUntil = nil,
 	}
-	entries[player] = entry
+	entries[key] = entry
+	-- Clients find a fighter's character from an event's `who` by this, players and dummies alike.
+	write(entry, "CombatFighterId", id)
 	-- A life that ended without a Died event (a respawn on request) must not hand its Awakening to the next.
-	local carried = awakening[player.UserId]
+	local carried = awakening[id]
 	if carried then
 		carried.activeUntil = nil
 	end
@@ -783,7 +939,7 @@ local function onCharacter(player: Player, character: Model)
 	remove(player) -- belt and braces: CharacterRemoving normally did this already
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if humanoid then
-		adopt(player, character, humanoid)
+		adopt(player, player.UserId, character, humanoid)
 		return
 	end
 	-- The Humanoid can arrive after the character. Wait for it with a listener that remove() ends
@@ -794,7 +950,7 @@ local function onCharacter(player: Player, character: Model)
 		local found = character:FindFirstChildOfClass("Humanoid")
 		if found and player.Character == character then
 			stopWaiting(player)
-			adopt(player, character, found)
+			adopt(player, player.UserId, character, found)
 		end
 	end)
 end
@@ -840,6 +996,83 @@ local function onPlayerRemoving(player: Player)
 	end
 end
 
+-- End a dummy's current life now: its pending respawn, its entry (connections, movement) and its body.
+local function endDummyLife(dummy: Dummy)
+	if dummy.respawn then
+		task.cancel(dummy.respawn)
+		dummy.respawn = nil
+	end
+	local model = dummy.model
+	if model then
+		dummy.model = nil
+		drop(model)
+		model:Destroy()
+	end
+end
+
+-- A new life for dummy `id` at its home, at full health: a fresh Entry through adopt, as a respawned player gets.
+-- Building the body yields, so a dummy cleared or given another life meanwhile throws this body away.
+local function liveDummy(id: number)
+	local dummy = dummies[id]
+	if not dummy then
+		return
+	end
+	local model, humanoid = TrainingDummy.build()
+	if dummies[id] ~= dummy or dummy.model ~= nil then
+		model:Destroy()
+		return
+	end
+	dummy.model = model
+	-- The id goes on before the body is parented: a client that sees the body appear must already find it
+	-- (Animation/AnimationController attaches dummies on sight).
+	model:SetAttribute("CombatFighterId", id)
+	TrainingDummy.place(model, dummy.home)
+	adopt(model, id, model, humanoid)
+	local entry = entries[model]
+	-- Defeat runs Combat's own die() (connected by adopt); the body then stays down a moment and is replaced.
+	table.insert(
+		entry.connections,
+		humanoid.Died:Connect(function()
+			if dummy.respawn == nil then
+				dummy.respawn = task.delay(DUMMY_RESPAWN_SECONDS, function()
+					dummy.respawn = nil -- this thread: endDummyLife must not cancel it
+					endDummyLife(dummy)
+					liveDummy(id)
+				end)
+			end
+		end)
+	)
+	-- Deleted by hand in Studio: the fighter goes, like a removed character, and so does the dummy (no respawn, no
+	-- longer counted by dummyclear). A body this module replaces is never its dummy's model any more by then.
+	table.insert(
+		entry.connections,
+		model.AncestryChanged:Connect(function()
+			if dummy.model == model and not model:IsDescendantOf(workspace) then
+				dummy.model = nil
+				if dummy.respawn then
+					task.cancel(dummy.respawn)
+					dummy.respawn = nil
+				end
+				if dummies[id] == dummy then
+					dummies[id] = nil
+				end
+				drop(model)
+			end
+		end)
+	)
+end
+
+local function clearDummies(): number
+	local count = 0
+	for _, dummy in dummies do
+		endDummyLife(dummy)
+		count += 1
+	end
+	table.clear(dummies)
+	TrainingDummy.removeFolder()
+	return count
+end
+
 -- Studio-only reading of the Steam clouds, for the self-test.
 function Combat.steamZones(): { SteamField.Zone }
 	return table.clone(steam.zones)
@@ -869,6 +1102,7 @@ function Combat.stun(player: Player, seconds: number): boolean
 	sync(now)
 	local stunned = Fighter.stun(entry.slot.fighter, seconds, now)
 	if stunned then
+		Energy.stopCharging(entry.energy, EnergyConfig, now)
 		LightCombo.interrupt(entry.slot.combo)
 		interruptCast(entry)
 		Elemental.cancelCast(entry.elemental)
@@ -914,6 +1148,13 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 		else slotDef
 	local fighter = entry.slot.fighter
 	local spec = Abilities.spec(def)
+	-- Energy first: a cast that cannot be paid for is refused with nothing spent and nothing prepared. The cost
+	-- is the slot's base id, so an Awakened form costs the same.
+	local cost = Energy.costOf(EnergyConfig, def.id)
+	if not Energy.canSpend(entry.energy, EnergyConfig, cost, now) then
+		settle()
+		return false
+	end
 	-- A lunge is prepared before the Fighter commits, like a dash, so a failure leaves nothing behind. One that
 	-- cannot be made (a wall right ahead, a character that cannot be driven) is skipped: the cast still goes.
 	local run: Movement.Run? = nil
@@ -943,6 +1184,11 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 		end
 	end
 	if began then
+		-- Paid only now that the cast started, at the same instant it was checked, so it cannot fail.
+		Energy.spend(entry.energy, EnergyConfig, cost, now)
+		if cost > 0 then
+			entry.energyVersion += 1
+		end
 		LightCombo.interrupt(entry.slot.combo)
 		entry.dashDirection = nil
 		Elemental.beginCast(entry.elemental, def, fighter.at, payload.dx, payload.dz)
@@ -972,6 +1218,7 @@ function Combat.awaken(player: Player): boolean
 	local fighter = entry.slot.fighter
 	local def = AwakeningConfig.cast
 	if not Awakening.canActivate(state, now, AwakeningConfig) then
+		settle() -- sync may have moved something due (a full charge); publish it like every other refusal
 		return false
 	end
 	local began = Fighter.start(fighter, Abilities.spec(def), now)
@@ -1001,6 +1248,10 @@ function Combat.lightAttack(player: Player): boolean
 	local now = os.clock()
 	sync(now)
 	local slot = entry.slot
+	if entry.chargeRecoveryUntil and now < entry.chargeRecoveryUntil then
+		settle()
+		return false
+	end
 	local outcome = LightCombo.request(slot.fighter, slot.combo, LightComboConfig, now)
 	settle()
 	return outcome ~= "refused"
@@ -1040,6 +1291,60 @@ function Combat.blockEnd(player: Player): boolean
 	local lowered = Fighter.release(entry.slot.fighter, now)
 	settle()
 	return lowered
+end
+
+-- The charge: an action like a block (held, from Idle, ended by letting go), with no cooldown. It ends by itself
+-- at a full bar or after chargeMaxSeconds, and a damaging hit ends it. Refused at full energy.
+local CHARGE_SPEC: Fighter.ActionSpec = {
+	state = "Charging" :: Fighter.State,
+	activeSeconds = EnergyConfig.chargeMaxSeconds,
+	recoverySeconds = EnergyConfig.chargeRecoverySeconds,
+}
+table.freeze(CHARGE_SPEC)
+
+-- A ChargeStart request (R pressed). Returns whether a charge began.
+function Combat.chargeStart(player: Player): boolean
+	local entry = entries[player]
+	if not entry then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local fighter = entry.slot.fighter
+	local began = Energy.get(entry.energy, EnergyConfig, now) < EnergyConfig.max
+		and Fighter.start(fighter, CHARGE_SPEC, now)
+	if began then
+		Energy.startCharging(entry.energy, EnergyConfig, fighter.at)
+		LightCombo.interrupt(entry.slot.combo)
+		entry.dashDirection = nil
+		entry.chargeWalk = entry.humanoid.WalkSpeed
+		entry.humanoid.WalkSpeed = 0
+		entry.chargeJump = { height = entry.humanoid.JumpHeight, power = entry.humanoid.JumpPower }
+		entry.humanoid.JumpHeight = 0
+		entry.humanoid.JumpPower = 0
+		entry.energyVersion += 1
+		emit(Presentation.chargeStart(entry.slot.id))
+	end
+	settle()
+	return began
+end
+
+-- A ChargeEnd request (R let go). Returns whether there was a charge to end: a release that arrives late, twice
+-- or after a hit is refused and changes nothing.
+function Combat.chargeEnd(player: Player): boolean
+	local entry = entries[player]
+	if not entry then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local released = entry.slot.fighter.state == "Charging"
+	if released then
+		entry.chargeEnd = "Released"
+		Fighter.release(entry.slot.fighter, now, "Charging")
+	end
+	settle()
+	return released
 end
 
 -- A Dash request: the Fighter decides whether it may start (alive, Idle, off cooldown), the sweep decides
@@ -1138,9 +1443,72 @@ function Combat.start()
 				Combat.useLoadout(argument) -- "duo" or "default"
 				return true
 			end
+			-- Training dummies (docs/STUDIO_TEST_PLAN.md S18). `playerName` is ignored by these three.
+			if name == "dummyreset" then
+				-- every dummy back home at full health, now: a new life, as after a defeat
+				local ids: { number } = {}
+				for id in dummies do
+					table.insert(ids, id)
+				end
+				for _, id in ids do
+					local dummy = dummies[id] -- a clear can land while an earlier body is being built
+					if dummy then
+						endDummyLife(dummy)
+						liveDummy(id)
+					end
+				end
+				return #ids
+			elseif name == "dummyblock" then
+				-- argument: true holds every dummy's block up (raised again whenever it can be), false lowers it
+				if type(argument) ~= "boolean" then
+					return "the argument must be true or false"
+				end
+				local now = os.clock()
+				sync(now)
+				for _, dummy in dummies do
+					dummy.guard = argument
+					local entry = if dummy.model then entries[dummy.model] else nil
+					if entry and not argument then
+						Fighter.release(entry.slot.fighter, now)
+					end
+				end
+				settle()
+				return true
+			elseif name == "dummyclear" then
+				return clearDummies()
+			end
 			local player = Players:FindFirstChild(playerName)
 			if not player or not player:IsA("Player") then
 				return "no such player"
+			elseif name == "dummy" then
+				-- argument: nil or { distance = number }: a new dummy that many studs (default 6) in front of the
+				-- player, facing them. Returns its fighter id.
+				local distance = if type(argument) == "table" and argument.distance ~= nil
+					then argument.distance
+					else 6
+				if type(distance) ~= "number" or not (distance >= 2 and distance <= 50) then
+					return "distance must be 2 to 50 studs"
+				end
+				local entry = entries[player]
+				local root = if entry then rootOf(entry) else nil
+				if not root or not isFiniteVector(root.Position) then
+					return "the player has no character"
+				end
+				local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+				if look.Magnitude < 0.1 or not isFiniteVector(look) then
+					return "the player is not facing along the ground"
+				end
+				local at = root.Position + look.Unit * distance
+				local id = nextDummyId
+				nextDummyId -= 1
+				dummies[id] = {
+					home = CFrame.lookAt(at, Vector3.new(root.Position.X, at.Y, root.Position.Z)),
+					guard = false,
+					model = nil,
+					respawn = nil,
+				}
+				liveDummy(id)
+				return id
 			elseif name == "damage" then
 				return Combat.damage(player, argument)
 			elseif name == "act" then
@@ -1160,6 +1528,27 @@ function Combat.start()
 				return { meter = state.meter, active = Awakening.isActive(state, os.clock()) }
 			elseif name == "awaken" then
 				return Combat.awaken(player)
+			elseif name == "energy" then
+				-- argument: nil reads { value, charging }; a number sets the value (clamped), for the self-test
+				local entry = entries[player]
+				if not entry then
+					return "no fighter"
+				end
+				local now = os.clock()
+				if type(argument) == "number" and argument == argument then
+					Energy.update(entry.energy, EnergyConfig, now)
+					entry.energy.value = math.clamp(argument, 0, EnergyConfig.max)
+					entry.energyVersion += 1
+					settle()
+				end
+				return {
+					value = Energy.get(entry.energy, EnergyConfig, now),
+					charging = Energy.isCharging(entry.energy),
+				}
+			elseif name == "charge" then
+				return Combat.chargeStart(player)
+			elseif name == "uncharge" then
+				return Combat.chargeEnd(player)
 			elseif name == "light" then
 				return Combat.lightAttack(player)
 			elseif name == "stun" then

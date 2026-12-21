@@ -44,6 +44,8 @@ local SUITES: { { Fixture.Test } } = {
 	require(script.PresentationChecks),
 	require(script.InfernoChecks),
 	require(script.AwakeningChecks),
+	require(script.DummyChecks),
+	require(script.EnergyChecks),
 }
 
 export type Options = { only: { string }?, destructive: boolean?, verbose: boolean? }
@@ -466,6 +468,9 @@ function SelfTest.run(argument: any, invoke: Fixture.Invoke): string
 		end
 	)
 	invoke("loadout", "", "duo") -- S7 to S14 were written for Ember Burst and Tidal Pulse
+	-- A training dummy is a fighter every hit and wave can reach: the checks written for players alone run without
+	-- one. The S18 checks make their own and remove them.
+	invoke("dummyclear", "")
 	local ok, result = pcall(execute, options, invoke, errors)
 	invoke("loadout", "", "default")
 	connection:Disconnect()

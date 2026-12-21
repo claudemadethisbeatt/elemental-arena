@@ -5,7 +5,7 @@
 	1) Automated Verification Soak (Play Solo CLIENT Command Bar):
 	     require(game.Players.LocalPlayer.PlayerScripts.Client.Dev.Dev2Playtest).runSoak()
 
-	2) 3/4-Angle Combat & Inferno VFX Clip Showcase for Yosuel (Play Solo CLIENT Command Bar):
+	2) 3/4-Angle Combat & Inferno VFX Clip Showcase for Developer 1 (Play Solo CLIENT Command Bar):
 	     require(game.Players.LocalPlayer.PlayerScripts.Client.Dev.Dev2Playtest).runVfxShowcase()
 	   Clean raw capture (no overhead beat banner):
 	     require(game.Players.LocalPlayer.PlayerScripts.Client.Dev.Dev2Playtest).runVfxShowcase({ showBeatBanner = false })
@@ -21,8 +21,9 @@ local Players = game:GetService("Players")
 local SoundService = game:GetService("SoundService")
 local StarterGui = game:GetService("StarterGui")
 
+local ActionAnimator = require("../Animation/ActionAnimator")
 local AnimationConfig = require("../Animation/AnimationConfig")
-local AnimationController = require("../Animation/AnimationController")
+local CameraFeel = require("../Feedback/CameraFeel")
 local HudController = require("../Hud/HudController")
 local HudModel = require("../Hud/HudModel")
 local HudPolish = require("../Hud/HudPolish")
@@ -73,13 +74,6 @@ type LightingBackup = {
 	ccContrast: number,
 	ccSaturation: number,
 	createdCC: ColorCorrectionEffect?,
-}
-
-type CameraBackup = {
-	camera: Camera,
-	cameraType: Enum.CameraType,
-	cframe: CFrame,
-	fov: number,
 }
 
 local Dev2Playtest = {}
@@ -346,20 +340,12 @@ function Dev2Playtest.runVfxShowcase(options: ShowcaseOptions?): ShowcaseReport
 	end
 
 	local lightingBackup: LightingBackup? = if useLighting then applyLightingWithBackup() else nil
-	local camBackup: CameraBackup? = nil
-	local currentCam = workspace.CurrentCamera
-	if lockCam and currentCam then
-		camBackup = {
-			camera = currentCam,
-			cameraType = currentCam.CameraType,
-			cframe = currentCam.CFrame,
-			fov = currentCam.FieldOfView,
-		}
-		currentCam.CameraType = Enum.CameraType.Scriptable
-		currentCam.FieldOfView = 54
+	-- The camera owner (Feedback/CameraFeel) holds the 3/4 shot and gives the camera back at cleanup.
+	local releaseCamera: (() -> ())? = nil
+	if lockCam then
 		local camPos = (stageOrigin * CFrame.new(8.5, 11.0, 17.5)).Position
 		local lookTarget = (stageOrigin * CFrame.new(0.4, 2.4, 0)).Position
-		currentCam.CFrame = CFrame.lookAt(camPos, lookTarget)
+		releaseCamera = CameraFeel.hold(CFrame.lookAt(camPos, lookTarget), 54)
 	end
 
 	local cleanedUp = false
@@ -373,10 +359,8 @@ function Dev2Playtest.runVfxShowcase(options: ShowcaseOptions?): ShowcaseReport
 		if stageFolder.Parent then
 			stageFolder:Destroy()
 		end
-		if camBackup and camBackup.camera.Parent then
-			camBackup.camera.FieldOfView = camBackup.fov
-			camBackup.camera.CameraType = camBackup.cameraType
-			camBackup.camera.CFrame = camBackup.cframe
+		if releaseCamera then
+			releaseCamera()
 		end
 		if lightingBackup then
 			rollbackLighting(lightingBackup)
@@ -552,7 +536,7 @@ function Dev2Playtest.runSoak(): SoakReport
 		math.abs(Lighting.ClockTime - 15.0) < 1e-3 and math.abs(Lighting.Brightness - 2.25) < 1e-3
 	)
 
-	-- 2) Rig & AnimationController 12-action cycle
+	-- 2) Rig & ActionAnimator 12-action cycle
 	local camera = workspace.CurrentCamera
 	local stageCF = if player.Character and player.Character:FindFirstChild("HumanoidRootPart")
 		then (player.Character:FindFirstChild("HumanoidRootPart") :: BasePart).CFrame
@@ -560,17 +544,17 @@ function Dev2Playtest.runSoak(): SoakReport
 		else CFrame.new(0, 4, 0)
 
 	local dummy = buildDummyRig(stageCF * CFrame.new(0, 0, -10))
-	AnimationController.bindCharacter(dummy)
-	check("MeleeHit1 accepted from Idle", AnimationController.play("MeleeHit1"))
+	ActionAnimator.bindCharacter(dummy)
+	check("MeleeHit1 accepted from Idle", ActionAnimator.play("MeleeHit1"))
 	check(
 		"Early cancel MeleeHit1 -> MeleeHit2 gated during windup",
-		not AnimationController.play("MeleeHit2")
+		not ActionAnimator.play("MeleeHit2")
 	)
 	task.wait(0.31) -- inside MeleeHit1 recovery cancel window
-	check("Recovery cancel MeleeHit1 -> MeleeHit2 accepted", AnimationController.play("MeleeHit2"))
+	check("Recovery cancel MeleeHit1 -> MeleeHit2 accepted", ActionAnimator.play("MeleeHit2"))
 	check(
 		"Hit-stop clamped to MAX_HIT_STOP_SECONDS (0.25s)",
-		AnimationController.triggerHitStop(5.0) == AnimationConfig.MAX_HIT_STOP_SECONDS
+		ActionAnimator.triggerHitStop(5.0) == AnimationConfig.MAX_HIT_STOP_SECONDS
 	)
 	for _, key in
 		{
@@ -586,10 +570,10 @@ function Dev2Playtest.runSoak(): SoakReport
 			"HitReactStun",
 		}
 	do
-		check("Force-cycle hook " .. key, AnimationController.play(key, true))
+		check("Force-cycle hook " .. key, ActionAnimator.play(key, true))
 	end
-	AnimationController.stopAction()
-	check("stopAction cleared active action", AnimationController.getActiveAction() == nil)
+	ActionAnimator.stopAction()
+	check("stopAction cleared active action", ActionAnimator.getActiveAction() == nil)
 
 	-- 3) All 8 Combat & Inferno VFX silhouettes + budget cap + lifecycle/owner teardown
 	local vfxCenter = stageCF * CFrame.new(0, 0, -14)
@@ -682,7 +666,7 @@ function Dev2Playtest.runSoak(): SoakReport
 
 	-- 5) Teardown & Zero-Leak Delta Audit
 	HudPolish.stop()
-	AnimationController.stop()
+	ActionAnimator.stop()
 	InfernoVfx.clearAll()
 	SfxController.stop()
 	rollbackLighting(lightingBackup)

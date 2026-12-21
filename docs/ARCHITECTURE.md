@@ -207,6 +207,12 @@ Rules for the runtime (Phase 1):
   appears, killed on `Humanoid.Died`, dropped on `CharacterRemoving` and `PlayerRemoving` with its
   connections (the shared timer is re-armed for whoever is left). Respawn is Roblox's own; a new
   character means a new `Fighter`, and everything due before it appeared is settled first.
+- Every fighter's character carries `CombatFighterId`, its slot id (the UserId), written once per life, so a
+  client can find the character an event's `who` names. A **Studio training dummy** (`Server/TrainingDummy`,
+  CombatDebug `dummy`, STUDIO_TEST_PLAN S18) is the same `Fighter` with no Player: its entry is keyed by its
+  Model, its id is negative (from -1000001 down, clear of Studio's test-player UserIds), its body sits in
+  `Workspace.TrainingDummies` with server-owned physics, it has no Awakening state and never acts, and its
+  defeat runs the same `die()`; 3 s later the body is replaced by a fresh one with a fresh `Fighter`.
 - **Health of record is the Fighter, not `Humanoid.Health`.** The server mirrors the Fighter to
   attributes on the character (`CombatState`, `CombatHealth`, `CombatMaxHealth`) for the HUD and for
   Studio checks. A lethal hit sets `Humanoid.Health = 0` so Roblox runs the death and respawn it
@@ -414,6 +420,34 @@ block, dodge, abilities, aerial, ultimate) to uploaded asset IDs and timing mark
 original. Editable sources live in `art/animations/`; a scripted Blender pipeline (Python, run with
 `blender --background`) is the target so routine exports need no manual Blender work. No ID enters
 config until a human uploaded the clip and it was verified in Studio.
+
+### 11a. Presentation runtime (built on `go/phase2-inferno-identity`, never run in Studio; D-024)
+
+One event router: `Feedback/FeedbackController` checks each `CombatHappened` event once and hands it to the world
+feedback, `Feedback/Imbue` (Fire on the limbs, cues from pure `Shared/Imbuement` and `Config/Imbuement`),
+`Animation/AnimationController` (cues from pure `Shared/AnimationCues` and `Config/Animations`, local character
+and training dummies only, every id nil) and `Feedback/CameraFeel`. `Feedback/Rig` makes the `EA_*` attachment
+points; `Feedback/Fighters` finds a character by fighter id (players first, then `Workspace.TrainingDummies` by
+`CombatFighterId`) and owns the per-player connections. Details: [ANIMATION_INTEGRATION.md](ANIMATION_INTEGRATION.md),
+[DEVELOPER2_PHASE2_HANDOFF.md](DEVELOPER2_PHASE2_HANDOFF.md).
+
+### 11b. Elemental Energy (built on the same branch, never run in Studio; D-023)
+
+Pure `Shared/Energy` (value, charging, regeneration by time only, spend all or nothing, rewards, `fullAt`,
+`predict`) and `Config/Energy`; one Energy per life in `Server/Combat`'s Entry. Abilities check and pay at the
+instant the cast starts; `ChargeStart`/`ChargeEnd` (R) drive the `Charging` combat state; `settleCharge` ends a
+charge the Fighter left or that is full, gives the WalkSpeed back and emits `ChargeEnd`. Published only on
+non-regeneration changes (`CombatEnergy`, `CombatEnergyAt`, `CombatChargeGainAt`); clients predict the rest.
+shortcut: `ChargeEnd`, like `BlockEnd`, shares the action rate limit, so a release thrown away by a player's own
+request flood leaves the charge running until full or 10 s.
+
+### 11c. Fighting-style presentation profile (Phase 2.5, Provisional; D-025)
+
+`Config/Style` is the one place a style says how it sounds, moves and shows beyond its abilities: locomotion
+thresholds, sound slots, mesh effects, trails. The single event router (`Feedback/FeedbackController`) hands each
+event to Imbue, Sounds, Effects and the AnimationController; `Shared/StyleCues` and `Shared/Locomotion` are the pure
+rules, tested in Lune. Presentation only, client side, no new remote. Asset inventory:
+[PHASE2_5_ASSET_INVENTORY.md](PHASE2_5_ASSET_INVENTORY.md).
 
 ## 12. Interface (design)
 

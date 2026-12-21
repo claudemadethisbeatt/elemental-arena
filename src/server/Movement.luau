@@ -90,6 +90,11 @@ function Movement.clearDistance(
 			table.insert(excluded, player.Character)
 		end
 	end
+	-- Training dummies are fighters too: a dash stops at one by collision, as at a player.
+	local dummies = workspace:FindFirstChild("TrainingDummies")
+	if dummies then
+		table.insert(excluded, dummies)
+	end
 	params.FilterDescendantsInstances = excluded
 
 	local direction = Vector3.new(x, 0, z)

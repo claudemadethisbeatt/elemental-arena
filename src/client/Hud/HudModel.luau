@@ -41,6 +41,8 @@ local STATES: { [string]: StateView } = {
 	Dodging = { known = true, icon = "[<>]", label = "DODGING" },
 	Dashing = { known = true, icon = "[>>]", label = "DASHING" },
 	Casting = { known = true, icon = "[*]", label = "CASTING" },
+	-- Added by Developer 1 with the Charging state (Elemental Energy); Developer 2 owns the final icon and label.
+	Charging = { known = true, icon = "[^]", label = "CHARGING" },
 	Stunned = { known = true, icon = "[!]", label = "STUNNED" },
 	Dead = { known = true, icon = "[X]", label = "DEFEATED" },
 }

@@ -134,7 +134,7 @@ version, B is it; if the lead wants the most skill expression, A.
 | Self-test | S17-1 to S17-8 |
 
 Differences from 1.5: the active flag is in `Combat`'s table, not `Elemental.State`, so defeat clears it explicitly;
-Rebound Rush is the **data-only fallback** (the final punch has more range and width, 6 and 6 instead of 4 and 4; no
+Rebound Rush is the **data-only fallback** (the final punch has more range and width, 6 and 7 instead of 4.5 and 5; no
 second lunge); the Awaken request needs no new rate limit (it shares `ActionRequest`'s). Not built: the last-3-seconds
 flicker beyond what the client can compute from `CombatAwakeningUntil`, any HUD meter, sound, animation.
 

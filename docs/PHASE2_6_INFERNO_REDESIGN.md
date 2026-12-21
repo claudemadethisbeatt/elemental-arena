@@ -31,10 +31,9 @@ The transformation keeps each move and makes it bigger. It is meant as an escala
 | Crimson Rush | Rebound Rush | A wider impact: 6 ahead, 7 across. |
 | Infernal Roar | Hook Roar | A wider, longer torrent: 28 studs, 13 across. It still pulls (S17-7). |
 
-**Open question for the project lead:** the brief asks for a "more overwhelming" Awakened torrent. Hook Roar's pull
-(Proposed in AWAKENING_AND_INTERACTIONS 1.3, and the only pull that moved a character in Studio) is kept for now.
-Switching it to a bigger push would remove `knockbackToward`, `hookStopStuds`, S17-7 and S18-5. That is a decision
-for the project lead, not an agent.
+**Decided by the project lead (2026-12-20): Hook Roar keeps its pull.** The Awakened torrent is wider and longer,
+and it still pulls instead of pushing (AWAKENING_AND_INTERACTIONS 1.3; S17-7 and S18-5 stay). The pull's numbers are
+still provisional.
 
 The other Awakening parts of the brief (a stronger basic-attack imbuement, transformed movement and trails, a
 stronger charging aura, an aggressive stance) are presentation. They already have hooks: the `Awakened` imbuement

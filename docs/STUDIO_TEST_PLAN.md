@@ -3431,7 +3431,7 @@ the automatic self-test first: S15, S17 and S18 must still pass with the new sha
    bigger and reaches 7.5 studs; it still hits through a block. The Rush impact is wider. Hook Roar reaches 28 studs
    and still pulls.
 6. **Feel notes for the project lead:** is the 0.25 s wind-up readable or slow; does the Fist feel like a blow now;
-   should the Awakened Roar keep pulling or push harder (section 2's open question).
+   does the wider Hook Roar's pull feel right (kept by the project lead's decision, 2026-12-20).
 
 ## Performance procedures (P1-P3)
 

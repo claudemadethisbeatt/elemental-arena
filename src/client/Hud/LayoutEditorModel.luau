@@ -221,7 +221,7 @@ function LayoutEditorModel.widgetBox(
 	viewportWidth: number,
 	viewportHeight: number
 ): Rect
-	local widget = HudLayoutModel.clampToScreen(state.widgets[id], viewportWidth, viewportHeight)
+	local widget = HudLayoutModel.place(state, id, viewportWidth, viewportHeight)
 	local width, height = widget.width * widget.scale, widget.height * widget.scale
 	local left = widget.posX * viewportWidth - widget.anchorX * width
 	local top = widget.posY * viewportHeight - widget.anchorY * height

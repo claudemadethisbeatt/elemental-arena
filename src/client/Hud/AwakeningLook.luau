@@ -63,9 +63,9 @@ AwakeningLook.URGENT_SPEED = 1.7
 -- The ready sweep: seconds to cross the gauge, and the band's width as a share of it.
 AwakeningLook.SWEEP = 0.35
 local SWEEP_WIDTH = 0.22
--- The headline's pop: where its scale starts, and how far past 1 it overshoots (an ease-out-back constant).
+-- The headline's pop: where its scale starts. It never passes 1: the headline fills its CanvasGroup, which would cut
+-- the letters of an overshoot.
 local POP_START = 0.5
-local POP_BACK = 2.5
 -- The one-time ready banner: how long it takes to sweep in and to fade out, and how long it lasts in all.
 AwakeningLook.BANNER = 2
 local BANNER_IN = 0.3
@@ -213,13 +213,13 @@ function AwakeningLook.sweep(elapsed: number): Sweep?
 	return { from = head - SWEEP_WIDTH, to = head, strength = 1 - 0.5 * u }
 end
 
--- The headline's scale `elapsed` seconds into its pop (LIFE.POP long): it grows in, overshoots a little, settles on 1.
+-- The headline's scale `elapsed` seconds into its pop (LIFE.POP long): it grows in fast and eases onto 1.
 function AwakeningLook.pop(elapsed: number): number
 	if not finite(elapsed) or elapsed < 0 or elapsed >= HudStyle.LIFE.POP then
 		return 1
 	end
 	local v = elapsed / HudStyle.LIFE.POP - 1
-	local eased = 1 + (POP_BACK + 1) * v * v * v + POP_BACK * v * v
+	local eased = 1 + v * v * v
 	return POP_START + (1 - POP_START) * eased
 end
 

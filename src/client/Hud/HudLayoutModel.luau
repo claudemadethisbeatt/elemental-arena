@@ -467,24 +467,42 @@ end
 local FIT_WIDTH = 733
 local FIT_HEIGHT = 391
 
--- Clamp normalized (posX, posY) so the scaled widget box stays fully within the viewport minus safe margin.
-function HudLayoutModel.clampToScreen(
-	widget: WidgetTransform,
-	viewportWidth: unknown,
-	viewportHeight: unknown
-): WidgetTransform
+local function screenSize(viewportWidth: unknown, viewportHeight: unknown): (number, number)
 	local vw = if isFinite(viewportWidth) and (viewportWidth :: number) > 0
 		then viewportWidth :: number
 		else 1920
 	local vh = if isFinite(viewportHeight) and (viewportHeight :: number) > 0
 		then viewportHeight :: number
 		else 1080
+	return vw, vh
+end
+
+local function fitFor(vw: number, vh: number): number
+	return math.min(1, vw / FIT_WIDTH, vh / FIT_HEIGHT)
+end
+
+-- Clamp normalized (posX, posY) so the scaled widget box stays fully within the viewport minus safe margin.
+function HudLayoutModel.clampToScreen(
+	widget: WidgetTransform,
+	viewportWidth: unknown,
+	viewportHeight: unknown
+): WidgetTransform
+	local vw, vh = screenSize(viewportWidth, viewportHeight)
 
 	-- The presets are laid out for a screen of at least FIT_WIDTH x FIT_HEIGHT; on a smaller one (the smallest phones,
 	-- held sideways) every widget shrinks by the same factor, so the positions, which are fractions of the screen, keep
 	-- their gaps. The stored scale stays what the player chose; only what is drawn is fitted.
-	local fit = math.min(1, vw / FIT_WIDTH, vh / FIT_HEIGHT)
-	local scale = HudLayoutModel.clampScale(widget.scale, 1.0) * fit
+	local fit = fitFor(vw, vh)
+	-- And never drawn larger than the screen: a widget the player scaled up on a small screen would hide part of
+	-- itself (the strip's AWAKEN button is at its end).
+	local scale = math.max(
+		0,
+		math.min(
+			HudLayoutModel.clampScale(widget.scale, 1.0) * fit,
+			(vw - 2 * SAFE_MARGIN_PX) / widget.width,
+			(vh - 2 * SAFE_MARGIN_PX) / widget.height
+		)
+	)
 	local opacity = HudLayoutModel.clampOpacity(widget.opacity, widget.essential)
 	local ax = if isFinite(widget.anchorX) then math.clamp(widget.anchorX, 0, 1) else 0.5
 	local ay = if isFinite(widget.anchorY) then math.clamp(widget.anchorY, 0, 1) else 0.5
@@ -522,6 +540,27 @@ function HudLayoutModel.clampToScreen(
 		visible = if widget.essential then true else widget.visible,
 		essential = widget.essential,
 	}
+end
+
+-- Where `id` is drawn on this screen. A docked widget (one with a lift) stands on the ability strip, whatever size the
+-- player made the strip.
+function HudLayoutModel.place(
+	state: LayoutState,
+	id: string,
+	viewportWidth: unknown,
+	viewportHeight: unknown
+): WidgetTransform
+	local widget = state.widgets[id]
+	local strip = state.widgets.AbilityStack
+	if widget.lift and strip then
+		local vw, vh = screenSize(viewportWidth, viewportHeight)
+		local drawn = HudLayoutModel.clampToScreen(strip, vw, vh)
+		local docked = cloneWidget(widget)
+		-- clampToScreen fits a lift to the screen, and the strip's drawn scale is already fitted.
+		docked.lift = strip.height * drawn.scale / fitFor(vw, vh)
+		return HudLayoutModel.clampToScreen(docked, vw, vh)
+	end
+	return HudLayoutModel.clampToScreen(widget, viewportWidth, viewportHeight)
 end
 
 -- What a layout keeps: the position clamped onto this screen, and the scale the player chose. The fit to a small screen
@@ -641,7 +680,8 @@ function HudLayoutModel.updateWidget(
 		opacity = if patch.opacity ~= nil then patch.opacity else current.opacity,
 		visible = if patch.visible ~= nil then patch.visible else current.visible,
 		essential = current.essential,
-		lift = current.lift,
+		-- A height the player chose (a drag gives one, from where the widget was drawn) takes it off the dock.
+		lift = if patch.posY == nil then current.lift else nil,
 	}
 	state.widgets[widgetId] = clampForStorage(updated, viewportWidth, viewportHeight)
 	state.preset = "Custom"

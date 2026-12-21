@@ -136,9 +136,9 @@ suite["editing or restoring a lifted widget never applies the lift twice"] = fun
 	TestKit.truthy(math.abs(again.posY - before.posY) < 1e-6, "so does a restore")
 end
 
-suite["a widget wider than the screen is centered, never pushed off one side"] = function()
+suite["a widget wider than the screen shrinks to fit and is centered"] = function()
 	local state = HudLayoutModel.new("ThreeFingerClaw")
-	-- A custom widget, wider than the screen even at its design size (no preset widget is).
+	-- A custom widget, wider than the screen at its design size (no preset widget is).
 	local wide = table.clone(state.widgets.LightAttack) -- anchored at its right edge
 	wide.width = 900
 	wide.scale = 1
@@ -147,10 +147,8 @@ suite["a widget wider than the screen is centered, never pushed off one side"] =
 		local scaledW = clamped.width * clamped.scale
 		local left = clamped.posX * width - clamped.anchorX * scaledW
 		local right = left + scaledW
-		TestKit.truthy(
-			math.abs(left - (width - right)) < 0.01,
-			"even overflow at " .. width .. " px"
-		)
+		TestKit.truthy(math.abs(left - (width - right)) < 0.01, "centered at " .. width .. " px")
+		TestKit.truthy(left >= 0 and right <= width, "all of it on screen at " .. width .. " px")
 	end
 	local fits = HudLayoutModel.clampToScreen(state.widgets.LightAttack, 1920, 1080)
 	TestKit.truthy(fits.posX > 0.9, "a widget that fits keeps its place at the right")
@@ -395,6 +393,47 @@ suite["a saved Custom layout keeps the box its preset gave the ability tiles, an
 		"an unknown box is not restored"
 	)
 	TestKit.equal(restored.widgets.AbilityStack.height, custom.height, "nor half of it")
+end
+
+suite["a strip scaled up on a small screen stays whole"] = function()
+	local state = HudLayoutModel.new("Desktop")
+	HudLayoutModel.updateWidget(state, "AbilityStack", { scale = 1.45 }, 733, 391)
+	local strip = HudLayoutModel.place(state, "AbilityStack", 733, 391)
+	local width = strip.width * strip.scale
+	local left = strip.posX * 733 - strip.anchorX * width
+	TestKit.truthy(left >= 0 and left + width <= 733, "inside the screen")
+end
+
+suite["the meters stand on the strip at any strip size"] = function()
+	for _, scale in { 0.65, 1, 1.45 } do
+		for _, size in { { 1920, 1080 }, { 1280, 720 } } do
+			local w, h = size[1], size[2]
+			local state = HudLayoutModel.new("Desktop")
+			HudLayoutModel.updateWidget(state, "AbilityStack", { scale = scale }, w, h)
+			local strip = HudLayoutModel.place(state, "AbilityStack", w, h)
+			local stripTop = strip.posY * h - strip.anchorY * strip.height * strip.scale
+			for _, id in { "EnergyBar", "AwakeningMeter" } do
+				local meter = HudLayoutModel.place(state, id, w, h)
+				local bottom = meter.posY * h + (1 - meter.anchorY) * meter.height * meter.scale
+				TestKit.truthy(
+					math.abs(bottom - stripTop) < 0.01,
+					id .. " meets the strip at " .. scale
+				)
+			end
+		end
+	end
+end
+
+suite["dragging a docked meter takes it off the dock, to the bottom of the screen"] = function()
+	local state = HudLayoutModel.new("Desktop")
+	local before = HudLayoutModel.place(state, "EnergyBar", 1920, 1080)
+	HudLayoutModel.updateWidget(state, "EnergyBar", { posX = 0.1, posY = before.posY }, 1920, 1080)
+	local same = HudLayoutModel.place(state, "EnergyBar", 1920, 1080)
+	TestKit.truthy(math.abs(same.posY - before.posY) < 1e-6, "no jump when the drag starts")
+	HudLayoutModel.updateWidget(state, "EnergyBar", { posY = 1 }, 1920, 1080)
+	local low = HudLayoutModel.place(state, "EnergyBar", 1920, 1080)
+	local bottom = low.posY * 1080 + (1 - low.anchorY) * low.height * low.scale
+	TestKit.truthy(math.abs(bottom - 1072) < 0.01, "on the bottom margin")
 end
 
 return suite

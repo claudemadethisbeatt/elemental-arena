@@ -298,6 +298,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 	root:GetPropertyChangedSignal("Size"):Connect(layout)
 
 	local lastStyle: unknown = nil
+	local lastCharacter: Model? = nil
 	local accent = HudKit.accent(nil)
 	local theme = AwakeningLook.theme(nil)
 	-- The motes' colors drawn: the theme and the temperature they were painted for.
@@ -406,14 +407,21 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			return
 		end
 		bannerAge = age
-		local screenWidth = HudKit.viewport()
+		local screenWidth, screenHeight = HudKit.viewport()
 		local uiScale = root:FindFirstChildOfClass("UIScale")
 		local scale = math.max(0.01, if uiScale then uiScale.Scale else 1)
 		local center = root.AnchorPoint.X * root.Size.X.Offset
 			+ (0.5 - root.Position.X.Scale) * screenWidth / scale
 		local x = math.floor(center - sweepLeft * BANNER_SWEEP * MOTION.INTENSITY + 0.5)
 		local transparency = 1 - alpha * (1 - group.GroupTransparency)
-		bannerLabel.Position = UDim2.fromOffset(x, -BANNER_GAP)
+		-- Above the meter, or under it when the player put the meter too near the top.
+		local top = root.Position.Y.Scale * screenHeight
+			- root.AnchorPoint.Y * root.Size.Y.Offset * scale
+		local height = bannerLabel.Size.Y.Offset
+		local y = if top >= (height + BANNER_GAP) * scale
+			then -BANNER_GAP
+			else root.Size.Y.Offset + BANNER_GAP + height
+		bannerLabel.Position = UDim2.fromOffset(x, y)
 		bannerLabel.TextTransparency = transparency
 		bannerStroke.Transparency = transparency
 		bannerBlend.Offset = Vector2.new(-math.floor(sweepLeft * 20 + 0.5) / 20, 0)
@@ -486,9 +494,10 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			hideFlames()
 			return
 		end
-		if styleId ~= lastStyle then
-			lastStyle = styleId
-			-- Another style's full meter did not just fill.
+		if styleId ~= lastStyle or character ~= lastCharacter then
+			lastStyle, lastCharacter = styleId, character
+			-- Another style's or a new life's full meter did not just fill.
+			shown = 0
 			previous, sweepAge, popAge, dieAge = nil, nil, nil, nil
 			endBanner()
 			local element = HudFeed.element(styleId)

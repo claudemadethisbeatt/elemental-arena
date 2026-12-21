@@ -127,13 +127,13 @@ suite["the sweep crosses the gauge left to right, then stops"] = function()
 	TestKit.truthy(last.from > 0.99, "has left the gauge by the end")
 end
 
-suite["the slab pops in with a small overshoot and settles on its size"] = function()
+suite["the headline pops in and settles on its size, never past it"] = function()
 	TestKit.truthy(AwakeningLook.pop(0) < 1, "grows in")
 	local peak = 0
 	for step = 0, 50 do
 		peak = math.max(peak, AwakeningLook.pop(step / 50 * HudStyle.LIFE.POP))
 	end
-	TestKit.truthy(peak > 1.03 and peak < 1.15, "a small overshoot: " .. peak)
+	TestKit.truthy(peak <= 1, "never wider than its box: " .. peak)
 	TestKit.equal(AwakeningLook.pop(HudStyle.LIFE.POP), 1, "settled")
 	TestKit.equal(AwakeningLook.pop(0 / 0), 1, "bad time draws the plain size")
 end

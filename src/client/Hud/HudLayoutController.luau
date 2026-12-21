@@ -89,7 +89,7 @@ local function placeAll()
 	for id, widget in placed do
 		-- The clamp is for drawing at this size only: storing it would turn a narrow moment (a rotation, a small
 		-- window) into the widget's place for good.
-		local clamped = HudLayoutModel.clampToScreen(state.widgets[id], width, height)
+		local clamped = HudLayoutModel.place(state, id, width, height)
 		widget.root.AnchorPoint = Vector2.new(clamped.anchorX, clamped.anchorY)
 		widget.root.Position = UDim2.fromScale(clamped.posX, clamped.posY)
 		widget.root.Size = UDim2.fromOffset(clamped.width, clamped.height)
@@ -149,14 +149,15 @@ local function beginDrag(id: HudLayoutModel.WidgetId, input: InputObject)
 		return -- one drag at a time: another finger on a widget does not take the first one's place
 	end
 	selected = id
-	local widget = state.widgets[id]
+	-- A drag starts from where the widget is drawn, which a lift or a small screen moves from where it is stored.
+	local at = HudLayoutModel.place(state, id, HudKit.viewport())
 	drag = {
 		id = id,
 		input = input,
 		pointerX = input.Position.X,
 		pointerY = input.Position.Y,
-		posX = widget.posX,
-		posY = widget.posY,
+		posX = at.posX,
+		posY = at.posY,
 	}
 	placeAll()
 end

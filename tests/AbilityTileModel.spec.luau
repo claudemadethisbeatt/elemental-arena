@@ -95,9 +95,9 @@ end
 suite["a cast's embers fly out from the icon, stay near the plate and are gone after MOTION.SLOW"] = function()
 	local slow = HudStyle.MOTION.SLOW
 	for index = 1, 7 do
-		local x0, y0 = AbilityTileModel.spark(index, 7, 0)
-		local x1, y1, size, alpha = AbilityTileModel.spark(index, 7, slow / 2)
-		TestKit.truthy(math.sqrt(x1 * x1 + y1 * y1) > math.sqrt(x0 * x0 + y0 * y0) - 0.2, "outward")
+		local x0 = AbilityTileModel.spark(index, 7, 0)
+		local x1, _, size, alpha = AbilityTileModel.spark(index, 7, slow / 2)
+		TestKit.truthy(math.abs(x1) > math.abs(x0) * 1.5, "outward")
 		TestKit.truthy(size > 0 and alpha > 0 and alpha < 1)
 		for i = 0, 20 do
 			local x, y = AbilityTileModel.spark(index, 7, slow * i / 20)

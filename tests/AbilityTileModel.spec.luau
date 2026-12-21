@@ -114,4 +114,126 @@ suite["a ready AWAKEN tile breathes once, then is still"] = function()
 	TestKit.equal(AbilityTileModel.breath(-1), 0)
 end
 
+suite["a finished cooldown and a lost cost fire once, on the turn, never on a tile's first frame"] = function()
+	TestKit.truthy(AbilityTileModel.rose(false, true), "the cooldown just finished")
+	TestKit.falsy(AbilityTileModel.rose(true, true), "still ready: no second pop")
+	TestKit.falsy(AbilityTileModel.rose(nil, true), "a tile built ready does not pop")
+	TestKit.falsy(AbilityTileModel.rose(false, false), "still waiting")
+	TestKit.falsy(AbilityTileModel.rose(true, false), "going on cooldown is not a finish")
+end
+
+suite["a dim and the awakened look come in over their time, both ways, and stop on the target"] = function()
+	local base = HudStyle.MOTION.BASE
+	local half = AbilityTileModel.toward(0, 1, base / 2, base)
+	TestKit.truthy(math.abs(half - 0.5) < 1e-9, "half-way after half the time")
+	TestKit.equal(
+		AbilityTileModel.toward(half, 1, base, base),
+		1,
+		"lands on the target, no further"
+	)
+	TestKit.truthy(
+		math.abs(AbilityTileModel.toward(1, 0, base / 4, base) - 0.75) < 1e-9,
+		"and back"
+	)
+	TestKit.equal(AbilityTileModel.toward(0.3, 0.3, 1, base), 0.3, "nothing to do")
+	TestKit.equal(AbilityTileModel.toward(0.4, 1, -1, base), 0.4, "time never runs back")
+	TestKit.equal(AbilityTileModel.toward(0.4, 1, NAN, base), 1, "a bad frame snaps")
+end
+
+suite["a cast presses the tile down and back with a slight overshoot; a finish pops it up"] = function()
+	local intensity = HudStyle.MOTION.INTENSITY
+	local never = math.huge
+	TestKit.equal(AbilityTileModel.scale(never, never), 1, "at rest")
+	local low, high = 1, 1
+	for i = 0, 100 do
+		local s = AbilityTileModel.scale(HudStyle.MOTION.BASE * i / 100, never)
+		low, high = math.min(low, s), math.max(high, s)
+	end
+	TestKit.truthy(
+		math.abs(low - (1 - AbilityTileModel.PRESS_DEPTH * intensity)) < 1e-6,
+		"down to the press depth"
+	)
+	TestKit.truthy(high > 1 and high < 1 + 0.02, "a slight overshoot, not a bounce")
+	TestKit.equal(AbilityTileModel.scale(HudStyle.MOTION.BASE, never), 1, "back at rest")
+	local pop = AbilityTileModel.scale(never, HudStyle.LIFE.POP * 0.15)
+	TestKit.truthy(
+		math.abs(pop - (1 + AbilityTileModel.POP_LIFT * intensity)) < 1e-6,
+		"a finish pops up"
+	)
+	TestKit.equal(AbilityTileModel.scale(never, HudStyle.LIFE.POP), 1, "and settles")
+	TestKit.equal(AbilityTileModel.scale(NAN, NAN), 1, "bad times do nothing")
+end
+
+suite["the cast pulse spreads out and fades within its window"] = function()
+	local glow = HudStyle.LIFE.GLOW
+	local spread0, alpha0 = AbilityTileModel.ring(0)
+	TestKit.equal(spread0, 0, "starts at the tile")
+	TestKit.equal(alpha0, 0, "rises from nothing")
+	local spreadA, alphaA = AbilityTileModel.ring(glow * 0.15)
+	local spreadB, alphaB = AbilityTileModel.ring(glow * 0.7)
+	TestKit.truthy(spreadB > spreadA, "keeps spreading")
+	TestKit.truthy(alphaA > alphaB and alphaB > 0, "fades as it spreads")
+	local spreadEnd, alphaEnd = AbilityTileModel.ring(glow)
+	TestKit.equal(spreadEnd, 0, "gone")
+	TestKit.equal(alphaEnd, 0, "gone")
+	local _, alphaBad = AbilityTileModel.ring(NAN)
+	TestKit.equal(alphaBad, 0, "a bad time draws nothing")
+end
+
+suite["a lost cost shakes a few whole pixels both ways, then is still"] = function()
+	local pop = HudStyle.LIFE.POP
+	local left, right = 0, 0
+	for i = 0, 100 do
+		local dx = AbilityTileModel.shake(pop * i / 100)
+		TestKit.equal(dx, math.round(dx), "whole pixels")
+		left, right = math.min(left, dx), math.max(right, dx)
+	end
+	TestKit.truthy(left < 0 and right > 0, "both ways")
+	TestKit.truthy(
+		right <= AbilityTileModel.SHAKE_PIXELS and -left <= AbilityTileModel.SHAKE_PIXELS,
+		"small"
+	)
+	TestKit.equal(AbilityTileModel.shake(pop), 0, "still after")
+	TestKit.equal(AbilityTileModel.shake(-0.01), 0, "nothing before")
+	TestKit.equal(AbilityTileModel.shake(NAN), 0)
+end
+
+suite["a name crossfades: the old one fades out, the new one fades in from half-way"] = function()
+	local shows0, vis0 = AbilityTileModel.crossfade(0)
+	TestKit.falsy(shows0, "the old name at the start")
+	TestKit.equal(vis0, 1, "fully visible")
+	local _, visMid = AbilityTileModel.crossfade(0.5)
+	TestKit.equal(visMid, 0, "invisible at the switch")
+	local shows1, vis1 = AbilityTileModel.crossfade(1)
+	TestKit.truthy(shows1, "the new name at the end")
+	TestKit.equal(vis1, 1)
+	local showsBad, visBad = AbilityTileModel.crossfade(NAN)
+	TestKit.falsy(showsBad, "a bad progress shows the ordinary name")
+	TestKit.equal(visBad, 1)
+end
+
+suite["the awakened band slides along the rule, off one end to off the other, and repeats"] = function()
+	local band = AbilityTileModel.FLOW_BAND
+	local period = AbilityTileModel.FLOW_PERIOD
+	TestKit.truthy(math.abs(AbilityTileModel.flow(0) + band) < 1e-9, "enters from off the left")
+	TestKit.truthy(
+		AbilityTileModel.flow(period * 0.5) > AbilityTileModel.flow(period * 0.25),
+		"moves right"
+	)
+	TestKit.truthy(AbilityTileModel.flow(period * 0.999) > 0.99, "leaves off the right")
+	TestKit.truthy(
+		math.abs(AbilityTileModel.flow(period * 2.25) - AbilityTileModel.flow(period * 0.25)) < 1e-9,
+		"repeats"
+	)
+	TestKit.equal(AbilityTileModel.flow(NAN), -band, "a bad time parks it off the rule")
+end
+
+suite["the Awakened line's glow rises and falls slowly, within 0 to 1"] = function()
+	local period = HudStyle.MOTION.READY_PERIOD
+	TestKit.equal(AbilityTileModel.glow(0), 0, "starts dark")
+	TestKit.truthy(AbilityTileModel.glow(period / 2) > 0.99 * HudStyle.MOTION.INTENSITY, "peaks")
+	TestKit.truthy(AbilityTileModel.glow(period) < 1e-9, "and falls back")
+	TestKit.equal(AbilityTileModel.glow(NAN), 0)
+end
+
 return suite

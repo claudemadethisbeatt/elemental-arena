@@ -64,6 +64,22 @@ suite["every shape is centered inside its box, with a size, and a known tone"] =
 	end
 end
 
+suite["every ability icon is a silhouette of several parts with its element in the accent"] = function()
+	for id in AbilitiesConfig.defs do
+		local accent, plain = 0, 0
+		for _, shape in HudIcons.of(id) do
+			if shape.tone == "accent" then
+				accent += 1
+			else
+				plain += 1
+			end
+		end
+		TestKit.truthy(accent + plain >= 4, id .. " has at least four parts")
+		TestKit.truthy(accent > 0, id .. " shows its element")
+		TestKit.truthy(plain > 0, id .. " keeps an off-white silhouette")
+	end
+end
+
 suite["an id without an icon gets the fallback mark, not an error"] = function()
 	TestKit.equal(HudIcons.of("NoSuchAbility"), HudIcons.FALLBACK, "fallback")
 	TestKit.falsy(HudIcons.has("NoSuchAbility"), "not claimed")

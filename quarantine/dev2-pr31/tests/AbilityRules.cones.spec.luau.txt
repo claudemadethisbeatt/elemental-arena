@@ -1,4 +1,4 @@
---!strict
+﻿--!strict
 local AbilityRules = require("../src/shared/AbilityRules")
 local Contract = require("../src/shared/Net/Contract")
 local MeleeRules = require("../src/shared/MeleeRules")
@@ -10,7 +10,7 @@ local suite: TestKit.Suite = {}
 local validate = assert(Contract.remotes.ActionRequest.validate, "ActionRequest has no validator")
 local ORIGIN = { x = 0, y = 0, z = 0 }
 
-suite["the three abilities keep Yosuel's names and slot order"] = function()
+suite["the three abilities keep Developer 1's names and slot order"] = function()
 	TestKit.equal(AbilityRules.SPECS[1].name, "Ignition Fist")
 	TestKit.equal(AbilityRules.SPECS[2].name, "Crimson Rush")
 	TestKit.equal(AbilityRules.SPECS[3].name, "Infernal Roar")

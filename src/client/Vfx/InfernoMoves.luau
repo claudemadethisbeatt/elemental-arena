@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Presentation of the Inferno Brawler's Phase 2.6 kit. Names and slots are Yosuel's and unchanged:
+	Presentation of the Inferno Brawler's Phase 2.6 kit. Names and slots are Developer 1's and unchanged:
 	  1 Ignition Fist   close-range explosive punch. NO projectile: flames gather tightly round the attacking
 	                    arm, the fist lands with the hips, and the radial flame eruption appears ONLY where
 	                    the server confirmed contact (HitFeedback -> contactEruption)

@@ -8,7 +8,7 @@ local suite: TestKit.Suite = {}
 
 local validate = assert(Contract.remotes.ActionRequest.validate, "ActionRequest has no validator")
 
-suite["the three abilities keep Yosuel's names and slot order"] = function()
+suite["the three abilities keep Developer 1's names and slot order"] = function()
 	TestKit.equal(AbilityRules.SPECS[1].name, "Ignition Fist")
 	TestKit.equal(AbilityRules.SPECS[2].name, "Crimson Rush")
 	TestKit.equal(AbilityRules.SPECS[3].name, "Infernal Roar")

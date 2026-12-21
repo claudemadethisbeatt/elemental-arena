@@ -1,4 +1,4 @@
-# Developer 2 — Automated Soak & Studio Playtest Guide
+﻿# Developer 2 â€” Automated Soak & Studio Playtest Guide
 
 ## 1. Automated CLI Verification (No Studio Click Required)
 
@@ -35,9 +35,9 @@ require(game.Players.LocalPlayer.PlayerScripts.Client.Dev.Dev2Playtest).runSoak(
 
 ---
 
-## 3. 3/4-Angle Combat & Inferno VFX Showcase Reel (For Yosuel's Video Clip)
+## 3. 3/4-Angle Combat & Inferno VFX Showcase Reel (For Developer 1's Video Clip)
 
-Run in **Play Solo** (**Client** Command Bar) to stage an elevated 3/4-angle showcase (~9.2 s) across all 8 VFX silhouettes (`MeleeHit 1–4` + `HitReact` light/heavy -> `BlockClang` + `DashBurst` -> `EmberBurst` + `BrawlerRush` + `FlameUpper` -> `SteamBurst`), with `pcall`-guaranteed camera, Lighting, VFX, SFX, and stage cleanup (`0` orphan instances, `0` `Debris` queue leaks):
+Run in **Play Solo** (**Client** Command Bar) to stage an elevated 3/4-angle showcase (~9.2 s) across all 8 VFX silhouettes (`MeleeHit 1â€“4` + `HitReact` light/heavy -> `BlockClang` + `DashBurst` -> `EmberBurst` + `BrawlerRush` + `FlameUpper` -> `SteamBurst`), with `pcall`-guaranteed camera, Lighting, VFX, SFX, and stage cleanup (`0` orphan instances, `0` `Debris` queue leaks):
 
 ```lua
 -- With overhead beat banner:

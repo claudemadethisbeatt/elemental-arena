@@ -578,7 +578,7 @@ suite["AnimationConstraint rigs bind, ignore RigidConstraint, apply deltas, and 
 	local shoulderC = makeConstraint("RightShoulder", "AnimationConstraint", IDENTITY)
 	local accessoryC = makeConstraint("RigidAccessory", "RigidConstraint", IDENTITY)
 
-	local rig = makeRig("Mswaney92", { rootC, waistC, shoulderC, accessoryC })
+	local rig = makeRig("Player", { rootC, waistC, shoulderC, accessoryC })
 	h.animator.bindCharacter(rig)
 	TestKit.equal(h.animator.getBoundJointCount(), 3, "only AnimationConstraint joints bound")
 

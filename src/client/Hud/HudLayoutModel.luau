@@ -211,7 +211,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		Jump = makeWidget("Jump", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
 	},
 
-	-- Default reference matching Yosuel's combat HUD spec:
+	-- Default reference matching Developer 1's combat HUD spec:
 	-- top-right Inferno Brawler HP/state header, vertical right ability stack, bottom-center Awakening bar.
 	Standard = {
 		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.985, 0.025, 1.0, 0.95, true),

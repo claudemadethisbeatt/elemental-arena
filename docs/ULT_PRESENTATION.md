@@ -1,4 +1,4 @@
-# Ult presentation, classes and animation library (PROVISIONAL)
+﻿# Ult presentation, classes and animation library (PROVISIONAL)
 
 Presentation-only layer. The server stays authoritative; none of this is a confirmed design decision
 (DECISIONS.md status: PROVISIONAL).
@@ -183,7 +183,7 @@ respawn drops by itself (kill switch: `workspace` attribute `SkyDropEnabled = fa
 - `GroundFx`: scorch + glowing cracks on MeleeHit4, kills, the Awakening detonation and every slam (max 8
   sets, each fades and is destroyed).
 
-## Phase 2.6 showcase: Inferno Brawler (Yosuel's names and slots, PROVISIONAL presentation)
+## Phase 2.6 showcase: Inferno Brawler (Developer 1's names and slots, PROVISIONAL presentation)
 
 Names and the 4-slot layout are unchanged: Ignition Fist, Crimson Rush, Infernal Roar, Inferno Awakening.
 "Showcase" mode = Lv 250+ or awakened (`AbilityRules.isShowcase`). All presentation is in

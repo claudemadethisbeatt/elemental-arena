@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Phase 01 Responsive Combat HUD + Phase 02 Layout Editor UI (strictly client presentation).
-	Does NOT modify PR #18 HudController.luau / HudModel.luau, src/shared/, src/server/, or Yosuel's
+	Does NOT modify PR #18 HudController.luau / HudModel.luau, src/shared/, src/server/, or Developer 1's
 	G ult logic. Reads replicated character attributes safely with "--", 0, and LOCKED fallbacks.
 
 	Visual Direction: TF2-inspired high-contrast structural clarity (chunky numeric readouts,
@@ -891,7 +891,8 @@ end
 
 local function refreshEditorReadouts()
 	if editorTitle then
-		editorTitle.Text = string.format("LAYOUT  •  %s  (%s)", layoutState.preset, selectedId)
+		editorTitle.Text =
+			string.format("LAYOUT  â€¢  %s  (%s)", layoutState.preset, selectedId)
 	end
 	local w = layoutState.widgets[selectedId]
 	if w then
@@ -1852,7 +1853,7 @@ local function buildEditorUI(parent: ScreenGui)
 	stLbl.Font = FONT_MONO
 	stLbl.TextSize = 9
 	stLbl.TextColor3 = COLOR_GOLD
-	stLbl.Text = "CDR 0%  •  LOCKED"
+	stLbl.Text = "CDR 0%  â€¢  LOCKED"
 	stLbl.Parent = pDrawer
 	profileStatsLabel = stLbl
 
@@ -1887,7 +1888,7 @@ local function buildEditorUI(parent: ScreenGui)
 	title.Font = FONT_TITLE
 	title.TextSize = 11
 	title.TextColor3 = COLOR_GOLD
-	title.Text = "LAYOUT  •  Standard  (HealthHeader)"
+	title.Text = "LAYOUT  â€¢  Standard  (HealthHeader)"
 	title.Parent = drawer
 	editorTitle = title
 

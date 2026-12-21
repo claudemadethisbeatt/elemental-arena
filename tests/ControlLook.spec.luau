@@ -117,4 +117,63 @@ suite["the number follows the published cooldown down to ready"] = function()
 	TestKit.equal(ControlLook.secondsText(ControlLook.tenths(HudFeed.secondsLeft(nil, 100))), "")
 end
 
+local function state(pressed: boolean, lit: boolean, cooling: boolean, unavailable: boolean)
+	return { pressed = pressed, lit = lit, cooling = cooling, unavailable = unavailable }
+end
+
+local IDLE = state(false, false, false, false)
+
+suite["paint: the main button is the style gradient with an ink icon, the others wine with a ring"] = function()
+	local main = ControlLook.paint("LightAttack", IDLE)
+	TestKit.equal(main.fill, "Gradient", "main fill")
+	TestKit.equal(main.ring, "None", "main ring")
+	TestKit.equal(main.icon, "Ink", "main icon")
+	for _, action in { "Block", "Dash", "Charge" } do
+		local look = ControlLook.paint(action, IDLE)
+		TestKit.equal(look.fill, "Surface", action .. " fill")
+		TestKit.equal(look.ring, "Base", action .. " ring")
+		TestKit.equal(look.icon, "Text", action .. " icon")
+		TestKit.falsy(look.wide or look.pulse, action .. " is quiet at rest")
+		TestKit.equal(look.fade + look.iconFade, 0, action .. " is not faded")
+	end
+end
+
+suite["paint: a press brightens the fill and inks the icon"] = function()
+	TestKit.equal(ControlLook.paint("LightAttack", state(true, false, false, false)).fill, "Bright")
+	local block = ControlLook.paint("Block", state(true, false, false, false))
+	TestKit.equal(block.fill, "Accent", "fill")
+	TestKit.equal(block.icon, "Ink", "icon")
+end
+
+suite["paint: the state's own button gets a wide hot ring, Charge the energy ring and a pulse"] = function()
+	local block = ControlLook.paint("Block", state(false, true, false, false))
+	TestKit.equal(block.ring, "Hot", "block ring")
+	TestKit.truthy(block.wide, "wide, not only a color")
+	TestKit.falsy(block.pulse, "only charging pulses")
+	for _, pressed in { false, true } do
+		local charge = ControlLook.paint("Charge", state(pressed, true, false, false))
+		TestKit.equal(charge.ring, "Energy", "charge ring, pressed " .. tostring(pressed))
+		TestKit.equal(charge.icon, "Energy", "charge icon, pressed " .. tostring(pressed))
+		TestKit.equal(charge.fill, "Surface", "the energy icon keeps its wine disc")
+		TestKit.truthy(charge.pulse and charge.wide, "pulses, pressed " .. tostring(pressed))
+	end
+end
+
+suite["paint: unavailable dims the disc and makes the icon fainter still"] = function()
+	for _, action in { "LightAttack", "Block", "Dash", "Charge" } do
+		local look = ControlLook.paint(action, state(false, false, false, true))
+		TestKit.truthy(look.fade > 0, action .. " dimmed")
+		TestKit.truthy(look.iconFade > look.fade, action .. " icon fainter than the disc")
+	end
+	local held = ControlLook.paint("Block", state(true, false, false, true))
+	TestKit.equal(held.fade + held.iconFade, 0, "a press answers even when unavailable")
+end
+
+suite["paint: cooling fades the icon under the seconds and keeps the disc"] = function()
+	local dash = ControlLook.paint("Dash", state(false, false, true, false))
+	TestKit.equal(dash.iconFade, ControlLook.COOLING_ICON_FADE, "icon")
+	TestKit.equal(dash.fade, 0, "disc")
+	TestKit.equal(dash.fill, "Surface", "fill")
+end
+
 return suite

@@ -1,7 +1,8 @@
 --!strict
 --[[
 	What the on-screen action buttons show, pure so Lune tests it: which combat state lights which button, when a
-	button is unavailable, and the seconds a cooldown shows (Client/Hud/Widgets/ControlButtons draws it).
+	button is unavailable, how each of those states paints it, and the seconds a cooldown shows
+	(Client/Hud/Widgets/ControlButtons draws it).
 	Presentation only: the server decides every outcome, and a value that is missing, malformed or a moment late
 	shows the quiet state (not lit, available, ready), never an error.
 ]]
@@ -38,6 +39,70 @@ end
 -- a block: a press still goes to the server.
 function ControlLook.unavailable(action: string, state: unknown, energyFraction: unknown): boolean
 	return state == "Dead" or ControlLook.dimmed(action, energyFraction)
+end
+
+-- What a button is drawn from: the finger, the published state, and the two hints above.
+export type State = {
+	pressed: boolean,
+	lit: boolean,
+	cooling: boolean,
+	unavailable: boolean,
+}
+
+-- How a button is painted, by name (the widget turns names into colors, so this stays pure):
+-- `fill` "Gradient" is the main button's style gradient and "Bright" its hotter one under a finger; "Surface" is the
+-- translucent wine disc of the others and "Accent" their solid style color under a finger.
+-- `ring` and `icon` name a color; a wide ring and the pulse say "going on" by shape and motion, not only by color.
+-- `fade` dims the disc and ring; `iconFade` the icon, which is always at least as faint, so an unavailable button
+-- reads as such without its color.
+export type Paint = {
+	fill: "Gradient" | "Bright" | "Surface" | "Accent",
+	ring: "None" | "Base" | "Hot" | "Energy",
+	wide: boolean,
+	icon: "Ink" | "Text" | "Energy",
+	fade: number,
+	iconFade: number,
+	pulse: boolean,
+}
+
+-- The button a thumb rests on: filled with the style's colors, the others are washes with a ring.
+ControlLook.MAIN = "LightAttack"
+ControlLook.UNAVAILABLE_FADE = 0.55
+ControlLook.UNAVAILABLE_ICON_FADE = 0.75
+ControlLook.COOLING_ICON_FADE = 0.7
+
+function ControlLook.paint(action: string, state: State): Paint
+	local main = action == ControlLook.MAIN
+	-- Charging takes over even under the finger that holds it: the energy color is what the hold is doing.
+	local charging = action == "Charge" and state.lit
+	-- A press answers on the finger whatever else is going on.
+	local dim = state.unavailable and not state.pressed
+	local iconFade = 0
+	if not state.pressed then
+		iconFade = math.max(
+			if dim then ControlLook.UNAVAILABLE_ICON_FADE else 0,
+			if state.cooling then ControlLook.COOLING_ICON_FADE else 0
+		)
+	end
+	local fill: "Gradient" | "Bright" | "Surface" | "Accent"
+	if main then
+		fill = if state.pressed then "Bright" else "Gradient"
+	else
+		fill = if state.pressed and not charging then "Accent" else "Surface"
+	end
+	return {
+		fill = fill,
+		ring = if charging
+			then "Energy"
+			elseif state.lit then "Hot"
+			elseif main then "None"
+			else "Base",
+		wide = state.lit,
+		icon = if charging then "Energy" elseif main or state.pressed then "Ink" else "Text",
+		fade = if dim then ControlLook.UNAVAILABLE_FADE else 0,
+		iconFade = iconFade,
+		pulse = charging,
+	}
 end
 
 -- The seconds left of a cooldown in whole tenths, rounded up so the last moment reads 0.1, not 0.0. The widget

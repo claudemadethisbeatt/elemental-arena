@@ -1484,7 +1484,8 @@ function Combat.chargeStart(player: Player): boolean
 	local now = os.clock()
 	sync(now)
 	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
-	if Invulnerable.isOn(entry.character) then
+	-- the hold has its own timer: a charge started while it still reads 0 would give 0 back
+	if Invulnerable.isOn(entry.character) or Invulnerable.holding(entry.humanoid) ~= nil then
 		settle()
 		return false
 	end

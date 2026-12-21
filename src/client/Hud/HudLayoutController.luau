@@ -2204,8 +2204,10 @@ local function updateFrame(dt: number)
 		local _, _, root = getCharacterParts()
 		if not attrActive then
 			SfxController.play("AwakeningExpire", root)
-		elseif char and os.clock() - awaken.sentAt < 3 then
-			-- Only for the press just made: not for an Awakening already running when the HUD appeared.
+		elseif
+			char and (awakenedUntil :: number) - serverNow > AwakeningConfig.durationSeconds - 3
+		then
+			-- Only for one that has just started: not for one already running when the HUD appeared.
 			if not AwakeningCutscene.play(char) then
 				ProceduralAnimator.play("AwakeningSlam")
 				InfernoAscension.activate(char, (awakenedUntil :: number) - serverNow)

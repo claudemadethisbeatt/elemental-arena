@@ -38,6 +38,9 @@ export type Host = {
 	-- Called with every well-formed CombatHappened event (Presentation.check has passed it), for the whole life of
 	-- the HUD. The event is about anyone: compare `who` with the local character's CombatFighterId.
 	onEvent: (handler: (event: Presentation.Event) -> ()) -> (),
+	-- True while the layout editor is open. Every control is let go when it opens (the `onHide` of each widget), and a
+	-- press does nothing until it closes (`bindControl` checks it).
+	isEditing: () -> boolean,
 }
 
 local HudKit = {}
@@ -101,10 +104,16 @@ function HudKit.stroke(
 	return stroke
 end
 
+-- A finger or the primary mouse button going down: the two inputs a touch control and a drag handle answer to.
+function HudKit.isPress(input: InputObject): boolean
+	return input.UserInputType == Enum.UserInputType.Touch
+		or input.UserInputType == Enum.UserInputType.MouseButton1
+end
+
 -- Make `button` hold `action` for as long as a finger or the mouse button is down on it, through the controls every
 -- press shares (Input.start). The finger is the owner, so two fingers on one button release it when the last lifts
 -- (Shared/HeldActions). Lifting ends the hold wherever the finger is by then: sliding off the button does not.
--- `enabled` says whether a press counts right now (false while the layout editor is open).
+-- A press never counts while the layout editor is open (`host.isEditing`); `enabled` adds a reason of the widget's own.
 function HudKit.bindControl(
 	button: GuiButton,
 	action: string,
@@ -112,12 +121,13 @@ function HudKit.bindControl(
 	enabled: (() -> boolean)?
 ): Binding
 	local held: { [InputObject]: boolean } = {}
-	local function isPress(input: InputObject): boolean
-		return input.UserInputType == Enum.UserInputType.Touch
-			or input.UserInputType == Enum.UserInputType.MouseButton1
-	end
 	local began = button.InputBegan:Connect(function(input: InputObject)
-		if held[input] or not isPress(input) or (enabled and not enabled()) then
+		if
+			held[input]
+			or not HudKit.isPress(input)
+			or host.isEditing()
+			or (enabled and not enabled())
+		then
 			return
 		end
 		held[input] = true

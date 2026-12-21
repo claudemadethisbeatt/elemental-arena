@@ -66,51 +66,55 @@ suite["dimmed: the energy the HUD shows reaches 1 exactly at the maximum"] = fun
 	)
 end
 
-suite["noteCooldown: the total is what was left when ReadyAt first showed"] = function()
-	local note = ControlLook.noteCooldown({}, 108, 100)
-	TestKit.equal(note.readyAt, 108)
-	TestKit.equal(note.total, 8)
-	local later = ControlLook.noteCooldown(note, 108, 103)
-	TestKit.equal(later.total, 8, "the same ReadyAt keeps its total as time passes")
-	TestKit.equal(later, note, "and keeps the very same note")
-	local again = ControlLook.noteCooldown(later, 120, 110)
-	TestKit.equal(again.total, 10, "a new ReadyAt starts a new total")
-	TestKit.equal(again.readyAt, 120)
-end
-
-suite["noteCooldown: absent or malformed ReadyAt forgets the note, so a new life starts from ready"] = function()
-	local note = ControlLook.noteCooldown({}, 108, 100)
-	for _, bad in { NAN, math.huge, -math.huge, "108", true, {} } do
-		local forgotten = ControlLook.noteCooldown(note, bad, 101)
-		TestKit.equal(forgotten.readyAt, nil, "ReadyAt " .. tostring(bad))
-		TestKit.equal(forgotten.total, nil)
+suite["unavailable: dead dims every button, full energy dims only Charge"] = function()
+	for _, action in { "LightAttack", "Block", "Dash", "Charge" } do
+		TestKit.truthy(ControlLook.unavailable(action, "Dead", 0), action .. " while dead")
+		TestKit.falsy(ControlLook.unavailable(action, "Idle", 0), action .. " while idle")
+		TestKit.equal(
+			ControlLook.unavailable(action, "Idle", 1),
+			action == "Charge",
+			action .. " at full energy"
+		)
 	end
-	TestKit.equal(ControlLook.noteCooldown(note, nil, 101).readyAt, nil, "absent")
-	-- The same ReadyAt on a new character (a respawn replays the old value) is noted afresh once it was forgotten.
-	local after = ControlLook.noteCooldown(ControlLook.noteCooldown(note, nil, 101), 108, 102)
-	TestKit.equal(after.total, 6)
 end
 
-suite["noteCooldown: a bad clock keeps the old note instead of inventing a total"] = function()
-	local note = ControlLook.noteCooldown({}, 108, 100)
-	TestKit.equal(ControlLook.noteCooldown(note, 120, NAN), note, "NaN now")
+suite["unavailable: a missing or malformed state is available"] = function()
+	for _, bad in { NAN, 1, true, {}, "dead", "" } do
+		TestKit.falsy(ControlLook.unavailable("Block", bad, 0), "state " .. tostring(bad))
+	end
+	TestKit.falsy(ControlLook.unavailable("Block", nil, nil), "nothing published")
+end
+
+suite["tenths: rounded up, never 0 while time is left, 0 when ready or malformed"] = function()
+	TestKit.equal(ControlLook.tenths(1.3), 13, "float noise does not add a tenth")
+	TestKit.equal(ControlLook.tenths(1.21), 13, "rounded up")
+	TestKit.equal(ControlLook.tenths(0.01), 1, "the last moment still shows")
+	TestKit.equal(ControlLook.tenths(1e-12), 1, "any time left shows")
+	TestKit.equal(ControlLook.tenths(0), 0, "ready")
+	TestKit.equal(ControlLook.tenths(-2), 0, "past")
+	for _, bad in { NAN, math.huge, -math.huge, "1", true, {} } do
+		TestKit.equal(ControlLook.tenths(bad), 0, "remaining " .. tostring(bad))
+	end
+	TestKit.equal(ControlLook.tenths(nil), 0, "nil")
+end
+
+suite["secondsText: one decimal while cooling, nothing when ready"] = function()
+	TestKit.equal(ControlLook.secondsText(13), "1.3")
+	TestKit.equal(ControlLook.secondsText(1), "0.1")
+	TestKit.equal(ControlLook.secondsText(40), "4.0")
+	TestKit.equal(ControlLook.secondsText(0), "")
+	TestKit.equal(ControlLook.secondsText(-1), "")
+end
+
+suite["the number follows the published cooldown down to ready"] = function()
+	-- HudFeed.secondsLeft is what the widget passes in.
+	TestKit.equal(ControlLook.secondsText(ControlLook.tenths(HudFeed.secondsLeft(108, 100))), "8.0")
 	TestKit.equal(
-		ControlLook.noteCooldown({}, 120, math.huge).total,
-		nil,
-		"infinite now, no note yet"
+		ControlLook.secondsText(ControlLook.tenths(HudFeed.secondsLeft(108, 107.95))),
+		"0.1"
 	)
-end
-
-suite["the wipe: a fresh ReadyAt starts full and drains to ready, never from a default"] = function()
-	local note = ControlLook.noteCooldown({}, 108, 100)
-	TestKit.equal(HudFeed.cooldown(108, 100, note.total).fraction, 1, "just started")
-	TestKit.equal(HudFeed.cooldown(108, 104, note.total).fraction, 0.5, "halfway")
-	TestKit.truthy(HudFeed.cooldown(108, 108, note.total).ready, "done")
-	local quiet = ControlLook.noteCooldown({}, nil, 100)
-	TestKit.truthy(HudFeed.cooldown(nil, 100, quiet.total).ready, "absent is ready")
-	-- A ReadyAt already in the past when first seen leaves no wipe.
-	local past = ControlLook.noteCooldown({}, 90, 100)
-	TestKit.truthy(HudFeed.cooldown(90, 100, past.total).ready, "past is ready")
+	TestKit.equal(ControlLook.secondsText(ControlLook.tenths(HudFeed.secondsLeft(108, 108))), "")
+	TestKit.equal(ControlLook.secondsText(ControlLook.tenths(HudFeed.secondsLeft(nil, 100))), "")
 end
 
 return suite

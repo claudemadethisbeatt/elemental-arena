@@ -1,15 +1,12 @@
 --!strict
 --[[
-	What the on-screen action buttons add to a cooldown wipe, pure so Lune tests it: which combat state lights which
-	button, when a Charge button is only a hint, and the total a wipe is measured against (Client/Hud/Widgets/
-	ControlButtons draws it). Presentation only: the server decides every outcome, and a value that is missing,
-	malformed or a moment late shows the quiet state (not lit, not dimmed, ready), never an error.
+	What the on-screen action buttons show, pure so Lune tests it: which combat state lights which button, when a
+	button is unavailable, and the seconds a cooldown shows (Client/Hud/Widgets/ControlButtons draws it).
+	Presentation only: the server decides every outcome, and a value that is missing, malformed or a moment late
+	shows the quiet state (not lit, available, ready), never an error.
 ]]
 
 local CombatState = require("./CombatState")
-
--- What the last frame saw of one cooldown: the published ReadyAt and how long the cooldown was when it appeared.
-export type Note = { readyAt: number?, total: number? }
 
 local ControlLook = {}
 
@@ -21,8 +18,6 @@ local LIT_BY: { [string]: CombatState.State } = {
 	Charge = "Charging",
 }
 table.freeze(LIT_BY)
-
-local NO_NOTE: Note = table.freeze({})
 
 local function finite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
@@ -39,19 +34,28 @@ function ControlLook.dimmed(action: string, energyFraction: unknown): boolean
 	return action == "Charge" and finite(energyFraction) and (energyFraction :: number) >= 1
 end
 
--- The total a cooldown wipe is measured against is how long the cooldown was at the moment its published ReadyAt
--- changed (HudFeed.cooldown takes it as an argument). Call once a frame with the note you kept and the attribute's
--- current value; keep what comes back. Absent or malformed ReadyAt forgets the note, so a new life starts from ready.
--- shortcut: a cooldown already running when this first sees it (joining mid-fight) measures from what is left then,
--- so its wipe starts full; the server publishes no total to do better.
-function ControlLook.noteCooldown(note: Note, readyAt: unknown, serverNow: number): Note
-	if not finite(readyAt) then
-		return NO_NOTE
+-- Whether the whole button dims: the fighter is dead (every action is refused), or `dimmed` says so. A hint, never
+-- a block: a press still goes to the server.
+function ControlLook.unavailable(action: string, state: unknown, energyFraction: unknown): boolean
+	return state == "Dead" or ControlLook.dimmed(action, energyFraction)
+end
+
+-- The seconds left of a cooldown in whole tenths, rounded up so the last moment reads 0.1, not 0.0. The widget
+-- redraws the number only when this changes. 0 is ready; a malformed value is ready too.
+function ControlLook.tenths(remaining: unknown): number
+	if not finite(remaining) or (remaining :: number) <= 0 then
+		return 0
 	end
-	if note.readyAt == readyAt or not finite(serverNow) then
-		return note
+	-- The small step keeps float noise (1.3 * 10 is 13.000000000000002) from adding a tenth.
+	return math.max(1, math.ceil((remaining :: number) * 10 - 1e-9))
+end
+
+-- The number a cooldown shows for `tenths` ("1.3"), or nothing when it is ready.
+function ControlLook.secondsText(tenths: number): string
+	if tenths <= 0 then
+		return ""
 	end
-	return { readyAt = readyAt :: number, total = (readyAt :: number) - serverNow }
+	return string.format("%.1f", tenths / 10)
 end
 
 return table.freeze(ControlLook)

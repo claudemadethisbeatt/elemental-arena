@@ -183,6 +183,11 @@ suite["Phase 2.6: the Fist and the Rush's impact are blows that land at once; th
 	TestKit.equal(defs.IgnitionFist.cancelsRecovery, true, "the Fist still extends a combo")
 	-- The Awakened forms exaggerate the same blow: a wider, longer eruption, impact and torrent.
 	local awake = AbilitiesConfig.awakened
+	local count = 0
+	for _ in awake do
+		count += 1
+	end
+	TestKit.equal(count, 3, "every Inferno move has an Awakened form")
 	for id, def in awake do
 		TestKit.equal(def.shape, defs[id].shape, id .. " keeps its shape")
 		TestKit.truthy(def.widthStuds > defs[id].widthStuds, id .. " is wider")

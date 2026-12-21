@@ -3430,3 +3430,30 @@ Record numbers only from real measurements, with the date, device and player cou
 - **P2 Network:** Developer Console (F9) > Network / Stats during a fight: remote events per second.
 - **P3 Memory and instances:** Developer Console > Memory; Explorer instance counts for effects before
   and after 2 minutes of fighting (they must return to baseline).
+
+## S23. Tidal Vanguard v0 (Provisional, built 2026-12-20, never run in Studio)
+
+The second style (docs/PHASE3_PLAN.md A2, Proposed): Water, three abilities (Tidal Lance, Current Shift, Crushing
+Wave), a three-stroke light combo of longer reach whose finisher Soaks, and no Awakening. Every number is
+Provisional. Energy costs: Lance 12, Shift 20, Wave 30. Switch a player with
+`game.ServerStorage.CombatDebug:Invoke("style", name, "tidal_vanguard")` (that player only, kept across lives) or
+`("style", "", id)` for everyone and for new fighters (it also clears every player's own choice); ids are
+`inferno_brawler`, `tidal_vanguard` and the self-test's `duo`. Nothing in the client shows the style yet (the cues,
+colours and body still look like the Brawler's): this is a server-side playtest of the numbers and the rules.
+
+Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S23" }, verbose = true })` (two players;
+S23-3 and S23-5 need one).
+
+| Check | What it expects |
+|---|---|
+| S23-1 Lance | Accepted; the target 4 studs ahead is at 94, Soaked, not Burning. |
+| S23-2 combo | Three light requests 0.4 s apart are all taken; the target is at 85 (4, 4, 7) and Soaked; a fourth request is refused. |
+| S23-3 Shift | One player, 10 studs of open floor ahead: the caster is carried 4.5 to 8.5 studs along its facing (planned 8). The window is a guess from Crimson Rush's three quarters. |
+| S23-4 Wave | The target 4 studs ahead is shoved 5.5 to 9 studs away, is at 96 and Soaked. |
+| S23-5 Awaken | With a full meter, G is refused for a Vanguard and accepted for the same player as a Brawler. |
+| S23-6 own style | After `style name id` for each player and a respawn of both, the Vanguard's slot 1 is a Lance and the Brawler's is not: the Brawler is at 94, Soaked, not Burning. |
+
+By hand (Brawler against Vanguard, 2 players, nothing is judged automatically): give each player a style with the
+command above, then duel. Does the Brawler close the gap before the Vanguard has landed two Lances? Does Crushing Wave
+read as a different tool from Infernal Roar? Is Current Shift an escape or a second dash? Write what you see: the
+numbers are for these answers to change.

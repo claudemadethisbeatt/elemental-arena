@@ -179,6 +179,12 @@ to attributes or `element` becomes optional. Not before.
 - No rename of `Elements`.
 
 ## 4. Tidal Vanguard (Elemental, Water)
+> **Update (PHASE3_PLAN A2, built, S23 not run):** the data and server rules exist: `Config/Abilities` (`TidalLance`,
+> `CurrentShift`, `CrushingWave`), a three-stroke combo and the `tidal_vanguard` entry in `Config/Styles`, energy costs
+> 12, 20 and 30, no Awakening (a style with no awakened ability cannot Awaken), and a per-player Studio `style`
+> command. Not built: presentation (a per-style profile, a `CombatStyle` attribute, the Soaked body cue; A2 part 2),
+> style choice (A6), the Vanguard's own form (A5), lateral Shift (3.3 item 9). The numbers below this note are
+> directions; the file numbers are the first guess.
 
 **Archetype.** A disciplined lancer-duelist who controls distance and angles and wins by the cleaner exchange, not the
 longer chain. Precision, mobility, battlefield control.

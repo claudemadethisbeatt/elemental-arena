@@ -59,9 +59,13 @@ suite["the shipped slots are the Inferno Brawler's three; the self-test pair is 
 	TestKit.equal(Abilities.inSlot(3, duo), nil, "the pair has no slot 3")
 end
 
-suite["only Crimson Rush lunges, and its lunge is a valid dash as long as its cast"] = function()
+suite["only Crimson Rush and Current Shift lunge, and a lunge is a valid dash as long as its cast"] = function()
 	for id, def in AbilitiesConfig.defs do
-		TestKit.equal(def.lungeStuds ~= nil, id == "CrimsonRush", id .. " lunge")
+		TestKit.equal(
+			def.lungeStuds ~= nil,
+			id == "CrimsonRush" or id == "CurrentShift",
+			id .. " lunge"
+		)
 	end
 	local rush = AbilitiesConfig.defs.CrimsonRush
 	local lunge = Abilities.lunge(rush, DashConfig)
@@ -74,12 +78,27 @@ suite["only Crimson Rush lunges, and its lunge is a valid dash as long as its ca
 		"the dash's other numbers stay"
 	)
 	DashRules.check(lunge)
+	local shift = AbilitiesConfig.defs.CurrentShift
+	local shifted = Abilities.lunge(shift, DashConfig)
+	TestKit.equal(shifted.distanceStuds, 8, "the shift is shorter than the rush")
+	TestKit.equal(shifted.durationSeconds, shift.castSeconds, "the shift lasts its cast")
+	DashRules.check(shifted)
 end
 
-suite["only Infernal Roar knocks back, and its push is a valid dash as long as the knockback"] = function()
+suite["only Infernal Roar and Crushing Wave knock back, and a push is a valid dash as long as the knockback"] = function()
 	for id, def in AbilitiesConfig.defs do
-		TestKit.equal(def.knockbackStuds ~= nil, id == "InfernalRoar", id .. " knockback")
+		TestKit.equal(
+			def.knockbackStuds ~= nil,
+			id == "InfernalRoar" or id == "CrushingWave",
+			id .. " knockback"
+		)
+		TestKit.truthy(
+			def.knockbackStuds == nil or def.stunSeconds > 0,
+			id .. ": a shove needs a stunned victim"
+		)
 	end
+	local wave = AbilitiesConfig.defs.CrushingWave
+	DashRules.check(Abilities.knockback(wave, DashConfig, AbilitiesConfig.knockbackSeconds))
 	local roar = AbilitiesConfig.defs.InfernalRoar
 	local push = Abilities.knockback(roar, DashConfig, AbilitiesConfig.knockbackSeconds)
 	TestKit.equal(push.distanceStuds, roar.knockbackStuds, "distance")

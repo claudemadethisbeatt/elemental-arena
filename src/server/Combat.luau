@@ -103,10 +103,11 @@ type Entry = {
 
 local Combat = {}
 
--- The style a fighter has when it spawns: the shipped one, or (Studio self-test only) the Fire and Water pair
--- that Steam needs.
--- shortcut: every new fighter gets the same style, until a fighter can be chosen (Q-03, PHASE3_PLAN A6).
+-- The style a fighter has when it spawns: the shipped one, or what a Studio command set (the Fire and Water pair
+-- that Steam needs, or the Tidal Vanguard); `chosen` holds a player's own, kept across lives.
+-- shortcut: a style is only set by a Studio command, until a fighter can choose (Q-03, PHASE3_PLAN A6).
 local defaultStyle: string = StylesConfig.default
+local chosen: { [number]: string } = {}
 
 -- Declared here so a melee hit can use it; assigned below, with the other things the elemental rules ask of us.
 local world: Elemental.World
@@ -116,6 +117,16 @@ local entries: { [Instance]: Entry } = {}
 -- The style data of a fighter's style; Combat.start has checked every style, so this cannot miss.
 local function styleOf(entry: Entry): StylesConfig.StyleDef
 	return StylesConfig.defs[entry.style]
+end
+-- Inferno Awakening replaces abilities of the Brawler's kit; a style with none of them has nothing to awaken
+-- (PHASE3_PLAN A5 makes forms per style).
+local function canAwaken(entry: Entry): boolean
+	for _, id in styleOf(entry).loadout do
+		if AbilitiesConfig.awakened[id] ~= nil then
+			return true
+		end
+	end
+	return false
 end
 -- A character whose Humanoid has not arrived yet: the listener that waits for it.
 local waiting: { [Player]: RBXScriptConnection } = {}
@@ -908,7 +919,7 @@ local function adopt(key: Instance, id: number, character: Model, humanoid: Huma
 			fighter = Fighter.new(CombatConfig.maxHealth),
 			combo = LightCombo.new(),
 		},
-		style = defaultStyle,
+		style = chosen[id] or defaultStyle,
 		character = character,
 		humanoid = humanoid,
 		connections = {},
@@ -989,6 +1000,7 @@ end
 local function onPlayerRemoving(player: Player)
 	remove(player)
 	awakening[player.UserId] = nil
+	chosen[player.UserId] = nil
 	-- The owner left: their clouds go at once (a cloud outlives its owner's death, not their leaving).
 	for _, id in SteamField.removeOwner(steam, player.UserId) do
 		emit(Presentation.cloudEnd(id))
@@ -1223,7 +1235,7 @@ end
 function Combat.awaken(player: Player): boolean
 	local entry = entries[player]
 	local state = awakeningOf(player.UserId)
-	if not entry or not state then
+	if not entry or not state or not canAwaken(entry) then
 		return false
 	end
 	local now = os.clock()
@@ -1245,12 +1257,23 @@ function Combat.awaken(player: Player): boolean
 	return began
 end
 
--- Studio self-test only: choose the style every fighter has now and every new one will have ("duo" is the Fire and
--- Water pair). Switch at rest: a combo or a cast in progress was started under the old style (a hit whose stage the new
--- combo lacks is dropped by resolveHit). An unknown id is an error (the caller is the self-test or a human at the Command Bar).
-function Combat.useStyle(id: string)
+-- Studio only: with a player, that player's style, now and in every later life; without one, the style every
+-- fighter has now and every new one will have, and every player's own choice is dropped ("duo" is the Fire and Water
+-- pair of the self-test). Switch at rest: a combo or a cast in progress was started under the old style (a hit whose
+-- stage the new combo lacks is dropped by resolveHit). An unknown id is an error (the caller is the self-test or a
+-- human at the Command Bar).
+function Combat.useStyle(id: string, player: Player?)
 	assert(StylesConfig.defs[id] ~= nil, "unknown style " .. tostring(id))
+	if player then
+		chosen[player.UserId] = id
+		local entry = entries[player]
+		if entry then
+			entry.style = id
+		end
+		return
+	end
 	defaultStyle = id
+	table.clear(chosen)
 	for _, entry in entries do
 		entry.style = id
 	end
@@ -1451,7 +1474,17 @@ function Combat.start()
 				return Combat.steamZones()
 			end
 			if name == "style" then
-				Combat.useStyle(argument) -- a key of Config/Styles; `playerName` is ignored
+				-- argument: a key of Config/Styles. With a `playerName`, only that player's (their later lives
+				-- too); with "", everyone's, and the default for new fighters.
+				if playerName == "" then
+					Combat.useStyle(argument)
+					return true
+				end
+				local chooser = Players:FindFirstChild(playerName)
+				if not chooser or not chooser:IsA("Player") then
+					return "no such player"
+				end
+				Combat.useStyle(argument, chooser)
 				return true
 			end
 			-- Training dummies (docs/STUDIO_TEST_PLAN.md S18). `playerName` is ignored by these three.

@@ -1,89 +1,77 @@
 --!strict
 --[[
-	The Elemental Energy bar: a slim bar under the Awakening meter, with a readout, a mark at each ability cost of the
-	fighter's style (so a player sees what each ability needs, and the mark lights once it is paid for), and a gold
-	tint with a slow shimmer while the fighter charges. Developer 2's HUD has no energy bar; this follows the look of
-	the meter above it. The value is the published one plus the regeneration the server does not publish
-	(HudFeed.energyLook); nothing published yet is an empty bar and "--". The shimmer is cosmetic and runs on the
-	frame time.
+	The Elemental Energy bar: a label line (ENERGY and the value) over one slanted bar that eases toward the energy,
+	with a thin mark at each ability cost of the fighter's style (off-white once the energy pays for it, muted before),
+	so a player sees what each ability needs. While the fighter charges, the fill takes the style accent's highlight
+	and a thin bright edge leads it; nothing flashes. The value is the published one plus the regeneration the server
+	does not publish (HudFeed.energyLook); nothing published yet is an empty bar and "--".
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HudFeed = require(ReplicatedStorage.Shared.HudFeed)
 local HudKit = require("../HudKit")
-local HudTheme = require("../HudTheme")
+local HudStyle = require("../HudStyle")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
-local COLOR = HudKit.COLOR
-local FONT = HudKit.FONT
--- The resting tint: cool, so the bar is not mistaken for health (ember) or the Awakening meter (fire), and charging
--- (gold) is a different color at a glance.
-local CALM = Color3.fromHex("#4E9BD1")
-local SECONDS_PER_SWEEP = 1.6
+
+local STYLE = HudKit.STYLE
+local FACE = HudKit.FACE
+local PAD = HudStyle.SPACE.XS
+local LABEL_H = 10
+-- The width of a cost mark and of the charging edge.
+local MARK = HudStyle.SHAPE.RULE
+
+type Tick = { layer: HudKit.SlantLayer, cost: number, affordable: boolean? }
+
 local EnergyBar = {}
-type Tick = { frame: Frame, cost: number }
+
 function EnergyBar.build(host: HudKit.Host): HudKit.Widget
-	local _, group = host.register("EnergyBar")
-	-- Inset so the rim stroke is not clipped by the CanvasGroup.
-	local track = Instance.new("Frame")
-	track.Name = "EnergyTrack"
-	track.Position = UDim2.fromOffset(3, 2)
-	track.Size = UDim2.new(1, -6, 1, -4)
-	track.BackgroundColor3 = Color3.fromHex("#0A0405")
-	track.BorderSizePixel = 0
-	track.ClipsDescendants = true
-	track.Parent = group
-	HudKit.corner(track, UDim.new(0, 4))
-	local rim = HudKit.stroke(track, HudTheme.EDGE_SHADE, 1.5, 0)
-	local fill = Instance.new("Frame")
-	fill.Name = "Fill"
-	fill.Size = UDim2.fromScale(0, 1)
-	fill.BackgroundColor3 = CALM
-	fill.BorderSizePixel = 0
-	fill.ClipsDescendants = true
-	fill.ZIndex = 1
-	fill.Parent = track
-	HudKit.gradient(fill, Color3.new(1, 1, 1), Color3.fromHex("#9A9A9A"), 90)
-	local gloss = Instance.new("Frame")
-	gloss.Name = "Gloss"
-	gloss.Size = UDim2.fromScale(1, 0.4)
-	gloss.BackgroundColor3 = Color3.new(1, 1, 1)
-	gloss.BackgroundTransparency = 0.72
-	gloss.BorderSizePixel = 0
-	gloss.ZIndex = 2
-	gloss.Parent = fill
-	-- A bright band that sweeps along the filled part while charging.
-	local shimmer = Instance.new("Frame")
-	shimmer.Name = "Shimmer"
-	shimmer.Size = UDim2.fromScale(1, 1)
-	shimmer.BackgroundColor3 = Color3.new(1, 1, 1)
-	shimmer.BorderSizePixel = 0
-	shimmer.Visible = false
-	shimmer.ZIndex = 3
-	shimmer.Parent = fill
-	local sweep = Instance.new("UIGradient")
-	sweep.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.4, 1),
-		NumberSequenceKeypoint.new(0.5, 0.6),
-		NumberSequenceKeypoint.new(0.6, 1),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	sweep.Parent = shimmer
-	local readout = Instance.new("TextLabel")
-	readout.Name = "Readout"
-	readout.Position = UDim2.fromOffset(0, 0)
-	readout.Size = UDim2.new(1, -8, 1, 0)
-	readout.BackgroundTransparency = 1
-	readout.TextXAlignment = Enum.TextXAlignment.Right
-	readout.Font = FONT.NUM
-	readout.TextSize = 10
-	readout.TextColor3 = COLOR.TEXT
-	readout.TextStrokeColor3 = Color3.fromHex("#1A0608")
-	readout.TextStrokeTransparency = 0.1
-	readout.Text = "ENERGY  --"
-	readout.ZIndex = 5
-	readout.Parent = track
+	local root, group = host.register("EnergyBar")
+	local plate = HudKit.plate(group, "EnergyPlate")
+	plate.Size = UDim2.fromScale(1, 1)
+	local name = HudKit.text(plate, FACE.LABEL, HudStyle.TEXT.LABEL, STYLE.MUTED)
+	name.Name = "Label"
+	name.Position = UDim2.fromOffset(PAD, 1)
+	name.Text = "ENERGY"
+	local value =
+		HudKit.text(plate, FACE.DISPLAY, HudStyle.TEXT.BODY, STYLE.TEXT, Enum.TextXAlignment.Right)
+	value.Name = "Value"
+	value.Position = UDim2.fromOffset(PAD, 1)
+	value.Text = "--"
+
+	local bar: HudKit.SlantBar? = nil
+	local fill: HudKit.SlantLayer? = nil
+	local edge: HudKit.SlantLayer? = nil
 	-- One mark per distinct ability cost of the style; rebuilt only when the style's set of costs changes.
 	local ticks: { Tick } = {}
+	-- What is drawn, so a frame where nothing moved changes nothing inside a CanvasGroup.
+	local drawnFill = -1
+	local drawnEdge = -1
+	local fillColor: Color3? = nil
+
+	-- The box comes from the layout and a preset can change it: rebuild the bar to the new size.
+	local function layout()
+		local width, height = root.Size.X.Offset, root.Size.Y.Offset
+		local inner = math.max(1, width - 2 * PAD)
+		name.Size = UDim2.fromOffset(inner, LABEL_H)
+		value.Size = UDim2.fromOffset(inner, LABEL_H)
+		if bar then
+			bar.group:Destroy()
+		end
+		-- 1 px above the label line, 1 between it and the bar, 2 below.
+		local made = HudKit.slantBar(plate, inner, math.max(1, height - LABEL_H - 4), "EnergyTrack")
+		made.group.Position = UDim2.fromOffset(PAD, LABEL_H + 2)
+		made.layer("Track", STYLE.SURFACE)
+		local newFill = made.layer("Fill", STYLE.ENERGY)
+		newFill.setPixels(0, 0)
+		local newEdge = made.layer("Edge", STYLE.TEXT)
+		newEdge.setPixels(0, 0)
+		bar, fill, edge = made, newFill, newEdge
+		-- The marks went with the old bar: the next update makes them again.
+		table.clear(ticks)
+		drawnFill, drawnEdge, fillColor = -1, -1, nil
+	end
+	layout()
+	root:GetPropertyChangedSignal("Size"):Connect(layout)
+
 	local function sameTicks(list: { HudFeed.EnergyTick }): boolean
 		if #list ~= #ticks then
 			return false
@@ -95,51 +83,74 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 		end
 		return true
 	end
-	local function rebuildTicks(list: { HudFeed.EnergyTick })
+	local function rebuildTicks(on: HudKit.SlantBar, list: { HudFeed.EnergyTick })
 		for _, tick in ticks do
-			tick.frame:Destroy()
+			tick.layer.frame:Destroy()
 		end
 		table.clear(ticks)
 		for _, tick in list do
-			local mark = Instance.new("Frame")
-			mark.Name = "CostMark"
-			mark.AnchorPoint = Vector2.new(0.5, 0)
-			mark.Position = UDim2.fromScale(tick.fraction, 0)
-			mark.Size = UDim2.new(0, 2, 1, 0)
-			mark.BackgroundColor3 = COLOR.TEXT
-			mark.BorderSizePixel = 0
-			mark.ZIndex = 4
-			mark.Parent = track
-			table.insert(ticks, { frame = mark, cost = tick.cost })
+			local mark = on.layer("CostMark", STYLE.MUTED)
+			mark.setPixels(tick.fraction * on.span - MARK / 2, MARK)
+			table.insert(ticks, { layer = mark, cost = tick.cost })
 		end
 	end
-	local phase = 0
+
+	local lastStyle: unknown = nil
+	local accent = HudKit.accent(nil)
+	local shown = 0
 	local function update(ctx: HudKit.Ctx)
+		local made, fillLayer, edgeLayer = bar, fill, edge
+		if not (made and fillLayer and edgeLayer) then
+			return
+		end
 		local character = ctx.character
+		local styleId = if character
+			then character:GetAttribute(Presentation.styleAttribute())
+			else nil
 		local look = HudFeed.energyLook(
-			if character then character:GetAttribute(Presentation.styleAttribute()) else nil,
+			styleId,
 			if character then character:GetAttribute(Presentation.energyAttribute()) else nil,
 			if character then character:GetAttribute(Presentation.energyAtAttribute()) else nil,
 			if character then character:GetAttribute(Presentation.chargeGainAtAttribute()) else nil,
 			ctx.serverNow
 		)
+		if styleId ~= lastStyle then
+			lastStyle = styleId
+			accent = HudKit.accent(HudFeed.element(styleId))
+			fillColor = nil
+		end
 		if not sameTicks(look.ticks) then
-			rebuildTicks(look.ticks)
+			rebuildTicks(made, look.ticks)
 		end
 		for _, tick in ticks do
-			-- A mark is bright once the energy pays for its ability.
-			tick.frame.BackgroundTransparency = if HudFeed.affordable(look.value, tick.cost)
-				then 0.05
-				else 0.6
+			local affordable = HudFeed.affordable(look.value, tick.cost)
+			if affordable ~= tick.affordable then
+				tick.affordable = affordable
+				tick.layer.frame.BackgroundColor3 = if affordable then STYLE.TEXT else STYLE.MUTED
+			end
 		end
-		fill.Size = UDim2.fromScale(look.fraction, 1)
-		fill.BackgroundColor3 = if look.charging then COLOR.GOLD else CALM
-		rim.Color = if look.charging then COLOR.GOLD else HudTheme.EDGE_SHADE
-		readout.Text = "ENERGY  " .. look.text
-		phase = (phase + math.max(0, ctx.dt) / SECONDS_PER_SWEEP) % 1
-		sweep.Offset = Vector2.new(phase * 2 - 1, 0)
-		shimmer.Visible = look.charging
+		shown = HudFeed.approach(shown, look.fraction, ctx.dt)
+		local reach = shown * made.span
+		if reach ~= drawnFill then
+			drawnFill = reach
+			fillLayer.setPixels(0, reach)
+		end
+		local color = if look.charging then accent.highlight else STYLE.ENERGY
+		if color ~= fillColor then
+			fillColor = color
+			fillLayer.frame.BackgroundColor3 = color
+		end
+		-- The edge rides the end of the fill while charging; a stretch of 0 hides it.
+		local lead = if look.charging then reach else 0
+		if lead ~= drawnEdge then
+			drawnEdge = lead
+			edgeLayer.setPixels(math.max(0, lead - MARK), math.min(MARK, lead))
+		end
+		if value.Text ~= look.text then
+			value.Text = look.text
+		end
 	end
 	return { update = update }
 end
+
 return EnergyBar

@@ -43,14 +43,15 @@ export type AwakeningLook = {
 	-- False when there is nothing to draw: a style that cannot awaken, or none known yet.
 	visible: boolean,
 	state: "charging" | "ready" | "active",
-	-- Where the bar is heading, 0 to 1: the meter while it fills, full while Awakened (the timer is what drains).
+	-- Where the bar is heading, 0 to 1: the meter while it fills, the time left (as a share of the whole state) while
+	-- Awakened, so the same cells drain.
 	fill: number,
+	-- The number on the right: the meter ("60 / 100"), or the seconds left while Awakened ("14.2s").
 	valueText: string,
+	-- The state word on the left: AWAKENING, AWAKENING READY or AWAKENED.
 	statusText: string,
 	-- The last stretch of an Awakening: the HUD warns.
 	urgent: boolean,
-	-- The Awakened time left as a fraction of the whole state, 0 when not Awakened.
-	timerFraction: number,
 }
 export type EnergyView = { value: number, fraction: number, charging: boolean }
 export type EnergyTick = { cost: number, fraction: number }
@@ -89,7 +90,6 @@ local HIDDEN_AWAKENING: AwakeningLook = table.freeze({
 	valueText = "",
 	statusText = "",
 	urgent = false,
-	timerFraction = 0,
 })
 
 local function finite(value: unknown): boolean
@@ -203,34 +203,29 @@ function HudFeed.element(styleId: unknown): string?
 	return best
 end
 
--- What the Awakening meter draws, for the style, the two published attributes and the label of the Awaken key.
--- The bar is full while Awakened; the value reads the published meter, in the steps the server publishes it.
+-- What the Awakening meter draws, for the style and the two published attributes. The value reads the published
+-- meter, in the steps the server publishes it; while Awakened it is the time left. The key is not here: the AWAKEN
+-- tile shows it.
 function HudFeed.awakeningLook(
 	styleId: unknown,
 	meter: unknown,
 	untilAt: unknown,
-	serverNow: number,
-	key: string?
+	serverNow: number
 ): AwakeningLook
 	local view = HudFeed.awakening(styleId, meter, untilAt, serverNow)
 	if not (knownStyle(styleId) and view.available) then
 		return HIDDEN_AWAKENING
 	end
 	local max = AwakeningConfig.meterMax
-	local known = finite(meter)
 	local active = view.state == "active"
-	local statusText: string
-	if active then
-		statusText = string.format("%.1fs", view.secondsLeft)
-	elseif view.state == "ready" then
-		statusText = if key then "READY [" .. key .. "]" else "READY"
-	else
-		statusText = if known then "CHARGING" else "--"
-	end
+	local statusText = if active
+		then "AWAKENED"
+		elseif view.state == "ready" then "AWAKENING READY"
+		else "AWAKENING"
 	local valueText: string
 	if active then
-		valueText = "ACTIVE"
-	elseif known then
+		valueText = string.format("%.1fs", view.secondsLeft)
+	elseif finite(meter) then
 		valueText = string.format("%d / %d", math.floor(math.clamp(meter :: number, 0, max)), max)
 	else
 		valueText = string.format("-- / %d", max)
@@ -238,11 +233,10 @@ function HudFeed.awakeningLook(
 	return {
 		visible = true,
 		state = view.state,
-		fill = if active then 1 else view.meterFraction,
+		fill = if active then view.fractionLeft else view.meterFraction,
 		valueText = valueText,
 		statusText = statusText,
 		urgent = active and view.fractionLeft <= URGENT_FRACTION,
-		timerFraction = view.fractionLeft,
 	}
 end
 

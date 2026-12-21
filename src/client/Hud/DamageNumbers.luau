@@ -1,8 +1,10 @@
 --!strict
 --[[
 	Floating damage numbers: a small number that rises and fades over a fighter when a Hit event involves the local
-	player (dealt by them, or taken by them), from the server's published amount only. Dealt damage is off-white,
-	damage taken is health red, a blocked hit is a small muted BLOCK (Hud/DamageNumberModel decides which and what).
+	player (dealt by them, or taken by them), from the server's published amount only. Bold italic with an ink outline,
+	so it reads over a bright sky or a fire. Dealt damage is off-white, a big dealt hit is larger and in the local
+	fighter's style highlight, damage taken is health red, a blocked hit is a small muted tracked BLOCK
+	(Hud/DamageNumberModel decides which and what). Each tone also differs in size or text, not by color alone.
 
 	A fixed pool of BillboardGuis made at start, reused oldest first, with at most DamageNumberModel.PER_SECOND new
 	numbers a second, so a crowded fight never floods the screen. They sit under PlayerGui (a BillboardGui does not
@@ -12,12 +14,15 @@
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DamageNumberModel = require("./DamageNumberModel")
 local Fighters = require("../Feedback/Fighters")
+local HudFeed = require(ReplicatedStorage.Shared.HudFeed)
 local HudKit = require("./HudKit")
 local HudMotion = require("./HudMotion")
 local HudStyle = require("./HudStyle")
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
 -- The hook for a future player setting: false turns the numbers off (nothing is built, nothing listens).
 local ENABLED = true
@@ -32,8 +37,12 @@ local RISE_STUDS = 1.6
 local SIDE_STEP = 0.8
 -- How much bigger a number starts before it settles (scaled by the motion intensity).
 local POP_GROW = 0.35
--- The text's charcoal outline at full strength, so a number reads over a bright sky or a fire.
-local OUTLINE = 0.35
+-- The ink outline at full strength (the HUD's floating-text outline).
+local OUTLINE = HudStyle.TEXT_STROKE
+-- Text sizes by tone. A big hit is a quarter larger than a plain one, BLOCK about half. These may belong in
+-- HudStyle.TEXT if another widget needs them.
+local BIG_SIZE = 28
+local BLOCK_SIZE = 12
 
 type Slot = {
 	gui: BillboardGui,
@@ -87,8 +96,7 @@ function DamageNumbers.build(host: HudKit.Host, parent: Instance): HudKit.Widget
 		label.AnchorPoint = Vector2.new(0.5, 0.5)
 		label.Position = UDim2.fromScale(0.5, 0.5)
 		label.Size = UDim2.fromScale(1, 1)
-		label.TextStrokeColor3 = STYLE.BG
-		label.TextStrokeTransparency = OUTLINE
+		HudKit.outline(label)
 		local scale = Instance.new("UIScale")
 		scale.Parent = label
 		table.insert(pool, {
@@ -107,6 +115,22 @@ function DamageNumbers.build(host: HudKit.Host, parent: Instance): HudKit.Widget
 	local state = DamageNumberModel.new()
 	local live = 0
 	local localId = Players.LocalPlayer.UserId
+
+	-- A big hit wears the local fighter's style highlight, read from the style they have now (cached by style id).
+	local lastStyle: unknown = nil
+	local highlight = HudKit.accent(nil).highlight
+	local function bigColor(): Color3
+		local character = Players.LocalPlayer.Character
+		local styleId = if character
+			then character:GetAttribute(Presentation.styleAttribute())
+			else nil
+		if styleId ~= lastStyle then
+			lastStyle = styleId
+			highlight = HudKit.accent(HudFeed.element(styleId)).highlight
+		end
+		return highlight
+	end
+
 	host.onEvent(function(event)
 		local label = DamageNumberModel.label(event, localId)
 		if not label then
@@ -129,14 +153,17 @@ function DamageNumbers.build(host: HudKit.Host, parent: Instance): HudKit.Widget
 		slot.live = true
 		slot.startedAt = now
 		slot.drawnFade = -1
+		local tone = label.tone
 		slot.label.Text = label.text
-		slot.label.TextColor3 = if label.tone == "taken"
+		slot.label.TextColor3 = if tone == "taken"
 			then takenColor
-			elseif label.tone == "block" then STYLE.MUTED
+			elseif tone == "block" then STYLE.MUTED
+			elseif tone == "big" then bigColor()
 			else STYLE.TEXT
-		slot.label.FontFace = if label.tone == "block" then FACE.LABEL else FACE.DISPLAY
-		slot.label.TextSize = if label.tone == "block"
-			then HudStyle.TEXT.TITLE
+		slot.label.FontFace = if tone == "block" then FACE.LABEL else FACE.DISPLAY
+		slot.label.TextSize = if tone == "block"
+			then BLOCK_SIZE
+			elseif tone == "big" then BIG_SIZE
 			else HudStyle.TEXT.DISPLAY
 		slot.part = part
 		slot.gui.Adornee = part

@@ -37,6 +37,21 @@ suite["nothing published resets, and the value seen next is no change again"] = 
 	TestKit.equal(EnergyLook.step(track, 30, 0.016), nil, "and resets like nil")
 end
 
+suite["forgetting ends a running glow and ghost, so a new life shows neither"] = function()
+	local track = EnergyLook.new()
+	EnergyLook.step(track, 50, 0.016)
+	EnergyLook.step(track, 60, 0.016)
+	EnergyLook.step(track, 40, 0.016)
+	TestKit.truthy(track.glow < 1 and track.spend < 1, "a gain and a spend are running")
+	EnergyLook.forget(track)
+	TestKit.equal(track.glow, math.huge, "the glow is over")
+	TestKit.equal(track.spend, math.huge, "the ghost is over")
+	TestKit.equal(EnergyLook.step(track, 90, 0.016), nil, "the next value is a first value")
+	EnergyLook.step(track, 90, 0.016)
+	EnergyLook.step(track, nil, 0.016)
+	TestKit.equal(track.glow, math.huge, "nothing published ends them too")
+end
+
 suite["a gain flashes a short glow that fades out"] = function()
 	local track = EnergyLook.new()
 	EnergyLook.step(track, 10, 0.016)

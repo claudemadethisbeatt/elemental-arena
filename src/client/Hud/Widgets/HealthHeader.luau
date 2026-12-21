@@ -292,6 +292,10 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 	local awakeMix = 0
 	-- A steady local clock for the slow idle motion (the heartbeat, the Awakened shimmer).
 	local clock = 0
+	-- The character and style last drawn: a new life or a new style starts with nothing carried over, even when the
+	-- replacement arrives with its attributes already published.
+	local lastCharacter: Model? = nil
+	local lastStyle: unknown = nil
 
 	local function update(ctx: HudKit.Ctx)
 		clock += ctx.dt
@@ -299,6 +303,12 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 		local styleId = if character
 			then character:GetAttribute(Presentation.styleAttribute())
 			else nil
+		local fresh = character ~= lastCharacter or styleId ~= lastStyle
+		lastCharacter, lastStyle = character, styleId
+		if fresh then
+			-- The server ends the combo on a new life or style (Shared/LightCombo), so the pips do too.
+			comboStage = 0
+		end
 
 		-- The style's name and accent change only with the style (or a life starting or ending).
 		local hasCharacter = character ~= nil
@@ -410,7 +420,7 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 			ghost = HeaderLook.newGhost(0)
 			fillShown = 0
 			sinceFlash, sinceGlint = math.huge, math.huge
-		elseif wasAvailable then
+		elseif wasAvailable and not fresh then
 			local change = fraction - ghost.last
 			if change < 0 then
 				sinceHit = 0
@@ -427,6 +437,7 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 			wasAvailable = true
 			ghost = HeaderLook.newGhost(fraction)
 			fillShown = fraction
+			sinceFlash, sinceGlint, sinceHit = math.huge, math.huge, math.huge
 		end
 		local span = drawn.bar.span
 		if fillShown ~= drawnFill then

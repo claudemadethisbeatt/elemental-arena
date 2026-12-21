@@ -116,9 +116,13 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 		table.clear(stripes)
 		flow, glow = nil, nil
 		if INTENSITY > 0 then
-			local over = HudKit.slantBar(plate, inner, barHeight, "EnergyFlow")
+			-- On the widget's frame, outside its CanvasGroup (the plate fills it, so the positions match): the stripes
+			-- move every frame, and inside the group each move would re-render the whole widget. Over the content,
+			-- under the layout editor's handle; it follows the layout's opacity by hand.
+			local over = HudKit.slantBar(root, inner, barHeight, "EnergyFlow")
 			over.group.Position = made.group.Position
-			over.group.ZIndex = made.group.ZIndex + 1
+			over.group.ZIndex = 2
+			over.group.GroupTransparency = group.GroupTransparency
 			for _ = 1, STRIPES do
 				local stripe = over.layer("Stripe", STYLE.TEXT, 1)
 				stripe.setPixels(0, 0)
@@ -162,6 +166,7 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 	end
 
 	local lastStyle: unknown = nil
+	local lastCharacter: Model? = nil
 	local shown = 0
 	local track = EnergyLook.new()
 	-- The stripes' own clock, advanced at the flow's speed so a change of speed never jumps them.
@@ -194,6 +199,11 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 			accent = HudKit.accent(HudFeed.element(styleId))
 			fillLook, stripeColor, drawnGhost = nil, nil, -1
 			ghostLayer.frame.BackgroundColor3 = accent.deep
+		end
+		if character ~= lastCharacter then
+			-- A new life starts fresh even when its energy is already published: no glow or ghost from the last one.
+			lastCharacter = character
+			EnergyLook.forget(track)
 		end
 		EnergyLook.step(track, if look.known then look.value else nil, dt)
 		if not sameTicks(look.ticks) then
@@ -276,6 +286,9 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 			drawnGlowAt = glowAt
 			local width = math.min(GLOW_W, glowAt)
 			glowLayer.setPixels(glowAt - width, width)
+		end
+		if flow and flow.group.GroupTransparency ~= group.GroupTransparency then
+			flow.group.GroupTransparency = group.GroupTransparency
 		end
 		-- The flow inside the fill: always drifting slowly, only while there is a fill to drift in.
 		local speed, alpha = EnergyLook.flow(look.charging, awakened)

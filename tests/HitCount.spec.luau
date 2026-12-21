@@ -66,6 +66,12 @@ suite["malformed events and bad clocks change nothing"] = function()
 		{ kind = "Hit", who = FOE, by = ME, amount = 5, blocked = "no" },
 		{ kind = "Hit", who = 0 / 0, by = ME, amount = 5, blocked = false },
 		{ kind = "Hit", who = math.huge, by = ME, amount = 5, blocked = false },
+		{ kind = "Hit", who = FOE + 0.5, by = ME, amount = 5, blocked = false },
+		{ kind = "Hit", who = FOE, by = ME, blocked = false },
+		{ kind = "Hit", who = FOE, by = ME, amount = 0 / 0, blocked = false },
+		{ kind = "Hit", who = FOE, by = ME, amount = math.huge, blocked = false },
+		{ kind = "Hit", who = FOE, by = ME, amount = -3, blocked = false },
+		{ kind = "Hit", who = FOE, by = ME, amount = 0, blocked = false },
 	}
 	for index = 1, #bad do
 		TestKit.falsy(HitCount.register(state, bad[index], ME, 0.3), "malformed event " .. index)
@@ -77,6 +83,20 @@ suite["malformed events and bad clocks change nothing"] = function()
 	-- An unblocked hit on me with a NaN clock must not break the combo either.
 	HitCount.register(state, hit(ME, FOE), ME, 0 / 0)
 	TestKit.equal(HitCount.view(state, 0.4).fade, 0, "still running")
+end
+
+suite["a hit on a Studio dummy (a negative id) counts"] = function()
+	local state = HitCount.new()
+	TestKit.truthy(
+		HitCount.register(
+			state,
+			{ kind = "Hit", who = -1, by = ME, amount = 8, blocked = false },
+			ME,
+			0
+		),
+		"a dummy's id is negative"
+	)
+	TestKit.equal(state.count, 1, "counted")
 end
 
 suite["the window drains over the gap, then the combo fades and hides"] = function()

@@ -124,6 +124,8 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 	overlay.Visible = false
 	overlay.Parent = root
 	local motes: { Mote } = {}
+	-- The flame records, filled in place every frame (no new tables while the meter burns).
+	local flameData: { HudMotion.Flame } = {}
 	for index = 1, HudStyle.LIFE.FLAMES do
 		local box = Instance.new("Frame")
 		box.Name = "Mote" .. index
@@ -154,7 +156,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 	local flameLeft, flameSpan, gaugeHeight, gaugeBottom = 0, 0, 1, 1
 	-- What is drawn, so a frame where nothing moved changes nothing inside a CanvasGroup.
 	local heatLow: Color3? = nil
-	local heatHigh: Color3? = nil
+	local heatAt, heatTone = 0, Color3.new()
 	local shimmerDrawn = 0
 	local breathDrawn = 0
 
@@ -195,7 +197,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		flameSpan = bar.span
 		gaugeHeight = barHeight
 		gaugeBottom = LABEL_H + 2 + barHeight
-		heatLow, heatHigh = nil, nil
+		heatLow = nil
 		shimmerDrawn = 0
 		breathDrawn = 0
 	end
@@ -259,7 +261,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		local opacity = (1 - group.GroupTransparency) * MOTION.INTENSITY
 		local lick = AwakeningLook.lick(intensity)
 		local count = #motes
-		for index, flame in HudMotion.flames(flameClock, count, reach, intensity) do
+		for index, flame in HudMotion.flames(flameClock, count, reach, intensity, flameData) do
 			local mote = motes[index]
 			local alpha = math.clamp(flame.alpha * opacity, 0, 1)
 			if alpha <= 0.02 then
@@ -304,10 +306,19 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 				else nil,
 			ctx.serverNow
 		)
-		group.Visible = look.visible
+		if group.Visible ~= look.visible then
+			group.Visible = look.visible
+		end
 		local bar = gauge
 		if not look.visible or not bar then
 			shown = 0
+			-- An animation cut short by hiding must not come back frozen: end the sweep and the pop where they are.
+			if sweepAge and sweepLayer then
+				sweepLayer.set(0, 0)
+			end
+			if popAge then
+				slabScale.Scale = 1
+			end
 			previous, sweepAge, popAge, dieAge = nil, nil, nil, nil
 			hideFlames()
 			return
@@ -317,7 +328,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			local element = HudFeed.element(styleId)
 			accent = HudKit.accent(element)
 			theme = AwakeningLook.theme(element)
-			heatLow, heatHigh = nil, nil
+			heatLow = nil
 		end
 		local dt = math.max(0, ctx.dt)
 		local state: AwakeningLook.State = look.state
@@ -355,9 +366,11 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 
 		-- Heat: the lit cells blend from the deep accent to the highlight, more as the meter builds, and drift slowly.
 		local heat = AwakeningLook.heat(state, look.fill, look.urgent)
-		local low, high = tone:Lerp(accent.deep, heat), tone:Lerp(accent.highlight, heat)
-		if low ~= heatLow or high ~= heatHigh then
-			heatLow, heatHigh = low, high
+		-- Heat moves in steps, so the colors are worked out only when the step or the tone changes.
+		if heatLow == nil or heat ~= heatAt or tone ~= heatTone then
+			heatAt, heatTone = heat, tone
+			local low, high = tone:Lerp(accent.deep, heat), tone:Lerp(accent.highlight, heat)
+			heatLow = low
 			local sequence = heatSequence(low, high)
 			for _, cell in cells do
 				cell.blend.Color = sequence

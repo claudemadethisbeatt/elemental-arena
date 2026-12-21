@@ -49,8 +49,6 @@ local BREATH_DEPTH = 0.35
 -- The cast flash: an off-white edge this thick, inside the tile so the widget's group does not clip it.
 local EDGE = 2
 -- The cast pulse: a diamond outline this share of the tile at its start, growing by SPREAD as it fades.
-local PULSE_START = 0.62
-local PULSE_SPREAD = 0.5
 -- How bright the flash across a tile is at the top of its finished-cooldown pop.
 local FLASH_PEAK = 0.55
 -- How solid the Awakened time-left line's glow is at the top of its slow breath, and how tall it is.
@@ -437,7 +435,7 @@ local function drawFeedback(
 		tile.lastPulse = shown
 		pulse.Visible = shown > 0
 		if shown > 0 then
-			local side = tile.size * (PULSE_START + PULSE_SPREAD * spread)
+			local side = AbilityTileModel.ringSide(tile.size, spread)
 			pulse.Size = UDim2.fromOffset(side, side)
 			local stroke = tile.pulseStroke :: UIStroke
 			stroke.Transparency = 1 - shown
@@ -765,6 +763,16 @@ function AbilityStack.build(host: HudKit.Host): HudKit.Widget
 		-- Keep the tiles that are up until a real style is published: between lives, or while it replicates, another
 		-- style's tiles must not flash. Before the first one, nothing is drawn.
 		local sameCharacter = character ~= nil and character == shownCharacter
+		if character ~= nil and character ~= shownCharacter then
+			-- A new life starts with no edges seen: the last life's cooldown ending, or its energy, is not this one's.
+			for _, tile in tiles do
+				tile.lastReady = nil
+				tile.lastPoor = nil
+				tile.flashAt = -math.huge
+				tile.doneAt = -math.huge
+				tile.poorAt = -math.huge
+			end
+		end
 		shownCharacter = character
 		local styleId =
 			AbilityCards.settle(read(character, STYLE_ATTRIBUTE), shownStyle, sameCharacter)

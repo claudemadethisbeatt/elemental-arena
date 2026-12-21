@@ -170,7 +170,10 @@ function DamageNumbers.build(host: HudKit.Host, parent: Instance): HudKit.Widget
 			if intensity > 0 then
 				slot.gui.StudsOffset =
 					Vector3.new(slot.side, START_HEIGHT + RISE_STUDS * intensity * motion.rise, 0)
-				slot.scale.Scale = 1 + POP_GROW * intensity * HudMotion.pulse(motion.pop, 1)
+				local scale = 1 + POP_GROW * intensity * HudMotion.pulse(motion.pop, 1)
+				if scale ~= slot.scale.Scale then
+					slot.scale.Scale = scale
+				end
 			end
 		end
 	end

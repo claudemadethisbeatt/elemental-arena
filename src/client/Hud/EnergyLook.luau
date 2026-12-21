@@ -74,6 +74,13 @@ local function ghostTop(track: Track): number
 	return track.ghostTo + (track.ghostFrom - track.ghostTo) * (1 - u) * (1 - u)
 end
 
+-- Forget the last value and end any glow or ghost: nothing is published, or a new life began.
+function EnergyLook.forget(track: Track)
+	track.base = nil
+	track.glow = math.huge
+	track.spend = math.huge
+end
+
 -- One frame: `value` is the shown energy in points (nil while nothing is published), `dt` the frame's seconds.
 -- Returns "gain" when the value grew by STEP or more since the last change, "spend" when it fell by STEP or more,
 -- else nil. The first value seen is no change (a respawn or a joining player does not glow).
@@ -82,7 +89,7 @@ function EnergyLook.step(track: Track, value: number?, dt: number): Change?
 	track.glow += step
 	track.spend += step
 	if value == nil or not finite(value) then
-		track.base = nil
+		EnergyLook.forget(track)
 		return nil
 	end
 	local base = track.base

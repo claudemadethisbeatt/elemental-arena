@@ -93,6 +93,10 @@ function HitCount.register(
 		type(event) ~= "table"
 		or event.kind ~= "Hit"
 		or not finite(event.who)
+		-- A fighter id is a whole number (negative for Studio dummies).
+		or math.floor(event.who :: number) ~= event.who
+		or not finite(event.amount)
+		or (event.amount :: number) < 0
 		or type(event.blocked) ~= "boolean"
 		or not finite(now)
 	then
@@ -105,7 +109,7 @@ function HitCount.register(
 		HitCount.finish(state, now)
 		return false
 	end
-	if event.by ~= localId then
+	if event.by ~= localId or (event.amount :: number) <= 0 then
 		return false
 	end
 	if now >= endsAt(state) then

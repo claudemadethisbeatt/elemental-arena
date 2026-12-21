@@ -236,4 +236,26 @@ suite["the Awakened line's glow rises and falls slowly, within 0 to 1"] = functi
 	TestKit.equal(AbilityTileModel.glow(NAN), 0)
 end
 
+suite["the cast pulse never spreads past half the tile gap"] = function()
+	local gap = HudStyle.SHAPE.TILE_GAP
+	for _, size in { 40, 60, 86, 120 } do
+		local widest = AbilityTileModel.ringSide(size, 1) * math.sqrt(2)
+		TestKit.truthy(
+			widest <= size + gap + 1e-6,
+			"a turned diamond stays within the gap at " .. size
+		)
+		TestKit.truthy(widest > size, "and still reaches past the tile edge at " .. size)
+		TestKit.truthy(
+			AbilityTileModel.ringSide(size, 0) * math.sqrt(2) < size,
+			"it starts inside the tile at " .. size
+		)
+	end
+	TestKit.equal(
+		AbilityTileModel.ringSide(86, 2),
+		AbilityTileModel.ringSide(86, 1),
+		"spread is capped"
+	)
+	TestKit.equal(AbilityTileModel.ringSide(0 / 0, 1), 0, "a bad size draws nothing")
+end
+
 return suite

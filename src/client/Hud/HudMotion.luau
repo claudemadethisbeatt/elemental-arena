@@ -34,9 +34,16 @@ end
 
 -- The flames at time `t` (seconds), for a gauge lit up to `reach` (0 to 1: flames rise only from the lit part) at
 -- `intensity` (0 none, 1 an Awakening at full blaze). Always `count` entries, so a widget keeps one frame per flame;
--- an unlit flame has alpha 0.
-function HudMotion.flames(t: number, count: number, reach: number, intensity: number): { Flame }
-	local out: { Flame } = {}
+-- an unlit flame has alpha 0. Pass the table from the last call as `into` to have it filled in place: a widget that
+-- draws flames every frame then makes no new tables.
+function HudMotion.flames(
+	t: number,
+	count: number,
+	reach: number,
+	intensity: number,
+	into: { Flame }?
+): { Flame }
+	local out: { Flame } = into or {}
 	local live = math.clamp(if intensity == intensity then intensity else 0, 0, 1)
 	local lit = math.clamp(if reach == reach then reach else 0, 0, 1)
 	local life = HudStyle.LIFE.FLAME_LIFE
@@ -50,13 +57,19 @@ function HudMotion.flames(t: number, count: number, reach: number, intensity: nu
 		-- Fewer flames burn at a low intensity: flame `index` burns only while the intensity reaches its share.
 		local burns = lit > 0 and (index - 1) / count < live
 		local fade = (1 - phase) * math.min(1, phase * 6)
-		table.insert(out, {
-			x = x,
-			rise = phase,
-			size = (0.55 + 0.45 * hash(index, 4)) * (1 - 0.6 * phase),
-			alpha = if burns then fade * (0.45 + 0.55 * live) else 0,
-			heat = phase,
-		})
+		local flame = out[index]
+		if flame == nil then
+			flame = { x = 0, rise = 0, size = 0, alpha = 0, heat = 0 }
+			out[index] = flame
+		end
+		flame.x = x
+		flame.rise = phase
+		flame.size = (0.55 + 0.45 * hash(index, 4)) * (1 - 0.6 * phase)
+		flame.alpha = if burns then fade * (0.45 + 0.55 * live) else 0
+		flame.heat = phase
+	end
+	for index = #out, count + 1, -1 do
+		out[index] = nil
 	end
 	return out
 end

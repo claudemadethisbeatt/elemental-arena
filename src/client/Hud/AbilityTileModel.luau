@@ -170,6 +170,18 @@ function AbilityTileModel.ring(elapsed: number): (number, number)
 	return 1 - (1 - u) * (1 - u), HudMotion.pulse(elapsed, duration) * HudStyle.MOTION.INTENSITY
 end
 
+-- The side of the cast pulse's diamond for a tile of `tileSize` pixels at `spread` (0 to 1). The diamond is a square
+-- turned 45 degrees, so its box is the side times sqrt 2: it starts well inside the tile and stops at half the tile gap
+-- past its edges, so it never reaches a neighbouring tile or the widget beside the hotbar.
+function AbilityTileModel.ringSide(tileSize: number, spread: number): number
+	if not finite(tileSize) or tileSize <= 0 then
+		return 0
+	end
+	local amount = if finite(spread) then math.clamp(spread, 0, 1) else 0
+	local largest = (tileSize + HudStyle.SHAPE.TILE_GAP) / math.sqrt(2)
+	return largest * (0.55 + 0.45 * amount)
+end
+
 -- The cost's sideways shake `elapsed` seconds after its ability became unaffordable, in whole pixels (so it moves
 -- only a few times): three quick swings that die out over LIFE.POP. Times MOTION.INTENSITY.
 function AbilityTileModel.shake(elapsed: number): number

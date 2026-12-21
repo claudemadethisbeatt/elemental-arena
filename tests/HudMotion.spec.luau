@@ -34,6 +34,21 @@ local function burning(flames: { HudMotion.Flame }): number
 	return count
 end
 
+suite["flames filled in place reuse the same table and records, and match a fresh call"] = function()
+	local into = HudMotion.flames(0.4, 14, 0.8, 1)
+	local first = into[3]
+	local again = HudMotion.flames(2.9, 14, 0.5, 0.6, into)
+	TestKit.equal(again, into, "the same table comes back")
+	TestKit.equal(again[3], first, "the same record is reused")
+	local fresh = HudMotion.flames(2.9, 14, 0.5, 0.6)
+	for index, flame in fresh do
+		TestKit.equal(again[index].x, flame.x, "same place")
+		TestKit.equal(again[index].alpha, flame.alpha, "same alpha")
+		TestKit.equal(again[index].size, flame.size, "same size")
+	end
+	TestKit.equal(#HudMotion.flames(1, 4, 1, 1, into), 4, "a smaller pool drops the extra records")
+end
+
 suite["no flames on an empty gauge or at no intensity, more as the intensity rises"] = function()
 	TestKit.equal(burning(HudMotion.flames(1.3, 14, 0, 1)), 0, "an empty gauge does not burn")
 	TestKit.equal(burning(HudMotion.flames(1.3, 14, 1, 0)), 0, "no intensity, no flames")

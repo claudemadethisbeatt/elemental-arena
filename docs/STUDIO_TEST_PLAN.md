@@ -3759,3 +3759,29 @@ on a bright sky and in a dark interior.
     in a fight and while Awakened. Report the phone emulator numbers.
 
 Report what you saw. Not run until a human reports it.
+
+## S30. HUD premium, second pass (D-029, Proposed, never run in Studio)
+
+Changes on top of S29; where they disagree (dock position, gem contents, header layout), this step wins. Same setup:
+Computer at 1920x1080 and 1280x720, then the device emulator, on a bright sky and in a dark interior.
+
+1. Dock: the ability strip sits on the bottom edge; the energy rail and Awakening gauge stand on it with no gap or
+   overlap, at both sizes, at Minimalist and after resizing the window.
+2. Ability names are large and readable; two-word names wrap to two lines without breaking a word. Nothing is cut.
+3. Cast each ability: the icon punches, a sweep crosses the plate, embers burst, the name flares, and it all settles in
+   under half a second. A finished cooldown gives a smaller shine.
+4. Health: the number stands on the bar as one piece with no visible gap, counts with the fill on a hit and a heal, and
+   never shows 0 while alive.
+5. Energy: `ENERGY`, the value and `/100` fit at full; charging shows the `CHARGING` cue; spending leaves the ghost.
+6. Awakening: flames start small on the first points and grow steadily to a blaze; the percent stays readable through
+   them and appears only on the gauge (the gem shows a flame and no number).
+7. Ready: a large `AWAKENING READY` banner sweeps in above the dock once and fades within about 2 s; the headline and
+   `PRESS G` stay. Respawning with a full meter does not replay it.
+8. Hit counter: the number is large; each hit pops, flashes and tilts; new tiers ring; at the peak of a pop nothing is
+   clipped or covered. Check every preset, including the left-side ones.
+9. After uploading `art/icons/*.png` and adding the ids to `Config/HudImages`: the illustrations show on dark plates in
+   ready, cooldown, unaffordable and stunned states, and are recognizable on a phone.
+10. Performance: MicroProfiler with a half-full and a full meter (flames animate whenever the meter is above 0), and
+    during repeated casts. Report the phone emulator numbers.
+
+Report what you saw. Not run until a human reports it.

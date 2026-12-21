@@ -477,8 +477,8 @@ Motion (the life pass, D-029). Each widget keeps its animation decisions in a pu
 (`Hud/HudMotion` for shared curves, flames and health colors; `HeaderLook`, `EnergyLook`, `AwakeningLook`,
 `AbilityTileModel`; `Shared/HitCount` and `Hud/DamageNumberModel` for the counters), and the widget only draws them.
 Moving layers that change every frame sit outside the widget's CanvasGroup where the shape allows, so the group does
-not re-render each frame; they follow the widget's opacity by hand. Pools are fixed (14 flame motes, 5 energy stripes, 8
-damage numbers at most 6 a second), nothing is created per frame, and a frame at rest writes nothing. The hit counter
+not re-render each frame; they follow the widget's opacity by hand. Pools are fixed (flame motes, energy stripes, cast
+embers, 8 damage numbers at most 6 a second), nothing is created per frame, and a frame at rest writes nothing. The hit counter
 counts only `Hit` events whose attacker is the local player and that were not blocked; ticks of Burning and Steam carry
 no attacker and do not count. Damage numbers are BillboardGuis under PlayerGui (a BillboardGui does not draw inside a
 ScreenGui) and are turned off by one constant, `ENABLED` at the top of `Hud/DamageNumbers`, the hook for a future setting. A readiness sound
@@ -487,9 +487,11 @@ would play where `AwakeningMeter` marks it; no sound asset is authorized.
 Look (the premium restyle, D-029). No widget has a black panel: text that floats on the world has a thin ink
 outline (`HudKit.outline`), and the style's colors fill shapes as gradients (`accent` has `deep`, `base`,
 `highlight` and `hot`). Numbers use `FACE.NUMBER` (Oswald), events `FACE.DISPLAY` (Titillium Web italic). On Desktop
-and Minimalist the ability strip, energy rail and Awakening gauge share one line (`HudLayoutModel` `DOCK_LINE`), so
-they meet at every size; `AbilityTileModel.strip` turns a box at least four times as wide as tall into one band of
-slots with the AWAKEN gem at its end, and any other box into square tiles.
+and Minimalist the ability strip sits on the bottom margin and the energy rail and Awakening gauge are lifted by its
+height (`WidgetTransform.lift`), so they meet at every size;
+`AbilityTileModel.strip` turns a box at least four times as wide as tall into one band of
+slots with the AWAKEN gem at its end, and any other box into square tiles. An icon is drawn from `Hud/HudIcons`
+shapes unless `Config/HudImages` has an uploaded illustration for its id.
 
 ## 13. Performance (design targets, not measurements)
 

@@ -117,11 +117,23 @@ function LayoutEditorModel.toggleVisible(
 end
 
 -- A whole new layout for a preset button, or nil for a name the buttons do not offer.
+-- Whether the button for a preset is offered on a screen of this size (a Tablet layout does not fit a phone).
+function LayoutEditorModel.offered(
+	name: string,
+	viewportWidth: number,
+	viewportHeight: number
+): boolean
+	return table.find(LayoutEditorModel.PRESET_BUTTONS, name) ~= nil
+		and HudLayoutModel.presetFits(name, viewportWidth, viewportHeight)
+end
+
 function LayoutEditorModel.applyPreset(
 	state: HudLayoutModel.LayoutState,
-	name: string
+	name: string,
+	viewportWidth: number,
+	viewportHeight: number
 ): HudLayoutModel.LayoutState?
-	if table.find(LayoutEditorModel.PRESET_BUTTONS, name) == nil then
+	if not LayoutEditorModel.offered(name, viewportWidth, viewportHeight) then
 		return nil
 	end
 	return HudLayoutModel.applyPreset(state, name :: HudLayoutModel.PresetName)

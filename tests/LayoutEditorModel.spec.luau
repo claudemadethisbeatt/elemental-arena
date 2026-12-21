@@ -10,6 +10,8 @@ local NAN = 0 / 0
 -- The sizes the preset overlap test checks, plus the two the layout is designed around.
 local VIEWPORTS = { { 733, 391 }, { 1024, 768 }, { 1280, 720 }, { 1920, 1080 } }
 
+local SMALL_VIEWPORTS = { { 568, 284 }, { 640, 324 }, { 733, 355 } }
+
 local function near(actual: number, expected: number, message: string)
 	TestKit.truthy(math.abs(actual - expected) < 1e-9, message)
 end
@@ -31,20 +33,33 @@ suite["the preset buttons offer every preset but Custom, and each one applies"] 
 			continue
 		end
 		TestKit.truthy(table.find(buttons, name), name .. " has a button")
-		local applied = LayoutEditorModel.applyPreset(HudLayoutModel.new("Standard"), name)
+		local applied =
+			LayoutEditorModel.applyPreset(HudLayoutModel.new("Standard"), name, 1920, 1080)
 		TestKit.truthy(applied and applied.preset == name, name .. " applies")
 	end
 	local state = HudLayoutModel.new("Standard")
-	TestKit.equal(LayoutEditorModel.applyPreset(state, "Custom"), nil, "Custom is not offered")
-	TestKit.equal(LayoutEditorModel.applyPreset(state, "Bogus"), nil, "an unknown name is refused")
-	TestKit.equal(LayoutEditorModel.applyPreset(state, ""), nil, "an empty name is refused")
+	TestKit.equal(
+		LayoutEditorModel.applyPreset(state, "Custom", 1920, 1080),
+		nil,
+		"Custom is not offered"
+	)
+	TestKit.equal(
+		LayoutEditorModel.applyPreset(state, "Bogus", 1920, 1080),
+		nil,
+		"an unknown name is refused"
+	)
+	TestKit.equal(
+		LayoutEditorModel.applyPreset(state, "", 1920, 1080),
+		nil,
+		"an empty name is refused"
+	)
 end
 
 suite["a preset button replaces the edits and leaves the old layout alone"] = function()
 	local state = HudLayoutModel.new("Standard")
 	LayoutEditorModel.drag(state, "HealthHeader", 0.985, 0.025, -400, 300, 1920, 1080)
 	local before = state.widgets.HealthHeader.posX
-	local applied = LayoutEditorModel.applyPreset(state, "LeftHanded")
+	local applied = LayoutEditorModel.applyPreset(state, "LeftHanded", 1920, 1080)
 	TestKit.truthy(applied ~= nil and applied ~= state, "a new layout")
 	local fresh = HudLayoutModel.new("LeftHanded")
 	if applied then
@@ -261,8 +276,14 @@ suite["the readouts say what the widget has"] = function()
 end
 
 suite["the chip covers no widget of any preset, at every size the presets are meant for"] = function()
+	local sizes = table.clone(VIEWPORTS)
+	-- The HUD's space is the viewport less Roblox's top bar (36 px), so a phone's gui is shorter than its screen.
+	table.move(SMALL_VIEWPORTS, 1, #SMALL_VIEWPORTS, #sizes + 1, sizes)
 	for _, name in HudLayoutModel.PRESET_ORDER do
-		for _, vp in VIEWPORTS do
+		for _, vp in sizes do
+			if not HudLayoutModel.presetFits(name, vp[1], vp[2]) then
+				continue
+			end
 			local state = HudLayoutModel.new(name)
 			local x, y = LayoutEditorModel.chipPosition(state, vp[1], vp[2])
 			local where = string.format("%s at %dx%d", name, vp[1], vp[2])
@@ -299,6 +320,63 @@ suite["the chip sits top left unless a widget is there, then moves"] = function(
 		draggedX ~= 10 or draggedY ~= 10,
 		"an edit that covers the corner moves the chip"
 	)
+end
+
+suite["on a small screen an edit keeps the scale the player chose, not the scale fitted to the screen"] = function()
+	local state = HudLayoutModel.new("ThreeFingerClaw")
+	local before = state.widgets.HealthHeader.scale
+	TestKit.truthy(
+		LayoutEditorModel.stepScale(state, "HealthHeader", 1, 568, 284),
+		"a step applies"
+	)
+	near(
+		state.widgets.HealthHeader.scale,
+		before + LayoutEditorModel.SCALE_STEP,
+		"one step up, once"
+	)
+	LayoutEditorModel.drag(state, "HealthHeader", 0.98, 0.03, -20, 10, 568, 284)
+	LayoutEditorModel.stepOpacity(state, "HealthHeader", -1, 568, 284)
+	near(
+		state.widgets.HealthHeader.scale,
+		before + LayoutEditorModel.SCALE_STEP,
+		"a drag or an opacity step leaves it"
+	)
+	for _ = 1, 3 do
+		LayoutEditorModel.stepScale(state, "HealthHeader", 1, 568, 284)
+	end
+	near(
+		state.widgets.HealthHeader.scale,
+		before + 4 * LayoutEditorModel.SCALE_STEP,
+		"and four steps are four steps"
+	)
+end
+
+suite["the Tablet button is offered only on a screen a tablet has"] = function()
+	TestKit.truthy(LayoutEditorModel.offered("Tablet", 1024, 768), "a tablet-sized screen")
+	TestKit.falsy(LayoutEditorModel.offered("Tablet", 733, 391), "a phone's screen")
+	TestKit.falsy(LayoutEditorModel.offered("Tablet", 1280, 599), "the short side decides")
+	TestKit.truthy(
+		LayoutEditorModel.offered("LeftHanded", 568, 284),
+		"every other preset is offered everywhere"
+	)
+	TestKit.falsy(LayoutEditorModel.offered("Custom", 1920, 1080), "Custom is not a button")
+	TestKit.equal(
+		LayoutEditorModel.applyPreset(HudLayoutModel.new("ThreeFingerClaw"), "Tablet", 733, 391),
+		nil,
+		"applying it on a phone is refused, not just hidden"
+	)
+end
+
+suite["resetting one widget to another preset's marks the layout Custom"] = function()
+	local state = HudLayoutModel.new("Desktop")
+	TestKit.truthy(
+		LayoutEditorModel.resetWidget(state, "Dash", "ThreeFingerClaw"),
+		"the reset applies"
+	)
+	TestKit.equal(state.preset, "Custom", "a mix of two presets is neither")
+	local same = HudLayoutModel.new("ThreeFingerClaw")
+	LayoutEditorModel.resetWidget(same, "Dash", "ThreeFingerClaw")
+	TestKit.equal(same.preset, "ThreeFingerClaw", "the preset's own widget keeps the name")
 end
 
 return suite

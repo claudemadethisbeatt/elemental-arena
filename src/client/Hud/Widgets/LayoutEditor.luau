@@ -126,7 +126,8 @@ function LayoutEditor.build(host: HudKit.Host, session: Session)
 	local presetButtons: { [string]: TextButton } = {}
 	for _, name in LayoutEditorModel.PRESET_BUTTONS do
 		local preset = button(presetFrame, UDim2.new(), UDim2.new(), 10, function()
-			local replacement = LayoutEditorModel.applyPreset(session.layout(), name)
+			local width, height = HudKit.viewport()
+			local replacement = LayoutEditorModel.applyPreset(session.layout(), name, width, height)
 			if replacement then
 				session.commit(replacement)
 			end
@@ -247,7 +248,9 @@ function LayoutEditor.build(host: HudKit.Host, session: Session)
 			then COLOR.INK
 			elseif widget.essential then COLOR.MUTED
 			else COLOR.TEXT
+		local width, height = HudKit.viewport()
 		for name, preset in presetButtons do
+			preset.Visible = LayoutEditorModel.offered(name, width, height)
 			local active = name == state.preset
 			preset.BackgroundColor3 = if active then COLOR.EMBER else COLOR.BG_ELEV
 			preset.TextColor3 = if active then COLOR.INK else COLOR.TEXT

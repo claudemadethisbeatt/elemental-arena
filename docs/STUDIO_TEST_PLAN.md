@@ -3611,7 +3611,10 @@ Report what you saw. Not run until a human reports it.
    go back to the preset of the device (not Standard). Rejoin: the default layout is back, nothing is saved.
 7. At 733x391 the drawer covers part of the ability stack and the side buttons while open (it is 60% of the width); that
    is expected, close it with DONE.
-8. Small phones: in the emulator at 568x320 (landscape) every widget is smaller than at 733x391 and nothing overlaps.
+8. On a phone the LAYOUT chip is fully inside the visible screen (the gui is shorter than the screen by Roblox's top
+   bar), and the Tablet preset has no button below a 600 px short side. Drag a widget, alt-tab, release outside and
+   return: the drag is over. A second finger on another widget does not take the drag over.
+9. Small phones: in the emulator at 568x320 (landscape) every widget is smaller than at 733x391 and nothing overlaps.
    In portrait (320x568) the HUD is not a target; if the place allows it to rotate, the buttons are tiny. A human may set
    the place's screen orientation to landscape.
 

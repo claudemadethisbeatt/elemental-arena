@@ -135,14 +135,16 @@ end
 local function commit(replacement: HudLayoutModel.LayoutState?)
 	if replacement then
 		layout = replacement
+		-- A drag's origin belongs to the layout it began on: moving on from it would undo the replacement.
+		drag = nil
 	end
 	placeAll()
 end
 
 local function beginDrag(id: HudLayoutModel.WidgetId, input: InputObject)
 	local state = layout
-	if not (editing and state) then
-		return
+	if not (editing and state) or drag then
+		return -- one drag at a time: another finger on a widget does not take the first one's place
 	end
 	selected = id
 	local widget = state.widgets[id]
@@ -329,6 +331,19 @@ function HudLayoutController.start(
 		end)
 	)
 	table.insert(connections, UserInputService.InputChanged:Connect(dragMoved))
+	-- Losing focus can swallow the InputEnded of a drag: a mouse that moves on return would keep dragging.
+	table.insert(
+		connections,
+		UserInputService.WindowFocusReleased:Connect(function()
+			drag = nil
+		end)
+	)
+	-- A new life starts with nothing held: a finger still down on a button from the last one would own the action,
+	-- and its next press would send nothing (Shared/HeldActions waits for the last holder). Done when the character
+	-- goes and when the next one arrives (a press while there is none), at the change itself, so a press made in the
+	-- new life is never released by it.
+	table.insert(connections, player.CharacterRemoving:Connect(releaseHolds))
+	table.insert(connections, player.CharacterAdded:Connect(releaseHolds))
 	table.insert(
 		connections,
 		UserInputService.InputEnded:Connect(function(input: InputObject)
@@ -349,19 +364,11 @@ function HudLayoutController.start(
 		connections,
 		workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
 	)
-	local lastCharacter = player.Character
 	table.insert(
 		connections,
 		RunService.RenderStepped:Connect(function(dt: number)
-			local character = player.Character
-			-- A new life starts with nothing held: a finger still down on a button from the last one would otherwise
-			-- own the action, and its next press would send nothing (Shared/HeldActions waits for the last holder).
-			if character ~= lastCharacter then
-				lastCharacter = character
-				releaseHolds()
-			end
 			local context: HudKit.Ctx = {
-				character = character,
+				character = player.Character,
 				serverNow = workspace:GetServerTimeNow(),
 				dt = dt,
 			}

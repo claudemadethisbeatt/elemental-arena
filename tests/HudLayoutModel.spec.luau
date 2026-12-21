@@ -1,5 +1,6 @@
 --!strict
 
+local DeviceConfig = require("../src/shared/Config/Device")
 local HudLayoutModel = require("../src/client/Hud/HudLayoutModel")
 local TestKit = require("./TestKit")
 
@@ -56,15 +57,13 @@ suite["no two visible widgets of a preset overlap, at every viewport the preset 
 	-- is not checked below that.
 	local viewports = { { 733, 391 }, { 1024, 768 }, { 1280, 720 }, { 1920, 1080 } }
 	-- The touch presets for a hand-held phone are also checked at the small landscape sizes of the smallest phones.
-	local phoneSizes = { { 568, 320 }, { 640, 360 } }
-	local phonePresets = { ThreeFingerClaw = true, FourFingerClaw = true, LeftHanded = true }
+	-- The HUD's own space is the viewport less Roblox's top bar (36 px), so the last three are those minus it.
+	local phoneSizes = { { 568, 320 }, { 640, 360 }, { 568, 284 }, { 640, 324 }, { 733, 355 } }
 	for _, name in HudLayoutModel.PRESET_ORDER do
 		local sizes = table.clone(viewports)
-		if phonePresets[name] then
-			table.move(phoneSizes, 1, #phoneSizes, #sizes + 1, sizes)
-		end
+		table.move(phoneSizes, 1, #phoneSizes, #sizes + 1, sizes)
 		for _, vp in sizes do
-			if name == "Tablet" and math.min(vp[1], vp[2]) < 600 then
+			if not HudLayoutModel.presetFits(name, vp[1], vp[2]) then
 				continue
 			end
 			local state = HudLayoutModel.new(name)
@@ -323,6 +322,17 @@ suite["round-trip serialize and deserialize preserve custom state and reject mal
 		TestKit.falsy(ok, "malformed payload must report invalid")
 		TestKit.equal(fb.preset, "Standard")
 	end
+end
+
+suite["the Tablet preset's size limit is the device class's"] = function()
+	TestKit.equal(
+		HudLayoutModel.TABLET_MIN_SHORT_SIDE,
+		DeviceConfig.tabletMinShortSide,
+		"one number"
+	)
+	TestKit.truthy(HudLayoutModel.presetFits("Tablet", 1024, 600), "at the limit")
+	TestKit.falsy(HudLayoutModel.presetFits("Tablet", 1024, 599), "below it")
+	TestKit.truthy(HudLayoutModel.presetFits("Desktop", 320, 240), "the others fit anywhere")
 end
 
 return suite

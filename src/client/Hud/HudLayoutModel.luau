@@ -369,6 +369,20 @@ function HudLayoutModel.clampOpacity(opacity: unknown, essential: boolean?): num
 	return math.clamp(opacity :: number, minOp, MAX_OPACITY)
 end
 
+-- The shorter side, in pixels, from which the Tablet preset fits (the same number as Config/Device.tabletMinShortSide;
+-- tests/HudLayoutModel.spec compares them): below it the preset's pixel sizes do not fit the screen.
+HudLayoutModel.TABLET_MIN_SHORT_SIDE = 600
+
+-- Whether a preset fits a screen of this size. Only the Tablet one is bound to a size.
+function HudLayoutModel.presetFits(
+	name: string,
+	viewportWidth: number,
+	viewportHeight: number
+): boolean
+	return name ~= "Tablet"
+		or math.min(viewportWidth, viewportHeight) >= HudLayoutModel.TABLET_MIN_SHORT_SIDE
+end
+
 -- The smallest landscape screen the presets are laid out for (a phone's usable area); tests/HudLayoutModel.spec checks
 -- them there and at the smaller sizes of the smallest phones.
 local FIT_WIDTH = 733
@@ -428,6 +442,18 @@ function HudLayoutModel.clampToScreen(
 		visible = if widget.essential then true else widget.visible,
 		essential = widget.essential,
 	}
+end
+
+-- What a layout keeps: the position clamped onto this screen, and the scale the player chose. The fit to a small screen
+-- (clampToScreen) is applied when drawing only; keeping it here would apply it again at every edit and every draw.
+local function clampForStorage(
+	widget: WidgetTransform,
+	viewportWidth: unknown,
+	viewportHeight: unknown
+): WidgetTransform
+	local clamped = HudLayoutModel.clampToScreen(widget, viewportWidth, viewportHeight)
+	clamped.scale = HudLayoutModel.clampScale(widget.scale, 1.0)
+	return clamped
 end
 
 function HudLayoutModel.new(presetName: PresetName?): LayoutState
@@ -491,6 +517,10 @@ function HudLayoutModel.resetWidgetToPreset(
 		return false
 	end
 	state.widgets[widgetId] = cloneWidget(template)
+	-- One widget from another preset makes a mixed layout, which is no longer either preset.
+	if targetPreset ~= state.preset then
+		state.preset = "Custom"
+	end
 	return true
 end
 
@@ -528,7 +558,7 @@ function HudLayoutModel.updateWidget(
 		visible = if patch.visible ~= nil then patch.visible else current.visible,
 		essential = current.essential,
 	}
-	state.widgets[widgetId] = HudLayoutModel.clampToScreen(updated, viewportWidth, viewportHeight)
+	state.widgets[widgetId] = clampForStorage(updated, viewportWidth, viewportHeight)
 	state.preset = "Custom"
 	return true
 end
@@ -609,8 +639,7 @@ function HudLayoutModel.deserialize(
 				visible = if type(entry.v) == "boolean" then entry.v else base.visible,
 				essential = base.essential,
 			}
-			state.widgets[id] =
-				HudLayoutModel.clampToScreen(candidate, viewportWidth, viewportHeight)
+			state.widgets[id] = clampForStorage(candidate, viewportWidth, viewportHeight)
 		else
 			allValid = false
 		end

@@ -9,6 +9,7 @@
 	what the server published. A widget keeps its state in its own closure, so starting the HUD twice starts clean.
 ]]
 
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
@@ -156,11 +157,15 @@ function HudKit.bindControl(
 	}
 end
 
--- The camera's viewport in pixels; a placeholder before there is a camera, never zero.
+-- The pixels the HUD's ScreenGui has: the camera's viewport less Roblox's own top bar and any other inset (the gui
+-- keeps its default, inset-respecting space, so a pixel measured from the whole viewport would land below its bottom
+-- edge). A placeholder before there is a camera, never zero.
 function HudKit.viewport(): (number, number)
 	local camera = workspace.CurrentCamera
 	if camera then
-		return math.max(1, camera.ViewportSize.X), math.max(1, camera.ViewportSize.Y)
+		local topLeft, bottomRight = GuiService:GetGuiInset()
+		return math.max(1, camera.ViewportSize.X - topLeft.X - bottomRight.X),
+			math.max(1, camera.ViewportSize.Y - topLeft.Y - bottomRight.Y)
 	end
 	return 1920, 1080
 end

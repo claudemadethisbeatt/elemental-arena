@@ -178,8 +178,9 @@ function HudFeed.combo(
 	if not (finite(stage) and finite(swungAt) and finite(serverNow)) then
 		return { total = total, lit = 0 }
 	end
-	local index = math.floor(stage :: number)
-	local def = combo.stages[index]
+	-- A stage is a whole number: Presentation.check lets a fraction through, and it names no stage.
+	local index = stage :: number
+	local def = if index == math.floor(index) then combo.stages[index] else nil
 	if def == nil then
 		return { total = total, lit = 0 }
 	end

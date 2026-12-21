@@ -49,17 +49,20 @@ suite["cards come from the style's loadout, with the awakened names and the ener
 	TestKit.equal(brawler[1].awakenedName, "Breaker Fist")
 	TestKit.equal(brawler[2].awakenedName, "Rebound Rush")
 	TestKit.equal(brawler[3].awakenedName, "Hook Roar")
-	for slot, card in brawler do
-		TestKit.equal(card.slot, slot)
-		TestKit.equal(card.cost, EnergyConfig.costs[card.id] or 0, card.id .. " cost")
+	for slot, expected in { { "IgnitionFist", 15 }, { "CrimsonRush", 20 }, { "InfernalRoar", 30 } } do
+		TestKit.equal(brawler[slot].slot, slot)
+		TestKit.equal(brawler[slot].id, expected[1], "slot " .. slot .. " id")
+		TestKit.equal(brawler[slot].cost, expected[2], "slot " .. slot .. " cost")
 	end
 	local vanguard = HudFeed.cards("tidal_vanguard")
 	TestKit.equal(#vanguard, 3)
 	TestKit.equal(vanguard[1].name, "Tidal Lance")
 	TestKit.equal(vanguard[2].name, "Current Shift")
 	TestKit.equal(vanguard[3].name, "Crushing Wave")
-	for _, card in vanguard do
-		TestKit.equal(card.awakenedName, nil, card.id .. " has no awakened form")
+	for slot, expected in { { "TidalLance", 12 }, { "CurrentShift", 20 }, { "CrushingWave", 30 } } do
+		TestKit.equal(vanguard[slot].id, expected[1], "slot " .. slot .. " id")
+		TestKit.equal(vanguard[slot].cost, expected[2], "slot " .. slot .. " cost")
+		TestKit.equal(vanguard[slot].awakenedName, nil, expected[1] .. " has no awakened form")
 	end
 end
 
@@ -128,6 +131,9 @@ suite["energy: the published value plus regeneration, charging from the charge t
 	TestKit.falsy(still.charging)
 	local later = HudFeed.energy(50, now, nil, now + 2)
 	TestKit.equal(later.value, math.min(EnergyConfig.max, 50 + 2 * EnergyConfig.passivePerSecond))
+	local startup = HudFeed.energy(10, now, now + 0.35, now + 0.2)
+	TestKit.equal(startup.value, 10, "nothing comes in during the charge startup")
+	TestKit.truthy(startup.charging, "it is charging all the same")
 	local charging = HudFeed.energy(10, now, now, now + 1)
 	TestKit.truthy(charging.charging, "a charge time means charging")
 	TestKit.equal(charging.value, math.min(EnergyConfig.max, 10 + EnergyConfig.chargePerSecond))
@@ -208,8 +214,26 @@ suite["combo pips follow the style's own combo"] = function()
 	)
 end
 
+suite["combo pips use the style's own timings"] = function()
+	-- The Vanguard's first swing is a little slower than the Brawler's, so at the same moment one is dark and the other lit.
+	TestKit.equal(HudFeed.combo("inferno_brawler", 1, 100, 100.76).lit, 0)
+	TestKit.equal(HudFeed.combo("tidal_vanguard", 1, 100, 100.76).lit, 1)
+	local vanguard = StylesConfig.defs.tidal_vanguard.combo
+	local last = #vanguard.stages
+	TestKit.equal(
+		HudFeed.combo("tidal_vanguard", last, 100, 100.5).lit,
+		last,
+		"the Vanguard's finisher"
+	)
+	TestKit.equal(
+		HudFeed.combo("tidal_vanguard", last + 1, 100, 100).lit,
+		0,
+		"the Brawler's fourth stage is not the Vanguard's"
+	)
+end
+
 suite["combo pips: a stage outside the combo or a bad time lights nothing"] = function()
-	for _, stage in { 0, -1, 99, NAN, "2", true } do
+	for _, stage in { 0, -1, 99, 2.9, 1.5, NAN, "2", true } do
 		TestKit.equal(
 			HudFeed.combo("inferno_brawler", stage, 100, 100).lit,
 			0,

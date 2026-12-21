@@ -50,6 +50,46 @@ suite["all 8 presets exist, contain every widget, and stay inside desktop/mobile
 	end
 end
 
+suite["no two visible widgets of a preset overlap, at every viewport the preset is meant for"] = function()
+	-- The meter and the energy bar sit on one line (fractions of the height), so a gap that holds on a short phone
+	-- screen also holds on a tall one. A tablet is at least 600 px on its short side (Shared/Device), so its preset
+	-- is not checked below that.
+	local viewports = { { 733, 391 }, { 1024, 768 }, { 1280, 720 }, { 1920, 1080 } }
+	for _, name in HudLayoutModel.PRESET_ORDER do
+		for _, vp in viewports do
+			if name == "Tablet" and math.min(vp[1], vp[2]) < 600 then
+				continue
+			end
+			local state = HudLayoutModel.new(name)
+			local boxes: { { id: string, l: number, t: number, r: number, b: number } } = {}
+			for _, id in HudLayoutModel.WIDGET_IDS do
+				local w = HudLayoutModel.clampToScreen(state.widgets[id], vp[1], vp[2])
+				if not w.visible then
+					continue
+				end
+				local width, height = w.width * w.scale, w.height * w.scale
+				local left = w.posX * vp[1] - w.anchorX * width
+				local top = w.posY * vp[2] - w.anchorY * height
+				table.insert(
+					boxes,
+					{ id = id, l = left, t = top, r = left + width, b = top + height }
+				)
+			end
+			for i = 1, #boxes do
+				for j = i + 1, #boxes do
+					local a, b = boxes[i], boxes[j]
+					local overlapX = math.min(a.r, b.r) - math.max(a.l, b.l)
+					local overlapY = math.min(a.b, b.b) - math.max(a.t, b.t)
+					TestKit.truthy(
+						overlapX <= 0.5 or overlapY <= 0.5,
+						string.format("%s at %dx%d: %s overlaps %s", name, vp[1], vp[2], a.id, b.id)
+					)
+				end
+			end
+		end
+	end
+end
+
 suite["clampToScreen prevents off-screen dragging and enforces scale/opacity/visibility bounds"] = function()
 	local state = HudLayoutModel.new("Standard")
 	local nan = 0 / 0

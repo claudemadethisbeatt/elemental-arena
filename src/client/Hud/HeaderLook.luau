@@ -3,7 +3,8 @@
 	What the health header draws that is a choice of the HUD, not a published value: when the bar turns to danger,
 	how the fill eases and the red ghost of lost health trails it, the fill's colors, the flash a hit leaves on the
 	lost stretch, the glint a heal sweeps along the fill, the low-health heartbeat, the small nudge a hit gives the
-	bar, how the state tag slides in, the Awakened accent and the pop of a new combo pip. Pure (Hud/HudStyle,
+	bar, how the state tag slides in, the Awakened accent, the identity chip's gradient, the status chips' fills and
+	the pop of a new combo pip. Pure (Hud/HudStyle,
 	Hud/HudMotion and Hud/HudModel only), so Lune tests it; Hud/Widgets/HealthHeader draws it.
 
 	Every decorative motion here is scaled by MOTION.INTENSITY and gives its resting value when it is 0, so a widget
@@ -35,6 +36,10 @@ local SHIMMER_DEPTH, GLOW_STEP = 0.3, 0.05
 local POP_SCALE = 0.35
 -- How much darker than the fill's color its left end is (mixed toward the plate's charcoal).
 local FILL_DEPTH = 0.35
+-- Awakened, how far the identity chip's middle leans from base to deep.
+local CHIP_DEEPEN = 0.35
+-- INK on a status chip stays at least this readable (WCAG AA for small text); the spent stretch is this much paler.
+local INK_CONTRAST, SPENT_TINT = 4.5, 0.45
 
 export type Ghost = {
 	-- The ghost's drawn width, 0 to 1.
@@ -224,6 +229,29 @@ function HeaderLook.awakenGlow(mix: number, t: number): number
 			* (0.5 - 0.5 * math.cos(2 * math.pi * t / MOTION.READY_PERIOD))
 	end
 	return stepped(amount * (1 - shimmer), GLOW_STEP)
+end
+
+-- The identity chip's three gradient stops (left, CHIP_MIDDLE, right) for the style's accent at an Awakened `glow`
+-- (0 to 1, HeaderLook.awakenGlow): at rest deep, base, highlight; Awakened it deepens (the middle leans to deep) and
+-- heats (the right end turns hot), so the breath of the glow shimmers along it.
+function HeaderLook.chipColors(accent: HudStyle.Accent, glow: number): (string, string, string)
+	local heat = if finite(glow) then math.clamp(glow, 0, 1) else 0
+	return accent.deep,
+		HudMotion.mix(accent.base, HudMotion.mix(accent.base, accent.deep, CHIP_DEEPEN), heat),
+		HudMotion.mix(accent.highlight, accent.hot, heat)
+end
+
+-- A status chip's two fills for its element's color: the time left (the color, lightened only as far as INK text on
+-- it needs to stay readable) and the time spent (paler still), so the drain shows by shade under the same ink.
+function HeaderLook.statusFill(color: string): (string, string)
+	local fill = color
+	for step = 1, 10 do
+		if HudStyle.contrast(fill, HudStyle.COLOR.INK) >= INK_CONTRAST then
+			break
+		end
+		fill = HudMotion.mix(color, HudStyle.COLOR.TEXT, step / 10)
+	end
+	return fill, HudMotion.mix(fill, HudStyle.COLOR.TEXT, SPENT_TINT)
 end
 
 -- The pip that pops when the lit count goes from `before` to `after`: the newest one when the count grew, nil

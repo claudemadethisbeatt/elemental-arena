@@ -151,11 +151,16 @@ suite["the meters still meet a resized strip after the screen grows"] = function
 	TestKit.truthy(math.abs(bottom - stripTop) < 0.01, "they meet")
 end
 
-suite["a docked meter reset into a column layout stays at the bottom"] = function()
-	local state = HudLayoutModel.new("Standard")
-	HudLayoutModel.resetWidgetToPreset(state, "EnergyBar", "Desktop")
-	local _, bottom = drawnEdges(state, "EnergyBar", 733, 391)
-	TestKit.truthy(math.abs(bottom - 383) < 0.01, "on the bottom margin, not above the column")
+suite["a meter reset in a column layout takes that preset's place, clear of the other meter"] = function()
+	for _, id in { "EnergyBar", "AwakeningMeter" } do
+		local state = HudLayoutModel.new("Standard")
+		HudLayoutModel.updateWidget(state, id, { posX = 0.2, posY = 0.5 }, 733, 391)
+		local restored = HudLayoutModel.deserialize(HudLayoutModel.serialize(state), 733, 391)
+		HudLayoutModel.resetWidgetToPreset(restored, id, "Desktop")
+		local fresh = HudLayoutModel.new("Standard")
+		local top = drawnEdges(restored, id, 733, 391)
+		TestKit.truthy(math.abs(top - drawnEdges(fresh, id, 733, 391)) < 0.01, id .. " is home")
+	end
 end
 
 suite["a widget wider than the screen shrinks to fit and is centered"] = function()

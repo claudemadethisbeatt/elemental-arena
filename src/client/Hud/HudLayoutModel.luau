@@ -63,6 +63,7 @@ export type WidgetTransform = {
 export type LayoutState = {
 	version: number,
 	preset: PresetName,
+	base: PresetName?, -- the preset last picked, kept while edits make the layout Custom
 	widgets: { [string]: WidgetTransform },
 	keybinds: { [string]: string },
 }
@@ -83,6 +84,7 @@ export type SerializedWidget = {
 export type SerializedLayout = {
 	version: number,
 	preset: string,
+	b: string?,
 	widgets: { [string]: SerializedWidget },
 	kb: { [string]: string },
 }
@@ -552,6 +554,7 @@ function HudLayoutModel.new(presetName: PresetName?): LayoutState
 	return {
 		version = SCHEMA_VERSION,
 		preset = chosen,
+		base = if chosen ~= "Custom" then chosen else nil,
 		widgets = widgets,
 		keybinds = cloneKeybinds(nil),
 	}
@@ -567,6 +570,7 @@ function HudLayoutModel.applyPreset(state: LayoutState, presetName: PresetName):
 	return {
 		version = SCHEMA_VERSION,
 		preset = chosen,
+		base = if chosen ~= "Custom" then chosen else nil,
 		widgets = widgets,
 		keybinds = cloneKeybinds(state.keybinds),
 	}
@@ -599,6 +603,14 @@ function HudLayoutModel.resetWidgetToPreset(
 	local template = PRESETS[targetPreset][widgetId]
 	if not template then
 		return false
+	end
+	-- A meter that stands on a row has no place beside a column: give it the one of the preset picked, else it
+	-- lands on the other meter.
+	local strip = state.widgets.AbilityStack
+	local base = state.base
+	if template.docked and strip.width <= strip.height and base then
+		targetPreset = base :: PresetName
+		template = PRESETS[base][widgetId]
 	end
 	state.widgets[widgetId] = cloneWidget(template)
 	-- One widget from another preset makes a mixed layout, which is no longer either preset.
@@ -677,6 +689,7 @@ function HudLayoutModel.serialize(state: LayoutState): SerializedLayout
 	return {
 		version = SCHEMA_VERSION,
 		preset = state.preset,
+		b = state.base,
 		widgets = outWidgets,
 		kb = cloneKeybinds(state.keybinds),
 	}
@@ -774,6 +787,10 @@ function HudLayoutModel.deserialize(
 				state.keybinds[action] = clean
 			end
 		end
+	end
+
+	if payload.b ~= "Custom" and HudLayoutModel.isPresetName(payload.b) then
+		state.base = payload.b :: PresetName
 	end
 
 	return state, allValid

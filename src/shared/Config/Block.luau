@@ -5,8 +5,9 @@
 	the player presses to raise it and lets go to lower it; maxHoldSeconds only exists so that a release which
 	never arrives (a dropped packet, a crashed client) cannot hold a guard up forever.
 
-	No guard meter, no parry, no perfect block in Phase 1. They would be new fields here and a new rule in
-	Shared/Block; nothing else would change shape.
+	A guard raised at most parryWindowMs before the blow is a parry: nothing gets through, and an attacker who struck
+	with their own body is stunned for parryStunMs. A guard that runs out of stamina (Config/Stamina) breaks: the blow
+	is still cut, and the defender is stunned for guardBreakMs.
 ]]
 
 export type BlockConfig = {
@@ -21,6 +22,9 @@ export type BlockConfig = {
 	maxHoldSeconds: number,
 	-- From the start of a block to the next one: a tap cannot be repeated faster than this.
 	cooldownSeconds: number,
+	parryWindowMs: number,
+	parryStunMs: number,
+	guardBreakMs: number,
 }
 
 local BlockConfig: BlockConfig = {
@@ -29,6 +33,9 @@ local BlockConfig: BlockConfig = {
 	blocksStun = true,
 	maxHoldSeconds = 5,
 	cooldownSeconds = 0.6,
+	parryWindowMs = 180,
+	parryStunMs = 750,
+	guardBreakMs = 1100,
 }
 
 return table.freeze(BlockConfig)

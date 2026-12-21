@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AirJumpRules = require(ReplicatedStorage.Shared.World.AirJumpRules)
 local Contract = require(ReplicatedStorage.Shared.Net.Contract)
 local FighterSensor = require(ReplicatedStorage.Shared.World.FighterSensor)
+local MotionGuard = require(script.Parent.MotionGuard)
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 
@@ -95,6 +96,7 @@ function AirJumpService.request(player: Player, payload: Contract.ActionPayload)
 		jump
 	)
 	spent[root] = true
+	MotionGuard.grant(character, Ms.seconds(AirJumpRules.CARRY_MS))
 	push(root, Vector3.new(x, y, z))
 	character:SetAttribute(
 		"AirJumpSeq",

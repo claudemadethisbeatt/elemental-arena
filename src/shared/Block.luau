@@ -5,7 +5,8 @@
 	whether a block stops a given hit and what it leaves of it. Server/Combat calls it when a hit lands.
 
 	A block is directional: it guards the arc in front of the defender and nothing behind or beside. Whoever
-	is hit from there takes full damage and the full stun. It is raised the moment the server accepts the
+	is hit from there takes full damage and the full stun. Raised just before the blow it is a parry (isParry). It is
+	raised the moment the server accepts the
 	request, so a press that reaches the server after a hit's moment does not block that hit. The arc is
 	on the ground plane; whether the hit reaches the victim at all (including its height) is Shared/Hit.
 ]]
@@ -57,6 +58,20 @@ function Block.check(config: Config)
 		isFinite(config.cooldownSeconds) and config.cooldownSeconds >= 0,
 		"cooldownSeconds must be >= 0"
 	)
+	for _, name in { "parryWindowMs", "parryStunMs", "guardBreakMs" } do
+		local value = (config :: any)[name]
+		assert(isFinite(value) and value > 0, name .. " must be > 0")
+	end
+	assert(
+		config.parryWindowMs <= config.cooldownSeconds * 1000,
+		"a parry window longer than the cooldown could be held open by tapping"
+	)
+end
+
+-- Was a guard raised at `raisedAt` a parry against a blow at `at`? Both on the same clock, in seconds.
+function Block.isParry(config: Config, raisedAt: number, at: number): boolean
+	local since = (at - raisedAt) * 1000
+	return since >= 0 and since <= config.parryWindowMs + EDGE
 end
 
 -- The Fighter action of a block: Blocking for at most maxHoldSeconds, straight back to Idle, with a cooldown

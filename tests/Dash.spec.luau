@@ -119,8 +119,10 @@ end
 suite["the cooldown runs from the start of the dash"] = function()
 	local f = Fighter.new(100)
 	Fighter.start(f, SPEC, 0)
-	-- Idle again at duration + recovery = 0.4 s, but the cooldown lasts 1.2 s.
-	local ok, reason = Fighter.canStart(f, SPEC, 0.5)
+	-- Idle again at duration + recovery, a little before the cooldown is over.
+	local idleAt = C.durationSeconds + C.recoverySeconds
+	TestKit.truthy(idleAt < C.cooldownSeconds, "the cooldown outlasts the dash")
+	local ok, reason = Fighter.canStart(f, SPEC, idleAt + 0.01)
 	TestKit.falsy(ok, "too soon")
 	TestKit.equal(reason, "cooldown")
 	ok, reason = Fighter.canStart(f, SPEC, C.cooldownSeconds - 0.001)

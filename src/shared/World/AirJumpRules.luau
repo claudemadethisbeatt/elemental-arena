@@ -10,6 +10,7 @@ local AirJumpRules = {}
 AirJumpRules.MIN_AIRBORNE_MS = 120 -- after leaving the ground, so one press never gives both jumps
 AirJumpRules.REPEAT_GAP_MS = 90 -- JumpRequest repeats while the key is held; closer together than this is one press
 AirJumpRules.PUSH_MS = 90 -- how long the server's push lasts
+AirJumpRules.CARRY_MS = 900 -- how long its sideways speed counts as the server's doing
 AirJumpRules.JUMP_SCALE = 1.05 -- of the character's own jump speed
 AirJumpRules.STEER_SCALE = 1.3 -- of WalkSpeed, toward the held direction
 AirJumpRules.CARRY = 0.9 -- share of the existing ground speed that survives a redirect

@@ -9,6 +9,7 @@ local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local LaunchMath = require(ReplicatedStorage.Shared.World.LaunchMath)
+local MotionGuard = require(script.Parent.Parent.MotionGuard)
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
@@ -48,9 +49,16 @@ local function finish(ride: Ride)
 	ride.attachment:Destroy()
 end
 
+local AFTER_FLIGHT_MS = 700
+local IN_WIND_MS = 900
+
 local function launch(root: BasePart, pad: Pad)
 	local aim = pad.target + Vector3.new(0, 3, 0) - root.Position
 	local plan = LaunchMath.solve(aim.X, aim.Y, aim.Z, pad.arc, workspace.Gravity)
+	local character = root.Parent
+	if character and character:IsA("Model") then
+		MotionGuard.grant(character, plan.flight + Ms.seconds(AFTER_FLIGHT_MS))
+	end
 	local up = drive(root, "ValleyLaunch", true)
 	up.force.MaxForce = root.AssemblyMass * 4000
 	up.force.LineVelocity = plan.vy
@@ -88,7 +96,11 @@ function WindService.step(root: BasePart, free: boolean, now: number)
 		made.force.LineVelocity = updraft.speed
 		made.force.Parent = root
 		rising[root] = made
-	elseif ride and not updraft then
+	end
+	if updraft and root.Parent and root.Parent:IsA("Model") then
+		MotionGuard.grant(root.Parent, Ms.seconds(IN_WIND_MS))
+	end
+	if ride and not updraft then
 		finish(ride)
 		rising[root] = nil
 	end

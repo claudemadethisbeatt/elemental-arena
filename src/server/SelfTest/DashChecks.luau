@@ -5,7 +5,7 @@
 	free on every side (an empty baseplate), and nothing may touch it while a test runs.
 
 	The numbers are the Temporary values of Shared/Config/Dash: 14 studs in 0.25 s (the last 0.08 s easing to a
-	stop), 0.15 s recovery, 1.2 s cooldown from the start, at least 1.5 studs of room, 0.5 stud short of a wall.
+	stop), 0.15 s recovery, 0.45 s cooldown from the start, at least 1.5 studs of room, 0.5 stud short of a wall.
 	Distances allow 3 studs either way for the engine and replication, as the plan does; every check puts the
 	numbers it saw in its detail, because they decide the tuning.
 
@@ -50,7 +50,7 @@ local OBSERVE_SECONDS = 1.6
 -- standing, before a dash.
 local STAND_TIMEOUT = 8
 local STAND_HOLD = 0.4
--- S10-1v: how many dashes it takes, and a pause after each one (the dash's cooldown is 1.2 s).
+-- S10-1v: how many dashes it takes, and a pause after each one (the stamina a dash costs comes back meanwhile).
 local VARIABILITY_RUNS = 12
 local DASH_COOLDOWN_WAIT = 0.4
 
@@ -797,9 +797,9 @@ local tests: { Fixture.Test } = {
 			task.wait(0.2)
 			light("light attack as the dash recovers (+0.3 s)", true)
 			task.wait(0.7)
-			dash("Idle again but cooling down (+1.0 s)", false)
-			task.wait(0.4)
-			dash("after the cooldown (+1.4 s)", true)
+			dash("Idle again and past the cooldown (+1.0 s)", true)
+			task.wait(0.1)
+			dash("while that one runs (+1.1 s)", false)
 			task.wait(1.5)
 			light("light attack (starts)", true)
 			dash("while attacking", false)

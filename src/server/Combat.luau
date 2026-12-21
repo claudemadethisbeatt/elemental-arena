@@ -45,6 +45,7 @@ local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local BlockConfig = require(ReplicatedStorage.Shared.Config.Block)
 local BlockRules = require(ReplicatedStorage.Shared.Block)
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
+local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local Contract = require(ReplicatedStorage.Shared.Net.Contract)
 local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
 local DashRules = require(ReplicatedStorage.Shared.Dash)
@@ -58,15 +59,21 @@ local HoldRules = require(ReplicatedStorage.Shared.HoldRules)
 local Invulnerable = require(script.Parent.Invulnerable)
 local LightCombo = require(ReplicatedStorage.Shared.LightCombo)
 local Movement = require(script.Parent.Movement)
+local MovementConfig = require(ReplicatedStorage.Shared.Config.Movement)
+local Ms = require(ReplicatedStorage.Shared.Ms)
 local Network = require(script.Parent.Network)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Published = require(ReplicatedStorage.Shared.Published)
 local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
+local Stamina = require(ReplicatedStorage.Shared.Stamina)
+local StaminaConfig = require(ReplicatedStorage.Shared.Config.Stamina)
 local Status = require(ReplicatedStorage.Shared.Status)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 local SteamField = require(ReplicatedStorage.Shared.SteamField)
+local Stride = require(ReplicatedStorage.Shared.Stride)
 local StyleRules = require(ReplicatedStorage.Shared.Styles)
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
+local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 local TrainingDummy = require(script.Parent.TrainingDummy)
 local UltBroadcast = require(script.Parent.UltBroadcast)
 local UltRules = require(ReplicatedStorage.Shared.UltRules)
@@ -108,6 +115,16 @@ type Entry = {
 	chargeEnd: string?,
 	-- When the recovery after a charge ends (os.clock): no light attack before it.
 	chargeRecoveryUntil: number?,
+	-- Stamina, one per life; published when its version moved since the last write, like the energy.
+	stamina: Stamina.Stamina,
+	staminaWritten: number,
+	-- Whether the player holds sprint. Whether the fighter sprints also depends on its state and its stamina.
+	wantsSprint: boolean,
+	-- The pace now, before any slow or hold: walking toward Stride.target. The one source of WalkSpeed.
+	pace: number,
+	pacing: thread?,
+	-- When the guard now up was raised (os.clock): a blow soon after it is a parry.
+	guardRaisedAt: number?,
 }
 
 local Combat = {}
@@ -236,6 +253,22 @@ local function publish(entry: Entry)
 			if since then serverNow + (since + EnergyConfig.chargeStartupSeconds - now) else nil
 		)
 	end
+	if entry.staminaWritten ~= entry.stamina.version then
+		local value = Stamina.get(entry.stamina, StaminaConfig, now)
+		entry.staminaWritten = entry.stamina.version
+		write(entry, Presentation.staminaAttribute(), value)
+		write(entry, Presentation.staminaAtAttribute(), serverNow)
+		write(
+			entry,
+			Presentation.staminaRateAttribute(),
+			Stamina.rate(entry.stamina, StaminaConfig)
+		)
+		write(
+			entry,
+			Presentation.staminaRegenAtAttribute(),
+			Presentation.after(serverNow, entry.stamina.regenAt - now)
+		)
+	end
 	for kind in Statuses do
 		-- A dead fighter shows no status: nothing ticks on a corpse. The set stays for a hit of the same instant.
 		local endsAt = if fighter.state == "Dead"
@@ -271,6 +304,10 @@ local function rearm()
 		local full = Energy.fullAt(entry.energy, EnergyConfig)
 		if full ~= nil and (soonest == nil or full < soonest) then
 			soonest = full
+		end
+		local tired = Stamina.nextEventAt(entry.stamina, StaminaConfig)
+		if tired ~= nil and (soonest == nil or tired < soonest) then
+			soonest = tired
 		end
 	end
 	local steamDue = SteamField.nextEventAt(steam, STEAM)
@@ -308,6 +345,66 @@ local function unplant(entry: Entry)
 	end
 end
 
+-- Give the fighter a pace. A slow, a charge or a hold sits on top of it and is kept.
+local function writePace(entry: Entry, pace: number)
+	entry.pace = pace
+	local value = pace
+	if entry.slowBase ~= nil then
+		entry.slowBase = pace
+		value = pace * (1 - Reactions.Steam.slowFraction)
+	end
+	local hold = Invulnerable.holding(entry.humanoid)
+	if entry.chargeWalk ~= nil then
+		entry.chargeWalk = value
+	elseif hold then
+		hold.walk = value
+	else
+		entry.humanoid.WalkSpeed = value
+	end
+end
+
+local function endPacing(entry: Entry)
+	if entry.pacing then
+		task.cancel(entry.pacing)
+		entry.pacing = nil
+	end
+end
+
+-- Bring stamina in line with what the fighter is doing, and set its pace walking toward what that calls for.
+local function settleStride(entry: Entry, now: number)
+	local state = entry.slot.fighter.state
+	local stamina = entry.stamina
+	Stamina.setGuarding(stamina, StaminaConfig, state == "Blocking", now)
+	if state ~= "Blocking" then
+		entry.guardRaisedAt = nil
+	end
+	if state == "Dead" then
+		Stamina.setSprinting(stamina, StaminaConfig, false, now)
+		endPacing(entry)
+		return
+	end
+	local sprinting =
+		Stamina.setSprinting(stamina, StaminaConfig, entry.wantsSprint and state == "Idle", now)
+	if not sprinting and stamina.value <= 0 then
+		entry.wantsSprint = false -- ran dry: the player has to ask again
+	end
+	local target = Stride.target(MovementConfig, state, sprinting)
+	if entry.pace == target or entry.pacing then
+		return -- there, or on the way (the walk below looks at the target afresh at each step)
+	end
+	local step = Ms.seconds(MovementConfig.rampStepMs)
+	local function walk()
+		entry.pacing = nil
+		local goal =
+			Stride.target(MovementConfig, entry.slot.fighter.state, entry.stamina.sprinting)
+		writePace(entry, Stride.step(MovementConfig, entry.pace, goal, step))
+		if entry.pace ~= goal then
+			entry.pacing = task.delay(step, walk)
+		end
+	end
+	walk()
+end
+
 local function drop(key: Instance)
 	local entry = entries[key]
 	if not entry then
@@ -317,6 +414,7 @@ local function drop(key: Instance)
 	for _, connection in entry.connections do
 		connection:Disconnect()
 	end
+	endPacing(entry)
 	-- A body removed mid-charge without dying (reset by a script, kept somewhere) must not stay planted.
 	unplant(entry)
 	Movement.stop(entry.character, false)
@@ -466,7 +564,8 @@ local function strike(
 	end
 	local root = rootOf(victim)
 	local blocked = false
-	if blockable and root then
+	local guard: string? = nil
+	if blockable and root and not Invulnerable.isOn(victim.character) then
 		local fullDamage, fullStun = damage, stunSeconds
 		damage, stunSeconds = BlockRules.resolve(
 			victim.slot.fighter.state,
@@ -478,8 +577,20 @@ local function strike(
 			stunSeconds
 		)
 		blocked = damage < fullDamage or stunSeconds < fullStun
-		if blocked and cause and cause.breaksGuard then
-			stunSeconds = fullStun -- Breaker Fist: the block cut the damage, not the stun
+		local raisedAt = victim.guardRaisedAt
+		if blocked and raisedAt and BlockRules.isParry(BlockConfig, raisedAt, at) then
+			-- timed: nothing gets through, not even what breaks a guard
+			guard = "Parry"
+			damage, stunSeconds = 0, 0
+			Stamina.parried(victim.stamina, StaminaConfig, at)
+		elseif blocked then
+			if cause and cause.breaksGuard then
+				stunSeconds = fullStun -- Breaker Fist: the block cut the damage, not the stun
+			end
+			if not Stamina.absorb(victim.stamina, StaminaConfig, fullDamage, at) then
+				guard = "Break"
+				stunSeconds = math.max(stunSeconds, Ms.seconds(BlockConfig.guardBreakMs))
+			end
 		end
 	end
 	-- A damaging hit ends a charge (into its recovery, which a stun then cuts). Damage over time does not.
@@ -493,6 +604,19 @@ local function strike(
 		Energy.stopCharging(victim.energy, EnergyConfig, at)
 	end
 	local applied = hurt(victim, damage, stunSeconds, at)
+	if cause and (applied > 0 or blocked) then
+		-- both are in combat from now for a while: no travel, no photo mode (Shared/CombatLock)
+		local untilTime = workspace:GetServerTimeNow() + Ms.seconds(Timings.outOfCombatMs)
+		victim.character:SetAttribute(CombatLock.ATTRIBUTE, untilTime)
+		local by = entryById(cause.by)
+		if by and by ~= victim then
+			by.character:SetAttribute(CombatLock.ATTRIBUTE, untilTime)
+			-- a parry turns a blow struck with the body on whoever struck it; a wave or a thrown thing just ends
+			if guard == "Parry" and cause.ability == nil then
+				hurt(by, 0, Ms.seconds(BlockConfig.parryStunMs), at)
+			end
+		end
+	end
 	-- Hits fill the meter, damage over time and Steam do not (they have no cause). The victim of a lethal hit
 	-- gains nothing: defeat has just capped their meter.
 	if cause then
@@ -521,7 +645,8 @@ local function strike(
 				if cause then cause.by else nil,
 				if cause then cause.ability else nil,
 				applied,
-				blocked
+				blocked,
+				guard
 			)
 		)
 	end
@@ -922,6 +1047,7 @@ local function settle()
 	local now = os.clock()
 	for _, entry in entries do
 		settleCharge(entry, now)
+		settleStride(entry, now)
 	end
 	for _, entry in entries do
 		local dummy = dummies[entry.slot.id]
@@ -967,8 +1093,15 @@ local function adopt(key: Instance, id: number, character: Model, humanoid: Huma
 		chargeJump = nil,
 		chargeEnd = nil,
 		chargeRecoveryUntil = nil,
+		stamina = Stamina.new(StaminaConfig, os.clock()),
+		staminaWritten = 0,
+		wantsSprint = false,
+		pace = MovementConfig.walk,
+		pacing = nil,
+		guardRaisedAt = nil,
 	}
 	entries[key] = entry
+	writePace(entry, MovementConfig.walk)
 	-- Clients find a fighter's character from an event's `who` by this, players and dummies alike.
 	write(entry, "CombatFighterId", id)
 	-- A life that ended without a Died event (a respawn on request) must not hand its Awakening to the next.
@@ -1439,8 +1572,10 @@ function Combat.blockStart(player: Player): boolean
 		settle()
 		return false
 	end
-	local raised = BlockRules.raise(entry.slot.fighter, entry.slot.combo, BlockConfig, now)
+	local raised = Stamina.canGuard(entry.stamina, StaminaConfig, now)
+		and BlockRules.raise(entry.slot.fighter, entry.slot.combo, BlockConfig, now)
 	if raised then
+		entry.guardRaisedAt = entry.slot.fighter.at
 		-- Written once, like an ability's: the cooldown runs from the raise, so it can be over before the release.
 		write(
 			entry,
@@ -1547,7 +1682,11 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 	local fighter = entry.slot.fighter
 	local spec = DashRules.spec(DashConfig)
 	local root = rootOf(entry)
-	if root and Fighter.canStart(fighter, spec, now) then
+	if
+		root
+		and Fighter.canStart(fighter, spec, now)
+		and Stamina.canDash(entry.stamina, StaminaConfig, now)
+	then
 		local origin, look = root.Position, root.CFrame.LookVector
 		local x, z = DashRules.direction(payload.dx, payload.dz, toVec(look))
 		if x ~= nil and z ~= nil and isFiniteVector(origin) and isFiniteVector(look) then
@@ -1557,6 +1696,7 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 			if run then
 				if Fighter.start(fighter, spec, now) then
 					dashed = true
+					Stamina.dash(entry.stamina, StaminaConfig, now)
 					-- A dash ends the combo: the next light attack is stage 1 again.
 					LightCombo.interrupt(entry.slot.combo)
 					entry.dashDirection = Vector3.new(x, 0, z)
@@ -1579,11 +1719,35 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 	return dashed
 end
 
+-- SprintStart and SprintEnd: the player holds or lets go of sprint. The fighter sprints whenever it is held, the fighter
+-- is doing nothing else and there is stamina. Returns whether it is sprinting afterwards.
+local function sprint(player: Player, on: boolean): boolean
+	local entry = entries[player]
+	if not entry then
+		return false
+	end
+	sync(os.clock())
+	entry.wantsSprint = on
+	settle()
+	return entry.stamina.sprinting
+end
+
+function Combat.sprintStart(player: Player): boolean
+	return sprint(player, true)
+end
+
+function Combat.sprintEnd(player: Player): boolean
+	sprint(player, false)
+	return true
+end
+
 function Combat.start()
 	assert(not started, "Combat.start was already called")
 	started = true
 	DashRules.check(DashConfig)
 	BlockRules.check(BlockConfig)
+	Stamina.check(StaminaConfig)
+	Stride.check(MovementConfig)
 	Awakening.check(AwakeningConfig)
 	local abilities: Abilities.Config = {
 		defs = AbilitiesConfig.defs,
@@ -1736,6 +1900,27 @@ function Combat.start()
 					value = Energy.get(entry.energy, EnergyConfig, now),
 					charging = Energy.isCharging(entry.energy),
 				}
+			elseif name == "stamina" then
+				-- argument: nil reads { value, sprinting }; a number sets the value and forgets the dash burst, so a
+				-- check can dash again at the plain price
+				local entry = entries[player]
+				if not entry then
+					return "no fighter"
+				end
+				local now = os.clock()
+				if type(argument) == "number" and argument == argument then
+					local fresh = Stamina.new(StaminaConfig, now)
+					fresh.value = math.clamp(argument, 0, StaminaConfig.max)
+					fresh.version = entry.stamina.version + 1
+					entry.stamina = fresh
+					settle()
+				end
+				return {
+					value = Stamina.get(entry.stamina, StaminaConfig, now),
+					sprinting = entry.stamina.sprinting,
+				}
+			elseif name == "sprint" then
+				return sprint(player, argument == true)
 			elseif name == "charge" then
 				return Combat.chargeStart(player)
 			elseif name == "uncharge" then
@@ -1745,7 +1930,14 @@ function Combat.start()
 			elseif name == "stun" then
 				return Combat.stun(player, argument)
 			elseif name == "block" then
-				return Combat.blockStart(player)
+				-- argument: nil raises a guard that has stood a while, so a check of plain blocking is never a parry;
+				-- "timed" raises one like a key press
+				local raised = Combat.blockStart(player)
+				local entry = entries[player]
+				if raised and entry and entry.guardRaisedAt and argument ~= "timed" then
+					entry.guardRaisedAt -= Ms.seconds(BlockConfig.parryWindowMs) * 2
+				end
+				return raised
 			elseif name == "unblock" then
 				return Combat.blockEnd(player)
 			elseif name == "ability" then

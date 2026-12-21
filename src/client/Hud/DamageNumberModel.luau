@@ -16,7 +16,8 @@ export type HitEvent = {
 	blocked: boolean?,
 }
 
-export type Tone = "dealt" | "taken" | "block"
+-- "big" is dealt damage from BIG_HIT up, drawn larger in the style's highlight.
+export type Tone = "dealt" | "big" | "taken" | "block"
 
 export type Label = {
 	-- The fighter the number floats over (the one hit).
@@ -50,6 +51,10 @@ DamageNumberModel.POOL = 8
 DamageNumberModel.LIFE = 0.7
 -- The most numbers that may start in any one second, so a crowded fight never floods the screen.
 DamageNumberModel.PER_SECOND = 6
+-- Dealt damage from this much (after rounding) reads as a big hit. Presentation only: no combat rule uses it.
+DamageNumberModel.BIG_HIT = 25
+-- What a blocked hit says, in small tracked capitals (a TextLabel has no letter spacing, so the text carries it).
+DamageNumberModel.BLOCK_TEXT = "B L O C K"
 -- The start pop's share of the life, and the share left when the fade begins.
 local POP_SHARE = 0.25
 local FADE_FROM = 0.55
@@ -63,7 +68,8 @@ function DamageNumberModel.new(): State
 end
 
 -- The number `event` gets, or nil: a Hit on or by `localId`, with a whole positive amount unless it was blocked (a
--- blocked hit says BLOCK, whoever blocked it). A hit on the local fighter is "taken", even one of their own.
+-- blocked hit says BLOCK, whoever blocked it). A hit on the local fighter is "taken", even one of their own; a hit they
+-- dealt is "big" from BIG_HIT.
 function DamageNumberModel.label(event: HitEvent, localId: number): Label?
 	if
 		type(event) ~= "table"
@@ -79,7 +85,7 @@ function DamageNumberModel.label(event: HitEvent, localId: number): Label?
 		return nil
 	end
 	if event.blocked then
-		return { who = who, text = "BLOCK", tone = "block" }
+		return { who = who, text = DamageNumberModel.BLOCK_TEXT, tone = "block" }
 	end
 	local amount = event.amount
 	if not finite(amount) then
@@ -89,7 +95,11 @@ function DamageNumberModel.label(event: HitEvent, localId: number): Label?
 	if whole <= 0 then
 		return nil
 	end
-	return { who = who, text = tostring(whole), tone = if taken then "taken" else "dealt" }
+	local tone: Tone = if taken
+		then "taken"
+		elseif whole >= DamageNumberModel.BIG_HIT then "big"
+		else "dealt"
+	return { who = who, text = tostring(whole), tone = tone }
 end
 
 -- The pool slot a number starting at `now` takes, or nil when PER_SECOND have started in the last second.

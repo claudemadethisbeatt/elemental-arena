@@ -28,11 +28,29 @@ suite["only hits the local fighter dealt or took get a number, in their tone"] =
 	TestKit.equal(DamageNumberModel.label(hit(FOE, nil, 30), ME), nil, "no attacker, not me")
 end
 
+suite["dealt damage from BIG_HIT (after rounding) is big; damage taken never is"] = function()
+	local function tone(who: number, by: number, amount: number): string
+		return (DamageNumberModel.label(hit(who, by, amount), ME) :: any).tone
+	end
+	TestKit.equal(DamageNumberModel.BIG_HIT, 25)
+	TestKit.equal(tone(FOE, ME, 25), "big", "at the line")
+	TestKit.equal(tone(FOE, ME, 24.6), "big", "rounds up to the line")
+	TestKit.equal(tone(FOE, ME, 24.4), "dealt", "rounds down below it")
+	TestKit.equal(tone(FOE, ME, 80), "big")
+	TestKit.equal(tone(ME, FOE, 80), "taken", "a big hit taken")
+	TestKit.equal(tone(ME, ME, 80), "taken", "a big hit of their own")
+end
+
 suite["a blocked hit says BLOCK either way; a hit of nothing says nothing"] = function()
 	local mine = DamageNumberModel.label(hit(FOE, ME, 0, true), ME)
-	TestKit.equal((mine :: any).text, "BLOCK")
+	TestKit.equal((mine :: any).text, "B L O C K")
 	TestKit.equal((mine :: any).tone, "block")
 	TestKit.equal((DamageNumberModel.label(hit(ME, FOE, 2, true), ME) :: any).tone, "block")
+	TestKit.equal(
+		(DamageNumberModel.label(hit(FOE, ME, 40, true), ME) :: any).tone,
+		"block",
+		"big but blocked"
+	)
 	TestKit.equal(DamageNumberModel.label(hit(FOE, ME, 0), ME), nil, "zero")
 	TestKit.equal(DamageNumberModel.label(hit(FOE, ME, 0.4), ME), nil, "rounds to zero")
 	TestKit.equal(DamageNumberModel.label(hit(FOE, ME, -5), ME), nil, "negative")

@@ -460,6 +460,16 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		end
 	end
 
+	-- An animation cut short (hidden, a new life, another style) must not stay frozen half way.
+	local function settle()
+		if sweepAge and sweepLayer then
+			sweepLayer.set(0, 0)
+		end
+		if popAge then
+			headScale.Scale = 1
+		end
+	end
+
 	local function update(ctx: HudKit.Ctx)
 		local character = ctx.character
 		local styleId = if character
@@ -482,13 +492,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		local bar = gauge
 		if not look.visible or not bar then
 			shown = 0
-			-- An animation cut short by hiding must not come back frozen: end the sweep and the pop where they are.
-			if sweepAge and sweepLayer then
-				sweepLayer.set(0, 0)
-			end
-			if popAge then
-				headScale.Scale = 1
-			end
+			settle()
 			previous, sweepAge, popAge, dieAge = nil, nil, nil, nil
 			endBanner()
 			hideFlames()
@@ -498,6 +502,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			lastStyle, lastCharacter = styleId, character
 			-- Another style's or a new life's full meter did not just fill.
 			shown = 0
+			settle()
 			previous, sweepAge, popAge, dieAge = nil, nil, nil, nil
 			endBanner()
 			local element = HudFeed.element(styleId)

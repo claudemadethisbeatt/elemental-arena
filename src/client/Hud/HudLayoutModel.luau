@@ -57,7 +57,7 @@ export type WidgetTransform = {
 	opacity: number, -- [MIN_OPACITY, MAX_OPACITY]
 	visible: boolean,
 	essential: boolean, -- if true, cannot be hidden or pushed off-screen
-	lift: number?, -- px (before the small-screen fit) the widget is drawn above its position: a docked row
+	docked: boolean?, -- stands on the ability strip while that is a row on the lower half of the screen
 }
 
 export type LayoutState = {
@@ -169,10 +169,6 @@ local BASE_SIZES: { [string]: { w: number, h: number, essential: boolean } } = {
 	HitCounter = { w = 200, h = 84, essential = false },
 }
 
--- The desktop dock: the ability strip sits on the bottom margin, and the meters are lifted by the strip's height, so
--- the three meet at every screen size.
-local DOCK_HEIGHT = 72
-
 local function makeWidget(
 	id: WidgetId,
 	ax: number,
@@ -184,7 +180,7 @@ local function makeWidget(
 	visible: boolean?,
 	width: number?,
 	height: number?,
-	lift: number?
+	docked: boolean?
 ): WidgetTransform
 	local meta = BASE_SIZES[id]
 	return {
@@ -198,7 +194,7 @@ local function makeWidget(
 		opacity = opacity or 0.94,
 		visible = if visible == nil then true else visible,
 		essential = meta.essential,
-		lift = lift,
+		docked = docked,
 	}
 end
 
@@ -218,7 +214,7 @@ local function cloneWidget(w: WidgetTransform): WidgetTransform
 		opacity = w.opacity,
 		visible = w.visible,
 		essential = w.essential,
-		lift = w.lift,
+		docked = w.docked,
 	}
 end
 
@@ -230,18 +226,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		HealthHeader = makeWidget("HealthHeader", 0, 0, 0.012, 0.025, 1.0, 0.96, true),
 		-- The dock: the ability strip on the bottom margin; the energy rail (left of center) and the Awakening
 		-- gauge (right of center) stand on it.
-		AbilityStack = makeWidget(
-			"AbilityStack",
-			0.5,
-			1,
-			0.50,
-			1,
-			1.0,
-			0.96,
-			true,
-			700,
-			DOCK_HEIGHT
-		),
+		AbilityStack = makeWidget("AbilityStack", 0.5, 1, 0.50, 1, 1.0, 0.96, true, 700, 72),
 		AwakeningMeter = makeWidget(
 			"AwakeningMeter",
 			0,
@@ -253,9 +238,9 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 			true,
 			350,
 			48,
-			DOCK_HEIGHT
+			true
 		),
-		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.50, 1, 1.0, 0.96, true, 350, 48, DOCK_HEIGHT),
+		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.50, 1, 1.0, 0.96, true, 350, 48, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
@@ -332,18 +317,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 	-- Minimalist: compact, lower-opacity peripheral elements keeping maximum arena sightline open.
 	Minimalist = {
 		HealthHeader = makeWidget("HealthHeader", 0, 0, 0.012, 0.02, 0.84, 0.82, true),
-		AbilityStack = makeWidget(
-			"AbilityStack",
-			0.5,
-			1,
-			0.50,
-			1,
-			0.84,
-			0.8,
-			true,
-			700,
-			DOCK_HEIGHT
-		),
+		AbilityStack = makeWidget("AbilityStack", 0.5, 1, 0.50, 1, 0.84, 0.8, true, 700, 72),
 		AwakeningMeter = makeWidget(
 			"AwakeningMeter",
 			0,
@@ -355,21 +329,9 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 			true,
 			350,
 			48,
-			DOCK_HEIGHT * 0.84
+			true
 		),
-		EnergyBar = makeWidget(
-			"EnergyBar",
-			1,
-			1,
-			0.50,
-			1,
-			0.84,
-			0.82,
-			true,
-			350,
-			48,
-			DOCK_HEIGHT * 0.84
-		),
+		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.50, 1, 0.84, 0.82, true, 350, 48, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.88, 0.86, 0.82, 0.72, false),
 		Block = makeWidget("Block", 1, 1, 0.80, 0.89, 0.80, 0.72, false),
 		Dash = makeWidget("Dash", 1, 1, 0.80, 0.77, 0.80, 0.72, false),
@@ -508,7 +470,6 @@ function HudLayoutModel.clampToScreen(
 	local ay = if isFinite(widget.anchorY) then math.clamp(widget.anchorY, 0, 1) else 0.5
 	local px = if isFinite(widget.posX) then widget.posX else 0.5
 	local py = if isFinite(widget.posY) then widget.posY else 0.5
-	local lift = if isFinite(widget.lift) then (widget.lift :: number) * fit else 0
 
 	local scaledW = widget.width * scale
 	local scaledH = widget.height * scale
@@ -525,7 +486,7 @@ function HudLayoutModel.clampToScreen(
 		then math.clamp(px * vw, minXpx, maxXpx) / vw
 		else ((vw - scaledW) / 2 + ax * scaledW) / vw
 	local clampedY = if minYpx <= maxYpx
-		then math.max(minYpx, math.clamp(py * vh, minYpx, maxYpx) - lift) / vh
+		then math.clamp(py * vh, minYpx, maxYpx) / vh
 		else ((vh - scaledH) / 2 + ay * scaledH) / vh
 
 	return {
@@ -542,8 +503,9 @@ function HudLayoutModel.clampToScreen(
 	}
 end
 
--- Where `id` is drawn on this screen. A docked widget (one with a lift) stands on the ability strip, whatever size the
--- player made the strip.
+-- Where `id` is drawn on this screen. A docked widget stands on the ability strip's drawn top edge, whatever size the
+-- player made the strip and however the screen was resized; with the strip moved to the upper half, or laid out as a
+-- column (another preset's), it keeps its own place.
 function HudLayoutModel.place(
 	state: LayoutState,
 	id: string,
@@ -551,16 +513,18 @@ function HudLayoutModel.place(
 	viewportHeight: unknown
 ): WidgetTransform
 	local widget = state.widgets[id]
+	local placed = HudLayoutModel.clampToScreen(widget, viewportWidth, viewportHeight)
 	local strip = state.widgets.AbilityStack
-	if widget.lift and strip then
+	if widget.docked and strip and strip.width > strip.height then
 		local vw, vh = screenSize(viewportWidth, viewportHeight)
 		local drawn = HudLayoutModel.clampToScreen(strip, vw, vh)
-		local docked = cloneWidget(widget)
-		-- clampToScreen fits a lift to the screen, and the strip's drawn scale is already fitted.
-		docked.lift = strip.height * drawn.scale / fitFor(vw, vh)
-		return HudLayoutModel.clampToScreen(docked, vw, vh)
+		local height = drawn.height * drawn.scale
+		local top = drawn.posY * vh - drawn.anchorY * height
+		if top + height / 2 > vh / 2 then
+			placed.posY = (top - (1 - placed.anchorY) * placed.height * placed.scale) / vh
+		end
 	end
-	return HudLayoutModel.clampToScreen(widget, viewportWidth, viewportHeight)
+	return placed
 end
 
 -- What a layout keeps: the position clamped onto this screen, and the scale the player chose. The fit to a small screen
@@ -570,11 +534,8 @@ local function clampForStorage(
 	viewportWidth: unknown,
 	viewportHeight: unknown
 ): WidgetTransform
-	-- Stored without the lift (drawing applies it), so an edit or a restore never applies it twice.
-	local unlifted = cloneWidget(widget)
-	unlifted.lift = nil
-	local clamped = HudLayoutModel.clampToScreen(unlifted, viewportWidth, viewportHeight)
-	clamped.lift = widget.lift
+	local clamped = HudLayoutModel.clampToScreen(widget, viewportWidth, viewportHeight)
+	clamped.docked = widget.docked
 	clamped.scale = HudLayoutModel.clampScale(widget.scale, 1.0)
 	return clamped
 end
@@ -681,9 +642,16 @@ function HudLayoutModel.updateWidget(
 		visible = if patch.visible ~= nil then patch.visible else current.visible,
 		essential = current.essential,
 		-- A height the player chose (a drag gives one, from where the widget was drawn) takes it off the dock.
-		lift = if patch.posY == nil then current.lift else nil,
+		docked = if patch.posY == nil then current.docked else nil,
 	}
-	state.widgets[widgetId] = clampForStorage(updated, viewportWidth, viewportHeight)
+	local stored = clampForStorage(updated, viewportWidth, viewportHeight)
+	-- A widget pinned to the top or bottom edge stays pinned: keeping this screen's margin would leave the dock
+	-- floating on a taller one.
+	if patch.posY == nil and (current.posY == 0 or current.posY == 1) then
+		stored.posY = current.posY
+	end
+	stored.docked = updated.docked
+	state.widgets[widgetId] = stored
 	state.preset = "Custom"
 	return true
 end
@@ -703,7 +671,7 @@ function HudLayoutModel.serialize(state: LayoutState): SerializedLayout
 			v = if w.essential then true else w.visible,
 			w = w.width,
 			h = w.height,
-			l = w.lift,
+			d = w.docked,
 		}
 	end
 	return {
@@ -726,13 +694,12 @@ local function knownBox(id: string, width: unknown, height: unknown): WidgetTran
 	return nil
 end
 
--- A stored lift is restored only when some preset lifts that widget by exactly it (two presets share the dock's box
--- with different lifts, so the box alone does not say which).
-local function knownLift(id: string, lift: unknown): number?
+-- A stored dock is restored only for a widget some preset docks.
+local function knownDock(id: string, docked: unknown): boolean?
 	for _, preset in PRESETS do
 		local widget = preset[id]
-		if widget and widget.lift and widget.lift == lift then
-			return widget.lift
+		if docked == true and widget and widget.docked then
+			return true
 		end
 	end
 	return nil
@@ -787,7 +754,7 @@ function HudLayoutModel.deserialize(
 				posY = if isFinite(entry.py) then entry.py :: number else base.posY,
 				width = if box then box.width else base.width,
 				height = if box then box.height else base.height,
-				lift = knownLift(id, entry.l),
+				docked = knownDock(id, entry.d),
 				scale = if isFinite(entry.s) then entry.s :: number else base.scale,
 				opacity = if isFinite(entry.o) then entry.o :: number else base.opacity,
 				visible = if type(entry.v) == "boolean" then entry.v else base.visible,

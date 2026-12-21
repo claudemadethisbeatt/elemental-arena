@@ -359,7 +359,7 @@ D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
   - Questions: the Water colors (only Fire was mocked), the gem duplicating the gauge's percent, letter tracking
     (Roblox has none; some labels use spaced letters), and the layout of touch tiles (not mocked).
 - Second pass (the project lead's review of the restyle, 2026-12-21, still Proposed):
-  - The desktop dock moves to the bottom margin. A widget can be `lift`ed above its anchor, so the meters stand on the
+  - The desktop dock moves to the bottom margin. A widget can be `docked`, so the meters stand on the
     strip at every screen size. This replaces the 80 % dock line above.
   - Larger boxes and type: a 700 x 72 strip with 17 px ability names, 350 x 48 meters, a 200 x 84 hit counter.
   - Health number and bar are one object. The energy meter has a large label, the value with `/100` and a charging cue.

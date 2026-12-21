@@ -487,8 +487,8 @@ would play where `AwakeningMeter` marks it; no sound asset is authorized.
 Look (the premium restyle, D-029). No widget has a black panel: text that floats on the world has a thin ink
 outline (`HudKit.outline`), and the style's colors fill shapes as gradients (`accent` has `deep`, `base`,
 `highlight` and `hot`). Numbers use `FACE.NUMBER` (Oswald), events `FACE.DISPLAY` (Titillium Web italic). On Desktop
-and Minimalist the ability strip sits on the bottom margin and the energy rail and Awakening gauge are lifted by its
-height (`WidgetTransform.lift`), so they meet at every size;
+and Minimalist the ability strip sits on the bottom margin and the energy rail and Awakening gauge (`docked` widgets)
+stand on its drawn top edge (`HudLayoutModel.place`), so they meet at every size;
 `AbilityTileModel.strip` turns a box at least four times as wide as tall into one band of
 slots with the AWAKEN gem at its end, and any other box into square tiles. An icon is drawn from `Hud/HudIcons`
 shapes unless `Config/HudImages` has an uploaded illustration for its id.

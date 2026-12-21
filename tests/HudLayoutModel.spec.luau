@@ -69,7 +69,7 @@ suite["no two visible widgets of a preset overlap, at every viewport the preset 
 			local state = HudLayoutModel.new(name)
 			local boxes: { { id: string, l: number, t: number, r: number, b: number } } = {}
 			for _, id in HudLayoutModel.WIDGET_IDS do
-				local w = HudLayoutModel.clampToScreen(state.widgets[id], vp[1], vp[2])
+				local w = HudLayoutModel.place(state, id, vp[1], vp[2])
 				if not w.visible then
 					continue
 				end
@@ -101,7 +101,7 @@ suite["the desktop dock sits on the bottom margin and its meters stand on the st
 		for _, vp in { { 1920, 1080 }, { 1280, 480 }, { 568, 284 } } do
 			local state = HudLayoutModel.new(name :: HudLayoutModel.PresetName)
 			local function edges(id: string): (number, number)
-				local w = HudLayoutModel.clampToScreen(state.widgets[id], vp[1], vp[2])
+				local w = HudLayoutModel.place(state, id, vp[1], vp[2])
 				local bottom = w.posY * vp[2] + (1 - w.anchorY) * w.height * w.scale
 				return bottom - w.height * w.scale, bottom
 			end
@@ -125,15 +125,37 @@ suite["the desktop dock sits on the bottom margin and its meters stand on the st
 	end
 end
 
-suite["editing or restoring a lifted widget never applies the lift twice"] = function()
+suite["editing or restoring a docked widget keeps it on the dock"] = function()
 	local state = HudLayoutModel.new("Desktop")
-	local before = HudLayoutModel.clampToScreen(state.widgets.EnergyBar, 1920, 1080)
+	local before = HudLayoutModel.place(state, "EnergyBar", 1920, 1080)
 	HudLayoutModel.updateWidget(state, "EnergyBar", { opacity = 0.7 }, 1920, 1080)
-	local after = HudLayoutModel.clampToScreen(state.widgets.EnergyBar, 1920, 1080)
+	local after = HudLayoutModel.place(state, "EnergyBar", 1920, 1080)
 	TestKit.truthy(math.abs(after.posY - before.posY) < 1e-6, "an edit keeps the drawn position")
 	local restored = HudLayoutModel.deserialize(HudLayoutModel.serialize(state), 1920, 1080)
-	local again = HudLayoutModel.clampToScreen(restored.widgets.EnergyBar, 1920, 1080)
+	local again = HudLayoutModel.place(restored, "EnergyBar", 1920, 1080)
 	TestKit.truthy(math.abs(again.posY - before.posY) < 1e-6, "so does a restore")
+end
+
+local function drawnEdges(state: HudLayoutModel.LayoutState, id: string, w: number, h: number)
+	local widget = HudLayoutModel.place(state, id, w, h)
+	local height = widget.height * widget.scale
+	local top = widget.posY * h - widget.anchorY * height
+	return top, top + height
+end
+
+suite["the meters still meet a resized strip after the screen grows"] = function()
+	local state = HudLayoutModel.new("Desktop")
+	HudLayoutModel.updateWidget(state, "AbilityStack", { scale = 1.45 }, 733, 391)
+	local stripTop = drawnEdges(state, "AbilityStack", 1920, 1080)
+	local _, bottom = drawnEdges(state, "EnergyBar", 1920, 1080)
+	TestKit.truthy(math.abs(bottom - stripTop) < 0.01, "they meet")
+end
+
+suite["a docked meter reset into a column layout stays at the bottom"] = function()
+	local state = HudLayoutModel.new("Standard")
+	HudLayoutModel.resetWidgetToPreset(state, "EnergyBar", "Desktop")
+	local _, bottom = drawnEdges(state, "EnergyBar", 733, 391)
+	TestKit.truthy(math.abs(bottom - 383) < 0.01, "on the bottom margin, not above the column")
 end
 
 suite["a widget wider than the screen shrinks to fit and is centered"] = function()

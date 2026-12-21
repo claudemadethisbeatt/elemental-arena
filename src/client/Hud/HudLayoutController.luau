@@ -25,16 +25,28 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
+local Afterimage = require("../Vfx/Afterimage")
 local AnimationController = require("../Animation/AnimationController")
+local AwakeningCutscene = require("../Vfx/AwakeningCutscene")
+local CameraFx = require("../Vfx/CameraFx")
+local Classes = require(ReplicatedStorage.Shared.Config.Classes)
+local DragonForce = require("../Vfx/DragonForce")
+local FxTint = require("../Vfx/FxTint")
 local HudLayoutModel = require("./HudLayoutModel")
 local HudModel = require("./HudModel")
 local HudPolishModel = require("./HudPolishModel")
+local HudTheme = require("./HudTheme")
+local HudThemeModel = require("./HudThemeModel")
+local InfernoMoves = require("../Vfx/InfernoMoves")
 local InfernoVfx = require("../Vfx/InfernoVfx")
 local InputBufferModel = require("./InputBufferModel")
 local NametagController = require("./NametagController")
+local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local ProgressionModel = require("../Config/ProgressionModel")
 local SfxController = require("../Audio/SfxController")
+local UltPresentation = require("../Vfx/UltPresentation")
+local UltRules = require(ReplicatedStorage.Shared.UltRules)
 
 type AbilitySlotRef = {
 	key: string,
@@ -47,9 +59,13 @@ type AbilitySlotRef = {
 	timer: TextLabel,
 	stroke: UIStroke,
 	keyPlate: TextLabel,
+	keyScale: UIScale,
+	flare: Frame,
 	readyAt: number,
 	duration: number,
 }
+
+type ComboPip = { frame: Frame, scale: UIScale, stroke: UIStroke }
 
 type ActionButtonRef = {
 	id: HudLayoutModel.WidgetId,
@@ -76,6 +92,7 @@ local COLOR_MUTED = Color3.fromHex("#B8C2D1")
 local COLOR_TRACK = Color3.fromHex("#261D20")
 local COLOR_BORDER = Color3.fromHex("#525E70")
 local COLOR_WIPE = Color3.fromHex("#090607")
+local COLOR_SPENT = Color3.fromHex("#9A4A3A")
 local COLOR_INK = Color3.fromHex("#120C0E")
 
 local CORNER_CARD = UDim.new(0, 12)
@@ -141,7 +158,17 @@ local awakeningActiveOverride = false
 local awakeningEndsAt: number? = nil
 local lastAwakeningActive = false
 local meleeComboStep = 1
+-- Which arm throws each combo stage (jab, cross, hook, finisher); drives the camera twist direction
+local MELEE_ARMS = table.freeze({ "R", "L", "R", "R" })
+-- Heavier swings when hurt: the camera and impact layer scale with the animator's health tier
+local TIER_PUNCH_WEIGHT = table.freeze({ High = 1.0, Mid = 1.15, Low = 1.3 })
+local IMPACT_STAGE_WEIGHT = table.freeze({ 0.55, 0.7, 0.9, 1.4 })
 local lastMeleeAt = 0
+local lastAppliedStyle = ""
+local lastAppliedClass = ""
+local lastServerTierName = ""
+local ultRequestSeq = 0
+local actionRequestSeq = 0
 local lightAttackReadyAt = 0
 local dashReadyAt = 0
 local dashActiveUntil = 0
@@ -162,11 +189,17 @@ local profileOpen = false
 local progressionState = ProgressionModel.new(1, 0)
 local abilitySlots: { [string]: AbilitySlotRef } = {}
 
+local healthTierPill: HudTheme.TierPill? = nil
+local profileTierPill: HudTheme.TierPill? = nil
 local profileDrawer: Frame? = nil
 local profileBannerCard: Frame? = nil
 local profileBannerTitle: TextLabel? = nil
 local profileBannerRank: TextLabel? = nil
 local profileLevelLabel: TextLabel? = nil
+local profileClassLabel: TextLabel? = nil
+local ultWeightTag: TextLabel? = nil
+-- Studio debug only: lets the debug /ult command bypass the charge and cooldown gates
+local debugBypassUltGate = false
 local profileXpFill: Frame? = nil
 local profileXpLabel: TextLabel? = nil
 local profileStatsLabel: TextLabel? = nil
@@ -177,7 +210,7 @@ local statusPillStroke: UIStroke? = nil
 local loggedMissingDummy = false
 
 local MELEE_COMBO_RESET_SECONDS = 0.95
-local AWAKENING_PREVIEW_DURATION = 15.0
+local AWAKENING_PREVIEW_DURATION = UltRules.AWAKENED_SECONDS
 local DASH_SPEED = 58
 local DASH_DURATION = 0.22
 local DASH_MAX_FORCE = 45000
@@ -212,15 +245,21 @@ end
 
 local function getCurrentProgression(): ProgressionModel.ProgressionState
 	local player = Players.LocalPlayer
-	local lvl = player and player:GetAttribute("PlayerLevel")
 	local xp = player and player:GetAttribute("PlayerXp")
-	if type(lvl) == "number" and lvl == lvl then
-		progressionState.level = ProgressionModel.clampLevel(lvl)
+	if PlayerLevel.isPublished(player) then
+		progressionState.level = ProgressionModel.clampLevel(PlayerLevel.get(player))
 	end
 	if type(xp) == "number" and xp == xp and xp >= 0 then
 		progressionState.xp = math.floor(xp)
 	end
 	return progressionState
+end
+
+-- The local fighter's class decides whether their ult is Light or Heavy (default: Inferno Brawler).
+local function localUltWeight(): UltRules.Weight
+	local classId = Players.LocalPlayer:GetAttribute("ClassId")
+	local class = if type(classId) == "string" then Classes[classId] else nil
+	return (class or Classes.InfernoBrawler).ult.weight
 end
 
 local function effectiveCd(baseSeconds: number): number
@@ -245,7 +284,7 @@ end
 
 local function grantOrganicCombatProgress(action: string, char: Model?)
 	local player = Players.LocalPlayer
-	local hasServerLvl = player and type(player:GetAttribute("PlayerLevel")) == "number"
+	local hasServerLvl = PlayerLevel.isPublished(player)
 	if not hasServerLvl then
 		local xpGain = ProgressionModel.XP_AWARDS[action]
 		if xpGain then
@@ -260,7 +299,9 @@ local function grantOrganicCombatProgress(action: string, char: Model?)
 	if not hasServerMeter and not lastAwakeningActive then
 		local meterGain = ProgressionModel.AWAKENING_GAIN[action]
 		if meterGain then
-			localAwakeningMeter = math.clamp(localAwakeningMeter + meterGain, 0, 100)
+			-- Ult charge gets harder to earn as the player levels (Heavy at level 1 is unchanged)
+			local scale = UltRules.gainScale(localUltWeight(), getCurrentProgression().level)
+			localAwakeningMeter = math.clamp(localAwakeningMeter + meterGain * scale, 0, 100)
 			if
 				awakeningConsumed
 				and localAwakeningMeter < ProgressionModel.AWAKENING_READY_THRESHOLD
@@ -282,6 +323,37 @@ local function syncAbilitySlotNames()
 	end
 end
 
+local function localClass(): Classes.ClassDef
+	local classId = Players.LocalPlayer:GetAttribute("ClassId")
+	return (if type(classId) == "string" then Classes[classId] else nil) or Classes.InfernoBrawler
+end
+
+-- Class-driven card text: ult name, HEAVY/LIGHT tag and (for non-Inferno classes) ability names.
+local function refreshClassUi()
+	local class = localClass()
+	local weight = class.ult.weight
+	if ultWeightTag then
+		ultWeightTag.Text = string.upper(weight) .. " ULT"
+		ultWeightTag.TextColor3 = if weight == "Heavy" then COLOR_CRIMSON else COLOR_GOLD
+	end
+	if class.id == "InfernoBrawler" then
+		syncAbilitySlotNames()
+	end
+	for _, slot in abilitySlots do
+		if slot.action == "Awakening" then
+			slot.name = class.ult.name
+			slot.nameLabel.Text = if lastAwakeningActive then slot.awakenedName else slot.name
+		elseif class.id ~= "InfernoBrawler" then
+			local index = tonumber(string.sub(slot.action, -1))
+			local ability = if index then class.abilities[index] else nil
+			if ability then
+				slot.name, slot.awakenedName = ability, ability
+				slot.nameLabel.Text = ability
+			end
+		end
+	end
+end
+
 local function refreshProfileUI()
 	if not profileDrawer then
 		return
@@ -290,6 +362,13 @@ local function refreshProfileUI()
 	local banner = ProgressionModel.getBannerById(prog.equippedBannerId)
 	local accent = Color3.fromHex(banner.accentHex)
 	local bg = Color3.fromHex(banner.bgHex)
+	local tierBadge = HudThemeModel.tierBadge(workspace:GetAttribute("ServerTierName"))
+	if healthTierPill then
+		HudTheme.setTierPill(healthTierPill, tierBadge)
+	end
+	if profileTierPill then
+		HudTheme.setTierPill(profileTierPill, tierBadge)
+	end
 
 	if profileBannerCard then
 		profileBannerCard.BackgroundColor3 = bg
@@ -305,6 +384,14 @@ local function refreshProfileUI()
 	if profileBannerRank then
 		profileBannerRank.Text = banner.rankTag
 		profileBannerRank.BackgroundColor3 = accent
+	end
+	if profileClassLabel then
+		local classId = Players.LocalPlayer:GetAttribute("ClassId")
+		local class = (if type(classId) == "string" then Classes[classId] else nil)
+			or Classes.InfernoBrawler
+		profileClassLabel.Text = string.upper(class.name)
+			.. "  |  "
+			.. string.upper(class.difficulty)
 	end
 	if profileLevelLabel then
 		profileLevelLabel.Text = string.format("LV %d / %d", prog.level, ProgressionModel.MAX_LEVEL)
@@ -430,6 +517,39 @@ local function findActionForInput(label: string): string?
 	return nil
 end
 
+-- Tell the server the ult was pressed. Intent only: the server re-derives class, level, charge and
+-- cooldown, and only then publishes the cast to everyone (UltService). Our own beam already played.
+local function requestServerUlt()
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	local event = remotes and remotes:FindFirstChild("RequestUltCast")
+	if event and event:IsA("RemoteEvent") then
+		ultRequestSeq += 1
+		event:FireServer({ seq = ultRequestSeq })
+	end
+end
+
+-- Tell the server a light attack was swung. Intent only: the server picks the combo stage, runs the hit
+-- test and the damage, and answers with HitConfirm (HitFeedback plays the impact, hit-stop and camera).
+local function requestServerLightAttack()
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	local event = remotes and remotes:FindFirstChild("ActionRequest")
+	if event and event:IsA("RemoteEvent") then
+		actionRequestSeq += 1
+		event:FireServer({ action = "LightAttack", seq = actionRequestSeq })
+	end
+end
+
+-- Tell the server an ability was cast (slot 1-3). Intent only: the server runs the cooldown floor, the cone
+-- hit test, damage and the Roar's shock push, and answers with HitConfirm (contact eruption).
+local function requestServerAbility(slot: number)
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	local event = remotes and remotes:FindFirstChild("ActionRequest")
+	if event and event:IsA("RemoteEvent") then
+		actionRequestSeq += 1
+		event:FireServer({ action = "Ability", seq = actionRequestSeq, slot = slot })
+	end
+end
+
 local function triggerCombatAction(action: string, fromBuffer: boolean?): boolean
 	if editMode or not started then
 		return false
@@ -455,13 +575,25 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 			return false
 		end
 		ProceduralAnimator.play(animKey)
+		local punchWeight = TIER_PUNCH_WEIGHT[ProceduralAnimator.getTier()] or 1
+		CameraFx.strikePunch(stage, MELEE_ARMS[stage], punchWeight)
 		lastMeleeAt = now
 		lightAttackReadyAt = now + effectiveCd(ProgressionModel.BASE_COOLDOWNS.LightAttack)
 		meleeComboStep = (stage % 4) + 1
 		if root then
 			InfernoVfx.playMeleeHit(root.CFrame * CFrame.new(0, 0, -3.5), stage, char)
+			-- heavy "bass" layer on top of the existing hit VFX, plus a camera hit on the finisher
+			InfernoVfx.playImpactKick(
+				root.CFrame * CFrame.new(0, 0, -3.5),
+				IMPACT_STAGE_WEIGHT[stage] * punchWeight,
+				char
+			)
+			if stage == 4 then
+				Afterimage.snap(char, FxTint.forPlayer(Players.LocalPlayer).glow, 0.3)
+			end
 		end
-		AnimationController.triggerHitStop()
+		InfernoMoves.swing(char, stage)
+		requestServerLightAttack()
 		grantOrganicCombatProgress("LightAttack", char)
 		return true
 	elseif action == "Block" then
@@ -502,6 +634,8 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 				then humanoid.MoveDirection
 				else root.CFrame.LookVector
 			InfernoVfx.playDashBurst(root.CFrame, dashDir, char)
+			Afterimage.trail(char, FxTint.forPlayer(Players.LocalPlayer).glow, 0.35, 0.06)
+			InfernoMoves.dash(char)
 		end
 		grantOrganicCombatProgress("Dash", char)
 		return true
@@ -517,6 +651,7 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 				humanoid:ChangeState(Enum.HumanoidStateType.Jumping)
 			end)
 			ProceduralAnimator.play("Jump")
+			InfernoMoves.jump(char)
 			SfxController.play("JumpBurst", root)
 			return true
 		end
@@ -535,20 +670,13 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 			end
 			return false
 		end
-		local variant =
-			ProgressionModel.getEquippedSkillVariant(getCurrentProgression(), "Ability1")
 		ProceduralAnimator.play("Fire1EmberBurst")
 		local cd = effectiveCd(ProgressionModel.BASE_COOLDOWNS.Ability1)
 		slot.duration = cd
 		slot.readyAt = now + cd
-		if root then
-			InfernoVfx.playEmberBurst(
-				root.CFrame * CFrame.new(0, 0.4, -2),
-				40,
-				char,
-				variant.evolved
-			)
-		end
+		-- close-range fist: arm flames, hips into the punch, eruption on confirmed contact (no projectile)
+		InfernoMoves.play(char, 1)
+		requestServerAbility(1)
 		grantOrganicCombatProgress("Ability1", char)
 		return true
 	elseif action == "Ability2" then
@@ -565,16 +693,12 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 			end
 			return false
 		end
-		local variant =
-			ProgressionModel.getEquippedSkillVariant(getCurrentProgression(), "Ability2")
 		ProceduralAnimator.play("Fire2BrawlerRush")
 		local cd = effectiveCd(ProgressionModel.BASE_COOLDOWNS.Ability2)
 		slot.duration = cd
 		slot.readyAt = now + cd
-		if root then
-			InfernoVfx.playBrawlerRush(root.CFrame, 7.5, char, variant.evolved)
-		end
-		AnimationController.triggerHitStop()
+		InfernoMoves.play(char, 2)
+		requestServerAbility(2)
 		grantOrganicCombatProgress("Ability2", char)
 		return true
 	elseif action == "Ability3" then
@@ -591,38 +715,53 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 			end
 			return false
 		end
-		local variant =
-			ProgressionModel.getEquippedSkillVariant(getCurrentProgression(), "Ability3")
 		ProceduralAnimator.play("Fire3FlameUpper")
 		local cd = effectiveCd(ProgressionModel.BASE_COOLDOWNS.Ability3)
 		slot.duration = cd
 		slot.readyAt = now + cd
-		if root then
-			InfernoVfx.playFlameUpper(
-				root.CFrame * CFrame.new(0, -2.8, -1.5),
-				char,
-				variant.evolved
-			)
-		end
-		AnimationController.triggerHitStop()
+		InfernoMoves.play(char, 3)
+		requestServerAbility(3)
 		grantOrganicCombatProgress("Ability3", char)
 		return true
 	elseif action == "Awakening" then
 		local slot = abilitySlots["G"]
 		-- Strict lock gate: no VFX, no SFX, no cooldown consumed while locked.
-		if not slot or slot.readyAt > now or not isAwakeningUnlocked(char) then
+		if
+			not debugBypassUltGate
+			and (not slot or slot.readyAt > now or not isAwakeningUnlocked(char))
+		then
 			return false
 		end
-		local cd = effectiveCd(ProgressionModel.BASE_COOLDOWNS.Awakening)
+		if not slot then
+			return false
+		end
+		local ultWeight: UltRules.Weight = localUltWeight()
+		-- Ult cooldown ignores CDR so the HUD and the server's UltState agree to the second
+		local cd = UltRules.cooldownSeconds(ultWeight, getCurrentProgression().level)
 		slot.duration = cd
 		slot.readyAt = now + cd
 		awakeningConsumed = true
 		localAwakeningMeter = 0
-		ProceduralAnimator.play("Awakening")
+		-- ~2 s cutscene: the slam pose, the swoop, Dragon Force lighting up as the beam releases
+		if not AwakeningCutscene.play(char) then
+			ProceduralAnimator.play("AwakeningSlam")
+			DragonForce.activate(char, UltRules.AWAKENED_SECONDS)
+		end
 		HudLayoutController.setAwakeningActive(true, AWAKENING_PREVIEW_DURATION)
 		SfxController.play("AwakeningActivate", root)
 		if root then
 			InfernoVfx.playAwakeningBurst(root.CFrame * CFrame.new(0, -2.5, 0), char)
+		end
+		-- Sky beam, level-scaling environment and menu/world shake (weight comes from the class).
+		UltPresentation.castLocal(
+			char,
+			ultWeight,
+			Players.LocalPlayer:GetAttribute("ClassId") :: string?,
+			Players.LocalPlayer:GetAttribute("UltPalette") :: string?,
+			getCurrentProgression().level
+		)
+		if not debugBypassUltGate then
+			requestServerUlt() -- Studio debug casts go through StudioDebugRequest instead
 		end
 		return true
 	end
@@ -662,6 +801,17 @@ local progressionLabel: TextLabel? = nil
 local awakeningFill: Frame? = nil
 local awakeningValueLabel: TextLabel? = nil
 local awakeningStatusLabel: TextLabel? = nil
+local awakeningTitleLabel: TextLabel? = nil
+local awakeningTimerFill: Frame? = nil
+local awakeningPanelStroke: UIStroke? = nil
+local healthPanelStroke: UIStroke? = nil
+local profileDrawerScale: UIScale? = nil
+local comboPips: { ComboPip } = {}
+local comboPopUntil: { number } = {}
+local lastComboLit = 0
+local slotCastUntil: { [string]: number } = {}
+local crest: HudTheme.Emblem? = nil
+local awakeningBanner: Frame? = nil
 
 -- Live ViewportFrame portrait state
 local portraitWorld: WorldModel? = nil
@@ -1007,140 +1157,162 @@ local function registerWidget(parent: Instance, id: HudLayoutModel.WidgetId): (F
 	return root, cg
 end
 
--- Slim obsidian combined bar (exact mockup match: flame emblem + title + micro LV/CDR | HP + bar).
+-- Bold combined card: level crest, title + server badge + combo shards on the left, chunky HP bar on the right.
 local function buildHealthHeader(parent: Instance)
 	local _, cg = registerWidget(parent, "HealthHeader")
 
-	local card = Instance.new("Frame")
-	card.Size = UDim2.fromScale(1, 1)
-	card.BackgroundColor3 = Color3.fromHex("#120E10")
-	card.BackgroundTransparency = 0.22
-	card.Parent = cg
-	addCorner(card, UDim.new(0, 8))
-	makeStroke(card, COLOR_BORDER, 1, 0.72)
+	-- Inset 3 px so the 2.5 px outer stroke is not clipped by the CanvasGroup
+	local card, panelStroke = HudTheme.panel(cg, { name = "HealthCard" })
+	card.Position = UDim2.fromOffset(3, 3)
+	card.Size = UDim2.new(1, -6, 1, -6)
+	healthPanelStroke = panelStroke
 
-	-- Minimal flame emblem (left side)
-	local emblem = Instance.new("Frame")
-	emblem.Name = "FlameEmblem"
-	emblem.AnchorPoint = Vector2.new(0, 0.5)
-	emblem.Position = UDim2.new(0, 10, 0.5, 0)
-	emblem.Size = UDim2.fromOffset(26, 26)
-	emblem.BackgroundColor3 = Color3.fromHex("#281510")
-	emblem.BackgroundTransparency = 0.15
-	emblem.Parent = card
-	addCorner(emblem, CORNER_PILL)
-	makeStroke(emblem, COLOR_EMBER, 1, 0.45)
+	crest = HudTheme.emblem(card, UDim2.fromOffset(6, 2), 38)
 
-	local emblemGlyph = Instance.new("TextLabel")
-	emblemGlyph.Size = UDim2.fromScale(1, 1)
-	emblemGlyph.BackgroundTransparency = 1
-	emblemGlyph.Font = FONT_NUM
-	emblemGlyph.TextSize = 11
-	emblemGlyph.TextColor3 = COLOR_GOLD
-	emblemGlyph.Text = "IB"
-	emblemGlyph.Parent = emblem
-
-	-- Title + element subtext + micro LV/CDR
 	local styleTag = Instance.new("TextLabel")
-	styleTag.Position = UDim2.fromOffset(44, 7)
-	styleTag.Size = UDim2.fromOffset(132, 16)
+	styleTag.Position = UDim2.fromOffset(50, 2)
+	styleTag.Size = UDim2.fromOffset(140, 14)
 	styleTag.BackgroundTransparency = 1
 	styleTag.TextXAlignment = Enum.TextXAlignment.Left
-	styleTag.Font = FONT_TITLE
-	styleTag.TextSize = 11
+	styleTag.Font = FONT_NUM
+	styleTag.TextSize = 12
 	styleTag.TextColor3 = COLOR_TEXT
-	styleTag.Text = "Inferno Brawler"
+	styleTag.TextStrokeTransparency = 0.2
+	styleTag.TextStrokeColor3 = Color3.fromHex("#1A0608")
+	styleTag.Text = "INFERNO BRAWLER"
 	styleTag.Parent = card
 
-	local elementTag = Instance.new("TextLabel")
-	elementTag.Position = UDim2.fromOffset(44, 24)
-	elementTag.Size = UDim2.fromOffset(82, 12)
-	elementTag.BackgroundTransparency = 1
-	elementTag.TextXAlignment = Enum.TextXAlignment.Left
-	elementTag.Font = FONT_BODY
-	elementTag.TextSize = 9
-	elementTag.TextColor3 = COLOR_MUTED
-	elementTag.Text = "Fire • Elemental"
-	elementTag.Parent = card
+	healthTierPill = HudTheme.tierPill(card, UDim2.fromOffset(50, 17), 52)
 
 	local progLbl = Instance.new("TextLabel")
 	progLbl.Name = "ProgressionBadge"
-	progLbl.Position = UDim2.fromOffset(124, 24)
-	progLbl.Size = UDim2.fromOffset(64, 12)
+	progLbl.Position = UDim2.fromOffset(108, 17)
+	progLbl.Size = UDim2.fromOffset(88, 14)
 	progLbl.BackgroundTransparency = 1
 	progLbl.TextXAlignment = Enum.TextXAlignment.Left
 	progLbl.Font = FONT_MONO
-	progLbl.TextSize = 8
+	progLbl.TextSize = 9
 	progLbl.TextColor3 = COLOR_GOLD
-	progLbl.TextTransparency = 0.25
+	progLbl.TextStrokeTransparency = 0.3
 	progLbl.Text = ProgressionModel.formatHudBadge(getCurrentProgression())
 	progLbl.Parent = card
 	progressionLabel = progLbl
 
-	-- Subtle vertical divider
+	-- Combo shards: diamonds that ignite per swing already thrown; the fourth (finisher) is larger and molten
+	for i = 1, 4 do
+		local shard = Instance.new("Frame")
+		shard.Name = "ComboShard" .. i
+		shard.AnchorPoint = Vector2.new(0.5, 0.5)
+		shard.Position = UDim2.fromOffset(58 + (i - 1) * 22, 36)
+		shard.Size = UDim2.fromOffset(8, 8)
+		shard.Rotation = 45
+		shard.BackgroundColor3 = if i == 4 then COLOR_GOLD else COLOR_EMBER
+		shard.BackgroundTransparency = 1
+		shard.BorderSizePixel = 0
+		shard.Parent = card
+		local shardScale = Instance.new("UIScale")
+		shardScale.Scale = if i == 4 then 1.2 else 1
+		shardScale.Parent = shard
+		local shardStroke = makeStroke(shard, Color3.fromHex("#1A0608"), 1.5, 1)
+		table.insert(comboPips, { frame = shard, scale = shardScale, stroke = shardStroke })
+	end
+
+	-- Slanted divider
 	local divider = Instance.new("Frame")
-	divider.AnchorPoint = Vector2.new(0, 0.5)
-	divider.Position = UDim2.new(0, 194, 0.5, 0)
-	divider.Size = UDim2.fromOffset(1, 26)
-	divider.BackgroundColor3 = COLOR_BORDER
-	divider.BackgroundTransparency = 0.72
+	divider.AnchorPoint = Vector2.new(0.5, 0.5)
+	divider.Position = UDim2.new(0, 200, 0.5, 0)
+	divider.Size = UDim2.fromOffset(3, 34)
+	divider.Rotation = 12
+	divider.BackgroundColor3 = COLOR_GOLD
+	divider.BackgroundTransparency = 0.35
 	divider.BorderSizePixel = 0
 	divider.Parent = card
 
-	-- Right half: HP glyph + crisp 100 / 100 + slim track with ghost drain trail
 	local hpBig = Instance.new("TextLabel")
 	hpBig.Name = "HpNumeric"
-	hpBig.Position = UDim2.fromOffset(204, 8)
-	hpBig.Size = UDim2.fromOffset(56, 15)
+	hpBig.Position = UDim2.fromOffset(208, 2)
+	hpBig.Size = UDim2.fromOffset(60, 18)
 	hpBig.BackgroundTransparency = 1
 	hpBig.TextXAlignment = Enum.TextXAlignment.Left
-	hpBig.Font = FONT_TITLE
-	hpBig.TextSize = 11
+	hpBig.Font = FONT_NUM
+	hpBig.TextSize = 15
 	hpBig.TextColor3 = COLOR_TEXT
+	hpBig.TextStrokeTransparency = 0
+	hpBig.TextStrokeColor3 = Color3.fromHex("#1A0608")
 	hpBig.Text = "HP --"
 	hpBig.Parent = card
 	hpBigLabel = hpBig
 
 	local hpMax = Instance.new("TextLabel")
 	hpMax.Name = "HpMax"
-	hpMax.Position = UDim2.fromOffset(258, 9)
-	hpMax.Size = UDim2.fromOffset(98, 13)
+	hpMax.Position = UDim2.fromOffset(264, 4)
+	hpMax.Size = UDim2.fromOffset(86, 14)
 	hpMax.BackgroundTransparency = 1
 	hpMax.TextXAlignment = Enum.TextXAlignment.Right
-	hpMax.Font = FONT_MONO
-	hpMax.TextSize = 10
+	hpMax.Font = FONT_NUM
+	hpMax.TextSize = 11
 	hpMax.TextColor3 = COLOR_MUTED
+	hpMax.TextStrokeTransparency = 0.1
+	hpMax.TextStrokeColor3 = Color3.fromHex("#1A0608")
 	hpMax.Text = "/ --"
 	hpMax.Parent = card
 	hpMaxLabel = hpMax
 
+	-- Chunky bar: dark outlined track, bright->gold->crimson drain ghost, glossy fill with hazard stripes
 	local track = Instance.new("Frame")
-	track.Position = UDim2.fromOffset(204, 28)
-	track.Size = UDim2.fromOffset(152, 7)
-	track.BackgroundColor3 = COLOR_TRACK
-	track.BackgroundTransparency = 0.15
+	track.Name = "HpTrack"
+	track.Position = UDim2.fromOffset(208, 22)
+	track.Size = UDim2.fromOffset(142, 16)
+	track.BackgroundColor3 = Color3.fromHex("#0A0405")
+	track.BorderSizePixel = 0
 	track.ClipsDescendants = true
 	track.Parent = card
-	addCorner(track, CORNER_PILL)
+	addCorner(track, UDim.new(0, 4))
+	makeStroke(track, Color3.fromHex("#050203"), 2, 0)
 
 	local drain = Instance.new("Frame")
 	drain.Size = UDim2.fromScale(0, 1)
-	drain.BackgroundColor3 = COLOR_GOLD
-	drain.BackgroundTransparency = 0.30
+	drain.BackgroundColor3 = Color3.new(1, 1, 1)
 	drain.BorderSizePixel = 0
 	drain.ZIndex = 1
 	drain.Parent = track
-	addCorner(drain, CORNER_PILL)
+	local drainColors = Instance.new("UIGradient")
+	drainColors.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(0.5, COLOR_GOLD),
+		ColorSequenceKeypoint.new(1, COLOR_CRIMSON),
+	})
+	drainColors.Parent = drain
 	hpDrain = drain
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(0, 1)
 	fill.BackgroundColor3 = COLOR_EMBER
 	fill.BorderSizePixel = 0
+	fill.ClipsDescendants = true
 	fill.ZIndex = 2
 	fill.Parent = track
-	addCorner(fill, CORNER_PILL)
-	addGradient(fill, Color3.fromHex("#FFFFFF"), Color3.fromHex("#E0B8B0"), 0)
+	addGradient(fill, Color3.new(1, 1, 1), Color3.fromHex("#9A9A9A"), 90)
+	for s = 0, 13 do
+		local stripe = Instance.new("Frame")
+		stripe.Name = "Hazard"
+		stripe.Position = UDim2.fromOffset(s * 11 - 6, -8)
+		stripe.Size = UDim2.fromOffset(4, 34)
+		stripe.Rotation = 35
+		stripe.BackgroundColor3 = Color3.new(1, 1, 1)
+		stripe.BackgroundTransparency = 0.86
+		stripe.BorderSizePixel = 0
+		stripe.ZIndex = 3
+		stripe.Parent = fill
+	end
+	local gloss = Instance.new("Frame")
+	gloss.Name = "Gloss"
+	gloss.Size = UDim2.fromScale(1, 0.4)
+	gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	gloss.BackgroundTransparency = 0.72
+	gloss.BorderSizePixel = 0
+	gloss.ZIndex = 4
+	gloss.Parent = fill
 	hpFill = fill
 
 	-- Keep portrait/state refs cleared cleanly (removed from mockup layout)
@@ -1151,105 +1323,212 @@ local function buildHealthHeader(parent: Instance)
 	stateBadgeStroke = nil
 end
 
--- Sleek dark horizontal ability strips (Desktop) with crisp left keybind square & minimal timer ring.
+-- Heavy battle cards: crimson/ember plates with a tint strip, a chunky askew keycap, a full-card cooldown wipe
+-- and a big countdown. Each card sits in a 186x34 cell with the card inset 3 px so its thick stroke is not clipped.
 local function buildAbilityStack(parent: Instance)
 	local _, cg = registerWidget(parent, "AbilityStack")
 	local list = Instance.new("UIListLayout")
 	list.FillDirection = Enum.FillDirection.Vertical
-	list.Padding = UDim.new(0, 5)
+	list.Padding = UDim.new(0, 3)
 	list.Parent = cg
 
 	for _, def in ABILITY_DEFS do
 		local isUlt = def.key == "G"
+		local accent = if isUlt then COLOR_GOLD else COLOR_EMBER
+
+		local cell = Instance.new("Frame")
+		cell.Name = "Cell_" .. def.key
+		cell.Size = UDim2.fromOffset(186, 34)
+		cell.BackgroundTransparency = 1
+		cell.Parent = cg
+
 		local slot = Instance.new("Frame")
 		slot.Name = "Slot_" .. def.key
-		slot.Size = UDim2.fromOffset(186, 34)
-		slot.BackgroundColor3 = Color3.fromHex("#120E10")
-		slot.BackgroundTransparency = 0.28
+		slot.Position = UDim2.fromOffset(3, 3)
+		slot.Size = UDim2.new(1, -6, 1, -6)
+		slot.BackgroundColor3 = Color3.new(1, 1, 1)
+		slot.BackgroundTransparency = 0.04
 		slot.ClipsDescendants = true
-		slot.Parent = cg
+		slot.Parent = cell
 		addCorner(slot, UDim.new(0, 6))
+		local heat = Instance.new("UIGradient")
+		heat.Rotation = 0
+		heat.Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, Color3.fromHex(if isUlt then "#B01C22" else "#7A1A12")),
+			ColorSequenceKeypoint.new(0.6, Color3.fromHex(if isUlt then "#4A1410" else "#2A0E10")),
+			ColorSequenceKeypoint.new(1, Color3.fromHex("#12080A")),
+		})
+		heat.Parent = slot
 
-		local stroke = makeStroke(
-			slot,
-			if isUlt then COLOR_GOLD else COLOR_BORDER,
-			1,
-			if isUlt then 0.62 else 0.76
+		-- Tint strip down the left edge (fire for attacks, gold-to-red crown strip for the ult)
+		local accentBar = Instance.new("Frame")
+		accentBar.Name = "AccentBar"
+		accentBar.Size = UDim2.new(0, 6, 1, 0)
+		accentBar.BackgroundColor3 = Color3.new(1, 1, 1)
+		accentBar.BorderSizePixel = 0
+		accentBar.ZIndex = 2
+		accentBar.Parent = slot
+		addGradient(
+			accentBar,
+			if isUlt then COLOR_GOLD else COLOR_EMBER,
+			if isUlt then COLOR_CRIMSON else Color3.fromHex("#B0141C"),
+			90
 		)
+		local topShine = Instance.new("Frame")
+		topShine.Name = "TopShine"
+		topShine.Size = UDim2.new(1, 0, 0, 2)
+		topShine.BackgroundColor3 = Color3.new(1, 1, 1)
+		topShine.BackgroundTransparency = 0.75
+		topShine.BorderSizePixel = 0
+		topShine.ZIndex = 2
+		topShine.Parent = slot
+		local slab = Instance.new("Frame")
+		slab.Name = "Slab"
+		slab.AnchorPoint = Vector2.new(0.5, 0.5)
+		slab.Position = UDim2.new(0, 142, 0.5, 0)
+		slab.Size = UDim2.fromOffset(8, 60)
+		slab.Rotation = 20
+		slab.BackgroundColor3 = accent
+		slab.BackgroundTransparency = 0.82
+		slab.BorderSizePixel = 0
+		slab.ZIndex = 1
+		slab.Parent = slot
+		if isUlt then
+			-- crown: a gold bar and three notches across the top
+			local crown = Instance.new("Frame")
+			crown.Name = "CrownBar"
+			crown.Size = UDim2.new(1, 0, 0, 3)
+			crown.BackgroundColor3 = COLOR_GOLD
+			crown.BorderSizePixel = 0
+			crown.ZIndex = 3
+			crown.Parent = slot
+			for n = 0, 2 do
+				local notch = Instance.new("Frame")
+				notch.Name = "CrownNotch"
+				notch.AnchorPoint = Vector2.new(0.5, 0.5)
+				notch.Position = UDim2.fromOffset(44 + n * 22, 1)
+				notch.Size = UDim2.fromOffset(8, 8)
+				notch.Rotation = 45
+				notch.BackgroundColor3 = COLOR_GOLD
+				notch.BorderSizePixel = 0
+				notch.ZIndex = 3
+				notch.Parent = slot
+			end
+		end
+
+		local stroke = makeStroke(slot, if isUlt then COLOR_GOLD else COLOR_EMBER, 2, 0.1)
 
 		local wipe = Instance.new("Frame")
 		wipe.AnchorPoint = Vector2.new(0, 1)
 		wipe.Position = UDim2.fromScale(0, 1)
 		wipe.Size = UDim2.fromScale(1, 0)
 		wipe.BackgroundColor3 = COLOR_WIPE
-		wipe.BackgroundTransparency = 0.22
+		wipe.BackgroundTransparency = 0.1
 		wipe.BorderSizePixel = 0
-		wipe.ZIndex = 1
+		wipe.ZIndex = 3
 		wipe.Parent = slot
 
 		local wipeEdge = Instance.new("Frame")
 		wipeEdge.Name = "WipeEdge"
-		wipeEdge.AnchorPoint = Vector2.new(0, 0)
 		wipeEdge.Position = UDim2.fromScale(0, 0)
-		wipeEdge.Size = UDim2.new(1, 0, 0, 1)
-		wipeEdge.BackgroundColor3 = if isUlt then COLOR_GOLD else COLOR_EMBER
-		wipeEdge.BackgroundTransparency = 0.20
+		wipeEdge.Size = UDim2.new(1, 0, 0, 2)
+		wipeEdge.BackgroundColor3 = accent
+		wipeEdge.BackgroundTransparency = 0.05
 		wipeEdge.BorderSizePixel = 0
 		wipeEdge.Visible = false
-		wipeEdge.ZIndex = 2
+		wipeEdge.ZIndex = 4
 		wipeEdge.Parent = wipe
 
-		local keyPlate = Instance.new("TextLabel")
+		-- Golden flare burst: flashes on cast and when the cooldown ends
+		local flare = Instance.new("Frame")
+		flare.Name = "Flare"
+		flare.Size = UDim2.fromScale(1, 1)
+		flare.BackgroundColor3 = COLOR_GOLD
+		flare.BackgroundTransparency = 1
+		flare.BorderSizePixel = 0
+		flare.ZIndex = 5
+		flare.Parent = slot
+		addGradient(flare, Color3.new(1, 1, 1), Color3.fromHex("#FF8A1F"), 0)
+
+		local keyPlate = HudTheme.keycap(slot, layoutState.keybinds[def.action] or def.key, 22)
 		keyPlate.AnchorPoint = Vector2.new(0, 0.5)
-		keyPlate.Position = UDim2.new(0, 6, 0.5, 0)
-		keyPlate.Size = UDim2.fromOffset(22, 22)
+		keyPlate.Position = UDim2.new(0, 11, 0.5, 0)
+		keyPlate.Rotation = -6
 		keyPlate.BackgroundColor3 = if isUlt then COLOR_CRIMSON else COLOR_EMBER
 		keyPlate.TextColor3 = if isUlt then COLOR_TEXT else COLOR_INK
-		keyPlate.Font = FONT_NUM
-		keyPlate.TextSize = 10
-		keyPlate.Text = layoutState.keybinds[def.action] or def.key
-		keyPlate.ZIndex = 2
-		keyPlate.Parent = slot
-		addCorner(keyPlate, UDim.new(0, 5))
+		keyPlate.ZIndex = 6
+		local keyScale = Instance.new("UIScale")
+		keyScale.Parent = keyPlate
 
 		local nameLbl = Instance.new("TextLabel")
 		nameLbl.AnchorPoint = Vector2.new(0, 0.5)
-		nameLbl.Position = UDim2.new(0, 35, 0.5, 0)
-		nameLbl.Size = UDim2.fromOffset(116, 16)
+		nameLbl.Position = UDim2.new(0, 40, 0.5, if isUlt then -4 else 0)
+		nameLbl.Size = UDim2.fromOffset(98, 14)
 		nameLbl.BackgroundTransparency = 1
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-		nameLbl.TextWrapped = false
-		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		nameLbl.TextScaled = true
 		nameLbl.TextColor3 = COLOR_TEXT
-		nameLbl.Font = FONT_TITLE
-		nameLbl.TextSize = 10
+		nameLbl.TextStrokeTransparency = 0.25
+		nameLbl.TextStrokeColor3 = Color3.fromHex("#1A0608")
+		nameLbl.Font = FONT_NUM
 		nameLbl.Text = def.name
-		nameLbl.ZIndex = 2
+		nameLbl.ZIndex = 6
 		nameLbl.Parent = slot
+		local nameFit = Instance.new("UITextSizeConstraint")
+		nameFit.MaxTextSize = 11
+		nameFit.MinTextSize = 6
+		nameFit.Parent = nameLbl
 
-		-- Minimal right-side ring/timer
 		local cdRing = Instance.new("Frame")
 		cdRing.Name = "CdRing"
 		cdRing.AnchorPoint = Vector2.new(1, 0.5)
-		cdRing.Position = UDim2.new(1, -6, 0.5, 0)
-		cdRing.Size = UDim2.fromOffset(22, 22)
-		cdRing.BackgroundColor3 = COLOR_TRACK
-		cdRing.BackgroundTransparency = 0.45
-		cdRing.ZIndex = 2
+		cdRing.Position = UDim2.new(1, -8, 0.5, 0)
+		cdRing.Size = UDim2.fromOffset(24, 24)
+		cdRing.BackgroundColor3 = Color3.fromHex("#0A0405")
+		cdRing.BackgroundTransparency = 0.3
+		cdRing.ZIndex = 5
 		cdRing.Parent = slot
 		addCorner(cdRing, CORNER_PILL)
-		makeStroke(cdRing, if isUlt then COLOR_GOLD else COLOR_BORDER, 1, 0.65)
+		makeStroke(cdRing, accent, 1.5, 0.2)
 
+		-- Ult weight tag so a long Heavy cooldown never looks like a bug
+		if isUlt then
+			local tag = Instance.new("TextLabel")
+			tag.Name = "WeightTag"
+			tag.AnchorPoint = Vector2.new(0, 1)
+			tag.Position = UDim2.new(0, 40, 1, -2)
+			tag.Size = UDim2.fromOffset(60, 9)
+			tag.BackgroundTransparency = 1
+			tag.TextXAlignment = Enum.TextXAlignment.Left
+			tag.Font = FONT_MONO
+			tag.TextSize = 7
+			local weightText = string.upper(localUltWeight())
+			tag.Text = weightText .. " ULT"
+			tag.TextColor3 = if weightText == "HEAVY" then COLOR_GOLD else COLOR_TEXT
+			tag.ZIndex = 6
+			tag.Parent = slot
+			ultWeightTag = tag
+		end
+
+		-- Oversized countdown: scales itself down to fit when the text is long
 		local timerLbl = Instance.new("TextLabel")
-		timerLbl.Size = UDim2.fromScale(1, 1)
+		timerLbl.AnchorPoint = Vector2.new(0.5, 0.5)
+		timerLbl.Position = UDim2.fromScale(0.5, 0.5)
+		timerLbl.Size = UDim2.fromOffset(40, 26)
 		timerLbl.BackgroundTransparency = 1
 		timerLbl.TextXAlignment = Enum.TextXAlignment.Center
 		timerLbl.TextColor3 = COLOR_MUTED
 		timerLbl.Font = FONT_MONO
-		timerLbl.TextSize = 8
+		timerLbl.TextScaled = true
+		timerLbl.TextStrokeTransparency = 0.2
+		timerLbl.TextStrokeColor3 = Color3.fromHex("#1A0608")
 		timerLbl.Text = if isUlt then "LCK" else ""
-		timerLbl.ZIndex = 3
+		timerLbl.ZIndex = 7
 		timerLbl.Parent = cdRing
+		local timerFit = Instance.new("UITextSizeConstraint")
+		timerFit.MaxTextSize = 16
+		timerFit.MinTextSize = 6
+		timerFit.Parent = timerLbl
 
 		local tapBtn = Instance.new("TextButton")
 		tapBtn.Name = "TapButton"
@@ -1259,7 +1538,7 @@ local function buildAbilityStack(parent: Instance)
 		tapBtn.AutoButtonColor = false
 		tapBtn.Active = true
 		tapBtn.Selectable = false
-		tapBtn.ZIndex = 4
+		tapBtn.ZIndex = 8
 		tapBtn.Parent = slot
 
 		local slotPressActive = false
@@ -1285,13 +1564,13 @@ local function buildAbilityStack(parent: Instance)
 				or input.UserInputType == Enum.UserInputType.MouseButton1
 			then
 				slotPressActive = false
-				stroke.Transparency = if isUlt then 0.30 else 0.45
+				stroke.Transparency = 0.1
 			end
 		end)
 		tapBtn.MouseLeave:Connect(function()
 			if slotPressActive then
 				slotPressActive = false
-				stroke.Transparency = if isUlt then 0.30 else 0.45
+				stroke.Transparency = 0.1
 			end
 		end)
 
@@ -1306,104 +1585,131 @@ local function buildAbilityStack(parent: Instance)
 			timer = timerLbl,
 			stroke = stroke,
 			keyPlate = keyPlate,
+			keyScale = keyScale,
+			flare = flare,
 			readyAt = 0,
 			duration = def.defaultCd,
 		}
 	end
 end
 
--- Thin, wide centered bottom Awakening gauge with left flame emblem.
+-- Wide bottom Awakening gauge: roaring fire fill, a banner tint that lights while Awakened, a Dragon Force timer.
 local function buildAwakeningMeter(parent: Instance)
 	local _, cg = registerWidget(parent, "AwakeningMeter")
-	local card = Instance.new("Frame")
-	card.Size = UDim2.fromScale(1, 1)
-	card.BackgroundColor3 = Color3.fromHex("#120E10")
-	card.BackgroundTransparency = 0.24
-	card.Parent = cg
-	addCorner(card, UDim.new(0, 8))
-	makeStroke(card, COLOR_BORDER, 1, 0.72)
+	local card, panelStroke = HudTheme.panel(cg, { name = "AwakeningCard" })
+	card.Position = UDim2.fromOffset(3, 2)
+	card.Size = UDim2.new(1, -6, 1, -4)
+	awakeningPanelStroke = panelStroke
 
-	local emblem = Instance.new("Frame")
-	emblem.AnchorPoint = Vector2.new(0, 0.5)
-	emblem.Position = UDim2.new(0, 8, 0.5, 0)
-	emblem.Size = UDim2.fromOffset(18, 18)
-	emblem.BackgroundColor3 = Color3.fromHex("#281510")
-	emblem.Parent = card
-	addCorner(emblem, CORNER_PILL)
-	makeStroke(emblem, COLOR_EMBER, 1, 0.45)
+	-- Banner tint: invisible until Awakened, then pulses gold (crimson in the last seconds)
+	local banner = Instance.new("Frame")
+	banner.Name = "AwakenedBanner"
+	banner.Size = UDim2.fromScale(1, 1)
+	banner.BackgroundColor3 = COLOR_GOLD
+	banner.BackgroundTransparency = 1
+	banner.BorderSizePixel = 0
+	banner.Parent = card
+	awakeningBanner = banner
 
-	local emblemGlyph = Instance.new("TextLabel")
-	emblemGlyph.Size = UDim2.fromScale(1, 1)
-	emblemGlyph.BackgroundTransparency = 1
-	emblemGlyph.Font = FONT_NUM
-	emblemGlyph.TextSize = 9
-	emblemGlyph.TextColor3 = COLOR_GOLD
-	emblemGlyph.Text = "A"
-	emblemGlyph.Parent = emblem
+	local mark = HudTheme.emblem(card, UDim2.fromOffset(3, 0), 26)
+	mark.glyph.Text = "A"
+	mark.glyph.TextSize = 10
 
 	local title = Instance.new("TextLabel")
-	title.Position = UDim2.fromOffset(32, 3)
-	title.Size = UDim2.fromOffset(82, 12)
+	title.Position = UDim2.fromOffset(32, 0)
+	title.Size = UDim2.fromOffset(150, 13)
 	title.BackgroundTransparency = 1
 	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.Font = FONT_TITLE
+	title.Font = FONT_NUM
 	title.TextSize = 9
 	title.TextColor3 = COLOR_GOLD
+	title.TextStrokeTransparency = 0.1
+	title.TextStrokeColor3 = Color3.fromHex("#1A0608")
 	title.Text = "Awakening"
 	title.Parent = card
+	awakeningTitleLabel = title
 
 	local valLbl = Instance.new("TextLabel")
-	valLbl.Position = UDim2.fromOffset(118, 3)
-	valLbl.Size = UDim2.fromOffset(96, 12)
+	valLbl.Position = UDim2.fromOffset(184, 0)
+	valLbl.Size = UDim2.fromOffset(62, 13)
 	valLbl.BackgroundTransparency = 1
 	valLbl.TextXAlignment = Enum.TextXAlignment.Center
 	valLbl.Font = FONT_MONO
 	valLbl.TextSize = 9
 	valLbl.TextColor3 = COLOR_TEXT
+	valLbl.TextStrokeTransparency = 0.2
+	valLbl.TextStrokeColor3 = Color3.fromHex("#1A0608")
 	valLbl.Text = "-- / 100"
 	valLbl.Parent = card
 	awakeningValueLabel = valLbl
 
 	local stLbl = Instance.new("TextLabel")
-	stLbl.Position = UDim2.fromOffset(252, 3)
-	stLbl.Size = UDim2.fromOffset(98, 12)
+	stLbl.Position = UDim2.fromOffset(248, 0)
+	stLbl.Size = UDim2.fromOffset(100, 13)
 	stLbl.BackgroundTransparency = 1
 	stLbl.TextXAlignment = Enum.TextXAlignment.Right
 	stLbl.Font = FONT_MONO
 	stLbl.TextSize = 9
 	stLbl.TextColor3 = COLOR_MUTED
+	stLbl.TextStrokeTransparency = 0.2
+	stLbl.TextStrokeColor3 = Color3.fromHex("#1A0608")
 	stLbl.Text = "LOCKED"
 	stLbl.Parent = card
 	awakeningStatusLabel = stLbl
 
 	local track = Instance.new("Frame")
-	track.Position = UDim2.fromOffset(32, 18)
-	track.Size = UDim2.fromOffset(318, 6)
-	track.BackgroundColor3 = COLOR_TRACK
-	track.BackgroundTransparency = 0.15
+	track.Position = UDim2.fromOffset(32, 13)
+	track.Size = UDim2.fromOffset(316, 9)
+	track.BackgroundColor3 = Color3.fromHex("#0A0405")
+	track.BorderSizePixel = 0
+	track.ClipsDescendants = true
 	track.Parent = card
-	addCorner(track, CORNER_PILL)
+	addCorner(track, UDim.new(0, 3))
+	makeStroke(track, Color3.fromHex("#050203"), 1.5, 0)
 
 	local fill = Instance.new("Frame")
 	fill.Size = UDim2.fromScale(0, 1)
-	fill.BackgroundColor3 = COLOR_EMBER
+	fill.BackgroundColor3 = Color3.new(1, 1, 1)
 	fill.BorderSizePixel = 0
 	fill.ZIndex = 1
 	fill.Parent = track
-	addCorner(fill, CORNER_PILL)
-	addGradient(fill, Color3.fromHex("#FFFFFF"), Color3.fromHex("#E8D0A8"), 0)
+	local fire = Instance.new("UIGradient")
+	fire.Color = HudTheme.FIRE
+	fire.Parent = fill
+	local fillGloss = Instance.new("Frame")
+	fillGloss.Name = "Gloss"
+	fillGloss.Size = UDim2.fromScale(1, 0.4)
+	fillGloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	fillGloss.BackgroundTransparency = 0.7
+	fillGloss.BorderSizePixel = 0
+	fillGloss.ZIndex = 2
+	fillGloss.Parent = fill
 	awakeningFill = fill
+
+	-- Dragon Force timer: a thin sliver that drains over the 25 s Awakening (empty otherwise)
+	local timerTrack = Instance.new("Frame")
+	timerTrack.Name = "AwakenedTimer"
+	timerTrack.Position = UDim2.fromOffset(32, 24)
+	timerTrack.Size = UDim2.fromOffset(316, 2)
+	timerTrack.BackgroundColor3 = Color3.fromHex("#0A0405")
+	timerTrack.BorderSizePixel = 0
+	timerTrack.Parent = card
+	local timerFill = Instance.new("Frame")
+	timerFill.Size = UDim2.fromScale(0, 1)
+	timerFill.BackgroundColor3 = COLOR_GOLD
+	timerFill.BorderSizePixel = 0
+	timerFill.Parent = timerTrack
+	awakeningTimerFill = timerFill
 
 	-- Crisp 75% threshold gate marker
 	local tick = Instance.new("Frame")
 	tick.Name = "ThresholdTick"
-	tick.Position = UDim2.new(0.75, -1, -0.35, 0)
-	tick.Size = UDim2.new(0, 2, 1.7, 0)
-	tick.BackgroundColor3 = COLOR_GOLD
+	tick.Position = UDim2.new(0.75, -1, -0.3, 0)
+	tick.Size = UDim2.new(0, 3, 1.6, 0)
+	tick.BackgroundColor3 = Color3.new(1, 1, 1)
 	tick.BorderSizePixel = 0
 	tick.ZIndex = 3
 	tick.Parent = track
-	addCorner(tick, CORNER_PILL)
 end
 
 -- Cohesive chamfered/pill action controls with live customizable keycap tag (zero macros).
@@ -1497,8 +1803,7 @@ local function buildEditorUI(parent: ScreenGui)
 	toggle.Text = "LAYOUT"
 	toggle.ZIndex = 30
 	toggle.Parent = parent
-	addCorner(toggle, UDim.new(0, 5))
-	makeStroke(toggle, COLOR_BORDER, 1, 0.78)
+	HudTheme.chip(toggle, COLOR_GOLD)
 
 	local profileToggle = Instance.new("TextButton")
 	profileToggle.Name = "ProfileMenuToggle"
@@ -1512,8 +1817,7 @@ local function buildEditorUI(parent: ScreenGui)
 	profileToggle.Text = "PROFILE"
 	profileToggle.ZIndex = 30
 	profileToggle.Parent = parent
-	addCorner(profileToggle, UDim.new(0, 5))
-	makeStroke(profileToggle, COLOR_BORDER, 1, 0.78)
+	HudTheme.chip(profileToggle, nil)
 
 	local tagsBtn = Instance.new("TextButton")
 	tagsBtn.Name = "TagsToggle"
@@ -1527,8 +1831,7 @@ local function buildEditorUI(parent: ScreenGui)
 	tagsBtn.Text = "TAGS: ON"
 	tagsBtn.ZIndex = 30
 	tagsBtn.Parent = parent
-	addCorner(tagsBtn, UDim.new(0, 5))
-	makeStroke(tagsBtn, COLOR_BORDER, 1, 0.78)
+	HudTheme.chip(tagsBtn, nil)
 
 	tagsBtn.MouseButton1Click:Connect(function()
 		SfxController.play("UiToggle")
@@ -1551,8 +1854,7 @@ local function buildEditorUI(parent: ScreenGui)
 	dummyBtn.Text = "DUMMY"
 	dummyBtn.ZIndex = 30
 	dummyBtn.Parent = parent
-	addCorner(dummyBtn, UDim.new(0, 5))
-	makeStroke(dummyBtn, COLOR_BORDER, 1, 0.78)
+	HudTheme.chip(dummyBtn, nil)
 
 	dummyBtn.MouseButton1Click:Connect(function()
 		SfxController.play("UiClick")
@@ -1625,14 +1927,15 @@ local function buildEditorUI(parent: ScreenGui)
 	pDrawer.Name = "ProfileDrawer"
 	pDrawer.Position = UDim2.fromOffset(12, 48)
 	pDrawer.Size = UDim2.fromOffset(296, 268)
-	pDrawer.BackgroundColor3 = COLOR_BG
-	pDrawer.BackgroundTransparency = 0.05
+	pDrawer.BackgroundTransparency = 1
 	pDrawer.Visible = false
 	pDrawer.ZIndex = 30
 	pDrawer.Parent = parent
-	addCorner(pDrawer, CORNER_CARD)
-	makeStroke(pDrawer, COLOR_BORDER, 1.3, 0.25)
+	HudTheme.panel(pDrawer, { name = "DrawerPanel", transparency = 0.04, radius = 8 })
 	profileDrawer = pDrawer
+	local drawerScale = Instance.new("UIScale")
+	drawerScale.Parent = pDrawer
+	profileDrawerScale = drawerScale
 
 	local pBanner = Instance.new("Frame")
 	pBanner.Position = UDim2.fromOffset(12, 12)
@@ -1656,8 +1959,8 @@ local function buildEditorUI(parent: ScreenGui)
 	profileBannerTitle = pbTitle
 
 	local pbLvl = Instance.new("TextLabel")
-	pbLvl.Position = UDim2.fromOffset(10, 24)
-	pbLvl.Size = UDim2.fromOffset(190, 14)
+	pbLvl.Position = UDim2.fromOffset(10, 21)
+	pbLvl.Size = UDim2.fromOffset(190, 11)
 	pbLvl.BackgroundTransparency = 1
 	pbLvl.TextXAlignment = Enum.TextXAlignment.Left
 	pbLvl.Font = FONT_MONO
@@ -1666,6 +1969,19 @@ local function buildEditorUI(parent: ScreenGui)
 	pbLvl.Text = "LV 1 / 250"
 	pbLvl.Parent = pBanner
 	profileLevelLabel = pbLvl
+	profileTierPill = HudTheme.tierPill(pBanner, UDim2.fromOffset(84, 22), 58)
+
+	local pbClass = Instance.new("TextLabel")
+	pbClass.Position = UDim2.fromOffset(10, 34)
+	pbClass.Size = UDim2.fromOffset(252, 12)
+	pbClass.BackgroundTransparency = 1
+	pbClass.TextXAlignment = Enum.TextXAlignment.Left
+	pbClass.Font = FONT_MONO
+	pbClass.TextSize = 8
+	pbClass.TextColor3 = COLOR_GOLD
+	pbClass.Text = ""
+	pbClass.Parent = pBanner
+	profileClassLabel = pbClass
 
 	local pbRank = Instance.new("TextLabel")
 	pbRank.AnchorPoint = Vector2.new(1, 0.5)
@@ -2028,6 +2344,31 @@ local function updateFrame(dt: number)
 
 	local hv = HudModel.health(hp, maxHp)
 	local sv = HudModel.state(st)
+	if hv.available then
+		ProceduralAnimator.setHealthFraction(hv.fraction)
+	end
+	-- Optional per-character 0..1 accessory clearance (big hats/wings) so the guard hands clear them
+	local tierAttr = workspace:GetAttribute("ServerTierName")
+	local tierName = if type(tierAttr) == "string" then tierAttr else ""
+	if tierName ~= lastServerTierName then
+		lastServerTierName = tierName
+		refreshProfileUI()
+	end
+	local clearanceAttr = char and char:GetAttribute("AnimClearance")
+	if type(clearanceAttr) == "number" and clearanceAttr ~= ProceduralAnimator.getClearance() then
+		ProceduralAnimator.setClearance(clearanceAttr)
+	end
+	local styleAttr = player and player:GetAttribute("ComboStyle")
+	if type(styleAttr) == "string" and styleAttr ~= lastAppliedStyle then
+		lastAppliedStyle = styleAttr
+		ProceduralAnimator.setStyle(styleAttr)
+	end
+	local classAttr = player and player:GetAttribute("ClassId")
+	if type(classAttr) == "string" and classAttr ~= lastAppliedClass then
+		lastAppliedClass = classAttr
+		ProceduralAnimator.setClass(classAttr)
+		refreshClassUi()
+	end
 
 	if stateBadgeLabel then
 		stateBadgeLabel.Text = string.format("%s %s", sv.icon, sv.label)
@@ -2154,6 +2495,18 @@ local function updateFrame(dt: number)
 		progressionLabel.TextColor3 = if pulsing then COLOR_TEXT else COLOR_GOLD
 		progressionLabel.TextSize = if pulsing then 10 else 9
 	end
+	if crest then
+		local level = getCurrentProgression().level
+		local look = HudThemeModel.emblem(level)
+		local pulse = 0.5 + 0.5 * math.sin(now * (1.5 + 2.5 * look.intensity))
+		local glow = Color3.fromHex(look.glowHex)
+		crest.core.BackgroundColor3 = Color3.fromHex(look.coreHex)
+		crest.rim.Color = glow
+		crest.halo.Color = glow
+		crest.halo.Transparency = 0.7 - 0.6 * look.intensity * (0.4 + 0.6 * pulse)
+		crest.halo.Thickness = 1.5 + 2.5 * look.intensity * pulse
+		crest.glyph.Text = tostring(level)
+	end
 	if profileOpen then
 		refreshProfileUI()
 	end
@@ -2183,9 +2536,6 @@ local function updateFrame(dt: number)
 			and ProgressionModel.isAwakeningReady(effectiveMeter)
 		if awakeningFill then
 			awakeningFill.Size = UDim2.fromScale(awakeningDisplayPct / 100, 1)
-			awakeningFill.BackgroundColor3 = if isAwakened or readyAwakening
-				then COLOR_GOLD
-				else COLOR_EMBER
 		end
 		if awakeningValueLabel then
 			awakeningValueLabel.Text =
@@ -2210,7 +2560,6 @@ local function updateFrame(dt: number)
 		awakeningDisplayPct = 0
 		if awakeningFill then
 			awakeningFill.Size = UDim2.fromScale(if isAwakened then 1 else 0, 1)
-			awakeningFill.BackgroundColor3 = if isAwakened then COLOR_GOLD else COLOR_EMBER
 		end
 		if awakeningValueLabel then
 			awakeningValueLabel.Text = if isAwakened then "ACTIVE" else "-- / 100"
@@ -2235,6 +2584,60 @@ local function updateFrame(dt: number)
 	end
 	gWasReady = readyAwakening
 
+	local awakened = HudThemeModel.awakenedView(activeRemaining, AWAKENING_PREVIEW_DURATION, now)
+	for _, edgeStroke in { healthPanelStroke, awakeningPanelStroke } do
+		if edgeStroke then
+			local on = isAwakened or (readyAwakening and edgeStroke == awakeningPanelStroke)
+			edgeStroke.Color = if not on
+				then HudTheme.EDGE
+				elseif isAwakened and awakened.urgent and awakened.glow > 0.5 then COLOR_CRIMSON
+				else COLOR_GOLD
+			edgeStroke.Thickness = if on then 2.5 + 1.3 * awakened.glow else 2.5
+			edgeStroke.Transparency = if on then 0.25 * (1 - awakened.glow) else 0
+		end
+	end
+	if awakeningTitleLabel then
+		awakeningTitleLabel.Text = if isAwakened then "AWAKENED // DRAGON FORCE" else "Awakening"
+		awakeningTitleLabel.TextColor3 = if isAwakened and awakened.urgent
+			then COLOR_TEXT
+			else COLOR_GOLD
+	end
+	if awakeningBanner then
+		awakeningBanner.BackgroundColor3 = if awakened.urgent then COLOR_CRIMSON else COLOR_GOLD
+		awakeningBanner.BackgroundTransparency = if not isAwakened
+			then 1
+			elseif awakened.urgent then 0.55 - 0.3 * awakened.glow
+			else 0.78 - 0.25 * awakened.glow
+	end
+	if awakeningTimerFill then
+		awakeningTimerFill.Size = UDim2.fromScale(if isAwakened then awakened.fraction else 0, 1)
+		awakeningTimerFill.BackgroundColor3 = if awakened.urgent then COLOR_CRIMSON else COLOR_GOLD
+	end
+	local combo =
+		HudThemeModel.comboView(meleeComboStep, now - lastMeleeAt, MELEE_COMBO_RESET_SECONDS)
+	for i = lastComboLit + 1, combo.lit do
+		comboPopUntil[i] = now + 0.22
+	end
+	lastComboLit = combo.lit
+	for i, pip in comboPips do
+		local lit = combo.alpha > 0 and i <= combo.lit
+		local popRemaining = (comboPopUntil[i] or 0) - now
+		local base = if i == 4 then 1.2 else 1
+		pip.scale.Scale = if lit
+			then base * HudThemeModel.pop(popRemaining, 0.22, 0.8)
+			else base * 0.85
+		local fade = if combo.alpha <= 0 then 1 elseif lit then (1 - combo.alpha) * 0.8 else 0.82
+		pip.frame.BackgroundTransparency = fade
+		pip.stroke.Transparency = if combo.alpha <= 0 then 1 elseif lit then fade else 0.6
+		local hot = if i == 4 then COLOR_GOLD else COLOR_EMBER
+		pip.frame.BackgroundColor3 =
+			hot:Lerp(Color3.new(1, 1, 1), math.clamp(popRemaining / 0.22, 0, 1))
+	end
+	if profileDrawerScale then
+		local vw, vh = getViewport()
+		profileDrawerScale.Scale = math.clamp(math.min(vw / 1100, vh / 620), 0.6, 1.2)
+	end
+
 	for key, slot in abilitySlots do
 		if awakeningChanged then
 			slot.nameLabel.Text = if isAwakened then slot.awakenedName else slot.name
@@ -2244,8 +2647,11 @@ local function updateFrame(dt: number)
 		local rem = slot.readyAt - now
 		local view = HudPolishModel.cooldownView(rem, slot.duration, nil)
 		local onCd = rem > 0
-		if slotWasOnCd[key] and not onCd then
+		local wasOnCd = slotWasOnCd[key]
+		if wasOnCd and not onCd then
 			slotPulseUntil[key] = now + 0.38
+		elseif onCd and wasOnCd == false then
+			slotCastUntil[key] = now + 0.28
 		end
 		slotWasOnCd[key] = onCd
 		local pulsing = (slotPulseUntil[key] or 0) > now
@@ -2260,8 +2666,12 @@ local function updateFrame(dt: number)
 			slot.timer.TextSize = 13
 			slot.timer.Text = view.label
 			slot.timer.TextColor3 = COLOR_TEXT
-			slot.stroke.Color = if isAwakened then COLOR_GOLD else COLOR_BORDER
+			slot.stroke.Color = if isAwakened then COLOR_GOLD else COLOR_SPENT
 			slot.stroke.Thickness = if key == "G" then 1.5 else 1.2
+			if slot.duration > 0.5 and rem > slot.duration - 0.25 then
+				slot.stroke.Color = COLOR_GOLD
+				slot.stroke.Thickness = 2.6
+			end
 			slot.keyPlate.BackgroundColor3 = if key == "G" then COLOR_CRIMSON else COLOR_BG_ELEV
 			slot.keyPlate.TextColor3 = COLOR_MUTED
 		else
@@ -2282,7 +2692,7 @@ local function updateFrame(dt: number)
 					slot.timer.TextColor3 = if readyAwakening then COLOR_GOLD else COLOR_MUTED
 					slot.stroke.Color = if readyAwakening or pulsing
 						then COLOR_GOLD
-						else COLOR_BORDER
+						else COLOR_SPENT
 					slot.stroke.Thickness = if pulsing
 						then 2.6
 						elseif readyAwakening then 1.8
@@ -2293,7 +2703,7 @@ local function updateFrame(dt: number)
 					slot.keyPlate.TextColor3 = if readyAwakening then COLOR_INK else COLOR_TEXT
 				end
 			else
-				slot.timer.Text = if isAwakened then "AWAKENED" else "--"
+				slot.timer.Text = if isAwakened then "ON" else "--"
 				slot.timer.TextColor3 = if isAwakened then COLOR_GOLD else COLOR_MUTED
 				slot.stroke.Color = if isAwakened or pulsing then COLOR_GOLD else COLOR_EMBER
 				slot.stroke.Thickness = if pulsing then 2.4 elseif isAwakened then 1.6 else 1.1
@@ -2301,6 +2711,17 @@ local function updateFrame(dt: number)
 				slot.keyPlate.TextColor3 = COLOR_INK
 			end
 		end
+
+		-- Heavy card border, key bounce and golden flare on cast and when the cooldown comes off
+		slot.stroke.Thickness += 1.2
+		local castRemaining = (slotCastUntil[key] or 0) - now
+		local readyRemaining = (slotPulseUntil[key] or 0) - now
+		slot.keyScale.Scale = math.max(
+			HudThemeModel.pop(castRemaining, 0.28, 0.45),
+			HudThemeModel.pop(readyRemaining, 0.38, 0.3)
+		)
+		local burst = math.clamp(math.max(castRemaining / 0.28, readyRemaining / 0.38), 0, 1)
+		slot.flare.BackgroundTransparency = 1 - 0.55 * burst
 	end
 end
 
@@ -2353,6 +2774,51 @@ function HudLayoutController.setAwakeningActive(active: boolean, durationSeconds
 	end
 end
 
+--------------------------------------------------------------------------------
+-- Studio debug API (src/client/Dev/StudioDebug.luau). Every entry point refuses outside Studio.
+--------------------------------------------------------------------------------
+local function studioOnly(): boolean
+	return RunService:IsStudio() and started
+end
+
+-- Zero every ability/ult cooldown and fill the ult charge. Returns whether anything was reset.
+function HudLayoutController.debugResetCooldowns(): boolean
+	if not studioOnly() then
+		return false
+	end
+	lightAttackReadyAt = 0
+	dashReadyAt = 0
+	dashActiveUntil = 0
+	for _, slot in abilitySlots do
+		slot.readyAt = 0
+	end
+	localAwakeningMeter = 100
+	awakeningConsumed = false
+	updateFrame(0)
+	return true
+end
+
+-- Fire the ult now, ignoring charge and cooldown, at the current level and class.
+function HudLayoutController.debugForceUlt(): boolean
+	if not studioOnly() then
+		return false
+	end
+	debugBypassUltGate = true
+	local ok, fired = pcall(triggerCombatAction, "Awakening")
+	debugBypassUltGate = false
+	return ok and fired == true
+end
+
+-- Re-read level/class/clearance into every HUD card immediately.
+function HudLayoutController.debugRefresh()
+	if not studioOnly() then
+		return
+	end
+	refreshClassUi()
+	refreshProfileUI()
+	updateFrame(0)
+end
+
 function HudLayoutController.isAwakeningActive(): boolean
 	return lastAwakeningActive
 end
@@ -2387,6 +2853,9 @@ function HudLayoutController.start(): boolean
 	gWasReady = false
 	table.clear(slotWasOnCd)
 	table.clear(slotPulseUntil)
+	table.clear(slotCastUntil)
+	table.clear(comboPopUntil)
+	lastComboLit = 0
 	InputBufferModel.clear(inputBuffer)
 	profileOpen = false
 	meleeComboStep = 1
@@ -2595,6 +3064,8 @@ function HudLayoutController.stop()
 	profileBannerTitle = nil
 	profileBannerRank = nil
 	profileLevelLabel = nil
+	profileClassLabel = nil
+	ultWeightTag = nil
 	profileXpFill = nil
 	profileXpLabel = nil
 	profileStatsLabel = nil
@@ -2605,6 +3076,19 @@ function HudLayoutController.stop()
 	awakeningFill = nil
 	awakeningValueLabel = nil
 	awakeningStatusLabel = nil
+	awakeningTitleLabel = nil
+	awakeningTimerFill = nil
+	awakeningPanelStroke = nil
+	healthPanelStroke = nil
+	healthTierPill = nil
+	profileTierPill = nil
+	profileDrawerScale = nil
+	table.clear(comboPips)
+	table.clear(comboPopUntil)
+	table.clear(slotCastUntil)
+	lastComboLit = 0
+	crest = nil
+	awakeningBanner = nil
 	portraitWorld = nil
 	portraitCamera = nil
 	portraitPlaceholder = nil

@@ -325,6 +325,32 @@ local SOUNDS: { [string]: SfxEntry } = {
 		duckSeconds = 0.35,
 		maxDistance = 110,
 	},
+	ImpactBass = {
+		soundId = AssetManifest.SOUNDS.ImpactBass, -- [MISSING] ""
+		category = "Combat",
+		voiceGroup = "Combat",
+		volume = 0.8,
+		volumeJitter = 0.04,
+		pitch = 0.82,
+		pitchJitter = 0.05,
+		priority = 30,
+		duckFactor = 0.7,
+		duckSeconds = 0.2,
+		maxDistance = 90,
+	},
+	UltRumble = {
+		soundId = AssetManifest.SOUNDS.UltRumble, -- [MISSING] ""
+		category = "Ability",
+		voiceGroup = "Ability",
+		volume = 0.95,
+		volumeJitter = 0.02,
+		pitch = 0.75,
+		pitchJitter = 0.03,
+		priority = 42,
+		duckFactor = 0.5,
+		duckSeconds = 1.0,
+		maxDistance = 420,
+	},
 	AwakeningExpire = {
 		soundId = AssetManifest.SOUNDS.AwakeningExpire, -- [MISSING] ""
 		category = "Ability",

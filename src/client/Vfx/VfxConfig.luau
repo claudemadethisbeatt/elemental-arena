@@ -190,6 +190,17 @@ local SILHOUETTES: { [string]: VfxSilhouetteSpec } = {
 		sfxCast = "AwakeningActivate",
 		sfxImpact = nil,
 	}),
+	-- Heavy hit-confirm layer: bright core flash, sharp ring, ground dust, debris (8 parts <= 8)
+	ImpactKick = table.freeze({
+		lifetimeSeconds = 0.4,
+		maxParts = 8,
+		emitterRate = 0,
+		usesLight = false,
+		lightRange = 0,
+		lightBrightness = 0,
+		sfxCast = "ImpactBass",
+		sfxImpact = nil,
+	}),
 	-- Ambient charging wisps while AwakeningMeter builds (silent, ultra-low part cost)
 	ChargeWisp = table.freeze({
 		lifetimeSeconds = 0.45,

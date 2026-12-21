@@ -102,6 +102,19 @@ function HudPolishModel.stepDrain(state: DrainState, targetFraction: number, dt:
 	}
 end
 
+-- Short cooldowns keep a decimal; long (heavy ult) cooldowns read as whole seconds, then M:SS, so
+-- the label always fits the small cooldown ring.
+function HudPolishModel.cooldownLabel(remainingSeconds: number): string
+	local r = if isFinite(remainingSeconds) then math.max(0, remainingSeconds) else 0
+	if r < 10 then
+		return string.format("%.1fs", r)
+	elseif r < 60 then
+		return string.format("%ds", math.ceil(r))
+	end
+	local whole = math.ceil(r)
+	return string.format("%d:%02d", whole // 60, whole % 60)
+end
+
 -- Compute cooldown sweep fraction (0..1), label text, and readiness glint state.
 function HudPolishModel.cooldownView(
 	remainingSeconds: number,
@@ -125,7 +138,7 @@ function HudPolishModel.cooldownView(
 	return {
 		fraction = math.clamp(remaining / total, 0, 1),
 		remainingSeconds = remaining,
-		label = string.format("%.1fs", remaining),
+		label = HudPolishModel.cooldownLabel(remaining),
 		glint = false,
 	}
 end

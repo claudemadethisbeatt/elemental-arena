@@ -8,7 +8,9 @@
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local ProgressionModel = require("../Config/ProgressionModel")
 
 local NametagController = {}
@@ -29,7 +31,7 @@ local function destroyTag(player: Player)
 end
 
 local function updateTag(player: Player, gui: BillboardGui)
-	local lvl = player:GetAttribute("PlayerLevel")
+	local lvl = PlayerLevel.get(player)
 	local bannerId = player:GetAttribute("EquippedBanner")
 	local cleanLevel = ProgressionModel.clampLevel(lvl)
 	local banner = if type(bannerId) == "string"
@@ -201,6 +203,7 @@ local function bindPlayer(player: Player)
 	end
 
 	table.insert(list, player:GetAttributeChangedSignal("PlayerLevel"):Connect(refresh))
+	table.insert(list, player:GetAttributeChangedSignal("Level"):Connect(refresh))
 	table.insert(list, player:GetAttributeChangedSignal("EquippedBanner"):Connect(refresh))
 	table.insert(
 		list,

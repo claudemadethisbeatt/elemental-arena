@@ -6,10 +6,10 @@
 	clean restoration, and one-shot 0-joint diagnostic warning.
 ]]
 
-local fs = require("@lune/fs")
-local luau = require("@lune/luau")
-
+local AnimatorLoader = require("./AnimatorLoader")
+local Classes = require("../src/shared/Config/Classes")
 local TestKit = require("./TestKit")
+local Unlocks = require("../src/shared/Config/Unlocks")
 
 type Conn = {
 	fn: (...any) -> (),
@@ -148,15 +148,8 @@ local function createHarness()
 		},
 	}
 
-	local source = fs.readFile("src/client/Animation/ProceduralAnimator.luau")
-	local bytecode = luau.compile(source)
-	local chunk = luau.load(bytecode, {
-		debugName = "ProceduralAnimator.luau",
-		environment = env,
-	})
-
 	return {
-		animator = chunk(),
+		animator = AnimatorLoader.load(env),
 		warns = warns,
 		prints = prints,
 		step = function(dt: number)
@@ -616,6 +609,415 @@ suite["zero-joint rig logs a single diagnostic warning after grace delay"] = fun
 	TestKit.equal(#h.warns, 1, "one-shot diagnostic warning emitted")
 	h.step(3.0)
 	TestKit.equal(#h.warns, 1, "warning does not spam")
+end
+
+suite["library holds 50+ unique clips across every family, and names never collide"] = function()
+	local h = createHarness()
+	local total, families = h.animator.getLibraryStats()
+	TestKit.truthy(total >= 50, "expected 50+ clips, got " .. tostring(total))
+	for _, family in
+		{ "Combo", "Movement", "Defense", "Reaction", "Shock", "Ult", "Ability", "Class" }
+	do
+		TestKit.truthy((families[family] or 0) >= 3, family .. " family is populated")
+	end
+	TestKit.truthy(families.Combo >= 48, "4 hits x 3 health tiers x 4 styles")
+	TestKit.falsy(families.Untagged, "every clip is tagged with a family")
+	local seen: { [string]: boolean } = {}
+	for _, name in h.animator.getClipNames() do
+		TestKit.falsy(seen[name], "duplicate " .. name)
+		seen[name] = true
+	end
+end
+
+suite["every combo style and class move referenced by shared config has clips"] = function()
+	local h = createHarness()
+	for _, unlock in Unlocks do
+		if unlock.slot == "ComboStyle" then
+			TestKit.truthy(h.animator.setStyle(unlock.id), "animator knows style " .. unlock.id)
+		end
+	end
+	h.animator.setStyle("Classic")
+	for id in Classes do
+		TestKit.truthy(h.animator.setClass(id), "animator knows class " .. id)
+		for _, move in { "Dodge", "Finisher", "Signature" } do
+			TestKit.truthy(h.animator.hasClip(move), move .. " resolves")
+		end
+	end
+	TestKit.falsy(h.animator.setStyle("Nope"), "unknown style rejected")
+	TestKit.falsy(h.animator.setClass("Nope"), "unknown class rejected")
+	for _, name in
+		{
+			"TidalDuelistFinisher",
+			"StoneWardenSignature",
+			"TempestDancerDodge",
+			"EclipseSovereignFinisher",
+			"UltCastHeavy",
+			"UltChargeLight",
+			"ShockWalkThrough",
+			"ShockBrace",
+			"ShockSlide",
+			"ShockResist",
+			"SkyDive",
+			"SuperheroLanding",
+			"AwakeningSlam",
+			"EmoteIgnite",
+			"EmoteRoar",
+			"MeleeHit3@Phantom.Low",
+		}
+	do
+		TestKit.truthy(h.animator.hasClip(name), "missing " .. name)
+	end
+end
+
+suite["health tiers pick distinct punch silhouettes with hysteresis"] = function()
+	local h = createHarness()
+	local a = h.animator
+	a.setHealthFraction(1)
+	TestKit.equal(a.getTier(), "High")
+	a.setHealthFraction(0.5)
+	TestKit.equal(a.getTier(), "Mid")
+	a.setHealthFraction(0.2)
+	TestKit.equal(a.getTier(), "Low")
+	a.setHealthFraction(0.35)
+	TestKit.equal(a.getTier(), "Low", "hysteresis: 35% does not bounce straight back to Mid")
+	a.setHealthFraction(0.5)
+	TestKit.equal(a.getTier(), "Mid")
+	a.setHealthFraction(2)
+	TestKit.equal(a.getTier(), "High", "out-of-range clamps")
+
+	-- Impact pose differs by tier: low health lunges further and hunches over more
+	local function impact(tier: number): any
+		local harness = createHarness()
+		local rig, motors = makeFullRig("Tier")
+		harness.animator.bindCharacter(rig)
+		harness.animator.setHealthFraction(tier)
+		stepFor(harness, 0.5)
+		harness.animator.play("MeleeHit2")
+		local phases = harness.animator.getClipPhases("MeleeHit2")
+		local duration = harness.animator.getClipDuration("MeleeHit2")
+		stepFor(harness, (phases.anticipation + phases.snap + phases.hold * 0.4) * duration)
+		return { z = motors.Root.Transform.z, lean = motors.Waist.Transform.rx, dur = duration }
+	end
+	local high, mid, low = impact(1), impact(0.5), impact(0.1)
+	TestKit.truthy(mid.z < high.z and low.z < mid.z, "lunge grows as health drops")
+	TestKit.truthy(
+		low.lean < mid.lean and mid.lean < high.lean,
+		"torso hunches more as health drops"
+	)
+	TestKit.truthy(low.dur > mid.dur and mid.dur > high.dur, "weaker fighters swing slower")
+end
+
+suite["styles compose with tiers and every variant keeps valid anime timing"] = function()
+	local h = createHarness()
+	local a = h.animator
+	a.setStyle("Ironclad")
+	a.setHealthFraction(0.1)
+	TestKit.equal(a.getClipDuration("MeleeHit1"), a.getClipDuration("MeleeHit1@Ironclad.Low"))
+	for _, style in { "Classic", "Tempest", "Ironclad", "Phantom" } do
+		for _, tier in { "", ".Mid", ".Low" } do
+			for hit = 1, 4 do
+				local key = "MeleeHit"
+					.. hit
+					.. (if style ~= "Classic" then "@" .. style else "")
+					.. tier
+				local p = a.getClipPhases(key)
+				TestKit.truthy(p ~= nil, key .. " exists")
+				local d = a.getClipDuration(key)
+				TestKit.truthy(p.snap * d <= 3 / 60 + 1e-6, key .. " snap <= 3 frames")
+				TestKit.truthy(
+					p.settle >= 0.29,
+					key .. " keeps its settle (" .. tostring(p.settle) .. ")"
+				)
+				TestKit.truthy(
+					math.abs(p.anticipation + p.snap + p.hold + p.follow + p.settle - 1) < 1e-6,
+					key
+				)
+			end
+		end
+	end
+end
+
+suite["idle and holds are smooth: no limb vibration"] = function()
+	local h = createHarness()
+	local rig, motors = makeFullRig("Calm")
+	h.animator.bindCharacter(rig)
+	h.animator.setEmpowered(true)
+	stepFor(h, 1.0)
+	local last: { [string]: any } = {}
+	local worst = 0
+	local flips: { [string]: number } = {}
+	local lastSign: { [string]: number } = {}
+	for _ = 1, 480 do
+		h.step(1 / 240)
+		for name, m in motors do
+			local t = m.Transform
+			local prev = last[name]
+			if prev then
+				local dx = (t.rx - prev.rx) * 240
+				local speed = math.max(
+					math.abs(dx),
+					math.abs(t.ry - prev.ry) * 240,
+					math.abs(t.rz - prev.rz) * 240
+				)
+				worst = math.max(worst, speed)
+				if math.abs(dx) > 0.5 * DEG then
+					local sign = if dx > 0 then 1 else -1
+					if lastSign[name] ~= nil and lastSign[name] ~= sign then
+						flips[name] = (flips[name] or 0) + 1
+					end
+					lastSign[name] = sign
+				end
+			end
+			last[name] = { rx = t.rx, ry = t.ry, rz = t.rz }
+		end
+	end
+	TestKit.truthy(
+		worst < 45 * DEG,
+		"idle joints stay under 45 deg/s (got " .. tostring(worst / DEG) .. ")"
+	)
+	-- 2 s of slow breathing and bounce reverses a handful of times; vibration would reverse dozens
+	for name, count in flips do
+		TestKit.truthy(
+			count <= 16,
+			name .. " reversed direction " .. tostring(count) .. " times in 2 s"
+		)
+	end
+
+	h.animator.setEmpowered(false)
+	h.animator.play("MeleeHit4")
+	local phases = h.animator.getClipPhases("MeleeHit4")
+	local duration = h.animator.getClipDuration("MeleeHit4")
+	stepFor(h, (phases.anticipation + phases.snap) * duration + 0.03)
+	table.clear(last)
+	table.clear(lastSign)
+	table.clear(flips)
+	local holdWorst = 0
+	for _ = 1, math.floor(phases.hold * duration * 240 * 0.8) do
+		h.step(1 / 240)
+		for name, m in motors do
+			local t = m.Transform
+			local prev = last[name]
+			if prev then
+				local dx = (t.rx - prev.rx) * 240
+				holdWorst = math.max(
+					holdWorst,
+					math.abs(dx),
+					math.abs(t.ry - prev.ry) * 240,
+					math.abs(t.rz - prev.rz) * 240
+				)
+				if math.abs(dx) > 0.5 * DEG then
+					local sign = if dx > 0 then 1 else -1
+					if lastSign[name] ~= nil and lastSign[name] ~= sign then
+						flips[name] = (flips[name] or 0) + 1
+					end
+					lastSign[name] = sign
+				end
+			end
+			last[name] = { rx = t.rx, ry = t.ry, rz = t.rz }
+		end
+	end
+	-- the hold decelerates smoothly into its pose: bounded speed and no back-and-forth
+	TestKit.truthy(
+		holdWorst < 200 * DEG,
+		"held impact stays bounded (got " .. tostring(holdWorst / DEG) .. ")"
+	)
+	for name, count in flips do
+		TestKit.truthy(
+			count <= 2,
+			name .. " reversed " .. tostring(count) .. " times during the hold"
+		)
+	end
+end
+
+suite["shock reactions play, loop until stopped, and slide chains into a stagger"] = function()
+	local h = createHarness()
+	local rig, motors = makeFullRig("Shocked")
+	h.animator.bindCharacter(rig)
+	stepFor(h, 0.4)
+	TestKit.falsy(h.animator.playShock("Nonsense"), "unknown reaction kind rejected")
+	TestKit.truthy(h.animator.playShock("Brace"))
+	stepFor(h, 2.5)
+	TestKit.truthy(motors.Root.Transform.y < -0.4, "brace is still planted low after 2.5 s")
+	TestKit.truthy(
+		math.abs(motors.RightHip.Transform.rz) > 0.1 or math.abs(motors.LeftHip.Transform.rz) > 0.1,
+		"feet planted wide"
+	)
+	h.animator.stopShock()
+	stepFor(h, 0.5)
+	TestKit.truthy(motors.Root.Transform.y > -0.33, "releasing returns to CombatIdle")
+
+	TestKit.truthy(h.animator.playShock("Slide"))
+	stepFor(h, 0.95 + 0.05)
+	TestKit.truthy(motors.Waist.Transform.rx ~= 0, "stagger follows the slide")
+	TestKit.truthy(h.animator.playShock("WalkThrough"))
+	stepFor(h, 3.0)
+	TestKit.truthy(motors.Waist.Transform.rx <= -0.3, "walk-through leans into the wave")
+end
+
+suite["brace and slide plant a wide low stance, lean into the blast, and guard the face"] = function()
+	local h = createHarness()
+	local rig, motors = makeFullRig("Planted")
+	h.animator.bindCharacter(rig)
+	stepFor(h, 0.4)
+	for _, kind in { "Brace", "Slide", "Resist" } do
+		TestKit.truthy(h.animator.playShock(kind))
+		stepFor(h, 0.45)
+		TestKit.truthy(
+			motors.Root.Transform.y < -0.55,
+			kind .. ": hips dropped well below the idle stance"
+		)
+		TestKit.truthy(motors.Waist.Transform.rx <= -0.3, kind .. ": torso leaned into the wave")
+		TestKit.truthy(
+			math.abs(motors.LeftHip.Transform.rz) > 0.2
+				and math.abs(motors.RightHip.Transform.rz) > 0.2,
+			kind .. ": feet planted wide"
+		)
+		h.animator.stopShock()
+		stepFor(h, 0.5)
+	end
+	-- Brace and Slide guard the face with both forearms raised; Resist is a distinct clip, not Brace
+	TestKit.truthy(h.animator.playShock("Brace"))
+	stepFor(h, 0.5)
+	TestKit.truthy(
+		motors.LeftElbow.Transform.rx ~= 0 and math.abs(motors.LeftElbow.Transform.rx) > 1.5,
+		"forearms folded up in front of the face"
+	)
+end
+
+suite["Crimson Rush and Infernal Roar are shaped for the Phase 2.6 kit"] = function()
+	local h = createHarness()
+	local rig, motors = makeFullRig("Brawler")
+	h.animator.bindCharacter(rig)
+	stepFor(h, 0.4)
+	-- Crimson Rush: a low aggressive preparation, then a side-on shoulder charge
+	TestKit.truthy(h.animator.play("Fire2BrawlerRush"))
+	stepFor(h, 0.2)
+	TestKit.truthy(motors.Root.Transform.y < -0.5, "rush prep is a low stance")
+	stepFor(h, 0.17)
+	TestKit.truthy(
+		math.abs(motors.Root.Transform.ry) > 0.5,
+		"the impact turns the body side-on, shoulder first"
+	)
+	stepFor(h, 1.2)
+	TestKit.truthy(motors.Root.Transform.y > -0.4, "the rush returns to CombatIdle")
+	-- Infernal Roar: the chest swells, then a held forward-lunging scream
+	TestKit.truthy(h.animator.play("Fire3FlameUpper"))
+	stepFor(h, 0.25)
+	TestKit.truthy(motors.Waist.Transform.rx > 0.2, "chest expands as the breath is drawn")
+	stepFor(h, 0.2)
+	TestKit.truthy(motors.Waist.Transform.rx < -0.2, "then the body lunges into the roar")
+end
+
+suite["the sky-drop dive pitches the body forward and the landing drops to one knee, then returns to guard"] = function()
+	local h = createHarness()
+	local rig, motors = makeFullRig("Dropper")
+	h.animator.bindCharacter(rig)
+	stepFor(h, 0.4)
+	TestKit.truthy(h.animator.play("SkyDive"))
+	stepFor(h, 0.5)
+	TestKit.truthy(math.abs(motors.Root.Transform.rx) > 0.9, "dive pitches the whole body forward")
+	h.animator.stopClip("SkyDive")
+	TestKit.truthy(h.animator.play("SuperheroLanding"))
+	stepFor(h, 0.4)
+	TestKit.truthy(motors.Root.Transform.y < -0.5, "landing crouches low")
+	stepFor(h, 2.5)
+	TestKit.truthy(motors.Root.Transform.y > -0.4, "the landing pose releases back to CombatIdle")
+end
+
+suite["guard hands sit well forward and outward, and rear hands stay open during MeleeHit1-3 holds"] = function()
+	local h = createHarness()
+	local rig, motors = makeFullRig("Guard")
+	h.animator.bindCharacter(rig)
+	stepFor(h, 1.2)
+	-- idle: a modest shoulder lift and a moderately flexed elbow keep fists ~2 studs from the head
+	TestKit.truthy(
+		motors.LeftShoulder.Transform.rx <= 52 * DEG,
+		"left guard arm not hiked toward the face"
+	)
+	TestKit.truthy(
+		motors.RightShoulder.Transform.rx <= 62 * DEG,
+		"right guard arm not hiked toward the face"
+	)
+	TestKit.truthy(motors.LeftElbow.Transform.rx <= 96 * DEG, "left elbow not folded into the ear")
+	TestKit.truthy(
+		motors.RightElbow.Transform.rx <= 96 * DEG,
+		"right elbow not folded into the ear"
+	)
+	TestKit.truthy(motors.LeftShoulder.Transform.rz < 0, "left hand out to its side (Z negative)")
+	TestKit.truthy(motors.RightShoulder.Transform.rz > 0, "right hand out to its side (Z positive)")
+
+	-- hits 1 and 3 guard with the right hand, hit 2 with the left; the guard elbow never folds to the face
+	for hit = 1, 3 do
+		local name = "MeleeHit" .. hit
+		local rear = if hit == 2 then "LeftElbow" else "RightElbow"
+		local phases = h.animator.getClipPhases(name)
+		local duration = h.animator.getClipDuration(name)
+		h.animator.stopClip(name)
+		stepFor(h, 0.6)
+		h.animator.play(name)
+		local worst = 0
+		for _ = 1, math.floor(duration * 120) do
+			h.step(1 / 120)
+			worst = math.max(worst, motors[rear].Transform.rx)
+		end
+		TestKit.truthy(
+			worst <= 126 * DEG,
+			name .. " guard elbow folds to " .. tostring(worst / DEG) .. " deg (limit 126)"
+		)
+		TestKit.truthy(phases ~= nil, name .. " has phases")
+	end
+end
+
+suite["accessory clearance swings the shoulders further out, is clamped, and never touches elbows"] = function()
+	local h = createHarness()
+	local rig, motors = makeFullRig("Hat")
+	h.animator.bindCharacter(rig)
+	stepFor(h, 1.0)
+	local baseL, baseR = motors.LeftShoulder.Transform, motors.RightShoulder.Transform
+	local baseElbow = motors.LeftElbow.Transform.rx
+
+	h.animator.setClearance(1)
+	stepFor(h, 1.0)
+	local outL, outR = motors.LeftShoulder.Transform, motors.RightShoulder.Transform
+	TestKit.truthy(outL.rz < baseL.rz - 8 * DEG, "left arm swings out")
+	TestKit.truthy(outR.rz > baseR.rz + 8 * DEG, "right arm swings out")
+	TestKit.truthy(outL.rx < baseL.rx and outR.rx < baseR.rx, "arms lower slightly")
+	TestKit.truthy(math.abs(outL.rz - baseL.rz) <= 12 * DEG, "outward offset is capped")
+	TestKit.truthy(
+		math.abs(motors.LeftElbow.Transform.rx - baseElbow) < 4 * DEG,
+		"elbows are untouched"
+	)
+
+	h.animator.setClearance(50)
+	TestKit.equal(h.animator.getClearance(), 1, "over-range clamps to 1")
+	h.animator.setClearance(-3)
+	TestKit.equal(h.animator.getClearance(), 0, "negative clamps to 0")
+	h.animator.setClearance(0 / 0)
+	TestKit.equal(h.animator.getClearance(), 0, "NaN is zero")
+
+	h.animator.setClearance(1)
+	h.step(1 / 60)
+	h.step(1 / 60)
+	TestKit.truthy(
+		math.abs(motors.LeftShoulder.Transform.rz - outL.rz) < 2 * DEG,
+		"changing clearance eases in instead of popping"
+	)
+	h.animator.bindCharacter((makeFullRig("Other")))
+	TestKit.equal(
+		h.animator.getClearance(),
+		0,
+		"a new character starts without the old one's clearance"
+	)
+
+	-- strikes keep the offset too, still bounded
+	h.animator.setClearance(1)
+	stepFor(h, 0.8)
+	h.animator.play("MeleeHit1")
+	stepFor(h, 0.2)
+	TestKit.truthy(
+		math.abs(motors.LeftShoulder.Transform.rz) < math.pi,
+		"no inverted shoulder during a strike"
+	)
 end
 
 return suite

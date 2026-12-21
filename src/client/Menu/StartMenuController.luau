@@ -1,12 +1,20 @@
 --!strict
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
+local DragonForce = require(script.Parent.Parent.Vfx.DragonForce)
+local HitFeedback = require(script.Parent.Parent.Vfx.HitFeedback)
 local HudLayoutController = require(script.Parent.Parent.Hud.HudLayoutController)
+local IdleAura = require(script.Parent.Parent.Vfx.IdleAura)
+local InfernoMoves = require(script.Parent.Parent.Vfx.InfernoMoves)
 local SfxController = require(script.Parent.Parent.Audio.SfxController)
+local ShockFx = require(script.Parent.Parent.Vfx.ShockFx)
+local SkyDropFx = require(script.Parent.Parent.Vfx.SkyDropFx)
+local UltPresentation = require(script.Parent.Parent.Vfx.UltPresentation)
 
 local StartMenuController = {}
 
@@ -197,6 +205,14 @@ function StartMenuController.start(): boolean
 	if not playerGui then
 		return false
 	end
+	-- Listen for other players' ults from the very first frame so the menu camera feels them too
+	UltPresentation.start()
+	HitFeedback.start()
+	ShockFx.start()
+	SkyDropFx.start()
+	IdleAura.start()
+	DragonForce.start()
+	InfernoMoves.start()
 
 	started = true
 	local touchOnly = isTouchDevice(player)
@@ -340,6 +356,12 @@ function StartMenuController.start(): boolean
 		end
 
 		HudLayoutController.start()
+		-- the first sky-drop begins when the player enters the arena (respawns drop by themselves)
+		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+		local dropEvent = remotes and remotes:FindFirstChild("RequestSkyDrop")
+		if dropEvent and dropEvent:IsA("RemoteEvent") then
+			dropEvent:FireServer({})
+		end
 		if selectedPlatform == "Desktop" and not touchOnly then
 			HudLayoutController.applyPreset("Desktop")
 			HudLayoutController.setTouchControlsEnabled(false)

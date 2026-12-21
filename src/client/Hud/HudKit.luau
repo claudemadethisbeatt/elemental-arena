@@ -9,10 +9,12 @@
 	what the server published. A widget keeps its state in its own closure, so starting the HUD twice starts clean.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local HudLayoutModel = require("./HudLayoutModel")
 local Input = require("../Input")
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
 export type Ctx = {
 	-- The local fighter, nil between lives.
@@ -30,8 +32,12 @@ export type Widget = {
 
 export type Host = {
 	-- The frame a widget draws in, and its CanvasGroup. The controller places it from the layout and destroys it.
-	register: (id: HudLayoutModel.WidgetId) -> (Frame, CanvasGroup),
+	-- `onHide` is called when the layout hides the frame (a preset or an edit): let go of anything held through it.
+	register: (id: HudLayoutModel.WidgetId, onHide: (() -> ())?) -> (Frame, CanvasGroup),
 	controls: Input.Controls,
+	-- Called with every well-formed CombatHappened event (Presentation.check has passed it), for the whole life of
+	-- the HUD. The event is about anyone: compare `who` with the local character's CombatFighterId.
+	onEvent: (handler: (event: Presentation.Event) -> ()) -> (),
 }
 
 local HudKit = {}

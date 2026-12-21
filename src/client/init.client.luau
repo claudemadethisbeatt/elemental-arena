@@ -143,7 +143,11 @@ task.spawn(function()
 		game.Loaded:Wait()
 	end
 	local class = DeviceClass.current()
-	HudLayoutController.start(controls, class)
+	HudLayoutController.start(
+		controls,
+		class,
+		remotes:FindFirstChild("CombatHappened") :: RemoteEvent
+	)
 end)
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S3).

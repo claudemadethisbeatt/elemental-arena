@@ -23,11 +23,18 @@ local HealthHeader = require("./Widgets/HealthHeader")
 local HudKit = require("./HudKit")
 local HudLayoutModel = require("./HudLayoutModel")
 local Input = require("../Input")
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
 -- Above Roblox's own gui at 0, so nothing of the stock interface covers a widget.
 local DISPLAY_ORDER = 5
 
-type Placed = { root: Frame, scale: UIScale, group: CanvasGroup }
+type Placed = {
+	root: Frame,
+	scale: UIScale,
+	group: CanvasGroup,
+	shown: boolean,
+	onHide: (() -> ())?,
+}
 
 local HudLayoutController = {}
 
@@ -36,6 +43,7 @@ local gui: ScreenGui? = nil
 local layout: HudLayoutModel.LayoutState? = nil
 local placed: { [string]: Placed } = {}
 local widgets: { HudKit.Widget } = {}
+local eventHandlers: { (event: Presentation.Event) -> () } = {}
 local connections: { RBXScriptConnection } = {}
 local cameraConnection: RBXScriptConnection? = nil
 
@@ -52,13 +60,17 @@ local function placeAll()
 		widget.root.AnchorPoint = Vector2.new(clamped.anchorX, clamped.anchorY)
 		widget.root.Position = UDim2.fromScale(clamped.posX, clamped.posY)
 		widget.root.Size = UDim2.fromOffset(clamped.width, clamped.height)
+		if widget.shown and not clamped.visible and widget.onHide then
+			widget.onHide()
+		end
+		widget.shown = clamped.visible
 		widget.root.Visible = clamped.visible
 		widget.scale.Scale = clamped.scale
 		widget.group.GroupTransparency = math.clamp(1 - clamped.opacity, 0, 0.75)
 	end
 end
 
-local function register(id: HudLayoutModel.WidgetId): (Frame, CanvasGroup)
+local function register(id: HudLayoutModel.WidgetId, onHide: (() -> ())?): (Frame, CanvasGroup)
 	local screen = gui
 	assert(screen and layout, "a widget is built only while the HUD is starting")
 	local root = Instance.new("Frame")
@@ -72,7 +84,7 @@ local function register(id: HudLayoutModel.WidgetId): (Frame, CanvasGroup)
 	group.Size = UDim2.fromScale(1, 1)
 	group.BackgroundTransparency = 1
 	group.Parent = root
-	placed[id] = { root = root, scale = scale, group = group }
+	placed[id] = { root = root, scale = scale, group = group, shown = true, onHide = onHide }
 	return root, group
 end
 
@@ -88,9 +100,13 @@ local function watchCamera()
 	placeAll()
 end
 
--- Build the HUD for this device class and start drawing. Call once, from the client entry point, after
--- HudController.start. Returns false (and warns) when there is no PlayerGui.
-function HudLayoutController.start(controls: Input.Controls, class: string): boolean
+-- Build the HUD for this device class and start drawing; `happened` is the CombatHappened remote. Call once, from
+-- the client entry point, after HudController.start. Returns false (and warns) when there is no PlayerGui.
+function HudLayoutController.start(
+	controls: Input.Controls,
+	class: string,
+	happened: RemoteEvent
+): boolean
 	if started then
 		return true
 	end
@@ -118,9 +134,25 @@ function HudLayoutController.start(controls: Input.Controls, class: string): boo
 			else nil
 	)
 
-	local host: HudKit.Host = { register = register, controls = controls }
+	local host: HudKit.Host = {
+		register = register,
+		controls = controls,
+		onEvent = function(handler)
+			table.insert(eventHandlers, handler)
+		end,
+	}
 	table.insert(widgets, HealthHeader.build(host))
 
+	table.insert(
+		connections,
+		happened.OnClientEvent:Connect(function(event: unknown)
+			if Presentation.check(event) then
+				for _, handler in eventHandlers do
+					handler(event :: Presentation.Event)
+				end
+			end
+		end)
+	)
 	watchCamera()
 	table.insert(
 		connections,
@@ -159,6 +191,7 @@ function HudLayoutController.stop()
 		end
 	end
 	table.clear(widgets)
+	table.clear(eventHandlers)
 	table.clear(placed)
 	layout = nil
 	if gui then

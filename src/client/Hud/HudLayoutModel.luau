@@ -44,6 +44,7 @@ export type WidgetId =
 	| "Block"
 	| "Dash"
 	| "Charge"
+	| "HitCounter"
 
 export type WidgetTransform = {
 	anchorX: number,
@@ -124,6 +125,7 @@ local WIDGET_IDS: { WidgetId } = {
 	"Block",
 	"Dash",
 	"Charge",
+	"HitCounter",
 }
 
 local KEYBIND_ACTIONS: { KeybindAction } = {
@@ -161,6 +163,9 @@ local BASE_SIZES: { [string]: { w: number, h: number, essential: boolean } } = {
 	Block = { w = 60, h = 60, essential = false },
 	Dash = { w = 60, h = 60, essential = false },
 	Charge = { w = 60, h = 60, essential = false },
+	-- The hit counter: the count of the local fighter's confirmed hits in a row, at the side of the view. Not
+	-- essential, so a player can hide it.
+	HitCounter = { w = 150, h = 56, essential = false },
 }
 
 local function makeWidget(
@@ -222,6 +227,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
 		Charge = makeWidget("Charge", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
+		HitCounter = makeWidget("HitCounter", 1, 0.5, 0.985, 0.42, 1.0, 0.96, true),
 	},
 
 	-- The touch default and the reference: health top-left, the abilities in a column on the right, the meters
@@ -235,6 +241,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
 		Charge = makeWidget("Charge", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
+		HitCounter = makeWidget("HitCounter", 0, 0.5, 0.012, 0.42, 1.0, 0.95, true),
 	},
 
 	-- Three-finger claw (mobile): right index handles Light/Block/Charge at upper-right, the thumb Dash.
@@ -247,6 +254,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		Block = makeWidget("Block", 1, 0, 0.84, 0.26, 0.90, 0.88, true),
 		Dash = makeWidget("Dash", 1, 1, 0.83, 0.82, 0.94, 0.90, true),
 		Charge = makeWidget("Charge", 1, 0, 0.73, 0.28, 0.90, 0.88, true),
+		HitCounter = makeWidget("HitCounter", 1, 0.5, 0.985, 0.56, 0.82, 0.92, true),
 	},
 
 	-- Four-finger claw (mobile): both top corners active for high-APM combat without thumb congestion.
@@ -259,6 +267,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		Block = makeWidget("Block", 0, 0, 0.04, 0.16, 0.90, 0.88, true),
 		Dash = makeWidget("Dash", 1, 1, 0.84, 0.80, 0.90, 0.88, true),
 		Charge = makeWidget("Charge", 0, 0, 0.13, 0.17, 0.90, 0.88, true),
+		HitCounter = makeWidget("HitCounter", 1, 0.5, 0.985, 0.5, 0.8, 0.92, true),
 	},
 
 	-- Tablet: roomier spacing and slightly larger readable headers/bars.
@@ -271,6 +280,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		Block = makeWidget("Block", 1, 1, 0.77, 0.87, 1.00, 0.88, true),
 		Dash = makeWidget("Dash", 1, 1, 0.77, 0.73, 1.00, 0.88, true),
 		Charge = makeWidget("Charge", 1, 1, 0.68, 0.80, 1.00, 0.88, true),
+		HitCounter = makeWidget("HitCounter", 0, 0.5, 0.02, 0.42, 1.0, 0.95, true),
 	},
 
 	-- Left-handed mirror: HP header top-left, ability stack left edge, action buttons lower-left.
@@ -283,6 +293,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		Block = makeWidget("Block", 0, 0, 0.13, 0.58, 0.90, 0.86, true),
 		Dash = makeWidget("Dash", 0, 0, 0.02, 0.80, 0.90, 0.86, true),
 		Charge = makeWidget("Charge", 0, 0, 0.13, 0.80, 0.90, 0.86, true),
+		HitCounter = makeWidget("HitCounter", 1, 0.5, 0.985, 0.42, 1.0, 0.95, true),
 	},
 
 	-- Minimalist: compact, lower-opacity peripheral elements keeping maximum arena sightline open.
@@ -295,6 +306,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		Block = makeWidget("Block", 1, 1, 0.80, 0.89, 0.80, 0.72, false),
 		Dash = makeWidget("Dash", 1, 1, 0.80, 0.77, 0.80, 0.72, false),
 		Charge = makeWidget("Charge", 1, 1, 0.95, 0.91, 0.80, 0.72, false),
+		HitCounter = makeWidget("HitCounter", 1, 0.5, 0.985, 0.42, 0.84, 0.82, true),
 	},
 
 	-- Custom starts from Standard and captures user edits without mutating Standard.
@@ -307,6 +319,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
 		Charge = makeWidget("Charge", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
+		HitCounter = makeWidget("HitCounter", 0, 0.5, 0.012, 0.42, 1.0, 0.95, true),
 	},
 }
 

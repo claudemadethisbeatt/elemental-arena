@@ -45,6 +45,7 @@ LayoutEditorModel.WIDGET_NAMES = table.freeze({
 	Block = "Block",
 	Dash = "Dash",
 	Charge = "Charge",
+	HitCounter = "Hit counter",
 }) :: { [string]: string }
 
 LayoutEditorModel.PRESET_NAMES = table.freeze({

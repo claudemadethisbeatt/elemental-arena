@@ -179,6 +179,20 @@ suite["tiers rise at 5 and 10 hits; the pop restarts on each hit"] = function()
 	TestKit.equal(settled.pop, 1, "settled a POP later")
 end
 
+suite["a hit flashes and tilts, and both settle by the end of the pop"] = function()
+	local flash, tilt = HitCount.reaction(0)
+	TestKit.equal(flash, 1, "brightest at the hit")
+	TestKit.equal(tilt, 1, "leaning most at the hit")
+	flash, tilt = HitCount.reaction(2 / 3)
+	TestKit.equal(flash, 0, "the flash is brief")
+	TestKit.truthy(tilt < 0 and tilt > -0.5, "a smaller swing back")
+	for _, rest in { 1, 2, -0.1, 0 / 0 } do
+		flash, tilt = HitCount.reaction(rest)
+		TestKit.equal(flash, 0, "no flash at " .. tostring(rest))
+		TestKit.equal(tilt, 0, "level at " .. tostring(rest))
+	end
+end
+
 suite["a huge count is capped at 99 in the text, not in the count"] = function()
 	local state = HitCount.new()
 	land(state, 150, 0, 0.01)

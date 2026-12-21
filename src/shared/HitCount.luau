@@ -130,6 +130,15 @@ local function tierOf(count: number): number
 	return 1
 end
 
+-- The pop's extras at `pop` (View.pop): `flash` is the number's white flash (1 at the hit, gone half way through),
+-- `tilt` its lean (1 at the hit, one small swing back, 0 at rest). Anything outside a running pop is rest.
+function HitCount.reaction(pop: number): (number, number)
+	if not (pop >= 0 and pop < 1) then
+		return 0, 0
+	end
+	return math.max(0, 1 - 2 * pop), math.cos(pop * 1.5 * math.pi) * (1 - pop)
+end
+
 function HitCount.text(count: number): string
 	return string.format("%02d", math.clamp(math.floor(count), 0, HitCount.TEXT_CAP))
 end

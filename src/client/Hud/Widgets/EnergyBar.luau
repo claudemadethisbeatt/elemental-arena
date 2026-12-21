@@ -1,20 +1,22 @@
 --!strict
 --[[
-	The Elemental Energy bar, floating on the world with no plate: the value big in the number face with a small ENERGY
-	label in the energy color beside it, then a thin slanted rail filled amber to spark yellow (ENERGY_DEEP to ENERGY),
-	with a thin white mark standing out of the rail at each ability cost of the fighter's style (solid once the energy
-	pays for it, faint before; the ability strip's cost text says the same in words), so a player sees what each
-	ability needs. On the desktop dock the rail sits low in the box, meeting the ability strip under it. The value is
-	the published one plus the regeneration the server does not publish (HudFeed.energyLook); nothing published yet is
-	an empty rail and "--".
+	The Elemental Energy bar, floating on the world with no plate. Above the rail: a spark mark and a large ENERGY
+	label in the energy color, a charging cue ("CHARGING >>>", or the chevrons where the word does not fit) while
+	charging, and at the right the value big in the number face with a small "/max" from Config/Energy. Below them a
+	thick slanted rail on the box's bottom edge, so it meets the ability strip on the desktop dock, filled amber to
+	spark yellow (ENERGY_DEEP to ENERGY), with a thin white mark at each ability cost of the fighter's style (solid
+	once the energy pays for it, faint before; the ability strip's cost text says the same in words). The value is the
+	published one plus the regeneration the server does not publish (HudFeed.energyLook); nothing published yet is an
+	empty rail and "--". The fill eases to the value and the number counts along with it, exact once it arrives.
 
-	It is alive the way a resource is: thin white diagonal streaks drift slowly inside the fill (faster and brighter
-	while charging, in the style's deep color while Awakened); while charging the fill's leading end heats toward the
-	style accent's highlight and a thin bright edge leads it; each gain lights a short glow at the leading edge (merged
-	into a soft steady glow while charging); a spend leaves the spent stretch as an orange ghost that shrinks away and
-	flashes the number; a cost mark that goes out of reach pulses red once. Hud/EnergyLook makes those choices and the
-	layout. The streaks and the glow live in an overlay above the bar, so the widget's CanvasGroup re-renders only when
-	the bar itself changes. The number is never under a glow. At MOTION.INTENSITY 0 there is no decorative motion.
+	It is alive the way a resource is: a soft sheen (an animated gradient) and thin diagonal streaks drift inside the
+	fill (faster while charging; the streaks brighter then, and in the style's deep color while Awakened); while
+	charging the fill's leading end heats toward the style accent's highlight and a thin bright edge leads it; each
+	gain lights a short glow at the leading edge (merged into a soft steady glow while charging); a spend leaves the
+	spent stretch as an orange ghost that shrinks away and flashes the number; a cost mark that goes out of reach
+	pulses red once. Hud/EnergyLook makes those choices and the layout. The sheen, streaks and glow live in an overlay
+	above the bar, so the widget's CanvasGroup re-renders only when the bar itself changes. The number is never under a
+	glow. At MOTION.INTENSITY 0 there is no decorative motion.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
@@ -29,15 +31,23 @@ local STYLE = HudKit.STYLE
 local FACE = HudKit.FACE
 local LIFE = HudStyle.LIFE
 local INTENSITY = HudStyle.MOTION.INTENSITY
-local LABEL_H = 12
 local WHITE = Color3.new(1, 1, 1)
+-- The spark mark's zigzag, in shares of its side.
+local BOLT = {
+	Vector2.new(0.66, 0.08),
+	Vector2.new(0.3, 0.54),
+	Vector2.new(0.7, 0.46),
+	Vector2.new(0.34, 0.92),
+}
+-- How solid the sheen crossing the fill is at its brightest.
+local SHEEN_ALPHA = 0.55
 -- The width of a cost mark and of the charging edge.
 local MARK = HudStyle.SHAPE.RULE
 -- How see-through a cost mark is while the energy does not pay for it.
 local TICK_FAINT = 0.65
 -- The width of a flow streak and of the gain glow at the leading edge.
-local STRIPE_W = 2
-local GLOW_W = 10
+local STRIPE_W = 3
+local GLOW_W = 18
 -- How solid the gain glow is at full strength, and the spent ghost.
 local GLOW_ALPHA = 0.8
 local GHOST_TRANSPARENCY = 0.45
@@ -58,24 +68,36 @@ local EnergyBar = {}
 
 function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 	local root, group = host.register("EnergyBar")
-	local value = HudKit.outline(
-		HudKit.text(
-			group,
-			FACE.NUMBER,
-			HudStyle.TEXT.DISPLAY,
-			STYLE.TEXT,
-			Enum.TextXAlignment.Right
-		)
-	)
-	value.Name = "Value"
-	value.TextYAlignment = Enum.TextYAlignment.Bottom
+	local function label(labelName: string, face: Font, color: Color3, alignX: Enum.TextXAlignment?)
+		local made = HudKit.outline(HudKit.text(group, face, HudStyle.TEXT.LABEL, color, alignX))
+		made.Name = labelName
+		made.TextYAlignment = Enum.TextYAlignment.Bottom
+		return made
+	end
+	local value = label("Value", FACE.NUMBER, STYLE.TEXT, Enum.TextXAlignment.Right)
 	value.Text = "--"
-	local name = HudKit.outline(HudKit.text(group, FACE.LABEL, HudStyle.TEXT.LABEL, STYLE.ENERGY))
-	name.Name = "Label"
-	name.TextYAlignment = Enum.TextYAlignment.Bottom
+	local maximum = label("Max", FACE.NUMBER, STYLE.MUTED)
+	maximum.Text = `/{EnergyConfig.max}`
+	local name = label("Label", FACE.DISPLAY, STYLE.ENERGY)
 	name.Text = "ENERGY"
+	local charge = label("Charging", FACE.LABEL, STYLE.TEXT)
+	charge.Visible = false
+	-- The spark mark: a bolt of three strokes, sized by the layout.
+	local spark = Instance.new("Frame")
+	spark.Name = "Spark"
+	spark.BackgroundTransparency = 1
+	spark.Parent = group
+	local strokes: { Frame } = {}
+	for _ = 1, #BOLT - 1 do
+		local stroke = Instance.new("Frame")
+		stroke.AnchorPoint = Vector2.new(0.5, 0.5)
+		stroke.BackgroundColor3 = STYLE.ENERGY
+		stroke.BorderSizePixel = 0
+		stroke.Parent = spark
+		table.insert(strokes, stroke)
+	end
 
-	local box = EnergyLook.layout(1, 1)
+	local box = EnergyLook.layout(1, 1, EnergyConfig.max)
 	local bar: HudKit.SlantBar? = nil
 	local fill: HudKit.SlantLayer? = nil
 	local edge: HudKit.SlantLayer? = nil
@@ -84,6 +106,8 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 	-- The overlay above the bar: the streaks and the gain glow (nil at MOTION.INTENSITY 0).
 	local flow: HudKit.SlantBar? = nil
 	local glow: HudKit.SlantLayer? = nil
+	local sheen: HudKit.SlantLayer? = nil
+	local sheenGradient: UIGradient? = nil
 	local stripes: { Stripe } = {}
 	-- One mark per distinct ability cost of the style; rebuilt only when the style's set of costs changes.
 	local ticks: { Tick } = {}
@@ -95,6 +119,8 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 	local drawnGlowAt = -1
 	local drawnFlash = -1
 	local drawnStripeAlpha = -1
+	local drawnSheen = -1
+	local drawnSheenAt = -math.huge
 	local fillLook: string? = nil
 	local stripeColor: Color3? = nil
 	local accent = HudKit.accent(nil)
@@ -108,13 +134,27 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 
 	-- The box comes from the layout and a preset can change it: rebuild the bar to the new size.
 	local function layout()
-		box = EnergyLook.layout(root.Size.X.Offset, root.Size.Y.Offset)
-		local bottom = box.railY + box.railHeight
-		value.TextSize = box.number
-		value.Position = UDim2.fromOffset(0, 0)
-		value.Size = UDim2.fromOffset(box.numberWidth, root.Size.Y.Offset)
-		name.Position = UDim2.fromOffset(box.labelX, bottom - LABEL_H)
-		name.Size = UDim2.fromOffset(math.max(1, box.railX - box.labelX), LABEL_H)
+		box = EnergyLook.layout(root.Size.X.Offset, root.Size.Y.Offset, EnergyConfig.max)
+		local function place(text: TextLabel, x: number, width: number, size: number)
+			text.TextSize = size
+			text.Position = UDim2.fromOffset(x, 0)
+			text.Size = UDim2.fromOffset(width, box.row)
+		end
+		place(value, box.numberX, box.numberWidth, box.number)
+		place(maximum, box.maxX, box.maxWidth, box.maxSize)
+		place(name, box.labelX, box.labelWidth, box.labelSize)
+		place(charge, box.chargeX, box.chargeWidth, box.chargeSize)
+		charge.Text = box.chargeText
+		local side = box.mark
+		spark.Position = UDim2.fromOffset(0, box.row - (box.labelSize + side) / 2)
+		spark.Size = UDim2.fromOffset(side, side)
+		for index, stroke in strokes do
+			local run = (BOLT[index + 1] - BOLT[index]) * side
+			local middle = (BOLT[index + 1] + BOLT[index]) * side / 2
+			stroke.Position = UDim2.fromOffset(middle.X, middle.Y)
+			stroke.Size = UDim2.fromOffset(run.Magnitude, math.max(2, side * 0.18))
+			stroke.Rotation = math.deg(math.atan2(run.Y, run.X))
+		end
 		if bar then
 			bar.group:Destroy()
 		end
@@ -122,7 +162,7 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 			flow.group:Destroy()
 		end
 		local made = HudKit.slantBar(group, box.railWidth, box.railHeight, "EnergyRail")
-		made.group.Position = UDim2.fromOffset(box.railX, box.railY)
+		made.group.Position = UDim2.fromOffset(0, box.railY)
 		made.layer("Track", STYLE.BG, HudStyle.TRACK_TRANSPARENCY)
 		local newGhost = made.layer("Spent", SPENT, GHOST_TRANSPARENCY)
 		newGhost.setPixels(0, 0)
@@ -134,7 +174,7 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 		newEdge.setPixels(0, 0)
 		bar, fill, edge, ghost = made, newFill, newEdge, newGhost
 		table.clear(stripes)
-		flow, glow = nil, nil
+		flow, glow, sheen, sheenGradient = nil, nil, nil, nil
 		if INTENSITY > 0 then
 			-- On the widget's frame, outside its CanvasGroup (at the same offset): the streaks move every frame, and
 			-- inside the group each move would re-render the whole widget. Over the content, under the layout
@@ -143,6 +183,18 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 			over.group.Position = made.group.Position
 			over.group.ZIndex = 2
 			over.group.GroupTransparency = group.GroupTransparency
+			-- A soft band of light that crosses the fill: the animated gradient, out here with the streaks.
+			local newSheen = over.layer("Sheen", WHITE, 1 - SHEEN_ALPHA * INTENSITY)
+			newSheen.setPixels(0, 0)
+			local band = HudKit.blend(newSheen.frame, WHITE, WHITE)
+			band.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1),
+				NumberSequenceKeypoint.new(0.3, 1),
+				NumberSequenceKeypoint.new(0.5, 0),
+				NumberSequenceKeypoint.new(0.7, 1),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			sheen, sheenGradient = newSheen, band
 			for _ = 1, box.stripes do
 				local stripe = over.layer("Stripe", WHITE, 1)
 				stripe.setPixels(0, 0)
@@ -158,6 +210,7 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 		clearTicks()
 		drawnFill, drawnEdge, drawnGhost, fillLook = -1, -1, -1, nil
 		drawnGlow, drawnGlowAt, drawnStripeAlpha, stripeColor = -1, -1, -1, nil
+		drawnSheen, drawnSheenAt = -1, -math.huge
 	end
 	layout()
 	root:GetPropertyChangedSignal("Size"):Connect(layout)
@@ -182,8 +235,7 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 			local mark = Instance.new("Frame")
 			mark.Name = "CostMark"
 			mark.AnchorPoint = Vector2.new(0.5, 0.5)
-			mark.Position =
-				UDim2.fromOffset(box.railX + slant / 2 + tick.fraction * on.span, box.tickY)
+			mark.Position = UDim2.fromOffset(slant / 2 + tick.fraction * on.span, box.tickY)
 			mark.Size = UDim2.fromOffset(MARK, box.tickHeight)
 			mark.Rotation = math.deg(math.atan(HudStyle.SHAPE.SLANT_RATIO))
 			mark.BackgroundColor3 = STYLE.TEXT
@@ -291,10 +343,15 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 			drawnEdge = lead
 			edgeLayer.setPixels(math.max(0, lead - MARK), math.min(MARK, lead))
 		end
-		-- Only the current value: the rail already shows it against the maximum, and "100 / 100" would not fit.
-		local valueText = if look.known then tostring(math.floor(look.value)) else "--"
+		-- The number counts along with the fill and is exact once it arrives.
+		local valueText = if look.known
+			then tostring(EnergyLook.count(shown, look.fraction, look.value, EnergyConfig.max))
+			else "--"
 		if value.Text ~= valueText then
 			value.Text = valueText
+		end
+		if charge.Visible ~= look.charging then
+			charge.Visible = look.charging
 		end
 		if INTENSITY <= 0 then
 			return
@@ -351,7 +408,20 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 			end
 		end
 		if reach > 0 then
-			flowClock = (flowClock + dt * speed) % LIFE.STRIPE_PERIOD
+			flowClock = (flowClock + dt * speed) % EnergyLook.SHEEN_PERIOD
+		end
+		local sheenLayer, band = sheen, sheenGradient
+		if sheenLayer and band then
+			local length = math.floor(reach)
+			if length ~= drawnSheen then
+				drawnSheen = length
+				sheenLayer.setPixels(0, length)
+			end
+			local offset = EnergyLook.sheen(flowClock)
+			if offset ~= drawnSheenAt then
+				drawnSheenAt = offset
+				band.Offset = Vector2.new(offset, 0)
+			end
 		end
 		local phase = HudMotion.stripe(flowClock)
 		for index, stripe in stripes do

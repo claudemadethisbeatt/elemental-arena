@@ -146,9 +146,9 @@ suite["the flow is faster and brighter while charging, a little more while Awake
 end
 
 suite["the layout keeps the rail low and every part inside the box"] = function()
-	for _, box in { { 300, 40 }, { 180, 26 }, { 120, 20 }, { 40, 12 } } do
+	for _, box in { { 350, 48 }, { 180, 26 }, { 120, 20 }, { 40, 12 } } do
 		local width, height = box[1], box[2]
-		local look = EnergyLook.layout(width, height)
+		local look = EnergyLook.layout(width, height, 100)
 		local where = `{width} x {height}`
 		TestKit.truthy(
 			look.tickY - look.tickHeight / 2 >= 0,
@@ -158,24 +158,59 @@ suite["the layout keeps the rail low and every part inside the box"] = function(
 			look.tickY + look.tickHeight / 2 <= height,
 			`marks end inside the box at {where}`
 		)
-		TestKit.truthy(look.railX + look.railWidth <= width, `the rail ends at the edge at {where}`)
-		TestKit.truthy(look.railWidth >= 1 and look.stripes >= 2, `a rail to draw at {where}`)
+		TestKit.equal(look.railWidth, width, `the rail spans the box at {where}`)
+		TestKit.equal(look.railY + look.railHeight, height, `the rail on the strip at {where}`)
+		TestKit.truthy(look.stripes >= 2, `stripes at {where}`)
 		TestKit.truthy(look.tickHeight > look.railHeight, `marks taller than the rail at {where}`)
+		TestKit.truthy(look.row <= height - look.tickHeight, `text above the marks at {where}`)
 	end
-	local desktop = EnergyLook.layout(300, 40)
-	TestKit.equal(desktop.railHeight, 7, "a thin rail on the dock")
-	TestKit.equal(
-		desktop.railY + desktop.railHeight,
-		40,
-		"the rail sits on the box's bottom edge, on the strip"
-	)
-	TestKit.truthy(desktop.railX > desktop.labelX, "the label sits between the value and the rail")
-	TestKit.truthy(
-		desktop.number > EnergyLook.layout(180, 26).number,
-		"a bigger value on a bigger box"
-	)
-	local broken = EnergyLook.layout(0 / 0, math.huge)
+	local broken = EnergyLook.layout(0 / 0, math.huge, 100)
 	TestKit.truthy(broken.railWidth >= 1 and broken.number >= 1, "a broken box still draws")
+end
+
+suite["the row fits the label, the value and its maximum on both boxes"] = function()
+	for _, box in { { 350, 48 }, { 180, 26 } } do
+		local look = EnergyLook.layout(box[1], box[2], 100)
+		local where = `{box[1]} x {box[2]}`
+		-- Three digits and "/100" at 0.6 of the text size a character.
+		TestKit.truthy(look.numberWidth >= 3 * 0.6 * look.number, `"100" fits at {where}`)
+		TestKit.truthy(look.maxWidth >= 4 * 0.6 * look.maxSize, `"/100" fits at {where}`)
+		TestKit.truthy(look.maxX + look.maxWidth < box[1], `ends inside the box at {where}`)
+		TestKit.truthy(look.numberX + look.numberWidth <= look.maxX, `no overlap at {where}`)
+		TestKit.truthy(look.labelX + look.labelWidth < look.chargeX, `cue after label at {where}`)
+		TestKit.truthy(
+			look.chargeX + look.chargeWidth < look.numberX,
+			`cue before value at {where}`
+		)
+		TestKit.truthy(look.mark < look.labelX, `mark before label at {where}`)
+		TestKit.truthy(look.maxSize < look.number, `a small maximum at {where}`)
+		TestKit.truthy(look.number <= look.row and look.labelSize <= look.row, `rows at {where}`)
+	end
+	local desktop = EnergyLook.layout(350, 48, 100)
+	TestKit.equal(desktop.railHeight, 10, "a thick rail on the dock")
+	TestKit.truthy(desktop.labelSize >= 16, "a large label")
+	TestKit.equal(desktop.number, 28, "a big value")
+	TestKit.equal(desktop.chargeText, "CHARGING >>>", "the word where it fits")
+	TestKit.equal(EnergyLook.layout(180, 26, 100).chargeText, ">>>", "chevrons where it does not")
+end
+
+suite["the number counts with the fill and is exact at rest"] = function()
+	TestKit.equal(EnergyLook.count(1, 0.85, 85, 100), 100, "still where the fill is")
+	TestKit.equal(EnergyLook.count(0.904, 0.85, 85, 100), 90, "on the way down")
+	TestKit.equal(EnergyLook.count(0.853, 0.85, 85, 100), 85, "arrived")
+	TestKit.equal(EnergyLook.count(0.29, 0.29, 29, 100), 29, "no float error at rest")
+	TestKit.equal(EnergyLook.count(0.4, 0.407, 40.7, 100), 40, "never over what there is")
+end
+
+suite["the sheen crosses the fill in whole steps and wraps"] = function()
+	local start = EnergyLook.sheen(0)
+	local middle = EnergyLook.sheen(EnergyLook.SHEEN_PERIOD / 2)
+	TestKit.truthy(start < -0.65, "starts off the fill")
+	TestKit.truthy(math.abs(middle) < 0.02, "halfway")
+	TestKit.truthy(EnergyLook.sheen(EnergyLook.SHEEN_PERIOD * 0.999) > 0.65, "leaves the fill")
+	TestKit.equal(EnergyLook.sheen(EnergyLook.SHEEN_PERIOD), start, "wraps")
+	TestKit.equal(EnergyLook.sheen(0.001), start, "no write under a step")
+	TestKit.equal(EnergyLook.sheen(0 / 0), EnergyLook.sheen(0), "a bad clock")
 end
 
 suite["stripes are spaced along the bar and clipped to the fill"] = function()

@@ -1274,13 +1274,24 @@ end
 
 -- A fighter's style changes (Studio only): its combo ends, because a stage it held or buffered may not exist in
 -- the new style's combo. An Awakening already running keeps running (shortcut: 20 s at most, Studio only).
--- The slot cooldown attributes (CombatAbility<n>ReadyAt) are not cleared either: shortcut: a switched style shows the
--- old slot's cooldown until that slot is cast, Studio only, clear them here when styles can change in play.
 local function setEntryStyle(entry: Entry, id: string)
 	if entry.style ~= id then
+		local before = styleOf(entry).loadout
 		entry.style = id
 		write(entry, Presentation.styleAttribute(), id) -- an idle fighter publishes nothing else, and clients draw from this
 		LightCombo.interrupt(entry.slot.combo)
+		-- Each slot now shows its new ability's own cooldown, or none: the old style's slot times do not carry over.
+		local after = styleOf(entry).loadout
+		local now, serverNow = os.clock(), workspace:GetServerTimeNow()
+		for slot = 1, math.max(#before, #after) do
+			local abilityId = after[slot]
+			local endsAt = if abilityId then entry.slot.fighter.cooldownEnds[abilityId] else nil
+			write(
+				entry,
+				Presentation.readyAttribute(slot),
+				if endsAt and endsAt > now then Presentation.after(serverNow, endsAt - now) else nil
+			)
+		end
 	end
 end
 -- Studio only: with a player, that player's style, now and in every later life; without one, the style every

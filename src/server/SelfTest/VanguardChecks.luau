@@ -213,18 +213,22 @@ local tests: { Fixture.Test } = {
 			local lance = ctx.invoke("ability", a.Name, { slot = 1 })
 			task.wait(1)
 			local lanceDetail = string.format(
-				"after a new life, slot 1 accepted %s; the other player's health %s (expected 94: a Lance, not a Fist), Soaked %s (expected true), Burning %s (expected false)",
+				"after a new life, slot 1 accepted %s; the other player's health %s (expected 94: a Lance, not a Fist), Soaked %s (expected true), Burning %s (expected false), style %s (expected inferno_brawler: the choice was player 1's only)",
 				tostring(lance),
 				tostring(healthOf(cb)),
 				tostring(has(cb, "Soaked")),
-				tostring(has(cb, "Burning"))
+				tostring(has(cb, "Burning")),
+				tostring(cb:GetAttribute(Presentation.styleAttribute()))
 			)
 			if lance ~= true then
 				ctx.inconclusive("vanguard_kept", lanceDetail)
 			else
 				ctx.check(
 					"vanguard_kept",
-					healthOf(cb) == 94 and has(cb, "Soaked") and not has(cb, "Burning"),
+					healthOf(cb) == 94
+						and has(cb, "Soaked")
+						and not has(cb, "Burning")
+						and cb:GetAttribute(Presentation.styleAttribute()) == "inferno_brawler",
 					lanceDetail
 				)
 			end
@@ -240,17 +244,21 @@ local tests: { Fixture.Test } = {
 			local fist = ctx.invoke("ability", b.Name, { slot = 1 })
 			task.wait(1)
 			local fistDetail = string.format(
-				"after a new life, slot 1 accepted %s; the other player is Burning %s (expected true: a Fist) and Soaked %s (expected false)",
+				"after a new life, slot 1 accepted %s; the other player is Burning %s (expected true: a Fist) and Soaked %s (expected false), style %s (expected tidal_vanguard: the default, not player 2's choice)",
 				tostring(fist),
 				tostring(has(target, "Burning")),
-				tostring(has(target, "Soaked"))
+				tostring(has(target, "Soaked")),
+				tostring(target:GetAttribute(Presentation.styleAttribute()))
 			)
 			if fist ~= true then
 				ctx.inconclusive("brawler_kept", fistDetail)
 			else
 				ctx.check(
 					"brawler_kept",
-					has(target, "Burning") and not has(target, "Soaked"),
+					has(target, "Burning")
+						and not has(target, "Soaked")
+						and target:GetAttribute(Presentation.styleAttribute())
+							== "tidal_vanguard",
 					fistDetail
 				)
 			end

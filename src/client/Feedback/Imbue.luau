@@ -380,6 +380,15 @@ function Imbue.attach(character: Model)
 		end)
 	)
 	follow(character, state)
+	-- A body part that replicates later than the retries look lights when it arrives, however late.
+	table.insert(
+		state.watchers,
+		character.ChildAdded:Connect(function(child)
+			if not state.dead and child:IsA("BasePart") then
+				restWhenReady(character, state, 0)
+			end
+		end)
+	)
 	if not state.dead then
 		restWhenReady(character, state, REST_TRIES)
 	end

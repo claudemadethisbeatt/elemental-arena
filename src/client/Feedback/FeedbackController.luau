@@ -509,11 +509,18 @@ local function watchTimed(
 		end)
 	end
 	local watcher = character:GetAttributeChangedSignal(attribute):Connect(refresh)
+	-- A root that replicates later than the retries look still gets the status it should show.
+	local rootLate = character.ChildAdded:Connect(function(child)
+		if child.Name == "HumanoidRootPart" then
+			refresh()
+		end
+	end)
 	local gone = character.Destroying:Once(function()
 		watcher:Disconnect()
+		rootLate:Disconnect()
 		watchers[character] = nil
 	end)
-	watchers[character] = { watcher, gone }
+	watchers[character] = { watcher, rootLate, gone }
 	refresh()
 end
 

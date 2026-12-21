@@ -344,3 +344,16 @@ D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
   scales with `HudStyle.MOTION.INTENSITY`. Questions: the colorful health fill, whether damage numbers stay on by
   default, and whether casting without enough energy should give feedback (that needs a server "refused" event, a
   network contract change; not built).
+- Premium restyle, "colorful minimalism" (the project lead's art direction of 2026-12-21, approved as a static
+  mockup with "Build it"; the look itself is still Proposed). It replaces the charcoal look above:
+  - No black panels. Text with nothing behind it has a thin ink outline (`HudKit.outline`). The only surfaces are the
+    ability strip's translucent wine band, bar tracks and small solid chips.
+  - Warm palette: ink `#1B0912`, wine `#2A0F1F`, text `#FFF7EC`. Each element has a four-part color identity used as
+    filled gradients: Fire red `#FF2E4D`, orange `#FF7A1A`, gold `#FFC93C`, hot `#FFF1C9`; Water `#2D6BFF`,
+    `#2FC6F0`, `#9CF3FF`, `#EAFBFF`. Energy is spark yellow (`#FFB01A` to `#FFE14D`); health keeps the mint fill.
+  - Type: Oswald (upright) for every number, Titillium Web bold italic for events and titles, bold for labels.
+  - Desktop and Minimalist use a dock: the ability strip hangs under one line, the energy rail and the Awakening
+    gauge stand on it, and the AWAKEN control is a diamond gem at the strip's right end. These presets are laid out
+    for windows at least 600 px tall.
+  - Questions: the Water colors (only Fire was mocked), the gem duplicating the gauge's percent, letter tracking
+    (Roblox has none; some labels use spaced letters), and the layout of touch tiles (not mocked).

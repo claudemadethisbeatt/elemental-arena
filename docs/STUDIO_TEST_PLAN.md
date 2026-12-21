@@ -3719,3 +3719,42 @@ tablet in the device emulator.
     while Awakened, no frame spike from CanvasGroup re-renders. Report the phone emulator numbers.
 
 Report what you saw. Not run until a human reports it.
+
+## S29. HUD premium restyle (D-029, Proposed, never run in Studio)
+
+The premium restyle replaces the charcoal look of S27 with colorful minimalism; every S28 animation should still run on
+the new shapes. Play a client as the Inferno Brawler against the training dummy on Computer at 1920x1080 and 1280x720,
+then as the Tidal Vanguard, then on a phone (ThreeFingerClaw) and a tablet in the device emulator. Check each step
+on a bright sky and in a dark interior.
+
+1. Fonts: numbers are an upright condensed face (Oswald), titles and events a bold italic face (Titillium Web). No
+   text falls back to a default font or clips. `100 / 100` fits beside the health bar.
+2. Health header: no dark panel. The style chip is filled red to orange to gold with the name in dark ink; a white
+   state chip appears only while attacking, blocking and so on. The big number, the slanted mint bar and the combo
+   pips (gold) read on both backgrounds. Under 30 %: a red number and a `LOW HP` chip. Burning and Soaked appear as
+   colored chips only while active, with no empty row when none are.
+3. Desktop dock: the energy rail and the Awakening gauge stand directly on the ability strip, left and right, with
+   no gap or overlap at both window sizes and at the Minimalist preset.
+4. Ability strip: one translucent wine band with a red-to-gold top rule; three slots, each a colored slanted plate
+   with an ink icon, a white keycap, the name and the cost. Cooldown: the plate pales, refills from the left, the
+   seconds are big. Too little energy: red hatching on the plate and the cost struck through in red.
+5. AWAKEN gem: a diamond at the strip's right end, taller than the band. Its fill rises from the bottom tip with the
+   meter (half full fills the lower half). Ready: full gradient, a hot rim, `READY`. Awakened: ember colors draining
+   with the seconds left.
+6. Energy rail: the value and a yellow `ENERGY` label, then a thin yellow rail with white cost marks that turn faint
+   out of reach. Spending leaves an orange ghost.
+7. Awakening gauge and headline: the gauge fills in the style's colors with a small `A W A K E N I N G` label and the
+   percent. Ready: a large gradient `AWAKENING READY` with a white `PRESS G` chip beside it (not on touch). Awakened:
+   `INFERNO AWAKENING` and the seconds. The gradient text keeps a dark outline.
+8. Hit counter and damage numbers: the count is large, filled with the style's colors and outlined, with `HITS` and,
+   from 5 hits, a `COMBO` chip. A dealt hit of 25 or more shows larger in gold.
+9. Tidal Vanguard: the same pieces in blues; ink text on the chips stays readable.
+10. Touch: the attack button is a disc filled with the style's colors, the others wine discs with a colored ring;
+    Charge turns yellow with a slow ripple while charging. The ability tiles are colored plates with keycaps, without
+    the band. Taps still press the right action.
+11. Layout editor: the panel and slanted chips in the new palette; `DONE` filled with the style colors; the selected
+    widget has a hot outline (one outline, not two). Every editor action still works.
+12. Performance: with the MicroProfiler, no frame spike from the nested CanvasGroups (chips, plates, the gem) at rest,
+    in a fight and while Awakened. Report the phone emulator numbers.
+
+Report what you saw. Not run until a human reports it.

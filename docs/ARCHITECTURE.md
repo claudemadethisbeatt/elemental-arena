@@ -484,6 +484,13 @@ no attacker and do not count. Damage numbers are BillboardGuis under PlayerGui (
 ScreenGui) and are turned off by one constant, `ENABLED` at the top of `Hud/DamageNumbers`, the hook for a future setting. A readiness sound
 would play where `AwakeningMeter` marks it; no sound asset is authorized.
 
+Look (the premium restyle, D-029). No widget has a black panel: text that floats on the world has a thin ink
+outline (`HudKit.outline`), and the style's colors fill shapes as gradients (`accent` has `deep`, `base`,
+`highlight` and `hot`). Numbers use `FACE.NUMBER` (Oswald), events `FACE.DISPLAY` (Titillium Web italic). On Desktop
+and Minimalist the ability strip, energy rail and Awakening gauge share one line (`HudLayoutModel` `DOCK_LINE`), so
+they meet at every size; `AbilityTileModel.strip` turns a box at least four times as wide as tall into one band of
+slots with the AWAKEN gem at its end, and any other box into square tiles.
+
 ## 13. Performance (design targets, not measurements)
 
 Target 8-12 players (PROVISIONAL). Budgets below are starting limits, to be measured in Phase 8 with

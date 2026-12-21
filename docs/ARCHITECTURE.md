@@ -490,7 +490,8 @@ words the Builder Sans faces. On Desktop and Minimalist the ability tiles sit on
 Awakening meters (`docked` widgets, both drawn by `HudKit.meter`) stand on their drawn top edge
 (`HudLayoutModel.place`); Desktop's health display shares that bottom line at the left and rises above the dock when
 the window is too narrow. `AbilityTileModel.layout` fits square tiles, AWAKEN among them, into any box the layout
-gives. The screen the layout works with is the ScreenGui's own size (`HudKit.viewport`). An icon is drawn from
+gives. The screen the layout works with is the ScreenGui's own size (`HudKit.viewport`). The ready banner takes the
+lowest free space over the dock (`HudLayoutModel.noticeBottom`). An icon is drawn from
 `Hud/HudIcons` shapes unless `Config/HudImages` has an uploaded illustration for its id.
 
 ## 13. Performance (design targets, not measurements)

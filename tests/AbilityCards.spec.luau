@@ -29,54 +29,49 @@ suite["a Brawler's stack has its three cards and the Awaken card, a Vanguard's h
 	end
 end
 
-suite["settle keeps what is shown until a real style is published, and draws nothing before one"] = function()
+suite["settle keeps a live character's tiles while its style is briefly missing, and nothing else"] = function()
 	TestKit.equal(
-		AbilityCards.settle("tidal_vanguard", "inferno_brawler"),
+		AbilityCards.settle("tidal_vanguard", "inferno_brawler", true),
 		"tidal_vanguard",
-		"a real style wins"
+		"a published style wins"
 	)
 	TestKit.equal(
-		AbilityCards.settle(nil, "tidal_vanguard"),
+		AbilityCards.settle(nil, "tidal_vanguard", true),
 		"tidal_vanguard",
-		"not replicated yet: keep it"
+		"the same live character keeps its tiles while the attribute is missing"
 	)
 	TestKit.equal(
-		AbilityCards.settle("nope", "tidal_vanguard"),
+		AbilityCards.settle("nope", "tidal_vanguard", true),
 		"tidal_vanguard",
-		"unknown: keep it"
+		"or unknown"
 	)
 	TestKit.equal(
-		AbilityCards.settle(42, "inferno_brawler"),
+		AbilityCards.settle(42, "inferno_brawler", true),
 		"inferno_brawler",
-		"malformed: keep it"
+		"or malformed"
 	)
 	TestKit.equal(
-		AbilityCards.settle(nil, nil),
+		AbilityCards.settle(nil, nil, true),
 		nil,
 		"before the first real style, nothing, not the default"
 	)
 	TestKit.equal(
-		AbilityCards.settle("nope", nil),
+		AbilityCards.settle("nope", nil, true),
 		nil,
 		"an unknown style is not the default either"
 	)
 end
 
-suite["a new character keeps nothing of the last one's style until its own is published"] = function()
-	TestKit.equal(
-		AbilityCards.settle(nil, "inferno_brawler", true),
-		nil,
-		"a respawn as another style must not show the Brawler's AWAKEN tile meanwhile"
-	)
-	TestKit.equal(
-		AbilityCards.settle("tidal_vanguard", "inferno_brawler", true),
-		"tidal_vanguard",
-		"its own style, once published"
-	)
+suite["between lives and for a new character nothing of the last style is kept"] = function()
 	TestKit.equal(
 		AbilityCards.settle(nil, "inferno_brawler", false),
-		"inferno_brawler",
-		"the same character keeps its tiles while the attribute is missing"
+		nil,
+		"no character, or a respawn as another style, must not show the Brawler's AWAKEN tile meanwhile"
+	)
+	TestKit.equal(
+		AbilityCards.settle("tidal_vanguard", "inferno_brawler", false),
+		"tidal_vanguard",
+		"its own style, once published"
 	)
 end
 

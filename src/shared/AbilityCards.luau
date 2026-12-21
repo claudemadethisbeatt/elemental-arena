@@ -39,14 +39,14 @@ function AbilityCards.styleKey(styleId: unknown): string
 	return StylesConfig.default
 end
 
--- The style to draw this frame: the published one when it is a real style, else the one already shown (between lives,
--- or before the attribute replicates), and nothing at all before the first real one, rather than another style's cards.
--- A new character (`newLife`) may be a new style, so it keeps nothing until its own style is published.
-function AbilityCards.settle(published: unknown, shown: string?, newLife: boolean?): string?
+-- The style to draw this frame: the published one when it is a real style; else, for the same live character whose
+-- attribute is briefly missing, the one already shown; else nothing, never another style's cards. No character (between
+-- lives) and a new character (which may be another style) keep nothing until their own style is published.
+function AbilityCards.settle(published: unknown, shown: string?, sameCharacter: boolean): string?
 	if type(published) == "string" and StylesConfig.defs[published] ~= nil then
 		return published
 	end
-	return if newLife then nil else shown
+	return if sameCharacter then shown else nil
 end
 
 function AbilityCards.stack(styleId: unknown): Stack

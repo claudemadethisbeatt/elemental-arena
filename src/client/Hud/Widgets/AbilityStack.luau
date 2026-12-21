@@ -478,11 +478,10 @@ function AbilityStack.build(host: HudKit.Host): HudKit.Widget
 		local serverNow = ctx.serverNow
 		-- Keep the tiles that are up until a real style is published: between lives, or while it replicates, another
 		-- style's tiles must not flash. Before the first one, nothing is drawn.
-		local newLife = character ~= nil and character ~= shownCharacter
-		if character ~= nil then
-			shownCharacter = character
-		end
-		local styleId = AbilityCards.settle(read(character, STYLE_ATTRIBUTE), shownStyle, newLife)
+		local sameCharacter = character ~= nil and character == shownCharacter
+		shownCharacter = character
+		local styleId =
+			AbilityCards.settle(read(character, STYLE_ATTRIBUTE), shownStyle, sameCharacter)
 		if styleId == nil then
 			if shownStyle ~= nil then
 				clear()

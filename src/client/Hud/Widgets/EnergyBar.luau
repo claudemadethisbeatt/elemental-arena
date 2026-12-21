@@ -1,6 +1,6 @@
 --!strict
 --[[
-	The energy meter: ENERGY, the value over the maximum, and one solid bar, on the meters' shared flat face
+	The energy meter: ENERGY, the value over the maximum, and one solid bar, on the meters' shared face
 	(HudKit.meter). A mark stands on the bar at each ability cost of the style: solid while the energy pays for it,
 	faint when not, with one red pulse as it goes out of reach. Spending leaves the spent stretch behind for a moment;
 	a gain brightens the fill; while charging the label says CHARGING. Everything comes from what the server published

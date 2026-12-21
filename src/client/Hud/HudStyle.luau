@@ -80,8 +80,6 @@ HudStyle.TEXT_STROKE = 0.65
 
 -- Text sizes in pixels before a widget's scale.
 HudStyle.TEXT = table.freeze({
-	-- The biggest number of the HUD: the hit count.
-	HERO = 76,
 	-- Health.
 	NUMBER = 38,
 	-- Cooldown seconds, the energy value, the Awakening seconds.
@@ -90,9 +88,7 @@ HudStyle.TEXT = table.freeze({
 	TITLE = 16,
 	-- Ability names on the strip.
 	NAME = 14,
-	-- The Awakening notification.
-	NOTICE = 30,
-	-- Ability names, state tags, readouts.
+	-- State tags, readouts.
 	BODY = 11,
 	-- Small labels (ENERGY, a status's seconds).
 	LABEL = 10,
@@ -112,7 +108,6 @@ HudStyle.SHAPE = table.freeze({
 	HAIRLINE = 1,
 	RULE = 2,
 	KEYCAP = 18,
-	CELL_GAP = 3,
 	TILE_GAP = 6,
 })
 
@@ -136,12 +131,10 @@ HudStyle.LOW_HEALTH = 0.3
 
 -- Health has its own colors, apart from every element, so it reads the same for every style: vivid mint when
 -- healthy, amber in the middle, red when low (the fill blends between these stops by the share of health left).
--- `edge` is the bright leading edge of the fill.
 HudStyle.HEALTH = table.freeze({
 	HIGH = "#3DF2A6",
 	MID = "#FFD34D",
 	LOW = "#FF3B4E",
-	EDGE = "#F3F2EB",
 	-- The share of health at which the fill is exactly MID; LOW is reached at LOW_HEALTH.
 	MID_AT = 0.6,
 })

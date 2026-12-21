@@ -405,10 +405,9 @@ function HudKit.icon(parent: Instance, id: string, size: number): IconView
 	return { frame = box, paint = paint }
 end
 
--- The face both dock meters share: a flat plate with the name at the left, the value at the right and one bar along
--- the bottom. `layout` fits it to the widget's box (the touch presets' boxes are about half as tall).
+-- The face both dock meters share, floating on the world: the name at the left, the value at the right and one bar
+-- under them. `layout` fits it to the widget's box (the touch presets' boxes are about half as tall).
 export type Meter = {
-	plate: Frame,
 	label: TextLabel,
 	value: TextLabel,
 	track: Frame,
@@ -426,47 +425,35 @@ function HudKit.meter(parent: Instance): Meter
 		HudKit.corner(frame, UDim.new(0, HudStyle.SHAPE.BAR_RADIUS))
 		return frame
 	end
-	local plate = bar(parent, "Plate", HudKit.STYLE.SURFACE)
-	plate.BackgroundTransparency = HudStyle.SURFACE_TRANSPARENCY
-	plate.Size = UDim2.fromScale(1, 1)
-	local corner = plate:FindFirstChildOfClass("UICorner")
-	if corner then
-		corner.CornerRadius = UDim.new(0, HudStyle.SHAPE.RADIUS)
-	end
-	local label = HudKit.text(plate, HudKit.FACE.LABEL, 13, HudKit.STYLE.TEXT)
+	local label = HudKit.outline(HudKit.text(parent, HudKit.FACE.LABEL, 13, HudKit.STYLE.TEXT))
 	label.Name = "Label"
-	local value =
-		HudKit.text(plate, HudKit.FACE.NUMBER, 22, HudKit.STYLE.TEXT, Enum.TextXAlignment.Right)
+	label.TextYAlignment = Enum.TextYAlignment.Bottom
+	local value = HudKit.outline(
+		HudKit.text(parent, HudKit.FACE.NUMBER, 22, HudKit.STYLE.TEXT, Enum.TextXAlignment.Right)
+	)
 	value.Name = "Value"
+	value.TextYAlignment = Enum.TextYAlignment.Bottom
 	value.RichText = true
-	local track = bar(plate, "Track", HudKit.STYLE.LINE)
+	local track = bar(parent, "Track", HudKit.STYLE.BG)
 	track.BackgroundTransparency = HudStyle.TRACK_TRANSPARENCY
 	local fill = bar(track, "Fill", HudKit.STYLE.TEXT)
 	fill.ZIndex = 2
 	local function layout(width: number, height: number)
 		local roomy = height >= 40
-		local pad, side, thick = 3, 6, 6
+		local bottom, thick = 3, 6
 		if roomy then
-			pad, side, thick = 6, 10, 8
+			bottom, thick = 6, 8
 		end
-		local row = math.max(1, height - thick - 2 * pad)
-		label.TextSize = if roomy then 13 else 10
-		value.TextSize = if roomy then 22 else 13
+		local row = math.max(1, height - thick - bottom - 2)
+		label.TextSize = if roomy then 13 else 11
+		value.TextSize = if roomy then 24 else 15
 		for _, text in { label, value } do
-			text.Position = UDim2.fromOffset(side, pad - 1)
-			text.Size = UDim2.fromOffset(math.max(1, width - 2 * side), row)
+			text.Size = UDim2.fromOffset(math.max(1, width), row)
 		end
-		track.Position = UDim2.fromOffset(side, height - pad - thick)
-		track.Size = UDim2.fromOffset(math.max(1, width - 2 * side), thick)
+		track.Position = UDim2.fromOffset(0, height - bottom - thick)
+		track.Size = UDim2.fromOffset(math.max(1, width), thick)
 	end
-	return {
-		plate = plate,
-		label = label,
-		value = value,
-		track = track,
-		fill = fill,
-		layout = layout,
-	}
+	return { label = label, value = value, track = track, fill = fill, layout = layout }
 end
 
 return HudKit

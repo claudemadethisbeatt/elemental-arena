@@ -85,7 +85,7 @@ end
 
 suite["health colors are hex, distinct, and stand out on a plate (3 : 1, a graphic, not text)"] = function()
 	local H = HudStyle.HEALTH
-	for _, name in { "HIGH", "MID", "LOW", "EDGE" } do
+	for _, name in { "HIGH", "MID", "LOW" } do
 		local value = (H :: any)[name]
 		TestKit.truthy(string.match(value, HEX) ~= nil, name .. " is a hex color")
 		TestKit.truthy(

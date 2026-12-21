@@ -1,9 +1,9 @@
 --!strict
 --[[
-	The Awakening meter, on the meters' shared flat face (HudKit.meter): AWAKENING and the percent while charging; full,
+	The Awakening meter, on the meters' shared face (HudKit.meter): AWAKENING and the percent while charging; full,
 	AWAKENING READY with the key to press (not on a touch screen), one plain banner over the dock and a slow breath of
-	the bar; Awakened, the transformation's name with the seconds left as the bar drains. Small flames stand on the
-	face's top edge over the lit share, more and taller as the meter builds. Everything comes from the two attributes
+	the bar; Awakened, the transformation's name with the seconds left as the bar drains. Small flames burn behind the
+	text, up from the bar's lit share, more and taller as the meter builds. Everything comes from the two attributes
 	the server publishes (Shared/Presentation) through HudFeed.awakeningLook: ready only at a full meter, the time left
 	on the server's clock, nothing at all for a style with nothing to awaken. This widget alone shows the percent and
 	the Awakened seconds. The flames' look by element is data in Hud/AwakeningLook; all motion is cosmetic and runs on
@@ -33,13 +33,15 @@ local BANNER_SWEEP = 160
 local BANNER_GAP = 14
 -- How far the bar fades at the bottom of a ready breath, before MOTION.INTENSITY.
 local BREATH_DEPTH = 0.35
--- The largest flame and an ember, and how high a flame climbs above the face, in pixels; under TIP_FROM pixels a
+-- The largest flame and an ember, and how high a flame climbs above the bar, in pixels; under TIP_FROM pixels a
 -- flame is a bare ember, without the tip that makes it a tongue.
 local MOTE_SIZE = 16
 local EMBER_SIZE = 4
 local FLAME_ROOM = 16
 local TIP_FROM = 7
--- How far the flames' roots are tucked under the face's top edge, and the least of the face they spread over.
+-- How solid a flame is at most (the text stands in front of it), how far its root is tucked under the bar's top
+-- edge, and the least of the bar the flames spread over.
+local FLAME_ALPHA = 0.8
 local ROOT_TUCK = 2
 local LEAST_REACH = 0.12
 
@@ -151,7 +153,8 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		local color = if urgent then accent.deep else accent.deep:Lerp(accent.base, temperature)
 		local ember = if urgent then accent.base else accent.base:Lerp(hot, temperature)
 		-- The layout's opacity setting fades the widget's group; the overlay is outside it, so it follows by hand.
-		local opacity = (1 - group.GroupTransparency) * MOTION.INTENSITY
+		local opacity = FLAME_ALPHA * (1 - group.GroupTransparency) * MOTION.INTENSITY
+		local rootY = meter.track.Position.Y.Offset + ROOT_TUCK
 		local width = root.Size.X.Offset
 		local lick = AwakeningLook.lick(intensity)
 		local largest = MOTE_SIZE * AwakeningLook.girth(intensity)
@@ -172,7 +175,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			local alpha = math.clamp(flame.alpha * opacity, 0, 1)
 			local tongue = theme.shape == "flame" and not spark and side >= TIP_FROM
 			mote.box.Visible = true
-			mote.box.Position = UDim2.fromOffset(x, ROOT_TUCK - up)
+			mote.box.Position = UDim2.fromOffset(x, rootY - up)
 			mote.box.Size = UDim2.fromOffset(side, side)
 			mote.tip.Visible = tongue
 			mote.body.BackgroundColor3 = if spark then ember else color

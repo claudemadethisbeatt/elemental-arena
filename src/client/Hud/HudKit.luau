@@ -46,6 +46,8 @@ export type Host = {
 	-- True while the layout editor is open. Every control is let go when it opens (the `onHide` of each widget), and a
 	-- press does nothing until it closes (`bindControl` checks it).
 	isEditing: () -> boolean,
+	-- The screen y a centered notice of this size (screen pixels) ends at, clear of the widgets under it.
+	noticeBottom: (width: number, height: number) -> number,
 }
 
 local HudKit = {}

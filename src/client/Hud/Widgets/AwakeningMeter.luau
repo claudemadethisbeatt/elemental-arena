@@ -26,12 +26,12 @@ local FACE = HudKit.FACE
 local MOTION = HudStyle.MOTION
 local CAST_NAME = string.upper(AwakeningConfig.cast.displayName)
 local KEY_TEXT = "PRESS " .. (HudFeed.bindingLabel("Awaken") or "--")
--- The ready banner: its text size, its box, how far it sweeps in from the left, and the gap to the widget below
--- (high enough to clear the health display where a narrow window raises it over the dock).
+-- The ready banner: its text size, its box, the width its words take (what has to stay clear) and how far it sweeps
+-- in from the left.
 local BANNER_SIZE = 34
 local BANNER_BOX = Vector2.new(560, 44)
+local BANNER_WORDS = 340
 local BANNER_SWEEP = 160
-local BANNER_GAP = 112
 -- How far the bar fades at the bottom of a ready breath, before MOTION.INTENSITY.
 local BREATH_DEPTH = 0.35
 -- The largest flame and an ember, and how high a flame climbs above the bar, in pixels; under TIP_FROM pixels a
@@ -206,13 +206,11 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			+ (0.5 - root.Position.X.Scale) * screenWidth / scale
 		local x = math.floor(center - sweepLeft * BANNER_SWEEP * MOTION.INTENSITY + 0.5)
 		local transparency = 1 - alpha * (1 - group.GroupTransparency)
-		-- Above the meter, or under it when the player put the meter too near the top.
+		-- Clear of every widget under it, whatever the player moved or resized; the label is scaled with the meter.
 		local top = root.Position.Y.Scale * screenHeight
 			- root.AnchorPoint.Y * root.Size.Y.Offset * scale
-		local height = bannerLabel.Size.Y.Offset
-		local y = if top >= (height + BANNER_GAP) * scale
-			then -BANNER_GAP
-			else root.Size.Y.Offset + BANNER_GAP + height
+		local bottom = host.noticeBottom(BANNER_WORDS * scale, BANNER_BOX.Y * scale)
+		local y = math.floor((bottom - top) / scale + 0.5)
 		bannerLabel.Position = UDim2.fromOffset(x, y)
 		bannerLabel.TextTransparency = transparency
 		bannerLabel.TextStrokeTransparency = math.max(transparency, HudStyle.TEXT_STROKE)

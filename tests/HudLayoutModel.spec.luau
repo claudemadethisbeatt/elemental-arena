@@ -510,4 +510,37 @@ suite["a customized desktop keeps health on screen and clear of the meters"] = f
 	TestKit.truthy(bottom <= meterTop + 0.01, "above the meters")
 end
 
+suite["a notice stays on screen and clear of the widgets, however they were resized"] = function()
+	local w, h = 733, 391
+	local cases = {
+		{},
+		{ HealthHeader = 1.45 },
+		{ AwakeningMeter = 0.65 },
+		{ AwakeningMeter = 1.45 },
+	}
+	for _, scales in cases do
+		local state = HudLayoutModel.new("Desktop")
+		for id, scale in scales :: { [string]: number } do
+			HudLayoutModel.updateWidget(state, id, { scale = scale }, w, h)
+		end
+		local width, height = 340, 44
+		local bottom = HudLayoutModel.noticeBottom(state, w, h, width, height)
+		TestKit.truthy(bottom - height >= HudLayoutModel.SAFE_MARGIN_PX - 0.01, "on screen")
+		TestKit.truthy(bottom <= h, "not below it")
+		for _, id in { "HealthHeader", "EnergyBar", "AwakeningMeter", "AbilityStack" } do
+			local top = drawnEdges(state, id, w, h)
+			TestKit.truthy(bottom <= top + 0.01, "clear of " .. id)
+		end
+	end
+end
+
+suite["health keeps its place when the dock leaves no room above it"] = function()
+	local state = HudLayoutModel.new("Desktop")
+	HudLayoutModel.updateWidget(state, "HealthHeader", { scale = 1.45 }, 733, 391)
+	HudLayoutModel.updateWidget(state, "AbilityStack", { posY = 248 / 391 }, 733, 391)
+	local placed = HudLayoutModel.place(state, "HealthHeader", 733, 391)
+	local own = HudLayoutModel.clampToScreen(state.widgets.HealthHeader, 733, 391)
+	TestKit.equal(placed.posY, own.posY, "not pushed into the meters")
+end
+
 return suite

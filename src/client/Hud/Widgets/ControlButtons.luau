@@ -259,6 +259,7 @@ local function buildButton(host: HudKit.Host, spec: Spec): Button
 		register = host.register,
 		onEvent = host.onEvent,
 		isEditing = host.isEditing,
+		noticeBottom = host.noticeBottom,
 		controls = {
 			press = function(action: string, owner: any)
 				button.down[owner] = true

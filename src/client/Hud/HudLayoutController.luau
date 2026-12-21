@@ -292,6 +292,10 @@ function HudLayoutController.start(
 		isEditing = function()
 			return editing
 		end,
+		noticeBottom = function(width: number, height: number): number
+			local vw, vh = HudKit.viewport()
+			return HudLayoutModel.noticeBottom(layout or initial, vw, vh, width, height)
+		end,
 	}
 	-- The editor is not a layout widget: it has no place of its own and nothing to draw per frame, so it is not in
 	-- `widgets`. Its chip and drawer die with the ScreenGui; its listener is dropped in `stop`.

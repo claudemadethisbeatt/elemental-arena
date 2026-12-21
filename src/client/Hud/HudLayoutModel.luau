@@ -567,6 +567,7 @@ function HudLayoutModel.place(
 		local drawn = HudLayoutModel.clampToScreen(strip, vw, vh)
 		local height = drawn.height * drawn.scale
 		local top = drawn.posY * vh - drawn.anchorY * height
+		local bottom = top + height
 		if top + height / 2 > vh / 2 then
 			local ownWidth, ownHeight = placed.width * placed.scale, placed.height * placed.scale
 			local below = (1 - placed.anchorY) * ownHeight
@@ -589,16 +590,45 @@ function HudLayoutModel.place(
 						dockTop = math.min(dockTop, top - meter.height * meter.scale)
 					end
 				end
-				local overlaps = left < dockRight and left + ownWidth > dockLeft
-				if overlaps and placed.posY * vh + below > dockTop then
-					-- Above the dock, but never off the top of the screen.
-					local highest = HudLayoutModel.SAFE_MARGIN_PX + placed.anchorY * ownHeight
-					placed.posY = math.max(dockTop - below, highest) / vh
+				local own = placed.posY * vh - placed.anchorY * ownHeight
+				local overlaps = left < dockRight
+					and left + ownWidth > dockLeft
+					and own < bottom
+					and own + ownHeight > dockTop
+				-- With no room above the dock (a dock the player dragged up), health keeps its own place.
+				if overlaps and dockTop - ownHeight >= HudLayoutModel.SAFE_MARGIN_PX then
+					placed.posY = (dockTop - below) / vh
 				end
 			end
 		end
 	end
 	return placed
+end
+
+-- The screen y a `width` x `height` notice centered across the screen ends at: just over the highest widget drawn
+-- under that stretch of the lower half, else on the bottom margin; never so high that the notice leaves the screen.
+function HudLayoutModel.noticeBottom(
+	state: LayoutState,
+	viewportWidth: unknown,
+	viewportHeight: unknown,
+	width: number,
+	height: number
+): number
+	local vw, vh = screenSize(viewportWidth, viewportHeight)
+	local left, right = (vw - width) / 2, (vw + width) / 2
+	local bottom = vh - HudLayoutModel.SAFE_MARGIN_PX
+	for id, widget in state.widgets do
+		if widget.visible then
+			local placed = HudLayoutModel.place(state, id, vw, vh)
+			local ownWidth, ownHeight = placed.width * placed.scale, placed.height * placed.scale
+			local x = placed.posX * vw - placed.anchorX * ownWidth
+			local y = placed.posY * vh - placed.anchorY * ownHeight
+			if y + ownHeight > vh / 2 and x < right and x + ownWidth > left then
+				bottom = math.min(bottom, y - HudLayoutModel.SAFE_MARGIN_PX)
+			end
+		end
+	end
+	return math.max(bottom, HudLayoutModel.SAFE_MARGIN_PX + height)
 end
 
 -- What a layout keeps: the position clamped onto this screen, and the scale the player chose. The fit to a small screen

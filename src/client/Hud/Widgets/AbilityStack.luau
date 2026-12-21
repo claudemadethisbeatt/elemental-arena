@@ -78,7 +78,7 @@ local DIVIDER_INSET = 12
 local GEM_TRANSPARENCY = 0.18
 -- The gem's inner rim, as a share of its body.
 local RIM_SHARE = 0.62
--- How far the ready gem's fill lightens at the top of its one breath.
+-- How far the ready gem's rim fades at the top of its one breath; the fill under the ink text stays solid.
 local BREATH_DEPTH = 0.35
 -- How dim the Awakened gem's rim is at the low of its slow breath (it rises to solid).
 local GLOW_DEPTH = 0.55
@@ -479,13 +479,16 @@ local function buildSlot(
 	-- The energy cost: a small energy diamond and the number; struck through when it cannot be paid.
 	local cost = Instance.new("Frame")
 	cost.Name = "Cost"
-	cost.Size = UDim2.fromOffset(34, COST_TEXT + 3)
+	cost.Size = UDim2.fromOffset(AbilityTileModel.COST_WIDTH, COST_TEXT + 3)
 	cost.BorderSizePixel = 0
 	cost.ZIndex = 5
 	local costAt: UDim2
 	if onStrip then
 		cost.BackgroundTransparency = 1
-		costAt = UDim2.fromOffset(plate.x + plate.width + 6, plate.y + plate.height / 2 + 3)
+		costAt = UDim2.fromOffset(
+			plate.x + plate.width + AbilityTileModel.COST_GAP,
+			plate.y + plate.height / 2 + 3
+		)
 	else
 		-- A small solid chip at the plate's top-right corner, readable on the colored plate.
 		cost.BackgroundColor3 = STYLE.INK
@@ -896,7 +899,7 @@ local function updateGem(
 		local breath = AbilityTileModel.breath(serverNow - gem.readySince)
 		if breath ~= gem.lastBreath then
 			gem.lastBreath = breath
-			gem.fill.BackgroundTransparency = BREATH_DEPTH * breath
+			gem.rim.Transparency = BREATH_DEPTH * breath
 		end
 	elseif state == "active" and LIVE then
 		-- Two decimals: the slow glow changes a few times a second, not every frame.

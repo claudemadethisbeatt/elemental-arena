@@ -82,6 +82,9 @@ AbilityTileModel.NAME_MIN_ROOM = 56
 local PLATE_SHARE = 0.64
 local PLATE_ASPECT = 1.5
 local STRIP_PAD = 6
+-- The energy cost (a small diamond and its number) and its gap from the plate.
+AbilityTileModel.COST_WIDTH = 34
+AbilityTileModel.COST_GAP = 6
 
 -- The strip for `count` abilities (and the gem when `awaken`) in a `width` x `height` box, or nil when the box is not
 -- a wide strip (the touch presets' blocks and columns use `layout`).
@@ -128,6 +131,10 @@ function AbilityTileModel.strip(
 		width = math.floor(plateHeight * PLATE_ASPECT + 0.5),
 		height = plateHeight,
 	}
+	-- On the strip the cost sits beside the plate; a slot too narrow for both is no strip (the box gets square tiles).
+	if plate.x + plate.width + AbilityTileModel.COST_GAP + AbilityTileModel.COST_WIDTH > each then
+		return nil
+	end
 	return {
 		band = { x = 0, y = bandY, width = bandWidth, height = bandHeight },
 		cells = cells,

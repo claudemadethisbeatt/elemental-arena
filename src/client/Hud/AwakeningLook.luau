@@ -78,9 +78,9 @@ local SHIMMER_AMPLITUDE = 0.12
 AwakeningLook.SHIMMER_STEP = 0.02
 -- From this share of the meter the charging line reads as close to ready: the accent and a larger percent.
 AwakeningLook.NEAR_READY = 0.75
--- The gauge's share of the box height, and the pixels under it and between it and the text band.
+-- The gauge's share of the box height (it sits on the box's bottom edge, on the strip), and the pixels between it
+-- and the text band.
 local GAUGE_SHARE = 0.26
-local GAUGE_BOTTOM = 1
 local BAND_GAP = 2
 -- Text sizes as shares of the band: small charging text, a large ready headline, a smaller Awakened title.
 local LABEL_SHARE = 0.36
@@ -251,7 +251,7 @@ function AwakeningLook.metrics(height: number): Metrics
 		return math.max(least, math.floor(of * part + 0.5))
 	end
 	local gauge = share(h, GAUGE_SHARE, 3)
-	local gaugeTop = math.max(0, h - gauge - GAUGE_BOTTOM)
+	local gaugeTop = math.max(0, h - gauge)
 	local band = math.max(1, gaugeTop - BAND_GAP)
 	return {
 		gauge = gauge,

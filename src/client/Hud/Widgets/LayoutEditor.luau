@@ -235,8 +235,8 @@ function LayoutEditor.build(host: HudKit.Host, session: Session)
 	tagPadding.PaddingRight = UDim.new(0, HudStyle.SPACE.S)
 	tagPadding.Parent = tag
 
-	-- Active, so a press on a gap in the panel never reaches a drag handle beneath it. The plate's color and
-	-- transparency (HudKit.plate's), on a ScrollingFrame so a short screen scrolls it.
+	-- Active, so a press on a gap in the panel never reaches a drag handle beneath it. The near-solid plate
+	-- color and transparency (COLOR.BG at PLATE_TRANSPARENCY), on a ScrollingFrame so a short screen scrolls it.
 	local panel = Instance.new("ScrollingFrame")
 	panel.Name = "LayoutEditorPanel"
 	panel.BackgroundColor3 = STYLE.BG

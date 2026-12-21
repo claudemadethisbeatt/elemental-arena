@@ -194,7 +194,11 @@ suite["the sizes fit the box: a thin gauge at the bottom, the ready headline big
 	for _, height in { 40, 26, 40 * 0.84 } do
 		local m = AwakeningLook.metrics(height)
 		TestKit.truthy(m.gauge >= 3 and m.gauge < height / 2, "a thin gauge at " .. height)
-		TestKit.truthy(m.gaugeTop + m.gauge <= height, "the gauge stays in the box")
+		TestKit.equal(
+			m.gaugeTop + m.gauge,
+			height,
+			"the gauge sits on the box's bottom edge, on the strip"
+		)
 		TestKit.truthy(m.band > 0 and m.band < m.gaugeTop, "the band sits over the gauge")
 		TestKit.truthy(m.headline <= m.band, "the headline fits the band")
 		TestKit.truthy(

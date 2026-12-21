@@ -58,9 +58,26 @@ suite["a strip without AWAKEN runs the band the whole width; square boxes are no
 	TestKit.equal(AbilityTileModel.strip(3, true, 80, 338), nil, "the column")
 	TestKit.equal(AbilityTileModel.strip(0, true, 600, 64), nil, "nothing to show")
 	TestKit.equal(AbilityTileModel.strip(3, true, NAN, 84), nil, "a bad box")
-	local crowded = AbilityTileModel.strip(8, true, 600, 64)
-	assert(crowded, "eight slots still fit")
-	TestKit.falsy(crowded.named, "but without names")
+	TestKit.equal(
+		AbilityTileModel.strip(8, true, 600, 64),
+		nil,
+		"eight slots are too narrow for a plate and a cost: square tiles instead"
+	)
+	for count = 1, 5 do
+		local each = AbilityTileModel.strip(count, true, 600, 64)
+		if each then
+			local plate = each.plate
+			TestKit.truthy(
+				plate.x + plate.width + AbilityTileModel.COST_GAP + AbilityTileModel.COST_WIDTH
+					<= each.cells[1].width,
+				count .. " slots: the plate and the cost fit each slot"
+			)
+		end
+	end
+	TestKit.truthy(
+		AbilityTileModel.strip(4, true, 600, 64) ~= nil,
+		"a four-ability style still gets the strip"
+	)
 end
 
 suite["a touch tile's plate leaves room for the keycap, the underline, and the name when named"] = function()

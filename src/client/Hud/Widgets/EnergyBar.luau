@@ -182,10 +182,8 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 			local mark = Instance.new("Frame")
 			mark.Name = "CostMark"
 			mark.AnchorPoint = Vector2.new(0.5, 0.5)
-			mark.Position = UDim2.fromOffset(
-				box.railX + slant / 2 + tick.fraction * on.span,
-				box.railY + box.railHeight / 2
-			)
+			mark.Position =
+				UDim2.fromOffset(box.railX + slant / 2 + tick.fraction * on.span, box.tickY)
 			mark.Size = UDim2.fromOffset(MARK, box.tickHeight)
 			mark.Rotation = math.deg(math.atan(HudStyle.SHAPE.SLANT_RATIO))
 			mark.BackgroundColor3 = STYLE.TEXT

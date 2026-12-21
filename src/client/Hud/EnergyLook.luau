@@ -185,6 +185,8 @@ export type Box = {
 	railWidth: number,
 	railHeight: number,
 	tickHeight: number,
+	-- The marks' center: their bottom on the rail's, the rest standing above it.
+	tickY: number,
 	-- How many flow stripes fit along the rail.
 	stripes: number,
 }
@@ -197,8 +199,8 @@ local RAIL_GAP = 8
 local STRIPE_PITCH = 28
 
 -- How the bar fills a `width` x `height` box: the value big at the left, its label beside it, then the thin rail to the
--- right edge, low in the box so it meets the ability strip under the dock line. The cost marks stand out of the rail
--- above and below and still end inside the box (the widget's CanvasGroup would cut them).
+-- right edge, on the box's bottom edge so it meets the ability strip under the dock line. The cost marks stand up out
+-- of the rail and end inside the box (the widget's CanvasGroup would cut them).
 function EnergyLook.layout(width: number, height: number): Box
 	local w = if finite(width) then math.max(1, width) else 1
 	local h = if finite(height) then math.max(1, height) else 1
@@ -214,10 +216,11 @@ function EnergyLook.layout(width: number, height: number): Box
 		numberWidth = numberWidth,
 		labelX = labelX,
 		railX = railX,
-		railY = math.max(over, h - 1 - over - rail),
+		railY = math.max(0, h - rail),
 		railWidth = railWidth,
 		railHeight = rail,
 		tickHeight = rail + 2 * over,
+		tickY = math.max(0, h - rail) + rail - (rail + 2 * over) / 2,
 		stripes = math.max(2, math.floor(railWidth / STRIPE_PITCH)),
 	}
 end

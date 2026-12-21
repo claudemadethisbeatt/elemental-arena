@@ -42,8 +42,6 @@ HudStyle.COLOR = table.freeze({
 	INK = "#1B0912",
 	-- Low health and refusals, whatever the element.
 	DANGER = "#FF3B4E",
-	-- Over an icon plate on cooldown.
-	SHADE = "#12050C",
 })
 
 -- Accents by element (Config/Elements ids). An element without an entry uses Fire's, so a new element shows
@@ -76,7 +74,6 @@ HudStyle.ENERGY_DEEP = "#FFB01A"
 HudStyle.PLATE_TRANSPARENCY = 0.12
 HudStyle.SURFACE_TRANSPARENCY = 0.3
 HudStyle.TRACK_TRANSPARENCY = 0.45
-HudStyle.SHADE_TRANSPARENCY = 0.3
 -- Text that floats on the world (no surface behind it) has a thin INK outline at this transparency, so it reads on a
 -- bright sky as well as in a dark room.
 HudStyle.TEXT_STROKE = 0.35

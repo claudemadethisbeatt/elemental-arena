@@ -150,10 +150,12 @@ suite["the layout keeps the rail low and every part inside the box"] = function(
 		local width, height = box[1], box[2]
 		local look = EnergyLook.layout(width, height)
 		local where = `{width} x {height}`
-		local over = (look.tickHeight - look.railHeight) / 2
-		TestKit.truthy(look.railY - over >= 0, `marks start inside the box at {where}`)
 		TestKit.truthy(
-			look.railY + look.railHeight + over <= height,
+			look.tickY - look.tickHeight / 2 >= 0,
+			`marks start inside the box at {where}`
+		)
+		TestKit.truthy(
+			look.tickY + look.tickHeight / 2 <= height,
 			`marks end inside the box at {where}`
 		)
 		TestKit.truthy(look.railX + look.railWidth <= width, `the rail ends at the edge at {where}`)
@@ -162,7 +164,11 @@ suite["the layout keeps the rail low and every part inside the box"] = function(
 	end
 	local desktop = EnergyLook.layout(300, 40)
 	TestKit.equal(desktop.railHeight, 7, "a thin rail on the dock")
-	TestKit.truthy(desktop.railY + desktop.railHeight >= 40 - 5, "the rail sits low, on the strip")
+	TestKit.equal(
+		desktop.railY + desktop.railHeight,
+		40,
+		"the rail sits on the box's bottom edge, on the strip"
+	)
 	TestKit.truthy(desktop.railX > desktop.labelX, "the label sits between the value and the rail")
 	TestKit.truthy(
 		desktop.number > EnergyLook.layout(180, 26).number,

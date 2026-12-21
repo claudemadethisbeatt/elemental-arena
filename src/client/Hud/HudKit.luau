@@ -156,7 +156,6 @@ HudKit.STYLE = table.freeze({
 	MUTED = hex(HudStyle.COLOR.MUTED),
 	INK = hex(HudStyle.COLOR.INK),
 	DANGER = hex(HudStyle.COLOR.DANGER),
-	SHADE = hex(HudStyle.COLOR.SHADE),
 	ENERGY = hex(HudStyle.ENERGY),
 	ENERGY_DEEP = hex(HudStyle.ENERGY_DEEP),
 })
@@ -176,7 +175,7 @@ end
 
 -- Two families, both shipped with Roblox. Oswald (upright, condensed) for every value: health, energy, seconds,
 -- costs. Titillium Web for the rest: bold italic for events and titles (DISPLAY, TITLE: AWAKENING READY, the hit
--- count, COMBO), bold for labels, semibold for body text.
+-- count, COMBO), bold for labels.
 local NUMBER_FAMILY = Font.fromEnum(Enum.Font.Oswald).Family
 local TEXT_FAMILY = Font.fromEnum(Enum.Font.TitilliumWeb).Family
 HudKit.FACE = table.freeze({
@@ -184,7 +183,6 @@ HudKit.FACE = table.freeze({
 	DISPLAY = Font.new(TEXT_FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Italic),
 	TITLE = Font.new(TEXT_FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Italic),
 	LABEL = Font.new(TEXT_FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Normal),
-	BODY = Font.new(TEXT_FAMILY, Enum.FontWeight.SemiBold, Enum.FontStyle.Normal),
 })
 
 -- Give text that floats on the world (no surface behind it) its thin ink outline. Returns the label.
@@ -241,17 +239,6 @@ function HudKit.diamond(parent: Instance, side: number, color: Color3, name: str
 	diamond.BorderSizePixel = 0
 	diamond.Parent = parent
 	return diamond
-end
-
--- A charcoal plate with sharp corners, the surface everything sits on.
-function HudKit.plate(parent: Instance, name: string?): Frame
-	local plate = Instance.new("Frame")
-	plate.Name = name or "Plate"
-	plate.BackgroundColor3 = HudKit.STYLE.BG
-	plate.BackgroundTransparency = HudStyle.PLATE_TRANSPARENCY
-	plate.BorderSizePixel = 0
-	plate.Parent = parent
-	return plate
 end
 
 -- An off-white key chip with dark text ("1", "G", "R"). Its width follows the label; set Position yourself.

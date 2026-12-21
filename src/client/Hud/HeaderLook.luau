@@ -1,17 +1,40 @@
 --!strict
 --[[
 	What the health header draws that is a choice of the HUD, not a published value: when the bar turns to danger,
-	how the red ghost of lost health trails the fill, the small nudge a hit gives the bar, and the state tag. Pure
-	(Hud/HudStyle and Hud/HudModel only), so Lune tests it; Hud/Widgets/HealthHeader draws it.
+	how the fill eases and the red ghost of lost health trails it, the fill's colors, the flash a hit leaves on the
+	lost stretch, the glint a heal sweeps along the fill, the low-health heartbeat, the small nudge a hit gives the
+	bar, how the state tag slides in, the Awakened accent and the pop of a new combo pip. Pure (Hud/HudStyle,
+	Hud/HudMotion and Hud/HudModel only), so Lune tests it; Hud/Widgets/HealthHeader draws it.
+
+	Every decorative motion here is scaled by MOTION.INTENSITY and gives its resting value when it is 0, so a widget
+	that skips the motion then draws the same thing.
 ]]
 
 local HudModel = require("./HudModel")
+local HudMotion = require("./HudMotion")
 local HudStyle = require("./HudStyle")
 
 local MOTION = HudStyle.MOTION
+local LIFE = HudStyle.LIFE
 
 -- The bar's nudge on a hit, in pixels at full intensity.
 local NUDGE_PIXELS = 2
+-- A hit that takes this share of the maximum at once is a big one: a stronger, longer flash.
+local BIG_HIT = 0.2
+local FLASH_STRENGTH, BIG_FLASH_STRENGTH = 0.55, 0.85
+-- A heal's glint: how long it takes to sweep the fill once, and how bright it gets at its middle.
+local GLINT_TIME, GLINT_STRENGTH = 0.4, 0.55
+-- The low-health heartbeat: one double beat a second, lightening the fill by at most this much. Stepped so the
+-- bar is redrawn a few times a beat, and still between beats.
+local HEARTBEAT_PERIOD, HEARTBEAT_DEPTH, HEARTBEAT_STEP = 1, 0.22, 1 / 40
+-- How far the state tag slides in from, in pixels at full intensity.
+local TAG_SLIDE = 6
+-- While Awakened the accent dims by at most this share on a slow breath, in steps so it is redrawn rarely.
+local SHIMMER_DEPTH, GLOW_STEP = 0.3, 0.05
+-- A new combo pip grows by this share at the top of its pop.
+local POP_SCALE = 0.35
+-- How much darker than the fill's color its left end is (mixed toward the plate's charcoal).
+local FILL_DEPTH = 0.35
 
 export type Ghost = {
 	-- The ghost's drawn width, 0 to 1.
@@ -24,10 +47,44 @@ export type Ghost = {
 
 export type StateTag = { text: string, active: boolean }
 
+-- A hit's flash over the lost stretch: how opaque at its peak (0 none) and how long it lasts.
+export type Flash = { strength: number, duration: number }
+
+-- A heal's glint at one moment: where it is along the fill (0 left, 1 the fill's end) and how opaque.
+export type Glint = { at: number, alpha: number }
+
+-- The state tag sliding in: added transparency (0 settled, 1 gone) and offset in pixels.
+export type TagIn = { fade: number, offset: number }
+
 local HeaderLook = {}
 
 local function finite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function stepped(value: number, size: number): number
+	return math.round(value / size) * size
+end
+
+-- One frame of a drawn value closing on `target` at MOTION.APPROACH_RATE, by the same share at any frame rate; it
+-- snaps to the target when it is close, when the motion is off, or when the drawn value is bad. A bad target or time
+-- step leaves it where it is.
+function HeaderLook.ease(shown: number, target: number, dt: number): number
+	if not finite(target) then
+		return if finite(shown) then shown else 0
+	end
+	if not finite(shown) or MOTION.INTENSITY <= 0 then
+		return target
+	end
+	local step = if finite(dt) then math.max(0, dt) else 0
+	local nextShown = shown + (target - shown) * (1 - math.exp(-MOTION.APPROACH_RATE * step))
+	return if math.abs(target - nextShown) < 0.0005 then target else nextShown
+end
+
+-- The fill's two colors for the share drawn: a deeper shade at its left end, HudMotion.healthColor at its right.
+function HeaderLook.fillColors(share: number): (string, string)
+	local color = HudMotion.healthColor(share)
+	return HudMotion.mix(color, HudStyle.COLOR.BG, FILL_DEPTH), color
 end
 
 -- Under HudStyle.LOW_HEALTH of the maximum the bar and the number turn to danger.
@@ -75,6 +132,115 @@ function HeaderLook.nudge(elapsed: number): number
 		return 0
 	end
 	return math.round(NUDGE_PIXELS * MOTION.INTENSITY * (1 - elapsed / MOTION.FAST))
+end
+
+-- How far the ghost is drawn behind a fill drawn to `fillShown`. While health is lost and not yet drained it is the
+-- ghost's own width; otherwise (after a heal, while the fill eases up to the new value) it hides behind the fill, so
+-- no red ever shows past a fill that is still growing.
+function HeaderLook.ghostDrawn(ghost: Ghost, fillShown: number): number
+	if ghost.shown > ghost.last then
+		return ghost.shown
+	end
+	return math.min(ghost.shown, if finite(fillShown) then math.max(0, fillShown) else 0)
+end
+
+-- The flash for a hit that took `lost` of the maximum in one frame: the bigger the hit, the longer (MOTION.FAST to
+-- LIFE.GLOW), and a big one (BIG_HIT or more) is brighter. Nothing for no loss, a bad value or no motion.
+function HeaderLook.flash(lost: number): Flash
+	if MOTION.INTENSITY <= 0 or not finite(lost) or lost <= 0 then
+		return { strength = 0, duration = 0 }
+	end
+	local share = math.clamp(lost / BIG_HIT, 0, 1)
+	return {
+		strength = (if lost >= BIG_HIT then BIG_FLASH_STRENGTH else FLASH_STRENGTH)
+			* MOTION.INTENSITY,
+		duration = MOTION.FAST + (LIFE.GLOW - MOTION.FAST) * share,
+	}
+end
+
+-- The flash's opacity `elapsed` seconds after the hit (HudMotion.pulse: a fast rise, then it fades).
+function HeaderLook.flashAlpha(flash: Flash, elapsed: number): number
+	return flash.strength * HudMotion.pulse(elapsed, flash.duration)
+end
+
+-- A heal's glint `elapsed` seconds after it started: it sweeps the fill left to right once in GLINT_TIME, brightest
+-- at the middle. nil once it is over (or before it, or with no motion), so a widget hides it and a new heal may
+-- start another.
+function HeaderLook.glint(elapsed: number): Glint?
+	if MOTION.INTENSITY <= 0 or not finite(elapsed) or elapsed < 0 or elapsed >= GLINT_TIME then
+		return nil
+	end
+	local u = elapsed / GLINT_TIME
+	return { at = u, alpha = GLINT_STRENGTH * MOTION.INTENSITY * math.sin(math.pi * u) }
+end
+
+-- How much the fill is lightened at time `t` (any steady clock, seconds) for the health share `fraction`: under
+-- the low-health share, a slow double beat once a HEARTBEAT_PERIOD, then stillness until the next; 0 above it, at
+-- 0 health (defeated), for bad input and with no motion. Stepped, so the bar is redrawn a few times a beat.
+function HeaderLook.heartbeat(t: number, fraction: number): number
+	if
+		MOTION.INTENSITY <= 0
+		or not finite(t)
+		or not finite(fraction)
+		or fraction <= 0
+		or not HeaderLook.low(fraction)
+	then
+		return 0
+	end
+	local u = t % HEARTBEAT_PERIOD
+	local beat = math.max(HudMotion.pulse(u, 0.22), 0.6 * HudMotion.pulse(u - 0.26, 0.24))
+	return stepped(beat * HEARTBEAT_DEPTH * MOTION.INTENSITY, HEARTBEAT_STEP)
+end
+
+-- The state tag `elapsed` seconds after its word changed: it fades in and slides in from the left over MOTION.BASE,
+-- easing out. Settled at once with no motion.
+function HeaderLook.tagIn(elapsed: number): TagIn
+	if MOTION.INTENSITY <= 0 or not finite(elapsed) or elapsed >= MOTION.BASE then
+		return { fade = 0, offset = 0 }
+	end
+	local u = math.max(0, elapsed) / MOTION.BASE
+	local left = (1 - u) * (1 - u)
+	return { fade = left, offset = -math.round(TAG_SLIDE * MOTION.INTENSITY * left) }
+end
+
+-- Whether the fighter is Awakened: a published CombatAwakeningUntil still ahead of the server clock (the rule
+-- Shared/HudFeed.awakening uses for its "active" state).
+function HeaderLook.awakened(untilAt: unknown, serverNow: number): boolean
+	return finite(untilAt) and finite(serverNow) and (untilAt :: number) > serverNow
+end
+
+-- How strongly the header shows the Awakening (0 not at all, 1 full accent) for `mix` (the eased 0 to 1 of being
+-- Awakened) at time `t`: while Awakened the accent breathes slowly a little dimmer and back, once a READY_PERIOD.
+-- Stepped, so it is redrawn a few times a breath.
+function HeaderLook.awakenGlow(mix: number, t: number): number
+	local amount = if finite(mix) then math.clamp(mix, 0, 1) else 0
+	if amount <= 0 then
+		return 0
+	end
+	local shimmer = 0
+	if MOTION.INTENSITY > 0 and finite(t) then
+		shimmer = SHIMMER_DEPTH
+			* MOTION.INTENSITY
+			* (0.5 - 0.5 * math.cos(2 * math.pi * t / MOTION.READY_PERIOD))
+	end
+	return stepped(amount * (1 - shimmer), GLOW_STEP)
+end
+
+-- The pip that pops when the lit count goes from `before` to `after`: the newest one when the count grew, nil
+-- otherwise (a combo ending or restarting at nothing pops nothing).
+function HeaderLook.newPip(before: number, after: number): number?
+	if after > before and after >= 1 then
+		return after
+	end
+	return nil
+end
+
+-- A popping pip's scale `elapsed` seconds into its pop (LIFE.POP long): a quick grow, then back to 1.
+function HeaderLook.pipScale(elapsed: number): number
+	if MOTION.INTENSITY <= 0 then
+		return 1
+	end
+	return 1 + POP_SCALE * MOTION.INTENSITY * HudMotion.pulse(elapsed, LIFE.POP)
 end
 
 -- The state tag: the state's word ("--" for a missing or unknown one), lit for every known state but Idle.

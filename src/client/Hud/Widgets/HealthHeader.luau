@@ -5,7 +5,12 @@
 	of the statuses on the fighter (Burning, Soaked), each with its seconds left and an underline that drains.
 	Everything comes from what the server publishes on the character (Shared/Presentation) through HudModel and
 	HudFeed; a missing or malformed value shows "--", never a guess. Hud/HeaderLook holds the pure choices (danger,
-	the ghost, the hit nudge, the state tag).
+	the easing, the ghost, the fill's colors, the hit flash and nudge, the heal glint, the low-health heartbeat, the
+	state tag's slide, the Awakened accent, the pip pop).
+
+	Alive, but still at rest: every highlight is a layer made with the bar (never per frame), hidden until an event
+	(a hit, a heal, a new pip, a state change, an Awakening) or low health moves it, and every property is written only
+	when its value changed, so a frame where nothing happens writes nothing into the CanvasGroups.
 ]]
 
 local Players = game:GetService("Players")
@@ -37,6 +42,9 @@ local GHOST_TRANSPARENCY = 0.35
 local PIP, FINISHER, PIP_STEP = 8, 11, 15
 local CHIP_W, CHIP_GAP = 92, HudStyle.SPACE.S
 local DOT = 6
+-- The fill's bright leading edge and a heal's glint, in pixels along the bar.
+local EDGE_W, GLINT_W = 2, 14
+local LOW_COLOR = HudKit.color(HudStyle.HEALTH.LOW)
 
 -- The "/ max" part of the numbers, smaller and muted, in the same label as the current value.
 local MAX_FORMAT = '%s <font size="%d" color="%s">/ %s</font>'
@@ -136,6 +144,15 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 	stateLabel.Size = UDim2.fromScale(1, 1)
 	stateLabel.Text = "--"
 
+	-- A thin accent rule under the title, lit only while Awakened.
+	local rule = Instance.new("Frame")
+	rule.Name = "AwakenedRule"
+	rule.Position = UDim2.fromOffset(PAD, TITLE_Y + TITLE_H)
+	rule.Size = UDim2.new(1, -(PAD + PAD + TAG_W + PAD), 0, HudStyle.SHAPE.RULE)
+	rule.BorderSizePixel = 0
+	rule.Visible = false
+	rule.Parent = plate
+
 	-- The numbers: the current value big, "/ max" smaller and muted.
 	local numbers = HudKit.text(plate, FACE.DISPLAY, TEXT.DISPLAY, STYLE.TEXT)
 	numbers.Name = "HpNumeric"
@@ -163,25 +180,50 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 		bar.group.Position = UDim2.fromOffset(PAD, BAR_Y)
 		bar.layer("Track", STYLE.SURFACE)
 		local ghost = bar.layer("Drain", STYLE.DANGER, GHOST_TRANSPARENCY)
-		local fill = bar.layer("Fill", STYLE.TEXT)
-		ghost.set(0, 0)
-		fill.set(0, 0)
-		return { bar = bar, ghost = ghost, fill = fill }
+		-- White under the blend: the gradient carries the fill's color.
+		local fill = bar.layer("Fill", Color3.new(1, 1, 1))
+		local gradient = HudKit.blend(fill.frame, STYLE.TEXT, STYLE.TEXT)
+		local edge = bar.layer("Edge", HudKit.color(HudStyle.HEALTH.EDGE))
+		-- The brief highlights over the fill, hidden until an event or low health shows them.
+		local beat = bar.layer("Heartbeat", STYLE.TEXT, 1)
+		local glint = bar.layer("Glint", STYLE.TEXT, 1)
+		local flash = bar.layer("Flash", STYLE.TEXT, 1)
+		for _, layer in { ghost, fill, edge, beat, glint, flash } do
+			layer.set(0, 0)
+		end
+		return {
+			bar = bar,
+			ghost = ghost,
+			fill = fill,
+			gradient = gradient,
+			edge = edge,
+			beat = beat,
+			glint = glint,
+			flash = flash,
+		}
 	end
 
 	-- What is on screen, so a property is set only when its value changes. -1 and "" mean "draw next frame".
 	local drawnFill, drawnGhost, drawnNudge = -1, -1, 0
+	local drawnColor = ""
+	local drawnFlash, drawnGlint, drawnBeat, drawnBeatFill = -1, -1, -1, -1
 	local drawnLow: boolean? = nil
 	local drawnHealth = ""
 	local drawnState = ""
+	local drawnTagFade = -1
 	local drawnLit = -1
+	local drawnGlow = -1
 	local drawnStyle: unknown = nil
 	local drawnHasCharacter: boolean? = nil
 	local accent = HudKit.accent(nil)
 
 	-- Combo pips, one per stage of the style's own combo (a Brawler has four, a Vanguard three), right-aligned on
-	-- the numbers' line, the last (the finisher) larger. Made again when the style's combo length changes.
+	-- the numbers' line, the last (the finisher) larger. Made again when the style's combo length changes. Each has
+	-- a UIScale for its pop; only the newest lit pip pops.
 	local pips: { Frame } = {}
+	local pipScales: { UIScale } = {}
+	local litBefore = 0
+	local popIndex, sincePop, drawnPop = 0, math.huge, 1
 	local function placePips()
 		local total = #pips
 		for index, pip in pips do
@@ -194,13 +236,18 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 			pip:Destroy()
 		end
 		table.clear(pips)
+		table.clear(pipScales)
 		for index = 1, total do
 			local side = if index == total then FINISHER else PIP
 			local pip = HudKit.diamond(plate, side, STYLE.SURFACE, "ComboPip" .. index)
+			local scale = Instance.new("UIScale")
+			scale.Parent = pip
 			table.insert(pips, pip)
+			table.insert(pipScales, scale)
 		end
 		placePips()
 		drawnLit = -1
+		litBefore, popIndex, drawnPop = 0, 0, 1
 	end
 
 	width = root.Size.X.Offset
@@ -210,6 +257,8 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 		drawn.bar.group:Destroy()
 		drawn = makeBar()
 		drawnFill, drawnGhost, drawnNudge, drawnLow = -1, -1, 0, nil
+		drawnColor = ""
+		drawnFlash, drawnGlint, drawnBeat, drawnBeatFill = -1, -1, -1, -1
 		placePips()
 	end)
 
@@ -233,8 +282,19 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 	local ghost = HeaderLook.newGhost(0)
 	local wasAvailable = false
 	local sinceHit = math.huge
+	-- The fill as drawn, easing toward the published share.
+	local fillShown = 0
+	local flash: HeaderLook.Flash = HeaderLook.flash(0)
+	local sinceFlash, sinceGlint = math.huge, math.huge
+	local tagActive = false
+	local sinceTag = math.huge
+	-- How Awakened the header looks, 0 to 1, easing in and out.
+	local awakeMix = 0
+	-- A steady local clock for the slow idle motion (the heartbeat, the Awakened shimmer).
+	local clock = 0
 
 	local function update(ctx: HudKit.Ctx)
+		clock += ctx.dt
 		local character = ctx.character
 		local styleId = if character
 			then character:GetAttribute(Presentation.styleAttribute())
@@ -248,8 +308,24 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 				then string.upper(Styles.displayNameOf(styleId))
 				else "--"
 			accent = HudKit.accent(HudFeed.element(styleId))
-			tick.BackgroundColor3 = accent.base
+			rule.BackgroundColor3 = accent.highlight
+			drawnGlow = -1
 			drawnLit = -1
+		end
+
+		-- Awakened: the tick and the rule under the title take the accent's highlight, with a slow breath.
+		local awake = character ~= nil
+			and HeaderLook.awakened(
+				character:GetAttribute(Presentation.awakeningUntilAttribute()),
+				ctx.serverNow
+			)
+		awakeMix = HeaderLook.ease(awakeMix, if awake then 1 else 0, ctx.dt)
+		local glow = HeaderLook.awakenGlow(awakeMix, clock)
+		if glow ~= drawnGlow then
+			drawnGlow = glow
+			tick.BackgroundColor3 = accent.base:Lerp(accent.highlight, glow)
+			rule.Visible = glow > 0
+			rule.BackgroundTransparency = 1 - glow
 		end
 
 		local tag =
@@ -258,12 +334,43 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 			drawnState = tag.text
 			stateLabel.Text = tag.text
 			stateLabel.TextColor3 = if tag.active then STYLE.INK else STYLE.MUTED
-			stateChip.BackgroundTransparency = if tag.active then 0 else 1
+			tagActive = tag.active
+			sinceTag = 0
+			drawnTagFade = -1
+		end
+		sinceTag += ctx.dt
+		local slide = HeaderLook.tagIn(sinceTag)
+		if slide.fade ~= drawnTagFade then
+			drawnTagFade = slide.fade
+			stateLabel.TextTransparency = slide.fade
+			stateLabel.Position = UDim2.fromOffset(slide.offset, 0)
+			stateChip.BackgroundTransparency = if tagActive then slide.fade else 1
 		end
 
 		local combo = HudFeed.combo(styleId, comboStage, comboAt, ctx.serverNow)
 		if combo.total ~= #pips then
 			buildPips(combo.total)
+		end
+		if combo.lit ~= litBefore then
+			local popped = HeaderLook.newPip(litBefore, combo.lit)
+			litBefore = combo.lit
+			if popped then
+				-- A pip still mid-pop settles at once, so only one pip is ever scaled.
+				local previous = pipScales[popIndex]
+				if previous and popIndex ~= popped then
+					previous.Scale = 1
+				end
+				popIndex, sincePop, drawnPop = popped, 0, -1
+			end
+		end
+		sincePop += ctx.dt
+		local popScale = if popIndex > 0 then HeaderLook.pipScale(sincePop) else 1
+		if popScale ~= drawnPop then
+			drawnPop = popScale
+			local scale = pipScales[popIndex]
+			if scale then
+				scale.Scale = popScale
+			end
 		end
 		if combo.lit ~= drawnLit then
 			drawnLit = combo.lit
@@ -295,36 +402,93 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 		end
 		if low ~= drawnLow then
 			drawnLow = low
-			numbers.TextColor3 = if low then STYLE.DANGER else STYLE.TEXT
-			drawn.fill.frame.BackgroundColor3 = if low then STYLE.DANGER else STYLE.TEXT
+			numbers.TextColor3 = if low then LOW_COLOR else STYLE.TEXT
 		end
 
 		if not health.available then
 			wasAvailable = false
 			ghost = HeaderLook.newGhost(0)
+			fillShown = 0
+			sinceFlash, sinceGlint = math.huge, math.huge
 		elseif wasAvailable then
-			if fraction < ghost.last then
+			local change = fraction - ghost.last
+			if change < 0 then
 				sinceHit = 0
+				flash = HeaderLook.flash(-change)
+				sinceFlash = 0
+			elseif change > 0 and HeaderLook.glint(sinceGlint) == nil then
+				-- A heal glints once; a heal while it still sweeps does not restart it.
+				sinceGlint = 0
 			end
 			ghost = HeaderLook.stepGhost(ghost, fraction, ctx.dt)
+			fillShown = HeaderLook.ease(fillShown, fraction, ctx.dt)
 		else
-			-- The first value of a life: nothing was lost, so no ghost and no nudge.
+			-- The first value of a life: nothing was lost, so no ghost, no flash and no nudge.
 			wasAvailable = true
 			ghost = HeaderLook.newGhost(fraction)
+			fillShown = fraction
 		end
-		if fraction ~= drawnFill then
-			drawnFill = fraction
-			drawn.fill.set(0, fraction)
+		local span = drawn.bar.span
+		if fillShown ~= drawnFill then
+			drawnFill = fillShown
+			drawn.fill.set(0, fillShown)
+			local pixels = fillShown * span
+			drawn.edge.setPixels(math.max(0, pixels - EDGE_W), math.min(EDGE_W, pixels))
+			local deep, bright = HeaderLook.fillColors(fillShown)
+			if bright ~= drawnColor then
+				drawnColor = bright
+				drawn.gradient.Color = ColorSequence.new(HudKit.color(deep), HudKit.color(bright))
+			end
 		end
-		if ghost.shown ~= drawnGhost then
-			drawnGhost = ghost.shown
-			drawn.ghost.set(0, ghost.shown)
+		local ghostWidth = HeaderLook.ghostDrawn(ghost, fillShown)
+		if ghostWidth ~= drawnGhost then
+			drawnGhost = ghostWidth
+			drawn.ghost.set(0, ghostWidth)
 		end
 		sinceHit += ctx.dt
+		sinceFlash += ctx.dt
+		sinceGlint += ctx.dt
 		local nudge = HeaderLook.nudge(sinceHit)
 		if nudge ~= drawnNudge then
 			drawnNudge = nudge
 			drawn.bar.group.Position = UDim2.fromOffset(PAD + nudge, BAR_Y)
+		end
+
+		-- The hit's flash covers only the stretch just lost (the fill's value up to the held ghost).
+		local flashAlpha = HeaderLook.flashAlpha(flash, sinceFlash)
+		if flashAlpha ~= drawnFlash then
+			drawnFlash = flashAlpha
+			if flashAlpha > 0 then
+				drawn.flash.set(fraction, ghostWidth)
+				drawn.flash.frame.BackgroundTransparency = 1 - flashAlpha
+			else
+				drawn.flash.set(0, 0)
+			end
+		end
+
+		local glint = HeaderLook.glint(sinceGlint)
+		local glintAlpha = if glint then glint.alpha else 0
+		if glintAlpha ~= drawnGlint then
+			drawnGlint = glintAlpha
+			if glint and glintAlpha > 0 then
+				local pixels = fillShown * span
+				local left = math.clamp(glint.at * pixels - GLINT_W / 2, 0, pixels)
+				drawn.glint.setPixels(left, math.min(GLINT_W, pixels - left))
+				drawn.glint.frame.BackgroundTransparency = 1 - glintAlpha
+			else
+				drawn.glint.set(0, 0)
+			end
+		end
+
+		local beat = HeaderLook.heartbeat(clock, fraction)
+		if beat ~= drawnBeat or (beat > 0 and fillShown ~= drawnBeatFill) then
+			drawnBeat, drawnBeatFill = beat, fillShown
+			if beat > 0 then
+				drawn.beat.set(0, fillShown)
+				drawn.beat.frame.BackgroundTransparency = 1 - beat
+			else
+				drawn.beat.set(0, 0)
+			end
 		end
 
 		-- The statuses, left to right, longest first (HudFeed.statuses orders them).

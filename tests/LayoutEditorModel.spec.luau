@@ -1,0 +1,304 @@
+--!strict
+
+local HudLayoutModel = require("../src/client/Hud/HudLayoutModel")
+local LayoutEditorModel = require("../src/client/Hud/LayoutEditorModel")
+local TestKit = require("./TestKit")
+
+local suite: TestKit.Suite = {}
+
+local NAN = 0 / 0
+-- The sizes the preset overlap test checks, plus the two the layout is designed around.
+local VIEWPORTS = { { 733, 391 }, { 1024, 768 }, { 1280, 720 }, { 1920, 1080 } }
+
+local function near(actual: number, expected: number, message: string)
+	TestKit.truthy(math.abs(actual - expected) < 1e-9, message)
+end
+
+-- A widget's box on a screen, the way the preset overlap test computes it.
+local function box(widget: HudLayoutModel.WidgetTransform, vw: number, vh: number)
+	local width, height = widget.width * widget.scale, widget.height * widget.scale
+	local left = widget.posX * vw - widget.anchorX * width
+	local top = widget.posY * vh - widget.anchorY * height
+	return left, top, left + width, top + height
+end
+
+suite["the preset buttons offer every preset but Custom, and each one applies"] = function()
+	local buttons = LayoutEditorModel.PRESET_BUTTONS
+	TestKit.equal(#buttons, #HudLayoutModel.PRESET_ORDER - 1, "all but one")
+	TestKit.falsy(table.find(buttons, "Custom"), "Custom is what an edit makes, not a button")
+	for _, name in HudLayoutModel.PRESET_ORDER do
+		if name == "Custom" then
+			continue
+		end
+		TestKit.truthy(table.find(buttons, name), name .. " has a button")
+		local applied = LayoutEditorModel.applyPreset(HudLayoutModel.new("Standard"), name)
+		TestKit.truthy(applied and applied.preset == name, name .. " applies")
+	end
+	local state = HudLayoutModel.new("Standard")
+	TestKit.equal(LayoutEditorModel.applyPreset(state, "Custom"), nil, "Custom is not offered")
+	TestKit.equal(LayoutEditorModel.applyPreset(state, "Bogus"), nil, "an unknown name is refused")
+	TestKit.equal(LayoutEditorModel.applyPreset(state, ""), nil, "an empty name is refused")
+end
+
+suite["a preset button replaces the edits and leaves the old layout alone"] = function()
+	local state = HudLayoutModel.new("Standard")
+	LayoutEditorModel.drag(state, "HealthHeader", 0.985, 0.025, -400, 300, 1920, 1080)
+	local before = state.widgets.HealthHeader.posX
+	local applied = LayoutEditorModel.applyPreset(state, "LeftHanded")
+	TestKit.truthy(applied ~= nil and applied ~= state, "a new layout")
+	local fresh = HudLayoutModel.new("LeftHanded")
+	if applied then
+		near(applied.widgets.HealthHeader.posX, fresh.widgets.HealthHeader.posX, "preset position")
+	end
+	near(state.widgets.HealthHeader.posX, before, "the layout it came from is untouched")
+end
+
+suite["a drag moves a widget by the pointer's travel, as a share of the screen"] = function()
+	local state = HudLayoutModel.new("Standard")
+	local widget = state.widgets.HealthHeader
+	local startX, startY = widget.posX, widget.posY
+	TestKit.truthy(
+		LayoutEditorModel.drag(state, "HealthHeader", startX, startY, -192, 108, 1920, 1080),
+		"moved"
+	)
+	near(state.widgets.HealthHeader.posX, startX - 0.1, "a tenth of the width to the left")
+	near(state.widgets.HealthHeader.posY, startY + 0.1, "a tenth of the height down")
+	TestKit.equal(state.preset, "Custom", "an edit makes the layout Custom")
+	-- The same pointer travel on a narrower screen is a larger share of it.
+	local narrow = HudLayoutModel.new("Standard")
+	LayoutEditorModel.drag(narrow, "HealthHeader", startX, startY, -192, 0, 960, 540)
+	near(narrow.widgets.HealthHeader.posX, startX - 0.2, "192 px is a fifth of 960")
+end
+
+suite["a drag is measured from where the widget was grabbed, not from where it is"] = function()
+	local state = HudLayoutModel.new("Standard")
+	local startX, startY = state.widgets.HealthHeader.posX, state.widgets.HealthHeader.posY
+	LayoutEditorModel.drag(state, "HealthHeader", startX, startY, -100, 0, 1920, 1080)
+	LayoutEditorModel.drag(state, "HealthHeader", startX, startY, -100, 0, 1920, 1080)
+	near(state.widgets.HealthHeader.posX, startX - 100 / 1920, "the second event does not add")
+end
+
+suite["no drag can take a widget off the screen, at any size"] = function()
+	for _, vp in VIEWPORTS do
+		for _, id in HudLayoutModel.WIDGET_IDS do
+			for _, travel in { { 9e5, 9e5 }, { -9e5, -9e5 }, { 9e5, -9e5 }, { -9e5, 9e5 } } do
+				local state = HudLayoutModel.new("ThreeFingerClaw")
+				local widget = state.widgets[id]
+				LayoutEditorModel.drag(
+					state,
+					id,
+					widget.posX,
+					widget.posY,
+					travel[1],
+					travel[2],
+					vp[1],
+					vp[2]
+				)
+				local left, top, right, bottom = box(state.widgets[id], vp[1], vp[2])
+				local where = string.format("%s at %dx%d", id, vp[1], vp[2])
+				TestKit.truthy(left >= HudLayoutModel.SAFE_MARGIN_PX - 1e-6, where .. " left edge")
+				TestKit.truthy(top >= HudLayoutModel.SAFE_MARGIN_PX - 1e-6, where .. " top edge")
+				TestKit.truthy(
+					right <= vp[1] - HudLayoutModel.SAFE_MARGIN_PX + 1e-6,
+					where .. " right"
+				)
+				TestKit.truthy(
+					bottom <= vp[2] - HudLayoutModel.SAFE_MARGIN_PX + 1e-6,
+					where .. " bottom"
+				)
+			end
+		end
+	end
+end
+
+suite["a pointer that is not a number leaves the widget where it was"] = function()
+	local inf = math.huge
+	for _, bad in { NAN, inf, -inf } do
+		local state = HudLayoutModel.new("Standard")
+		local before = state.widgets.HealthHeader.posX
+		TestKit.falsy(
+			LayoutEditorModel.drag(state, "HealthHeader", 0.5, 0.5, bad, 0, 1920, 1080),
+			"a bad delta"
+		)
+		TestKit.falsy(
+			LayoutEditorModel.drag(state, "HealthHeader", bad, 0.5, 0, 0, 1920, 1080),
+			"a bad start"
+		)
+		near(state.widgets.HealthHeader.posX, before, "unmoved")
+		TestKit.equal(state.preset, "Standard", "and not turned into Custom")
+	end
+	local state = HudLayoutModel.new("Standard")
+	TestKit.falsy(
+		LayoutEditorModel.drag(state, "HealthHeader", 0.5, 0.5, 5, 5, 0, 1080),
+		"no width"
+	)
+	TestKit.falsy(
+		LayoutEditorModel.drag(state, "Nope", 0.5, 0.5, 5, 5, 1920, 1080),
+		"no such widget"
+	)
+end
+
+suite["scale steps by 0.05 and stops at the model's limits"] = function()
+	local state = HudLayoutModel.new("Standard")
+	TestKit.truthy(LayoutEditorModel.stepScale(state, "HealthHeader", 1, 1920, 1080), "bigger")
+	near(state.widgets.HealthHeader.scale, 1.05, "one step up from 1.00")
+	LayoutEditorModel.stepScale(state, "HealthHeader", -1, 1920, 1080)
+	LayoutEditorModel.stepScale(state, "HealthHeader", -1, 1920, 1080)
+	near(state.widgets.HealthHeader.scale, 0.95, "two steps down")
+	for _ = 1, 60 do
+		LayoutEditorModel.stepScale(state, "LightAttack", -1, 1920, 1080)
+	end
+	near(state.widgets.LightAttack.scale, HudLayoutModel.MIN_SCALE, "the smallest")
+	for _ = 1, 60 do
+		LayoutEditorModel.stepScale(state, "LightAttack", 1, 1920, 1080)
+	end
+	near(state.widgets.LightAttack.scale, HudLayoutModel.MAX_SCALE, "the largest")
+	TestKit.falsy(LayoutEditorModel.stepScale(state, "HealthHeader", 0, 1920, 1080), "no zero step")
+	TestKit.falsy(LayoutEditorModel.stepScale(state, "HealthHeader", 2, 1920, 1080), "no jump")
+	TestKit.falsy(LayoutEditorModel.stepScale(state, "HealthHeader", NAN, 1920, 1080), "no NaN")
+	TestKit.falsy(LayoutEditorModel.stepScale(state, "Nope", 1, 1920, 1080), "no such widget")
+end
+
+suite["a widget scaled up against a screen edge is pulled back onto the screen"] = function()
+	local state = HudLayoutModel.new("Standard")
+	-- Into the bottom right corner first, where growing would push it off.
+	LayoutEditorModel.drag(state, "AbilityStack", 0.985, 0.46, 9e5, 9e5, 733, 391)
+	for _ = 1, 60 do
+		LayoutEditorModel.stepScale(state, "AbilityStack", 1, 733, 391)
+	end
+	near(state.widgets.AbilityStack.scale, HudLayoutModel.MAX_SCALE, "it did grow")
+	local left, top, right, bottom = box(state.widgets.AbilityStack, 733, 391)
+	TestKit.truthy(left >= 8 - 1e-6 and top >= 8 - 1e-6, "inside, top left")
+	TestKit.truthy(right <= 733 - 8 + 1e-6 and bottom <= 391 - 8 + 1e-6, "inside, bottom right")
+end
+
+suite["opacity steps by 0.05, and an essential widget stays above its floor"] = function()
+	local state = HudLayoutModel.new("Standard")
+	LayoutEditorModel.stepOpacity(state, "HealthHeader", -1, 1920, 1080)
+	near(state.widgets.HealthHeader.opacity, 0.90, "0.95 down one step")
+	for _ = 1, 60 do
+		LayoutEditorModel.stepOpacity(state, "HealthHeader", -1, 1920, 1080)
+	end
+	near(state.widgets.HealthHeader.opacity, HudLayoutModel.MIN_VISIBLE_OPACITY, "essential floor")
+	local touch = HudLayoutModel.new("ThreeFingerClaw")
+	for _ = 1, 60 do
+		LayoutEditorModel.stepOpacity(touch, "Dash", -1, 1920, 1080)
+	end
+	near(touch.widgets.Dash.opacity, HudLayoutModel.MIN_OPACITY, "a button may go fainter")
+	for _ = 1, 60 do
+		LayoutEditorModel.stepOpacity(touch, "Dash", 1, 1920, 1080)
+	end
+	near(touch.widgets.Dash.opacity, HudLayoutModel.MAX_OPACITY, "and back to full")
+	TestKit.falsy(LayoutEditorModel.stepOpacity(touch, "Dash", 0.5, 1920, 1080), "no half step")
+end
+
+suite["an essential widget cannot be hidden; a button can, and comes back"] = function()
+	local state = HudLayoutModel.new("ThreeFingerClaw")
+	for _, id in { "HealthHeader", "AbilityStack", "AwakeningMeter", "EnergyBar" } do
+		TestKit.falsy(LayoutEditorModel.toggleVisible(state, id, 1920, 1080), id .. " is locked")
+		TestKit.truthy(state.widgets[id].visible, id .. " is still shown")
+		TestKit.equal(LayoutEditorModel.visibilityText(state.widgets[id]), "LOCKED ON", id)
+	end
+	TestKit.equal(state.preset, "ThreeFingerClaw", "a refused toggle is not an edit")
+	TestKit.equal(LayoutEditorModel.visibilityText(state.widgets.Dash), "HIDE", "shown")
+	TestKit.truthy(LayoutEditorModel.toggleVisible(state, "Dash", 1920, 1080), "hidden")
+	TestKit.falsy(state.widgets.Dash.visible, "now hidden")
+	TestKit.equal(LayoutEditorModel.visibilityText(state.widgets.Dash), "SHOW", "hidden")
+	TestKit.truthy(LayoutEditorModel.toggleVisible(state, "Dash", 1920, 1080), "shown again")
+	TestKit.truthy(state.widgets.Dash.visible, "back")
+	TestKit.falsy(LayoutEditorModel.toggleVisible(state, "Nope", 1920, 1080), "no such widget")
+end
+
+suite["reset all goes back to the device's preset, not to a fixed one"] = function()
+	for _, device in { "ThreeFingerClaw", "Tablet", "Standard" } do
+		local state = HudLayoutModel.new(device :: HudLayoutModel.PresetName)
+		LayoutEditorModel.drag(state, "HealthHeader", 0.5, 0.5, 200, 100, 1920, 1080)
+		LayoutEditorModel.stepScale(state, "AbilityStack", 1, 1920, 1080)
+		local reset = LayoutEditorModel.resetAll(state, device :: HudLayoutModel.PresetName)
+		local expected = HudLayoutModel.new(device :: HudLayoutModel.PresetName)
+		TestKit.equal(reset.preset, device, device .. " is the preset again")
+		for _, id in HudLayoutModel.WIDGET_IDS do
+			near(reset.widgets[id].posX, expected.widgets[id].posX, device .. " " .. id .. " x")
+			near(
+				reset.widgets[id].scale,
+				expected.widgets[id].scale,
+				device .. " " .. id .. " scale"
+			)
+			TestKit.equal(reset.widgets[id].visible, expected.widgets[id].visible, id .. " shown")
+		end
+	end
+end
+
+suite["reset selected returns one widget to the device preset and keeps the other edits"] = function()
+	local state = HudLayoutModel.new("ThreeFingerClaw")
+	local untouched = state.widgets.Block.posX
+	LayoutEditorModel.drag(state, "Dash", state.widgets.Dash.posX, 0.5, -300, 0, 1920, 1080)
+	LayoutEditorModel.drag(state, "Block", state.widgets.Block.posX, 0.5, -300, 0, 1920, 1080)
+	TestKit.truthy(LayoutEditorModel.resetWidget(state, "Dash", "ThreeFingerClaw"), "reset")
+	local fresh = HudLayoutModel.new("ThreeFingerClaw")
+	near(state.widgets.Dash.posX, fresh.widgets.Dash.posX, "Dash is back")
+	near(state.widgets.Dash.posY, fresh.widgets.Dash.posY, "Dash is back, vertically")
+	TestKit.truthy(math.abs(state.widgets.Block.posX - untouched) > 0.01, "Block keeps its edit")
+	TestKit.falsy(LayoutEditorModel.resetWidget(state, "Nope", "ThreeFingerClaw"), "no such widget")
+end
+
+suite["the readouts say what the widget has"] = function()
+	local state = HudLayoutModel.new("Standard")
+	TestKit.equal(LayoutEditorModel.scaleText(state.widgets.HealthHeader), "SCALE  1.00x", "scale")
+	TestKit.equal(
+		LayoutEditorModel.opacityText(state.widgets.HealthHeader),
+		"OPACITY  95%",
+		"opacity"
+	)
+	LayoutEditorModel.stepScale(state, "HealthHeader", -1, 1920, 1080)
+	LayoutEditorModel.stepOpacity(state, "HealthHeader", -1, 1920, 1080)
+	TestKit.equal(LayoutEditorModel.scaleText(state.widgets.HealthHeader), "SCALE  0.95x", "down")
+	TestKit.equal(
+		LayoutEditorModel.opacityText(state.widgets.HealthHeader),
+		"OPACITY  90%",
+		"fainter"
+	)
+end
+
+suite["the chip covers no widget of any preset, at every size the presets are meant for"] = function()
+	for _, name in HudLayoutModel.PRESET_ORDER do
+		for _, vp in VIEWPORTS do
+			local state = HudLayoutModel.new(name)
+			local x, y = LayoutEditorModel.chipPosition(state, vp[1], vp[2])
+			local where = string.format("%s at %dx%d", name, vp[1], vp[2])
+			TestKit.truthy(x >= 0 and y >= 0, where .. ": inside, top left")
+			TestKit.truthy(x + LayoutEditorModel.CHIP_WIDTH <= vp[1], where .. ": inside, right")
+			TestKit.truthy(y + LayoutEditorModel.CHIP_HEIGHT <= vp[2], where .. ": inside, bottom")
+			for _, id in HudLayoutModel.WIDGET_IDS do
+				local widget = HudLayoutModel.clampToScreen(state.widgets[id], vp[1], vp[2])
+				local left, top, right, bottom = box(widget, vp[1], vp[2])
+				local overlapX = math.min(right, x + LayoutEditorModel.CHIP_WIDTH)
+					- math.max(left, x)
+				local overlapY = math.min(bottom, y + LayoutEditorModel.CHIP_HEIGHT)
+					- math.max(top, y)
+				TestKit.truthy(overlapX <= 0.5 or overlapY <= 0.5, where .. ": chip covers " .. id)
+			end
+		end
+	end
+end
+
+suite["the chip sits top left unless a widget is there, then moves"] = function()
+	local standard = HudLayoutModel.new("Standard")
+	local x, y = LayoutEditorModel.chipPosition(standard, 1920, 1080)
+	TestKit.equal(x, 10, "top left, x")
+	TestKit.equal(y, 10, "top left, y")
+	-- The left-handed layout puts the health header at the top left; the chip steps aside.
+	local left = HudLayoutModel.new("LeftHanded")
+	local movedX, movedY = LayoutEditorModel.chipPosition(left, 733, 391)
+	TestKit.truthy(movedX ~= 10 or movedY ~= 10, "not under the header")
+	-- Drag the header into the top left of a Standard layout: the chip leaves that corner too.
+	local dragged = HudLayoutModel.new("Standard")
+	LayoutEditorModel.drag(dragged, "HealthHeader", 0.985, 0.025, -1900, 0, 1920, 1080)
+	local draggedX, draggedY = LayoutEditorModel.chipPosition(dragged, 1920, 1080)
+	TestKit.truthy(
+		draggedX ~= 10 or draggedY ~= 10,
+		"an edit that covers the corner moves the chip"
+	)
+end
+
+return suite

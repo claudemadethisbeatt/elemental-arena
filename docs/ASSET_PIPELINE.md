@@ -64,8 +64,9 @@ files may use the snake_case stem (`flame_arc.obj` becomes `Common_FlameArc_v1`)
 An asset ID enters `src/shared/Config` **only after a human uploaded the asset and reported the ID**,
 and it was checked in Studio. Agents never invent, guess or copy IDs.
 
-HUD ability illustrations: the sources and 512 x 512 exports are in `art/icons/`. Upload each PNG as an Image, then add
-its `rbxassetid://` id under the ability's id in `src/shared/Config/HudImages.luau` (S30.9).
+HUD ability illustrations: the sources and 512 x 512 exports in `art/icons/` were drawn for an earlier HUD look and
+should be redrawn before any upload. Upload each PNG as an Image, then add
+its `rbxassetid://` id under the ability's id in `src/shared/Config/HudImages.luau`.
 
 ## 2. Blender to Roblox workflow (original stylized combat assets)
 

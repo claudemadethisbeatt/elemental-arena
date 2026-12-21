@@ -3785,3 +3785,25 @@ Computer at 1920x1080 and 1280x720, then the device emulator, on a bright sky an
     during repeated casts. Report the phone emulator numbers.
 
 Report what you saw. Not run until a human reports it.
+
+## S31. HUD art-direction correction (D-029, Proposed, never run in Studio)
+
+Replaces the look checks of S29 and S30 (their slant, gem, sweep, ember and banner-headline steps no longer apply).
+Computer at 1920x1080, 1280x720 and a window about 1000 px wide, then the device emulator (one phone, one tablet),
+each on a bright sky and in a dark interior.
+
+1. Nothing is clipped or touches the screen edge: health, hotbar, meters, hit counter, touch buttons, top bar area.
+2. Desktop: health is bottom left, its bar level with the bottom of the hotbar, and the top of the screen is clear. On
+   the narrow window it sits above the meters and overlaps nothing.
+3. Health reads as one group: chips, style name, number with `/ 100`, combo pips, bar. Get Burning and take damage to
+   low: chips and `LOW HP` appear above the name without covering it. The state tag shows while you act.
+4. Hotbar: four equal tiles; keys, costs, two-word names and icons do not collide. Check ready, cooldown, unaffordable
+   (red struck cost), stunned (faded) and `AWAKEN` empty, filling, ready (solid fill) and Awakened (line draining).
+5. Meters: `ENERGY` and `AWAKENING` look alike and line up with the tiles; `CHARGING` shows; the percent appears once;
+   small flames grow behind the text and the text stays readable.
+6. Fill Awakening: one plain `AWAKENING READY` banner above the dock; the meter says `PRESS G` (not on touch).
+7. Hit counter: number, `HITS` / `HIT COMBO` and the draining bar; nothing clipped at the peak of a pop.
+8. Icons: Ignition Fist, Crimson Rush, Infernal Roar and Awaken are recognizable at phone size.
+9. Layout editor: move, resize and reset health and the hotbar; the preset buttons still work.
+
+Report what you saw. Not run until a human reports it.

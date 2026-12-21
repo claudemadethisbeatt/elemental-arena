@@ -467,8 +467,8 @@ without color alone (icons, text, shape). Layout scales for desktop, touch and g
 The look is one design system (D-029, Proposed). `Hud/HudStyle` holds every color, text size, spacing, shape and
 timing as plain data; a widget takes its colors and fonts only from it (through `HudKit.STYLE`, `FACE` and
 `accent`). A style's accent comes from its abilities' element (`HudFeed.element`), so a new style or element needs a
-`HudStyle.ACCENT` entry and an icon per ability in `HudIcons`, not a new widget. Roblox has no skew, so the slanted
-bars are rotated frames clipped by a CanvasGroup (`HudShapes.slab`, `HudKit.slantBar`). `HudStyle.MOTION.INTENSITY`
+`HudStyle.ACCENT` entry and an icon per ability in `HudIcons`, not a new widget. Bars are clipped layers in a CanvasGroup
+(`HudKit.slantBar`; `HudStyle.SHAPE.SLANT_RATIO` is 0, so they are straight). `HudStyle.MOTION.INTENSITY`
 scales every decorative motion and is where a reduced-motion setting would go. Future integration points, not built:
 fading the HUD during a cinematic (no cinematic hook exists yet), widget locking in the editor, saving a layout,
 uploaded icon images (an id enters Config only after a human uploads it).
@@ -477,21 +477,21 @@ Motion (the life pass, D-029). Each widget keeps its animation decisions in a pu
 (`Hud/HudMotion` for shared curves, flames and health colors; `HeaderLook`, `EnergyLook`, `AwakeningLook`,
 `AbilityTileModel`; `Shared/HitCount` and `Hud/DamageNumberModel` for the counters), and the widget only draws them.
 Moving layers that change every frame sit outside the widget's CanvasGroup where the shape allows, so the group does
-not re-render each frame; they follow the widget's opacity by hand. Pools are fixed (flame motes, energy stripes, cast
-embers, 8 damage numbers at most 6 a second), nothing is created per frame, and a frame at rest writes nothing. The hit counter
+not re-render each frame; they follow the widget's opacity by hand. Pools are fixed (flame motes, 8 damage numbers at
+most 6 a second), nothing is created per frame, and a frame at rest writes nothing. The hit counter
 counts only `Hit` events whose attacker is the local player and that were not blocked; ticks of Burning and Steam carry
 no attacker and do not count. Damage numbers are BillboardGuis under PlayerGui (a BillboardGui does not draw inside a
 ScreenGui) and are turned off by one constant, `ENABLED` at the top of `Hud/DamageNumbers`, the hook for a future setting. A readiness sound
 would play where `AwakeningMeter` marks it; no sound asset is authorized.
 
-Look (the premium restyle, D-029). No widget has a black panel: text that floats on the world has a thin ink
-outline (`HudKit.outline`), and the style's colors fill shapes as gradients (`accent` has `deep`, `base`,
-`highlight` and `hot`). Numbers use `FACE.NUMBER` (Oswald), events `FACE.DISPLAY` (Titillium Web italic). On Desktop
-and Minimalist the ability strip sits on the bottom margin and the energy rail and Awakening gauge (`docked` widgets)
-stand on its drawn top edge (`HudLayoutModel.place`), so they meet at every size;
-`AbilityTileModel.strip` turns a box at least four times as wide as tall into one band of
-slots with the AWAKEN gem at its end, and any other box into square tiles. An icon is drawn from `Hud/HudIcons`
-shapes unless `Config/HudImages` has an uploaded illustration for its id.
+Look (D-029, Proposed). Flat and upright: no widget has a large panel, plates and bars have small corners and one solid
+color, and text that floats on the world has a soft outline (`HudKit.outline`). Values use `FACE.NUMBER` (Oswald),
+words the Builder Sans faces. On Desktop and Minimalist the ability tiles sit on the bottom margin and the energy and
+Awakening meters (`docked` widgets, both drawn by `HudKit.meter`) stand on their drawn top edge
+(`HudLayoutModel.place`); Desktop's health display shares that bottom line at the left and rises above the dock when
+the window is too narrow. `AbilityTileModel.layout` fits square tiles, AWAKEN among them, into any box the layout
+gives. The screen the layout works with is the ScreenGui's own size (`HudKit.viewport`). An icon is drawn from
+`Hud/HudIcons` shapes unless `Config/HudImages` has an uploaded illustration for its id.
 
 ## 13. Performance (design targets, not measurements)
 

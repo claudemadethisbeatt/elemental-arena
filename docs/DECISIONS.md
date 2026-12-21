@@ -369,3 +369,20 @@ D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
   - Original illustrations for Ignition Fist, Crimson Rush and Infernal Roar are in `art/icons/`. They show in game
     only after a human uploads them (`Config/HudImages`); until then the shape icons stay.
   - Questions: the banner, and whether the other icons should be illustrated too.
+- Art-direction correction (the project lead, 2026-12-21: the second pass read as over-styled and artificial; "less
+  decoration, more personality, better composition"; still Proposed). It replaces the two bullets above wherever they
+  disagree:
+  - Flat and upright: no slant, stripes, sheen, sweeps, sparks or decorative gradients. Plates are one neutral dark
+    (`#15141C`) with 8 px corners; bars are one solid color with 3 px corners.
+  - Two families: Oswald for every value, Builder Sans for every word. A soft, thin text outline.
+  - Color is chosen, not spread: health mint, amber or red; energy yellow; the style's accent on icons, the tile's
+    bottom line, the Awakening bar and the pips.
+  - One ability tile on every device, AWAKEN included (it fills with the accent when ready). The diamond gem and the
+    wine band are gone.
+  - Both dock meters are the same face: name, value, bar. Small flames still grow behind the Awakening text, and the
+    ready banner is plain.
+  - New shape icons for Ignition Fist, Crimson Rush, Infernal Roar and Awaken, visible without any upload. The
+    illustrations in `art/icons/` were drawn for the previous look; do not upload them before they are redrawn.
+  - Desktop health sits at the bottom left, level with the hotbar, and steps above the dock on a window too narrow for
+    both. It replaces the top-left default. Touch, tablet and the other presets keep their places.
+  - The HUD measures its own ScreenGui as the screen, so Roblox's safe area is taken as it is.

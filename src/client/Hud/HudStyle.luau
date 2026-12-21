@@ -149,8 +149,6 @@ HudStyle.FLAME_CORE = "#FFF4D8"
 -- How much of the HUD is alive: the counts and rates of the decorative motion. Every one is still scaled by
 -- MOTION.INTENSITY at the point of use.
 HudStyle.LIFE = table.freeze({
-	-- Flames along the Awakening gauge: a fixed pool, never created per frame.
-	FLAMES = 14,
 	-- Seconds for one flame to rise and fade.
 	FLAME_LIFE = 0.9,
 	-- How far above the gauge a flame rises, as a share of the gauge's height.

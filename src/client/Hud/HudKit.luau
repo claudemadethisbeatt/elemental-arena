@@ -14,6 +14,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local HudIcons = require("./HudIcons")
+local HudImages = require(ReplicatedStorage.Shared.Config.HudImages)
 local HudLayoutModel = require("./HudLayoutModel")
 local HudShapes = require("./HudShapes")
 local HudStyle = require("./HudStyle")
@@ -323,8 +324,13 @@ export type IconView = {
 	paint: (accent: Color3, fade: number, base: Color3?) -> (),
 }
 
--- An icon from Hud/HudIcons, `size` pixels square, drawn with frames.
+-- The icon for `id`, `size` pixels square: its uploaded illustration (Config/HudImages) when there is one, else the
+-- shapes in Hud/HudIcons drawn with frames.
 function HudKit.icon(parent: Instance, id: string, size: number): IconView
+	local image = HudImages.images[id]
+	if image then
+		return HudIcons.build(parent, image, size)
+	end
 	local box = Instance.new("Frame")
 	box.Name = "Icon"
 	box.Size = UDim2.fromOffset(size, size)

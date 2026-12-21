@@ -56,43 +56,11 @@ export type Binding = {
 	destroy: () -> (),
 }
 
--- shortcut: COLOR and FONT are the look before the redesign, kept while widgets move to STYLE, FACE and the draw
--- helpers below; remove them once no widget uses them.
-HudKit.COLOR = table.freeze({
-	BG = Color3.fromHex("#130E10"),
-	BG_ELEV = Color3.fromHex("#1F171A"),
-	EMBER = Color3.fromHex("#FF6A1A"),
-	GOLD = Color3.fromHex("#FFB627"),
-	CRIMSON = Color3.fromHex("#D7263D"),
-	TEXT = Color3.fromHex("#F8FAFC"),
-	MUTED = Color3.fromHex("#B8C2D1"),
-	TRACK = Color3.fromHex("#261D20"),
-	BORDER = Color3.fromHex("#525E70"),
-	WIPE = Color3.fromHex("#090607"),
-	SPENT = Color3.fromHex("#9A4A3A"),
-	INK = Color3.fromHex("#120C0E"),
-})
-
-HudKit.FONT = table.freeze({
-	NUM = Enum.Font.GothamBlack,
-	TITLE = Enum.Font.GothamBold,
-	BODY = Enum.Font.GothamMedium,
-	MONO = Enum.Font.RobotoMono,
-})
-
 function HudKit.corner(parent: Instance, radius: UDim): UICorner
 	local corner = Instance.new("UICorner")
 	corner.CornerRadius = radius
 	corner.Parent = parent
 	return corner
-end
-
-function HudKit.gradient(parent: Instance, from: Color3, to: Color3, rotation: number?): UIGradient
-	local gradient = Instance.new("UIGradient")
-	gradient.Color = ColorSequence.new(from, to)
-	gradient.Rotation = rotation or 0
-	gradient.Parent = parent
-	return gradient
 end
 
 function HudKit.stroke(

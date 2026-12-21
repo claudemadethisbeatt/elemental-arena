@@ -613,7 +613,9 @@ local function duel(health: number, order: { number }): Duel
 		end
 	end
 	local function advance(now: number)
-		LightCombo.advanceAll(slots, F, now, resolve)
+		LightCombo.advanceAll(slots, function()
+			return F
+		end, now, resolve)
 	end
 	local function click(id: number, now: number): (LightCombo.Outcome, LightCombo.Refusal?)
 		advance(now)
@@ -660,16 +662,56 @@ suite["a stun that lands between two pending hits cancels the later one"] = func
 	TestKit.equal(d.byId[1].combo.stage, 0, "fighter 1's combo was interrupted")
 end
 
+suite["advanceAll gives each fighter its own combo"] = function()
+	local quick: LightCombo.Config = {
+		stages = { stage(0), stage(0), stage(1) },
+		continueWindowSeconds = 1,
+		bufferSeconds = 0.25,
+		maxTargets = 2,
+		finalCooldownSeconds = 1,
+	}
+	local fastStage = table.clone(quick.stages[1])
+	fastStage.startupSeconds = 0.125
+	quick.stages = { fastStage, fastStage, fastStage }
+	local slots: { LightCombo.Slot } = {}
+	local configs: { [number]: LightCombo.Config } = { [1] = F, [2] = quick }
+	for id = 1, 2 do
+		slots[id] = { id = id, fighter = Fighter.new(100), combo = LightCombo.new() }
+		TestKit.equal(
+			(LightCombo.request(slots[id].fighter, slots[id].combo, configs[id], 0)),
+			"started"
+		)
+	end
+	local resolved: { string } = {}
+	LightCombo.advanceAll(
+		slots,
+		function(slot)
+			return configs[slot.id]
+		end,
+		1,
+		function(slot, event)
+			table.insert(resolved, slot.id .. "@" .. event.at)
+		end
+	)
+	TestKit.equal(
+		table.concat(resolved, " "),
+		"2@0.125 1@0.25",
+		"each hit lands at its own combo's time"
+	)
+end
 suite["advanceAll brings every fighter to the same time and handles nothing, or nobody"] = function()
 	local d = duel(100, { 1, 2 })
 	d.advance(5)
 	TestKit.equal(d.byId[1].fighter.at, 5)
 	TestKit.equal(d.byId[2].fighter.at, 5)
 	TestKit.equal(#d.resolved, 0)
-	LightCombo.advanceAll({}, F, 5, function()
+	local function same()
+		return F
+	end
+	LightCombo.advanceAll({}, same, 5, function()
 		error("nothing to resolve")
 	end)
-	TestKit.falsy((pcall(LightCombo.advanceAll, d.slots, F, 0 / 0, function() end)), "NaN time")
+	TestKit.falsy((pcall(LightCombo.advanceAll, d.slots, same, 0 / 0, function() end)), "NaN time")
 end
 
 -- Properties ------------------------------------------------------------------------------------------

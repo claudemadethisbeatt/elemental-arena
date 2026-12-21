@@ -54,7 +54,6 @@ local Fighter = require(ReplicatedStorage.Shared.Fighter)
 local Hit = require(ReplicatedStorage.Shared.Hit)
 local HitDebug = require(script.Parent.HitDebug)
 local LightCombo = require(ReplicatedStorage.Shared.LightCombo)
-local LightComboConfig = require(ReplicatedStorage.Shared.Config.LightCombo)
 local Movement = require(script.Parent.Movement)
 local Network = require(script.Parent.Network)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
@@ -63,10 +62,14 @@ local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local Status = require(ReplicatedStorage.Shared.Status)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 local SteamField = require(ReplicatedStorage.Shared.SteamField)
+local StyleRules = require(ReplicatedStorage.Shared.Styles)
+local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
 local TrainingDummy = require(script.Parent.TrainingDummy)
 
 type Entry = {
 	slot: LightCombo.Slot, -- the Fighter and the combo, with the player's UserId (a dummy's own negative id)
+	-- A key of Config/Styles: this life's abilities and light combo.
+	style: string,
 	character: Model,
 	humanoid: Humanoid,
 	connections: { RBXScriptConnection },
@@ -100,18 +103,20 @@ type Entry = {
 
 local Combat = {}
 
--- The abilities in slot order for every player: the shipped loadout, or (Studio self-test only) the Fire and
--- Water pair that Steam needs. `brawler` is whether the light combo's finisher burns (the Inferno Brawler's);
--- off for the pair, so the older combat checks keep their numbers.
--- shortcut: one combo and one loadout for every player, until a fighter can be chosen (Q-03).
-local loadout: { string } = AbilitiesConfig.loadout
-local brawler = true
+-- The style a fighter has when it spawns: the shipped one, or (Studio self-test only) the Fire and Water pair
+-- that Steam needs.
+-- shortcut: every new fighter gets the same style, until a fighter can be chosen (Q-03, PHASE3_PLAN A6).
+local defaultStyle: string = StylesConfig.default
 
 -- Declared here so a melee hit can use it; assigned below, with the other things the elemental rules ask of us.
 local world: Elemental.World
 
 -- Keyed by the Player, or by a training dummy's Model (a dummy has no Player).
 local entries: { [Instance]: Entry } = {}
+-- The style data of a fighter's style; Combat.start has checked every style, so this cannot miss.
+local function styleOf(entry: Entry): StylesConfig.StyleDef
+	return StylesConfig.defs[entry.style]
+end
 -- A character whose Humanoid has not arrived yet: the listener that waits for it.
 local waiting: { [Player]: RBXScriptConnection } = {}
 local playerConnections: { [Player]: { RBXScriptConnection } } = {}
@@ -502,9 +507,10 @@ end
 -- dead: a hit that landed at the same instant as the blow that killed it is a trade, and one that was
 -- cancelled earlier never reached here.
 local function resolveHit(attacker: Entry, event: LightCombo.Event)
-	local stage = LightComboConfig.stages[event.stage]
+	local combo = styleOf(attacker).combo
+	local stage = combo.stages[event.stage]
 	local root = rootOf(attacker)
-	if not root then
+	if not (root and stage) then
 		return
 	end
 	local origin, look = root.Position, root.CFrame.LookVector
@@ -528,17 +534,11 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 		end
 	end
 
-	local ids = Hit.select(
-		toVec(origin),
-		toVec(look),
-		targets,
-		stage,
-		LightComboConfig.maxTargets,
-		attacker.slot.id
-	)
+	local ids =
+		Hit.select(toVec(origin), toVec(look), targets, stage, combo.maxTargets, attacker.slot.id)
 	HitDebug.draw(origin, look, stage.range, stage.halfAngleDegrees)
 	-- A stage with a status carries its element, so the hit leaves the status and can start a reaction.
-	local status = if brawler then stage.status else nil
+	local status = stage.status
 	local source: Elemental.Source? = if status
 		then { element = Statuses[status].element, status = status }
 		else nil
@@ -574,7 +574,7 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	end
 	-- A hit that did damage and was not blocked opens the attacker's cancel window (Shared/LightCombo).
 	if connected then
-		LightCombo.connected(attacker.slot.fighter, attacker.slot.combo, LightComboConfig, event)
+		LightCombo.connected(attacker.slot.fighter, attacker.slot.combo, combo, event)
 		-- A melee hit that landed and did damage earns energy by its stage, once per swing (not per target). A
 		-- dead attacker's trade earns nothing.
 		if attacker.slot.fighter.state ~= "Dead" then
@@ -826,12 +826,19 @@ local function sync(now: number)
 		table.insert(slots, entry.slot)
 		byId[entry.slot.id] = entry
 	end
-	LightCombo.advanceAll(slots, LightComboConfig, now, function(slot, event)
-		local attacker = byId[slot.id]
-		if attacker then
-			resolveHit(attacker, event)
+	LightCombo.advanceAll(
+		slots,
+		function(slot)
+			return styleOf(byId[slot.id]).combo
+		end,
+		now,
+		function(slot, event)
+			local attacker = byId[slot.id]
+			if attacker then
+				resolveHit(attacker, event)
+			end
 		end
-	end)
+	)
 	-- Casts that leave, effects that arrive and Burning ticks that are due, in time order across all fighters (a
 	-- late frame must not let a later stun cancel a cast that had already left), equal moments lowest id first.
 	-- Each pass brings one fighter up to its own soonest moment, so that moment is consumed.
@@ -901,6 +908,7 @@ local function adopt(key: Instance, id: number, character: Model, humanoid: Huma
 			fighter = Fighter.new(CombatConfig.maxHealth),
 			combo = LightCombo.new(),
 		},
+		style = defaultStyle,
 		character = character,
 		humanoid = humanoid,
 		connections = {},
@@ -1135,8 +1143,13 @@ end
 -- normalized when it leaves. Returns whether the cast started.
 function Combat.ability(player: Player, payload: Contract.ActionPayload): boolean
 	local entry = entries[player]
-	local slotDef = if payload.slot then Abilities.inSlot(payload.slot, loadout) else nil
-	if not entry or not slotDef then
+	if not entry then
+		return false
+	end
+	local slotDef = if payload.slot
+		then Abilities.inSlot(payload.slot, styleOf(entry).loadout)
+		else nil
+	if not slotDef then
 		return false
 	end
 	local now = os.clock()
@@ -1232,10 +1245,15 @@ function Combat.awaken(player: Player): boolean
 	return began
 end
 
--- Studio self-test only: choose the loadout every player has ("duo" is the Fire and Water pair).
-function Combat.useLoadout(name: string)
-	brawler = name ~= "duo"
-	loadout = if brawler then AbilitiesConfig.loadout else AbilitiesConfig.duoLoadout
+-- Studio self-test only: choose the style every fighter has now and every new one will have ("duo" is the Fire and
+-- Water pair). Switch at rest: a combo or a cast in progress was started under the old style (a hit whose stage the new
+-- combo lacks is dropped by resolveHit). An unknown id is an error (the caller is the self-test or a human at the Command Bar).
+function Combat.useStyle(id: string)
+	assert(StylesConfig.defs[id] ~= nil, "unknown style " .. tostring(id))
+	defaultStyle = id
+	for _, entry in entries do
+		entry.style = id
+	end
 end
 
 -- A LightAttack request: start the next stage of the combo, or hold it for the end of the swing.
@@ -1252,7 +1270,7 @@ function Combat.lightAttack(player: Player): boolean
 		settle()
 		return false
 	end
-	local outcome = LightCombo.request(slot.fighter, slot.combo, LightComboConfig, now)
+	local outcome = LightCombo.request(slot.fighter, slot.combo, styleOf(entry).combo, now)
 	settle()
 	return outcome ~= "refused"
 end
@@ -1398,27 +1416,20 @@ end
 function Combat.start()
 	assert(not started, "Combat.start was already called")
 	started = true
-	LightCombo.check(LightComboConfig)
-	for index, stage in LightComboConfig.stages do
-		assert(
-			stage.status == nil or Statuses[stage.status] ~= nil,
-			"light combo stage " .. index .. ": unknown status"
-		)
-	end
 	DashRules.check(DashConfig)
 	BlockRules.check(BlockConfig)
 	Awakening.check(AwakeningConfig)
-	Abilities.check({
+	local abilities: Abilities.Config = {
 		defs = AbilitiesConfig.defs,
-		loadout = AbilitiesConfig.loadout,
-		duoLoadout = AbilitiesConfig.duoLoadout,
 		awakened = AbilitiesConfig.awakened,
 		knockbackSeconds = AbilitiesConfig.knockbackSeconds,
 		statuses = Statuses,
 		maxSlot = Contract.MAX_SLOT,
 		bodyRadiusStuds = AbilitiesConfig.bodyRadiusStuds,
 		heightStuds = AbilitiesConfig.heightStuds,
-	})
+	}
+	Abilities.check(abilities)
+	StyleRules.check(StylesConfig, abilities)
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	for _, player in Players:GetPlayers() do
@@ -1439,8 +1450,8 @@ function Combat.start()
 			if name == "zones" then
 				return Combat.steamZones()
 			end
-			if name == "loadout" then
-				Combat.useLoadout(argument) -- "duo" or "default"
+			if name == "style" then
+				Combat.useStyle(argument) -- a key of Config/Styles; `playerName` is ignored
 				return true
 			end
 			-- Training dummies (docs/STUDIO_TEST_PLAN.md S18). `playerName` is ignored by these three.

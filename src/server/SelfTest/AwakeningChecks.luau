@@ -33,7 +33,7 @@ end
 
 -- The shipped loadout, and every player's meter empty again when the test ends.
 local function prepare(ctx: Fixture.Context)
-	ctx.invoke("loadout", "", "default")
+	ctx.invoke("style", "", "inferno_brawler")
 	for _, player in ctx.players do
 		ctx.invoke("awakening", player.Name, 0)
 	end
@@ -41,7 +41,7 @@ local function prepare(ctx: Fixture.Context)
 		for _, player in ctx.players do
 			ctx.invoke("awakening", player.Name, 0)
 		end
-		ctx.invoke("loadout", "", "duo")
+		ctx.invoke("style", "", "duo")
 	end)
 end
 

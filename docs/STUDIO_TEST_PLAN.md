@@ -568,7 +568,7 @@ Report each step's printed lines, the number of clicks you made, and any red tex
 ## S9. Light combo and hit volumes (T1.3)
 
 > The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
-> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("style", "", "duo")`
 > (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
 
 Branch `go/light-combo` (stacked on `go/input-system`, which is stacked on `go/combat-core`: a failure that
@@ -2741,7 +2741,7 @@ a second device before calling the feel final). Animation, camera and sound: non
 ## S11. Blocking (T1.5)
 
 > The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
-> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("style", "", "duo")`
 > (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
 
 Branch `go/blocking` (stacked on `go/directional-dash`, `go/light-combo`, `go/input-system`, `go/combat-core`:
@@ -3380,6 +3380,11 @@ Report: anything that looked wrong, anything that felt different about movement 
 "planted" (jump 7.2/50.0 before, 0.0/0.0 while charging, 7.2/50.0 after). The only non-selftest Output error was a
 Studio line (`ContentId: rbxassetid://203785492 failed due to: Asset type does not match requested type`, source
 Studio, no project script). Part B: not run yet.
+**Part A re-run on the style data layer** (`go/phase3-style-data`, PR #34, A1; the self-test now calls the `style`
+command), developer-reported 2026-12-20: **SELFTEST PASS, 338 passed, 0 failed, 0 skipped, 0 inconclusive (338 checks
+in 61 tests)**, the same count as at `9ab91ab`; the Studio `ContentId` line above was the only non-selftest line. The
+pasted log does not show the commit or the player count; both are taken from the developer's statement that it was run
+on PR #34. Part B on A1: not run (nothing in Part B changed).
 
 One session that replaces running S18, S19, S20 and S21 separately. Build from `go/phase2-5-style-polish` (it holds
 all of Phase 2, the consolidation fixes and Phase 2.5). Report each part's result; a part not run is "not run",

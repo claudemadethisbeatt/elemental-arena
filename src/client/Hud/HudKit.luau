@@ -117,7 +117,9 @@ function HudKit.bindControl(
 			or input.UserInputType == Enum.UserInputType.MouseButton1
 	end
 	local began = button.InputBegan:Connect(function(input: InputObject)
-		if held[input] or not isPress(input) or (enabled and not enabled()) then
+		-- No check for a hold already in `held`: a window that lost focus released every hold (Input.start) and may
+		-- hand the same InputObject out again; pressing twice by one owner is a no-op in Shared/HeldActions.
+		if not isPress(input) or (enabled and not enabled()) then
 			return
 		end
 		held[input] = true

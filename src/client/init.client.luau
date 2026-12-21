@@ -143,11 +143,14 @@ task.spawn(function()
 		game.Loaded:Wait()
 	end
 	local class = DeviceClass.current()
-	HudLayoutController.start(
+	local ok = HudLayoutController.start(
 		controls,
 		class,
 		remotes:FindFirstChild("CombatHappened") :: RemoteEvent
 	)
+	if not ok then
+		HudController.stop() -- no HUD of ours to show health: give Roblox's own bar back
+	end
 end)
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S3).

@@ -56,8 +56,9 @@ local function placeAll()
 	end
 	local width, height = HudKit.viewport()
 	for id, widget in placed do
+		-- The clamp is for drawing at this size only: storing it would turn a narrow moment (a rotation, a small
+		-- window) into the widget's place for good.
 		local clamped = HudLayoutModel.clampToScreen(state.widgets[id], width, height)
-		state.widgets[id] = clamped
 		widget.root.AnchorPoint = Vector2.new(clamped.anchorX, clamped.anchorY)
 		widget.root.Position = UDim2.fromScale(clamped.posX, clamped.posY)
 		widget.root.Size = UDim2.fromOffset(clamped.width, clamped.height)

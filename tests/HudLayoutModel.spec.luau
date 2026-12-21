@@ -90,6 +90,23 @@ suite["no two visible widgets of a preset overlap, at every viewport the preset 
 	end
 end
 
+suite["a widget wider than the screen is centered, never pushed off one side"] = function()
+	local state = HudLayoutModel.new("ThreeFingerClaw")
+	local header = state.widgets.HealthHeader -- anchored at its right edge
+	for _, width in { 320, 200 } do
+		local clamped = HudLayoutModel.clampToScreen(header, width, 640)
+		local scaledW = clamped.width * clamped.scale
+		local left = clamped.posX * width - clamped.anchorX * scaledW
+		local right = left + scaledW
+		TestKit.truthy(
+			math.abs(left - (width - right)) < 0.01,
+			"even overflow at " .. width .. " px"
+		)
+	end
+	local fits = HudLayoutModel.clampToScreen(header, 1920, 1080)
+	TestKit.truthy(fits.posX > 0.9, "a widget that fits keeps its place at the right")
+end
+
 suite["clampToScreen prevents off-screen dragging and enforces scale/opacity/visibility bounds"] = function()
 	local state = HudLayoutModel.new("Standard")
 	local nan = 0 / 0

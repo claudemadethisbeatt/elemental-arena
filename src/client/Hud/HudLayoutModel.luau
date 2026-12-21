@@ -398,8 +398,14 @@ function HudLayoutModel.clampToScreen(
 	local minYpx = SAFE_MARGIN_PX + ay * scaledH
 	local maxYpx = (vh - SAFE_MARGIN_PX) - (1 - ay) * scaledH
 
-	local clampedX = if minXpx <= maxXpx then math.clamp(px * vw, minXpx, maxXpx) / vw else 0.5
-	local clampedY = if minYpx <= maxYpx then math.clamp(py * vh, minYpx, maxYpx) / vh else 0.5
+	-- A widget wider (or taller) than the screen cannot sit inside the margins: center it, so it overflows evenly on
+	-- both sides, whatever its anchor (an anchor at the edge would push it all off one side).
+	local clampedX = if minXpx <= maxXpx
+		then math.clamp(px * vw, minXpx, maxXpx) / vw
+		else ((vw - scaledW) / 2 + ax * scaledW) / vw
+	local clampedY = if minYpx <= maxYpx
+		then math.clamp(py * vh, minYpx, maxYpx) / vh
+		else ((vh - scaledH) / 2 + ay * scaledH) / vh
 
 	return {
 		anchorX = ax,

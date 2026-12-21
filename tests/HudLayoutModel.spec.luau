@@ -584,6 +584,19 @@ suite["a notice stays on screen and clear of the widgets, in every preset"] = fu
 	end
 end
 
+suite["a notice sits over the meters, not in the margin under them, on tall screens"] = function()
+	for _, preset in { "Desktop", "Standard", "Minimalist" } do
+		for _, size in { { 1366, 900 }, { 1920, 1080 }, { 2560, 1440 } } do
+			local state = HudLayoutModel.new(preset :: HudLayoutModel.PresetName)
+			local bottom = HudLayoutModel.noticeBottom(state, size[1], size[2], 340, 44)
+			for _, id in { "EnergyBar", "AwakeningMeter" } do
+				local top = drawnEdges(state, id, size[1], size[2])
+				TestKit.truthy(bottom <= top, `over {id}, {preset} {size[1]}`)
+			end
+		end
+	end
+end
+
 suite["a notice finds the free space when a widget was dragged away from the dock"] = function()
 	local meter = HudLayoutModel.new("Standard")
 	HudLayoutModel.updateWidget(meter, "EnergyBar", { posY = 0.58 }, 733, 391)

@@ -631,8 +631,10 @@ function HudLayoutModel.noticeBottom(
 			local y = placed.posY * vh - placed.anchorY * ownHeight
 			if x < right and x + ownWidth > left then
 				table.insert(spans, { y, y + ownHeight })
-				-- A column of tiles at the side, or a meter dragged away, is not the dock.
-				local dock = widget.docked or (id == "AbilityStack" and isRow(widget))
+				-- A column of tiles at the side is not the dock: only the meters and a hotbar row are.
+				local dock = id == "EnergyBar"
+					or id == "AwakeningMeter"
+					or (id == "AbilityStack" and isRow(widget))
 				-- A notice belongs over the dock, not in the margin under it.
 				if dock and y + ownHeight / 2 > vh / 2 then
 					overDock = math.min(overDock, y - margin)

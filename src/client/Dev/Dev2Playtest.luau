@@ -5,7 +5,7 @@
 	1) Automated Verification Soak (Play Solo CLIENT Command Bar):
 	     require(game.Players.LocalPlayer.PlayerScripts.Client.Dev.Dev2Playtest).runSoak()
 
-	2) 3/4-Angle Combat & Inferno VFX Clip Showcase for Yosuel (Play Solo CLIENT Command Bar):
+	2) 3/4-Angle Combat & Inferno VFX Clip Showcase for Developer 1 (Play Solo CLIENT Command Bar):
 	     require(game.Players.LocalPlayer.PlayerScripts.Client.Dev.Dev2Playtest).runVfxShowcase()
 	   Clean raw capture (no overhead beat banner):
 	     require(game.Players.LocalPlayer.PlayerScripts.Client.Dev.Dev2Playtest).runVfxShowcase({ showBeatBanner = false })

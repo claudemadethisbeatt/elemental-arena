@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Phase 01 Responsive Combat HUD + Phase 02 Layout Editor UI (strictly client presentation).
-	Does NOT modify PR #18 HudController.luau / HudModel.luau, src/shared/, src/server/, or Yosuel's
+	Does NOT modify PR #18 HudController.luau / HudModel.luau, src/shared/, src/server/, or Developer 1's
 	G ult logic. Reads replicated character attributes safely with "--", 0, and LOCKED fallbacks.
 
 	Visual Direction: TF2-inspired high-contrast structural clarity (chunky numeric readouts,

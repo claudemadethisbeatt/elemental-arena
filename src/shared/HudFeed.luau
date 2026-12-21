@@ -185,6 +185,24 @@ function HudFeed.awakening(
 	}
 end
 
+-- The element a style's HUD is colored by: the one most of its abilities have (the first slot's on a tie), so a
+-- Brawler is Fire, a Vanguard Water and the duo Fire. nil for a style with no abilities.
+function HudFeed.element(styleId: unknown): string?
+	local counts: { [string]: number } = {}
+	local best: string? = nil
+	for _, id in styleOf(styleId).loadout do
+		local def = AbilitiesConfig.defs[id]
+		local element = if def then def.element else nil
+		if element then
+			counts[element] = (counts[element] or 0) + 1
+			if best == nil or counts[element] > (counts[best] or 0) then
+				best = element
+			end
+		end
+	end
+	return best
+end
+
 -- What the Awakening meter draws, for the style, the two published attributes and the label of the Awaken key.
 -- The bar is full while Awakened; the value reads the published meter, in the steps the server publishes it.
 function HudFeed.awakeningLook(

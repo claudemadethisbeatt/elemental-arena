@@ -475,4 +475,15 @@ suite["energy look: nothing published, or a bad value, is an empty bar and dashe
 		"the Vanguard too"
 	)
 end
+suite["a style's HUD color is the element most of its abilities have"] = function()
+	TestKit.equal(HudFeed.element("inferno_brawler"), "Fire", "Brawler")
+	TestKit.equal(HudFeed.element("tidal_vanguard"), "Water", "Vanguard")
+	TestKit.equal(HudFeed.element("duo"), "Fire", "a tie goes to the first slot's")
+	TestKit.equal(
+		HudFeed.element("nope"),
+		HudFeed.element(nil),
+		"an unknown style is the default style's"
+	)
+end
+
 return suite

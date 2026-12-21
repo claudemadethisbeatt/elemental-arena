@@ -99,7 +99,7 @@ end
 suite["a widget wider than the screen is centered, never pushed off one side"] = function()
 	local state = HudLayoutModel.new("ThreeFingerClaw")
 	-- A custom widget, wider than the screen even at its design size (no preset widget is).
-	local wide = table.clone(state.widgets.HealthHeader) -- anchored at its right edge
+	local wide = table.clone(state.widgets.LightAttack) -- anchored at its right edge
 	wide.width = 900
 	wide.scale = 1
 	for _, width in { 800, 750 } do
@@ -112,7 +112,7 @@ suite["a widget wider than the screen is centered, never pushed off one side"] =
 			"even overflow at " .. width .. " px"
 		)
 	end
-	local fits = HudLayoutModel.clampToScreen(state.widgets.HealthHeader, 1920, 1080)
+	local fits = HudLayoutModel.clampToScreen(state.widgets.LightAttack, 1920, 1080)
 	TestKit.truthy(fits.posX > 0.9, "a widget that fits keeps its place at the right")
 end
 

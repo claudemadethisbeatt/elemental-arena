@@ -34,7 +34,6 @@ local Input = require("../Input")
 local LayoutEditor = require("./Widgets/LayoutEditor")
 local LayoutEditorModel = require("./LayoutEditorModel")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
-local StatusPills = require("./Widgets/StatusPills")
 
 -- Above Roblox's own gui at 0, so nothing of the stock interface covers a widget.
 local DISPLAY_ORDER = 5
@@ -314,7 +313,6 @@ function HudLayoutController.start(
 		end,
 	})
 	table.insert(widgets, HealthHeader.build(host))
-	table.insert(widgets, StatusPills.build(host))
 	table.insert(widgets, ControlButtons.build(host))
 	table.insert(widgets, AwakeningMeter.build(host))
 	table.insert(widgets, EnergyBar.build(host))

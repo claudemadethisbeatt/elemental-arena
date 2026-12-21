@@ -1,0 +1,63 @@
+--!strict
+
+local ElementsConfig = require("../src/shared/Config/Elements")
+local HudStyle = require("../src/client/Hud/HudStyle")
+local TestKit = require("./TestKit")
+
+local suite: TestKit.Suite = {}
+
+local HEX = "^#%x%x%x%x%x%x$"
+
+suite["every color token is a #RRGGBB hex"] = function()
+	for name, value in HudStyle.COLOR do
+		TestKit.truthy(string.match(value, HEX) ~= nil, name .. " is a hex color")
+	end
+	for element, accent in HudStyle.ACCENT do
+		for part, value in accent :: any do
+			TestKit.truthy(
+				string.match(value, HEX) ~= nil,
+				element .. "." .. part .. " is a hex color"
+			)
+		end
+	end
+	TestKit.truthy(string.match(HudStyle.ENERGY, HEX) ~= nil, "energy is a hex color")
+end
+
+suite["text is readable on every surface it sits on (WCAG AA, 4.5 : 1)"] = function()
+	local C = HudStyle.COLOR
+	TestKit.truthy(HudStyle.contrast(C.TEXT, C.BG) >= 4.5, "text on a plate")
+	TestKit.truthy(HudStyle.contrast(C.TEXT, C.SURFACE) >= 4.5, "text on a raised surface")
+	TestKit.truthy(HudStyle.contrast(C.MUTED, C.BG) >= 4.5, "labels on a plate")
+	TestKit.truthy(HudStyle.contrast(C.INK, C.TEXT) >= 4.5, "a keycap's letter")
+end
+
+suite["an element's highlight stands out on a plate, and its accents differ from health's off-white"] = function()
+	for element, accent in HudStyle.ACCENT do
+		TestKit.truthy(
+			HudStyle.contrast(accent.highlight, HudStyle.COLOR.BG) >= 4.5,
+			element .. " highlight reads on a plate"
+		)
+		TestKit.truthy(accent.base ~= HudStyle.COLOR.TEXT, element .. " is not the health color")
+	end
+	TestKit.truthy(HudStyle.ENERGY ~= HudStyle.COLOR.TEXT, "energy is not the health color")
+	for _, accent in HudStyle.ACCENT do
+		TestKit.truthy(HudStyle.ENERGY ~= accent.base, "energy is not an element's color")
+	end
+end
+
+suite["every element has an accent, and an unknown one falls back to Fire's"] = function()
+	for id in ElementsConfig :: any do
+		TestKit.truthy(HudStyle.ACCENT[id] ~= nil, id .. " has an accent")
+	end
+	TestKit.equal(HudStyle.accent("Nope"), HudStyle.ACCENT.Fire, "unknown")
+	TestKit.equal(HudStyle.accent(nil), HudStyle.ACCENT.Fire, "none")
+	TestKit.equal(HudStyle.accent("Water"), HudStyle.ACCENT.Water, "known")
+end
+
+suite["contrast is 21 : 1 for black on white and 1 : 1 for a color on itself"] = function()
+	TestKit.truthy(math.abs(HudStyle.contrast("#000000", "#FFFFFF") - 21) < 1e-9, "black and white")
+	TestKit.truthy(math.abs(HudStyle.contrast("#FFFFFF", "#000000") - 21) < 1e-9, "either order")
+	TestKit.truthy(math.abs(HudStyle.contrast("#3A3D44", "#3A3D44") - 1) < 1e-9, "same color")
+end
+
+return suite

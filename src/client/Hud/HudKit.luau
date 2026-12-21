@@ -13,7 +13,10 @@ local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
+local HudIcons = require("./HudIcons")
 local HudLayoutModel = require("./HudLayoutModel")
+local HudShapes = require("./HudShapes")
+local HudStyle = require("./HudStyle")
 local Input = require("../Input")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
@@ -53,6 +56,8 @@ export type Binding = {
 	destroy: () -> (),
 }
 
+-- shortcut: COLOR and FONT are the look before the redesign, kept while widgets move to STYLE, FACE and the draw
+-- helpers below; remove them once no widget uses them.
 HudKit.COLOR = table.freeze({
 	BG = Color3.fromHex("#130E10"),
 	BG_ELEV = Color3.fromHex("#1F171A"),
@@ -168,6 +173,204 @@ function HudKit.viewport(): (number, number)
 			math.max(1, camera.ViewportSize.Y - topLeft.Y - bottomRight.Y)
 	end
 	return 1920, 1080
+end
+
+-- The design tokens (Hud/HudStyle) as Roblox values. Widgets read colors and fonts only from here.
+local function hex(value: string): Color3
+	return Color3.fromHex(value)
+end
+
+HudKit.STYLE = table.freeze({
+	BG = hex(HudStyle.COLOR.BG),
+	SURFACE = hex(HudStyle.COLOR.SURFACE),
+	LINE = hex(HudStyle.COLOR.LINE),
+	TEXT = hex(HudStyle.COLOR.TEXT),
+	MUTED = hex(HudStyle.COLOR.MUTED),
+	INK = hex(HudStyle.COLOR.INK),
+	DANGER = hex(HudStyle.COLOR.DANGER),
+	SHADE = hex(HudStyle.COLOR.SHADE),
+	ENERGY = hex(HudStyle.ENERGY),
+})
+
+export type AccentColors = { base: Color3, deep: Color3, highlight: Color3 }
+
+-- The accent colors of an element (Fire's for an unknown one or nil).
+function HudKit.accent(element: string?): AccentColors
+	local accent = HudStyle.accent(element)
+	return { base = hex(accent.base), deep = hex(accent.deep), highlight = hex(accent.highlight) }
+end
+
+-- One family, four voices: heavy italic for numbers, bold italic for titles, bold for labels, medium for text.
+local FAMILY = Font.fromEnum(Enum.Font.GothamBlack).Family
+HudKit.FACE = table.freeze({
+	DISPLAY = Font.new(FAMILY, Enum.FontWeight.Heavy, Enum.FontStyle.Italic),
+	TITLE = Font.new(FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Italic),
+	LABEL = Font.new(FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Normal),
+	BODY = Font.new(FAMILY, Enum.FontWeight.Medium, Enum.FontStyle.Normal),
+})
+
+-- A text label with no box of its own.
+function HudKit.text(
+	parent: Instance,
+	face: Font,
+	size: number,
+	color: Color3,
+	alignX: Enum.TextXAlignment?
+): TextLabel
+	local label = Instance.new("TextLabel")
+	label.BackgroundTransparency = 1
+	label.BorderSizePixel = 0
+	label.FontFace = face
+	label.TextSize = size
+	label.TextColor3 = color
+	label.TextXAlignment = alignX or Enum.TextXAlignment.Left
+	label.TextYAlignment = Enum.TextYAlignment.Center
+	label.Text = ""
+	label.Parent = parent
+	return label
+end
+
+-- A charcoal plate with sharp corners, the surface everything sits on.
+function HudKit.plate(parent: Instance, name: string?): Frame
+	local plate = Instance.new("Frame")
+	plate.Name = name or "Plate"
+	plate.BackgroundColor3 = HudKit.STYLE.BG
+	plate.BackgroundTransparency = HudStyle.PLATE_TRANSPARENCY
+	plate.BorderSizePixel = 0
+	plate.Parent = parent
+	return plate
+end
+
+-- An off-white key chip with dark text ("1", "G", "R"). Its width follows the label; set Position yourself.
+function HudKit.keycap(parent: Instance, label: string): Frame
+	local size = HudStyle.SHAPE.KEYCAP
+	local chip = Instance.new("Frame")
+	chip.Name = "Keycap"
+	chip.Size = UDim2.fromOffset(math.max(size, 7 * #label + 8), size)
+	chip.BackgroundColor3 = HudKit.STYLE.TEXT
+	chip.BorderSizePixel = 0
+	chip.Parent = parent
+	local text = HudKit.text(
+		chip,
+		HudKit.FACE.LABEL,
+		HudStyle.TEXT.KEY,
+		HudKit.STYLE.INK,
+		Enum.TextXAlignment.Center
+	)
+	text.Size = UDim2.fromScale(1, 1)
+	text.Text = label
+	return chip
+end
+
+export type SlantLayer = {
+	frame: Frame,
+	-- Draw the stretch from `from` to `to` of the bar (fractions, 0 to 1).
+	set: (from: number, to: number) -> (),
+	-- Draw the stretch [left, left + span] in pixels along the bar.
+	setPixels: (left: number, span: number) -> (),
+}
+
+export type SlantBar = {
+	group: CanvasGroup,
+	-- The usable length in pixels (the bar's width less its slant).
+	span: number,
+	-- A layer drawn over the ones before it.
+	layer: (name: string, color: Color3, transparency: number?) -> SlantLayer,
+}
+
+-- A slanted bar `width` x `height` (pixels inside the widget, before its scale), leaning right by the style's slant:
+-- a CanvasGroup that clips rotated frames to the bar's height (Hud/HudShapes has the geometry). Add a track, a ghost
+-- and a fill as layers, or one layer per cell of a gauge.
+function HudKit.slantBar(parent: Instance, width: number, height: number, name: string?): SlantBar
+	local slant = height * HudStyle.SHAPE.SLANT_RATIO
+	local group = Instance.new("CanvasGroup")
+	group.Name = name or "SlantBar"
+	group.Size = UDim2.fromOffset(width, height)
+	group.BackgroundTransparency = 1
+	group.BorderSizePixel = 0
+	group.Parent = parent
+	local span = HudShapes.span(width, slant)
+	local function layer(layerName: string, color: Color3, transparency: number?): SlantLayer
+		local frame = Instance.new("Frame")
+		frame.Name = layerName
+		frame.AnchorPoint = Vector2.new(0.5, 0.5)
+		frame.BackgroundColor3 = color
+		frame.BackgroundTransparency = transparency or 0
+		frame.BorderSizePixel = 0
+		frame.Parent = group
+		local function setPixels(left: number, length: number)
+			local slab = HudShapes.slab(height, slant, left, length)
+			frame.Visible = slab.width > 0
+			frame.Position = UDim2.fromOffset(slab.x, slab.y)
+			frame.Size = UDim2.fromOffset(slab.width, slab.height)
+			frame.Rotation = slab.rotation
+		end
+		local function set(from: number, to: number)
+			local a = math.clamp(from, 0, 1)
+			local b = math.clamp(to, a, 1)
+			setPixels(a * span, (b - a) * span)
+		end
+		set(0, 1)
+		return { frame = frame, set = set, setPixels = setPixels }
+	end
+	return { group = group, span = span, layer = layer }
+end
+
+export type IconView = {
+	frame: Frame,
+	-- Recolor the "accent" shapes (a style change) and fade the whole icon (0 bright, 1 gone).
+	paint: (accent: Color3, fade: number) -> (),
+}
+
+-- An icon from Hud/HudIcons, `size` pixels square, drawn with frames.
+function HudKit.icon(parent: Instance, id: string, size: number): IconView
+	local box = Instance.new("Frame")
+	box.Name = "Icon"
+	box.Size = UDim2.fromOffset(size, size)
+	box.BackgroundTransparency = 1
+	box.Parent = parent
+	local parts: { { shape: HudIcons.Shape, frame: Frame, stroke: UIStroke? } } = {}
+	for _, shape in HudIcons.of(id) do
+		local part = Instance.new("Frame")
+		part.AnchorPoint = Vector2.new(0.5, 0.5)
+		part.Position = UDim2.fromOffset(shape.x * size, shape.y * size)
+		part.BorderSizePixel = 0
+		local turned = shape.kind == "diamond" or shape.kind == "frame"
+		local side = if turned then shape.w * size / math.sqrt(2) else 0
+		part.Size = if turned
+			then UDim2.fromOffset(side, side)
+			else UDim2.fromOffset(shape.w * size, shape.h * size)
+		part.Rotation = (shape.rotation or 0) + (if turned then 45 else 0)
+		local stroke: UIStroke? = nil
+		if shape.kind == "frame" or shape.kind == "ring" then
+			part.BackgroundTransparency = 1
+			stroke = HudKit.stroke(part, HudKit.STYLE.TEXT, math.max(1.5, size * 0.06), 0)
+			if shape.kind == "ring" then
+				HudKit.corner(part, UDim.new(0.5, 0))
+			end
+		end
+		part.Parent = box
+		table.insert(parts, { shape = shape, frame = part, stroke = stroke })
+	end
+	local function paint(accent: Color3, fade: number)
+		for _, part in parts do
+			local tone = part.shape.tone
+			local color = if tone == "accent"
+				then accent
+				elseif tone == "muted" then HudKit.STYLE.MUTED
+				else HudKit.STYLE.TEXT
+			local stroke = part.stroke
+			if stroke then
+				stroke.Color = color
+				stroke.Transparency = fade
+			else
+				part.frame.BackgroundColor3 = color
+				part.frame.BackgroundTransparency = fade
+			end
+		end
+	end
+	paint(HudKit.accent(nil).base, 0)
+	return { frame = box, paint = paint }
 end
 
 return HudKit

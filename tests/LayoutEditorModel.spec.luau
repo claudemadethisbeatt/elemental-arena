@@ -73,24 +73,24 @@ suite["a drag moves a widget by the pointer's travel, as a share of the screen"]
 	local widget = state.widgets.HealthHeader
 	local startX, startY = widget.posX, widget.posY
 	TestKit.truthy(
-		LayoutEditorModel.drag(state, "HealthHeader", startX, startY, -192, 108, 1920, 1080),
+		LayoutEditorModel.drag(state, "HealthHeader", startX, startY, 192, 108, 1920, 1080),
 		"moved"
 	)
-	near(state.widgets.HealthHeader.posX, startX - 0.1, "a tenth of the width to the left")
+	near(state.widgets.HealthHeader.posX, startX + 0.1, "a tenth of the width to the right")
 	near(state.widgets.HealthHeader.posY, startY + 0.1, "a tenth of the height down")
 	TestKit.equal(state.preset, "Custom", "an edit makes the layout Custom")
 	-- The same pointer travel on a narrower screen is a larger share of it.
 	local narrow = HudLayoutModel.new("Standard")
-	LayoutEditorModel.drag(narrow, "HealthHeader", startX, startY, -192, 0, 960, 540)
-	near(narrow.widgets.HealthHeader.posX, startX - 0.2, "192 px is a fifth of 960")
+	LayoutEditorModel.drag(narrow, "HealthHeader", startX, startY, 192, 0, 960, 540)
+	near(narrow.widgets.HealthHeader.posX, startX + 0.2, "192 px is a fifth of 960")
 end
 
 suite["a drag is measured from where the widget was grabbed, not from where it is"] = function()
 	local state = HudLayoutModel.new("Standard")
 	local startX, startY = state.widgets.HealthHeader.posX, state.widgets.HealthHeader.posY
-	LayoutEditorModel.drag(state, "HealthHeader", startX, startY, -100, 0, 1920, 1080)
-	LayoutEditorModel.drag(state, "HealthHeader", startX, startY, -100, 0, 1920, 1080)
-	near(state.widgets.HealthHeader.posX, startX - 100 / 1920, "the second event does not add")
+	LayoutEditorModel.drag(state, "HealthHeader", startX, startY, 100, 0, 1920, 1080)
+	LayoutEditorModel.drag(state, "HealthHeader", startX, startY, 100, 0, 1920, 1080)
+	near(state.widgets.HealthHeader.posX, startX + 100 / 1920, "the second event does not add")
 end
 
 suite["no drag can take a widget off the screen, at any size"] = function()
@@ -177,12 +177,13 @@ end
 suite["a widget scaled up against a screen edge is pulled back onto the screen"] = function()
 	local state = HudLayoutModel.new("Standard")
 	-- Into the bottom right corner first, where growing would push it off.
-	LayoutEditorModel.drag(state, "AbilityStack", 0.985, 0.46, 9e5, 9e5, 733, 391)
+	local header = state.widgets.HealthHeader
+	LayoutEditorModel.drag(state, "HealthHeader", header.posX, header.posY, 9e5, 9e5, 733, 391)
 	for _ = 1, 60 do
-		LayoutEditorModel.stepScale(state, "AbilityStack", 1, 733, 391)
+		LayoutEditorModel.stepScale(state, "HealthHeader", 1, 733, 391)
 	end
-	near(state.widgets.AbilityStack.scale, HudLayoutModel.MAX_SCALE, "it did grow")
-	local left, top, right, bottom = box(state.widgets.AbilityStack, 733, 391)
+	near(state.widgets.HealthHeader.scale, HudLayoutModel.MAX_SCALE, "it did grow")
+	local left, top, right, bottom = box(state.widgets.HealthHeader, 733, 391)
 	TestKit.truthy(left >= 8 - 1e-6 and top >= 8 - 1e-6, "inside, top left")
 	TestKit.truthy(right <= 733 - 8 + 1e-6 and bottom <= 391 - 8 + 1e-6, "inside, bottom right")
 end
@@ -304,16 +305,17 @@ suite["the chip covers no widget of any preset, at every size the presets are me
 end
 
 suite["the chip sits top left unless a widget is there, then moves"] = function()
-	local standard = HudLayoutModel.new("Standard")
-	local x, y = LayoutEditorModel.chipPosition(standard, 1920, 1080)
+	-- The left-handed layout puts the health header at the top right, leaving the top left free.
+	local lefty = HudLayoutModel.new("LeftHanded")
+	local x, y = LayoutEditorModel.chipPosition(lefty, 1920, 1080)
 	TestKit.equal(x, 10, "top left, x")
 	TestKit.equal(y, 10, "top left, y")
-	-- The left-handed layout puts the health header at the top left; the chip steps aside.
-	local left = HudLayoutModel.new("LeftHanded")
-	local movedX, movedY = LayoutEditorModel.chipPosition(left, 733, 391)
+	-- The standard layout puts the health header at the top left; the chip steps aside.
+	local standard = HudLayoutModel.new("Standard")
+	local movedX, movedY = LayoutEditorModel.chipPosition(standard, 733, 391)
 	TestKit.truthy(movedX ~= 10 or movedY ~= 10, "not under the header")
-	-- Drag the header into the top left of a Standard layout: the chip leaves that corner too.
-	local dragged = HudLayoutModel.new("Standard")
+	-- Drag the header into the top left of a left-handed layout: the chip leaves that corner too.
+	local dragged = HudLayoutModel.new("LeftHanded")
 	LayoutEditorModel.drag(dragged, "HealthHeader", 0.985, 0.025, -1900, 0, 1920, 1080)
 	local draggedX, draggedY = LayoutEditorModel.chipPosition(dragged, 1920, 1080)
 	TestKit.truthy(

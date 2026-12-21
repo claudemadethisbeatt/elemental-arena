@@ -122,7 +122,7 @@ function HitCounter.build(host: HudKit.Host): HudKit.Widget
 	window.group.AnchorPoint = Vector2.new(1, 1)
 	window.group.Position = UDim2.fromScale(1, 1)
 	window.group.Visible = false
-	-- Over the block: at the peak of a tier pop the COMBO chip reaches it, and the window is information.
+	-- Over the block, so nothing the pop grows can cover it: the window is information.
 	window.group.ZIndex = 2
 	window.layer("Track", STYLE.BG, HudStyle.TRACK_TRANSPARENCY)
 	local drain = window.layer("Drain", STYLE.TEXT)

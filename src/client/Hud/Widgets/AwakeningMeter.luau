@@ -113,8 +113,9 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		textWidth(string.format("%.1fs", AwakeningConfig.durationSeconds), ACTIVE_VALUE_SIZE)
 
 	-- The flames live in an overlay on the widget's own frame, outside its CanvasGroup: they move every frame while
-	-- they burn, and inside the group each of those frames would re-render the whole meter. They rise above the
-	-- meter's top edge, so they never cover its text. Over the content, under the layout editor's handle.
+	-- they burn, and inside the group each of those frames would re-render the whole meter. They burn over the gauge's
+	-- cells, inside its height, so they cover neither its text nor the widget above it (the desktop hotbar sits
+	-- just over the meters). Over the content, under the layout editor's handle.
 	local overlay = Instance.new("Frame")
 	overlay.Name = "Flames"
 	overlay.BackgroundTransparency = 1
@@ -150,7 +151,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 	local cells: { Cell } = {}
 	local slabFits = false
 	-- Where the gauge's lit part starts along the meter's top edge, and the gauge's size, for the flames.
-	local flameLeft, flameSpan, gaugeHeight = 0, 0, 1
+	local flameLeft, flameSpan, gaugeHeight, gaugeBottom = 0, 0, 1, 1
 	-- What is drawn, so a frame where nothing moved changes nothing inside a CanvasGroup.
 	local heatLow: Color3? = nil
 	local heatHigh: Color3? = nil
@@ -193,6 +194,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		flameLeft = PAD + barHeight * HudStyle.SHAPE.SLANT_RATIO
 		flameSpan = bar.span
 		gaugeHeight = barHeight
+		gaugeBottom = LABEL_H + 2 + barHeight
 		heatLow, heatHigh = nil, nil
 		shimmerDrawn = 0
 		breathDrawn = 0
@@ -255,7 +257,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		flameClock += math.max(0, dt) * speed
 		-- The layout's opacity setting fades the widget's group; the overlay is outside it, so it follows by hand.
 		local opacity = (1 - group.GroupTransparency) * MOTION.INTENSITY
-		local lick = AwakeningLook.lick(intensity) * gaugeHeight
+		local lick = AwakeningLook.lick(intensity)
 		local count = #motes
 		for index, flame in HudMotion.flames(flameClock, count, reach, intensity) do
 			local mote = motes[index]
@@ -269,12 +271,18 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			local ember = AwakeningLook.isEmber(theme, index, count)
 			local side = if ember
 				then math.max(2, gaugeHeight * EMBER_SIZE)
-				else math.max(3, gaugeHeight * flame.size)
-			local up = flame.rise * lick * (if ember then theme.emberRise else theme.rise)
+				else math.max(3, gaugeHeight * 0.9 * flame.size)
+			-- The theme's rise sets how far up the gauge a mote climbs; it never leaves the gauge.
+			local room = math.max(0, gaugeHeight - side)
+			local climb = math.min(
+				1,
+				(if ember then theme.emberRise else theme.rise) / HudStyle.LIFE.FLAME_RISE
+			)
+			local up = math.floor(flame.rise * lick * climb * room + 0.5)
 			if not mote.box.Visible then
 				mote.box.Visible = true
 			end
-			mote.box.Position = UDim2.fromOffset(flameLeft + flame.x * flameSpan, -up)
+			mote.box.Position = UDim2.fromOffset(flameLeft + flame.x * flameSpan, gaugeBottom - up)
 			mote.box.Size = UDim2.fromOffset(side, side)
 			mote.body.BackgroundTransparency = 1 - alpha
 			mote.tip.BackgroundTransparency = 1 - alpha

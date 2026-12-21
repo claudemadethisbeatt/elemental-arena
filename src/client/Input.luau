@@ -2,7 +2,8 @@
 --[[
 	The physical input layer: reads the keyboard, mouse and gamepad and reports semantic actions
 	("LightAttack"), never keys. Which input means which action is data (Shared/Config/Input),
-	resolved by Shared/InputMap. A touch button would call the same callback with no physical input.
+	resolved by Shared/InputMap. On-screen controls (touch buttons) call the same callback through the
+	`Controls` that `start` returns, with no physical input: one input owner, one set of rules.
 
 	Input the UI already used (typing in a text box, clicking a button) is ignored on press. A
 	release is always reported for an action whose press was reported, even if the UI took the
@@ -11,7 +12,19 @@
 	Connections live as long as this script, which is as long as the player is in the server.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
+
+local HeldActions = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HeldActions"))
+
+-- What an on-screen control calls. `owner` is the control or finger holding the action: see Shared/HeldActions for
+-- when a press or release is sent.
+export type Controls = {
+	press: (action: string, owner: any) -> (),
+	release: (action: string, owner: any) -> (),
+	-- The control went away (hidden, destroyed) while it may still hold actions.
+	releaseOwner: (owner: any) -> (),
+}
 
 local Input = {}
 
@@ -38,9 +51,12 @@ end
 function Input.start(
 	resolve: (device: string, code: string) -> string?,
 	onIntent: (action: string, phase: "press" | "release") -> ()
-)
+): Controls
 	assert(not started, "Input.start was already called")
 	started = true
+
+	-- on-screen control holds, apart from `held` (physical input objects): the same action can be held by both
+	local screenHeld = HeldActions.new()
 
 	-- physical input object -> the semantic action its press reported
 	local held: { [InputObject]: string } = {}
@@ -80,7 +96,28 @@ function Input.start(
 		for _, action in released do
 			onIntent(action, "release")
 		end
+		for _, action in HeldActions.releaseAll(screenHeld) do
+			onIntent(action, "release")
+		end
 	end)
+
+	return {
+		press = function(action, owner)
+			if HeldActions.press(screenHeld, action, owner) then
+				onIntent(action, "press")
+			end
+		end,
+		release = function(action, owner)
+			if HeldActions.release(screenHeld, action, owner) then
+				onIntent(action, "release")
+			end
+		end,
+		releaseOwner = function(owner)
+			for _, action in HeldActions.releaseOwner(screenHeld, owner) do
+				onIntent(action, "release")
+			end
+		end,
+	}
 end
 
 return Input

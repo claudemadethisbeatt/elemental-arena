@@ -216,10 +216,13 @@ Keep it short and current. When you change behavior, update the doc that describ
 | Developer 2 entry point and orientation | [GEMINI.md](GEMINI.md), [docs/GEMINI_HANDOFF.md](docs/GEMINI_HANDOFF.md) |
 | Developer 2 setup, work packages, workflow, contracts | [docs/DEVELOPER2_ONBOARDING.md](docs/DEVELOPER2_ONBOARDING.md), [docs/DEVELOPER2_TASKS.md](docs/DEVELOPER2_TASKS.md), [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md), [docs/INTEGRATION_CONTRACTS.md](docs/INTEGRATION_CONTRACTS.md) |
 | HUD mockup read element by element: data sources, gaps, questions (Proposed) | [docs/HUD_DESIGN_DETAIL.md](docs/HUD_DESIGN_DETAIL.md) |
+| Phase 2 closure: PR map and integration order, animator evaluation, Phase 3 plan and asset status (Proposed) | [docs/PHASE3_PLAN.md](docs/PHASE3_PLAN.md) |
+| Phase 3 design proposals (styles, clashes, forms, movement, identity) and the Developer 2 integration brief (Proposed) | [docs/PHASE3_COMBAT_IDENTITY.md](docs/PHASE3_COMBAT_IDENTITY.md), [docs/DEVELOPER2_INTEGRATION_BRIEF.md](docs/DEVELOPER2_INTEGRATION_BRIEF.md) |
 | Paste-ready Gemini session prompt | [docs/prompts/GEMINI_START_HERE.md](docs/prompts/GEMINI_START_HERE.md) |
 | Combat numbers (lookup) and the combat design review | [docs/COMBAT_BALANCE.md](docs/COMBAT_BALANCE.md), [docs/COMBAT_DESIGN_REVIEW.md](docs/COMBAT_DESIGN_REVIEW.md) |
 | Inferno Brawler handoff, sprint handoff and animation brief for Developer 2 | [docs/INFERNO_BRAWLER_HANDOFF.md](docs/INFERNO_BRAWLER_HANDOFF.md), [docs/DEVELOPER2_SPRINT_HANDOFF.md](docs/DEVELOPER2_SPRINT_HANDOFF.md), [docs/INFERNO_BRAWLER_ANIMATION_BRIEF.md](docs/INFERNO_BRAWLER_ANIMATION_BRIEF.md) |
 | Future styles, Awakening, interactions, game direction (all Proposed) | [docs/FIGHTING_STYLES.md](docs/FIGHTING_STYLES.md), [docs/AWAKENING_AND_INTERACTIONS.md](docs/AWAKENING_AND_INTERACTIONS.md), [docs/GAME_DIRECTION.md](docs/GAME_DIRECTION.md) |
 | Phase 2: Developer 2 handoff, technical notes, animation and asset integration | [docs/DEVELOPER2_PHASE2_HANDOFF.md](docs/DEVELOPER2_PHASE2_HANDOFF.md), [docs/PHASE2_TECHNICAL_NOTES.md](docs/PHASE2_TECHNICAL_NOTES.md), [docs/ANIMATION_INTEGRATION.md](docs/ANIMATION_INTEGRATION.md), [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) |
+| Phase 2.5: style profile and the Developer 2 asset inventory (animations, sounds, meshes, stand-ins) | [docs/PHASE2_5_ASSET_INVENTORY.md](docs/PHASE2_5_ASSET_INVENTORY.md) |
 
 Never present an agent proposal as a confirmed human decision. Label status explicitly.

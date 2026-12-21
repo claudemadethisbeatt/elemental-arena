@@ -289,4 +289,53 @@ suite["Charging holds Charge, and leaving it, a stun or a defeat ends it"] = fun
 	TestKit.truthy(table.find(stunned.stop :: { string }, "Charge") ~= nil, "a hit cuts the charge")
 end
 
+suite["a dash plays the clip of the way the body went, each falling back to Dash"] = function()
+	local cases = {
+		{ 1, 0, "DashForward" },
+		{ -1, 0, "DashBack" },
+		{ 0, 1, "DashRight" },
+		{ 0, -1, "DashLeft" },
+	}
+	for _, case in cases do
+		local cue = AnimationCues.forEvent(
+			Presentation.dash(ME, 1, 0),
+			false,
+			{ forward = case[1] :: number, right = case[2] :: number }
+		)
+		TestKit.equal(cue and cue.play, case[3], case[3])
+		TestKit.truthy(cue ~= nil and has(cue.stop, "Dash"), case[3] .. " fades the plain Dash")
+		TestKit.equal(
+			Animations.moves[case[3] :: string].fallback,
+			"Dash",
+			case[3] .. " falls back"
+		)
+	end
+end
+
+suite["locomotion stances fade each other, never a move, and only a defeat fades them"] = function()
+	local run = AnimationCues.forStance("Run", 1.2) :: AnimationCues.Cue
+	TestKit.equal(run.play, "Run", "plays Run")
+	TestKit.equal(run.rate, 1.2, "at the body's rate")
+	TestKit.truthy(has(run.stop, "Idle") and has(run.stop, "Fall"), "fades the other stances")
+	TestKit.falsy(
+		has(run.stop, "Run") or has(run.stop, "Land"),
+		"not itself, not the Land one-shot"
+	)
+	TestKit.falsy(has(run.stop, "Light1") or has(run.stop, "Block"), "no move")
+	TestKit.equal(AnimationCues.forStance("Land", 1), nil, "Land is no stance")
+	local land = AnimationCues.forLand()
+	TestKit.equal(land.play, "Land", "Land")
+	TestKit.truthy(has(land.stop, "Fall"), "ends the fall")
+	local stun = AnimationCues.forState("Idle", "Stunned") :: AnimationCues.Cue
+	TestKit.falsy(has(stun.stop, "Run") or has(stun.stop, "Idle"), "a stun keeps the body moving")
+	local move = AnimationCues.forEvent(Presentation.dash(ME, 1, 0), false) :: AnimationCues.Cue
+	TestKit.falsy(has(move.stop, "Run"), "a move leaves locomotion alone")
+	TestKit.truthy(has(move.stop, "DashLeft"), "a move fades the other moves")
+	local dead = AnimationCues.forState("Idle", "Dead") :: AnimationCues.Cue
+	TestKit.truthy(
+		has(dead.stop, "Run") and has(dead.stop, "CombatIdle"),
+		"a defeat fades locomotion"
+	)
+end
+
 return suite

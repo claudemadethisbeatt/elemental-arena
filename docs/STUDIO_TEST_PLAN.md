@@ -3348,6 +3348,74 @@ here is automatic: report what you see. All the effects are TEMPORARY procedural
 
 Report: what looked wrong, what felt wrong, any error line.
 
+## S21. Phase 2.5 one-session playtest (by hand, Provisional, never run)
+One session, about 10 minutes, one player and a dummy, to see the Inferno Brawler recognizable before any
+ability is used. Every animation, sound and mesh id is still empty, so this checks the temporary visuals and the
+safety of the new code, not the final look. Report what you see.
+1. Rojo Disconnect then Connect, Play. Spawn the dummy as in S20 step 1.
+2. **Rest:** stand still: both hands smoulder faintly (small, low). Walk, run, jump: nothing about movement
+   changes (no animations yet, Roblox's own keep playing; the Output may show one line saying custom locomotion is
+   off). Speed and jump feel exactly as before.
+3. **Strikes and step-down:** four light attacks: each strike brightens a hand, then steps down to the rest glow
+   with no sudden pop. Ignition Fist, Crimson Rush, Infernal Roar as in S20, one at a time.
+4. **Dash trails:** dash forward, backward, left and right (hold a movement key while dashing): a flame ribbon trails behind the body each
+   time, opposite to where it went. Crimson Rush leaves one too. It disappears about half a second later.
+5. **Charging:** hold R: chest and hands gather and brighten while held; let go: they gutter out to the rest glow.
+   Hold until full: both hands and forearms burst once. Hit yourself out of a charge (`d:Invoke("stun", yourName,
+   0.5)`): it gutters out.
+6. **Awakening:** `d:Invoke("awakening", yourName, 100)`, G: hands and forearms burn for 20 s (brighter than the
+   rest glow, more limbs); expiry: one last flare, then back to the rest glow, not dark. Defeat: all dark; the next
+   life has the rest glow again.
+7. **Lifecycle:** die and respawn three times, reset the character once while charging: no ribbon, glow or
+   `EA_` part is left on the dead body, no red text. `print(#workspace:GetDescendants())` before and after a
+   minute of fighting should not grow.
+8. Optional, when a human has uploaded an animation or sound: fill its id in `Config/Animations.luau` or
+   `Config/Style.luau` and repeat only the relevant step. Locomotion takes over from Roblox's only when Idle, Walk,
+   Run, Jump and Fall all have an id.
+Report: anything that looked wrong, anything that felt different about movement (it should not), any error line.
+## S22. Phase 2 and 2.5 consolidated session (Provisional, about 30 minutes)
+
+**Results.** Part A, at `9ab91ab`, 4 players, developer-reported 2026-12-20: **SELFTEST PASS, 338 passed, 0 failed,
+0 skipped, 0 inconclusive (338 checks in 61 tests)**, including S18-1 to S18-7, S19-1 to S19-7 and the new S19-2
+"planted" (jump 7.2/50.0 before, 0.0/0.0 while charging, 7.2/50.0 after). The only non-selftest Output error was a
+Studio line (`ContentId: rbxassetid://203785492 failed due to: Asset type does not match requested type`, source
+Studio, no project script). Part B: not run yet.
+
+One session that replaces running S18, S19, S20 and S21 separately. Build from `go/phase2-5-style-polish` (it holds
+all of Phase 2, the consolidation fixes and Phase 2.5). Report each part's result; a part not run is "not run",
+never "pass".
+
+**Part A, automatic (4 players, about 12 minutes).** Test > Clients and Servers, 4 Players, Start. In the Server
+context:
+
+```lua
+game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true, verbose = true })
+```
+
+Expect every group to pass, including S18 (dummy) and S19 (energy; S19-2 now also checks "planted": jump height
+and power are 0 while charging and come back after). Paste the summary line and every `[FAIL]` and
+`[INCONCLUSIVE]` line.
+
+**Part B, by hand (1 player, about 15 minutes).** Play. In the Server context, define the two names the steps use and spawn a dummy:
+`local d = game.ServerStorage.CombatDebug; local name = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", name, { distance = 6 })`.
+
+1. Rest: hands smoulder; walking, running and jumping feel exactly as before (no animation ids yet).
+2. Light combo and the three abilities on the dummy: hit feedback shows on the dummy, the imbuement brightens and
+   steps down, Ignition Fist and Infernal Roar show their mesh effect stand-ins, Crimson Rush leaves a trail.
+3. Dash in four directions: a trail behind each time.
+4. Charge: hold R. You cannot walk **or jump** (new). Release: you can move again after a short pause. Hold to full:
+   the burst, and the charge ends by itself. Spam keys while releasing R a few times: the charge must never stay on
+   after R is up for more than about a second (the release is now resent).
+5. Block: hold F, spam light attacks, release F: the block drops within about a second.
+6. Awakening (`d:Invoke("awakening", name, 100)`, G): sustained flames 20 s, expiry flare then rest glow; defeat
+   while Awakened: dark, next life has the rest glow.
+7. Dummy: defeat it, it returns in 3 s. Then delete it by hand in the Explorer: it must **not** come back, and
+   `d:Invoke("dummyclear", "")` returns 0.
+8. Respawn three times, reset while charging once: you can walk and jump on the next life, no `EA_` parts left on
+   old bodies, no red Output lines.
+
+Report: Part A summary and failures; for Part B, each step "as described", "different (what)" or "not run".
+
 ## Performance procedures (P1-P3)
 
 Record numbers only from real measurements, with the date, device and player count.

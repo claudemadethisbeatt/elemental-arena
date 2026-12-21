@@ -47,7 +47,83 @@ local function move(values: Animation): Animation
 	return table.freeze(values)
 end
 
+-- Locomotion keeps playing under combat moves (they sit at a higher priority), so it only ever needs to
+-- follow the body: Idle and Movement priorities, looped except for the one-shot Jump and Land.
+local function loopedAt(
+	priority: Priority,
+	fadeIn: number,
+	fadeOut: number,
+	fallback: string?
+): Animation
+	return move({
+		priority = priority,
+		fadeIn = fadeIn,
+		fadeOut = fadeOut,
+		looped = true,
+		speed = 1,
+		fallback = fallback,
+	})
+end
+
 local moves: { [string]: Animation } = {
+	-- Locomotion. Roblox's own Animate animations are switched off only while Idle, Walk, Run, Jump and Fall
+	-- all have an id (Animation/LocomotionPlayer); the rest fall back to their base until they have one.
+	-- Walk and Run play at the body's real speed (Config/Style locomotion), so their `speed` is the authored 1.
+	Idle = loopedAt("Idle", 0.2, 0.2, nil),
+	CombatIdle = loopedAt("Idle", 0.15, 0.2, "Idle"),
+	Walk = loopedAt("Movement", 0.15, 0.15, nil),
+	Run = loopedAt("Movement", 0.15, 0.15, nil),
+	Jump = move({
+		priority = "Movement",
+		fadeIn = 0.05,
+		fadeOut = 0.1,
+		looped = false,
+		speed = 1,
+	}),
+	Fall = loopedAt("Movement", 0.15, 0.1, nil),
+	Land = move({
+		priority = "Action",
+		fadeIn = 0.03,
+		fadeOut = 0.12,
+		looped = false,
+		speed = 1,
+	}),
+	AwakenedIdle = loopedAt("Idle", 0.2, 0.2, "Idle"),
+	AwakenedWalk = loopedAt("Movement", 0.15, 0.15, "Walk"),
+	AwakenedRun = loopedAt("Movement", 0.15, 0.15, "Run"),
+	-- A dash plays the clip of the way the body went (relative to where it faces); each falls back to Dash.
+	DashForward = move({
+		priority = "Action2",
+		fadeIn = 0.03,
+		fadeOut = 0.08,
+		looped = false,
+		fitTo = "dash",
+		fallback = "Dash",
+	}),
+	DashBack = move({
+		priority = "Action2",
+		fadeIn = 0.03,
+		fadeOut = 0.08,
+		looped = false,
+		fitTo = "dash",
+		fallback = "Dash",
+	}),
+	DashLeft = move({
+		priority = "Action2",
+		fadeIn = 0.03,
+		fadeOut = 0.08,
+		looped = false,
+		fitTo = "dash",
+		fallback = "Dash",
+	}),
+	DashRight = move({
+		priority = "Action2",
+		fadeIn = 0.03,
+		fadeOut = 0.08,
+		looped = false,
+		fitTo = "dash",
+		fallback = "Dash",
+	}),
 	-- Light combo: one fighter plays one move at a time, so the next stage cuts the last one's recovery.
 	Light1 = move({
 		priority = "Action",

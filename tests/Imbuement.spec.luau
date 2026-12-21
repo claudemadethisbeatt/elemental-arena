@@ -123,4 +123,33 @@ suite["every cue's limbs are known rig points and its timing is not negative"] =
 	each(ImbuementConfig.expire, "expire")
 end
 
+suite["a charge gathers at the chest and hands, bursts when full, and gutters out otherwise"] = function()
+	local start = Imbuement.forEvent(Presentation.chargeStart(1), false) :: Imbuement.Plan
+	TestKit.equal(start.phase, "Charge", "a charge is a wind-up")
+	TestKit.truthy(has(start.limbs, "Chest") and has(start.limbs, "RightHand"), "chest and hands")
+	TestKit.equal(start.element, "Fire", "the style's element")
+	local full = Imbuement.forEvent(Presentation.chargeEnd(1, "Full"), false) :: Imbuement.Plan
+	TestKit.equal(full.phase, "Release", "a full bar bursts")
+	TestKit.equal(full.level, "Blaze", "the strongest level")
+	for _, reason in { "Released", "Interrupted" } do
+		local out = Imbuement.forEvent(Presentation.chargeEnd(1, reason), false) :: Imbuement.Plan
+		TestKit.equal(out.phase, "Fizzle", reason .. " gutters out")
+	end
+	local awake = Imbuement.forEvent(Presentation.chargeStart(1), true) :: Imbuement.Plan
+	TestKit.equal(awake.level, "Blaze", "an Awakened charge is one level stronger")
+end
+
+suite["the resting hands are the faintest glow, Awakened is stronger on more limbs"] = function()
+	local rest = Imbuement.resting()
+	TestKit.equal(rest.phase, "Rest", "resting")
+	TestKit.equal(rest.level, "Smolder", "the faintest level")
+	TestKit.truthy(has(rest.limbs, "RightHand") and has(rest.limbs, "LeftHand"), "both hands")
+	local awake = Imbuement.sustained()
+	TestKit.equal(awake.level, "Ember", "Awakened burns brighter than resting")
+	TestKit.truthy(#awake.limbs > #rest.limbs, "and on more limbs")
+	for _, limb in rest.limbs do
+		TestKit.truthy(has(awake.limbs, limb), "Awakened keeps " .. limb)
+	end
+end
+
 return suite

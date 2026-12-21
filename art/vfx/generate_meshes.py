@@ -234,6 +234,71 @@ def flame_tongue():
     return mesh
 
 
+def flame_trail():
+    """Dash or rush trail: a thin closed blade of flame that starts at the origin (the fighter) and
+    tapers to a point 6 studs toward -Z (the way the fighter came from). 1.2 studs wide and 0.56
+    thick at the head, an S-curve to the sides, flickering notches along both edges (the two edges
+    are out of step). The head end is open. U around the blade, V along it (0 = head, 1 = tip)."""
+    mesh = Mesh()
+    along, around = 34, 8
+    length_studs = 6.0
+
+    def center(t):
+        return (0.45 * math.sin(TAU * t), 0.12 * math.sin(math.pi * t), length_studs * t)
+
+    def notch(t, phase):
+        # Teeth that point at the tip (slow rise, quick drop, never a vertical step); none at the
+        # head, so the head stays 1.2 wide.
+        u = (5 * t + phase) % 1.0
+        return (u / 0.7 if u < 0.7 else (1 - u) / 0.3) * min(1.0, t * 8)
+
+    def edge(th, t):
+        return 1 - 0.35 * abs(math.cos(th)) * notch(t, 0.0 if math.cos(th) >= 0 else 0.5)
+
+    rings = []
+    for i in range(along):
+        t = i / along
+        tangent = normalize(sub(center(t + 1e-4), center(t - 1e-4)))
+        side = normalize(cross((0.0, 1.0, 0.0), tangent))
+        up = cross(tangent, side)
+        half_w = 0.6 * (1 - t) ** 0.85
+        half_h = 0.28 * (1 - t) ** 0.6
+        axis_a = tuple(half_w * c for c in side)
+        axis_b = tuple(half_h * c for c in up)
+        rings.append(ring(center(t), axis_a, axis_b, lambda th, t=t: edge(th, t), around, t))
+    ids = mesh.grid([list(reversed(r)) for r in rings])
+    mesh.fan(ids[-1], center(1.0), 1.0, flip=True)
+    return mesh
+
+
+def charge_aura():
+    """Charge aura: an open-ended shell like a rising flame cylinder around a standing humanoid,
+    2 studs radius at the base (with a slight flare) narrowing to 1.1 at the top, 5 studs tall,
+    twisting a quarter turn on the way up. The top rim has 9 flame tongues; no caps. Single-sided,
+    faces out. U around, V up (0 = base, 1 = tongue tips)."""
+    mesh = Mesh()
+    around, tongues, rows_n = 36, 9, 9
+    height = 5.0
+    per_tongue = around // tongues
+    rows = []
+    for i in range(rows_n):
+        t = i / (rows_n - 1)
+        row = []
+        for j in range(around):
+            # Triangle wave over the rim: 0 at a tongue tip, 1 in the valley between two tongues.
+            u = (j % per_tongue) / per_tongue
+            valley = abs(2 * u - 1)
+            top = height * (1 - 0.22 * valley)
+            y = top * t
+            th = TAU * j / around + 0.5 * t
+            r = 2.0 * (1 - 0.45 * y / height) + 0.15 * (1 - y / height) ** 6
+            row.append(((r * math.cos(th), y, r * math.sin(th)), (j / around, t)))
+        row.append((row[0][0], (1.0, t)))
+        rows.append(row)
+    mesh.grid(rows)
+    return mesh
+
+
 # name -> (builder, facing). "up": front faces point up (mean normal Y > 0.5). "out": front faces
 # point away from the mesh's centroid (mean of normal . direction from centroid > 0.2).
 MESHES = {
@@ -242,6 +307,8 @@ MESHES = {
     "impact_ring": (impact_ring, "up"),
     "shockwave": (shockwave, "out"),
     "flame_tongue": (flame_tongue, "out"),
+    "flame_trail": (flame_trail, "out"),
+    "charge_aura": (charge_aura, "out"),
 }
 
 

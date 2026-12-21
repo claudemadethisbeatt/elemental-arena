@@ -109,6 +109,10 @@ studs (X x Y x Z, approximate). Vertex counts include duplicated seam and tip ve
 | `impact_ring` | Hit shock ring: flat annulus with a raised inner lip | 384 | 245 | 6.0 x 0.25 x 6.0 | `art/vfx/meshes/impact_ring.obj` |
 | `shockwave` | Roar release: open, shallow dome shell | 864 | 490 | 12.0 x 1.5 x 12.0 | `art/vfx/meshes/shockwave.obj` |
 | `flame_tongue` | Hand imbuement: closed, twisted, three-lobed flame spike | 864 | 511 | 0.8 x 2.0 x 0.8 | `art/vfx/meshes/flame_tongue.obj` |
+| `flame_trail` | Flame trail behind a dashing or rushing fighter: thin closed blade (head end open), 1.2 wide at the head, tapering to a point 6 studs toward +Z (behind a fighter), S-curve, flickering edge notches | 536 | 314 | 1.5 x 0.6 x 6.3 (head at the origin, tip at z = +6) | `art/vfx/meshes/flame_trail.obj` |
+| `charge_aura` | Aura around a charging fighter: open flame cylinder (no caps), 2 studs radius at the base narrowing to 1.1 at the top, 5 tall, quarter-turn twist, 9 flame-tongue notches in the top rim, faces out | 576 | 333 | 4.3 x 5.0 x 4.3 (base at the origin, centered on the Y axis) | `art/vfx/meshes/charge_aura.obj` |
+
+`flame_trail` runs toward +Z from its head, like `energy_trail`: behind a fighter who faces -Z.
 
 Status of every mesh: **generated and validated by script; never imported into Studio; never
 viewed.** `art/vfx/blender_import.py` (imports the OBJs, names them `Common_<Name>_v1`, exports FBX)

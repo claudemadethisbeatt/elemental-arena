@@ -323,7 +323,33 @@ local function onLaunch(event: Presentation.Event)
 	local from = Vector3.new(event.x :: number, event.y :: number, event.z :: number)
 	local way = Vector3.new(event.dx :: number, 0, event.dz :: number)
 	local range = event.range :: number
-	local seconds = FeedbackLook.travelSeconds(range, def.speedStudsPerSecond)
+	if def.shape == "Strike" then
+		-- A blow erupts where it lands and sends nothing (Phase 2.6): a flash the width of the blow and sparks.
+		local color = colorOf(event.ability)
+		local at = from + way * (range * 0.6)
+		local flare = Instance.new("Part")
+		flare.Shape = Enum.PartType.Ball
+		flare.Anchored = true
+		flare.CanCollide = false
+		flare.CanQuery = false
+		flare.CanTouch = false
+		flare.Material = Enum.Material.Neon
+		flare.Color = color
+		flare.Transparency = 0.2
+		flare.Size = Vector3.one
+		flare.CFrame = CFrame.new(at)
+		flare.Parent = effects()
+		track(flare, 0.5)
+		TweenService
+			:Create(flare, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Size = Vector3.one * def.widthStuds,
+				Transparency = 1,
+			})
+			:Play()
+		burst(at, color, 28, 26, 1)
+		return
+	end
+	local seconds = FeedbackLook.travelSeconds(range, def.speedStudsPerSecond :: number)
 	local wave = Instance.new("Part")
 	wave.Anchored = true
 	wave.CanCollide = false

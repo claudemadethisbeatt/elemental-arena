@@ -35,11 +35,11 @@ source of truth is the config named in each row, not this table.
 | `Light4` | Finisher (heavier, stuns) | Action | no | 1.00 s | 0.16 s | LightCombo stage 4 | next move, Stunned, Dead |
 | `Dash` | Directional dash | Action2 | no | 0.40 s | moves for 0.25 s | Dash duration + recovery | next move, Stunned, Dead |
 | `Block` | Guard held | Action | yes | while Blocking | none | CombatState | leaving Blocking, Stunned, Dead |
-| `IgnitionFist` | Short fast punch | Action2 | no | 0.35 s | 0.15 s | Abilities IgnitionFist | next move, Interrupted, Stunned, Dead |
-| `CrimsonRush` | Lunge 12 studs, then punch | Action2 | no | 0.47 s | 0.22 s (lunge before) | Abilities CrimsonRush | next move, Interrupted, Stunned, Dead |
+| `IgnitionFist` | Full-body flame blow, contact at the cast end (Phase 2.6) | Action2 | no | 0.45 s | 0.25 s | Abilities IgnitionFist | next move, Interrupted, Stunned, Dead |
+| `CrimsonRush` | Shoulder-first lunge 12 studs, impact at the end | Action2 | no | 0.47 s | 0.22 s (lunge before) | Abilities CrimsonRush | next move, Interrupted, Stunned, Dead |
 | `InfernalRoar` | Wide roar wave | Action2 | no | 0.60 s | 0.25 s | Abilities InfernalRoar | next move, Interrupted, Stunned, Dead |
 | `Awaken` | Inferno Awakening activation | Action2 | no | 0.70 s | 0.50 s (state starts) | Awakening `cast` | next move, Interrupted, Stunned, Dead |
-| `BreakerFist` | Awakened Ignition Fist | Action2 | no | 0.42 s | 0.22 s | Abilities `awakened` | as IgnitionFist |
+| `BreakerFist` | Awakened Ignition Fist | Action2 | no | 0.52 s | 0.32 s | Abilities `awakened` | as IgnitionFist |
 | `ReboundRush` | Awakened Crimson Rush | Action2 | no | 0.47 s | 0.22 s | Abilities `awakened` | as CrimsonRush |
 | `HookRoar` | Awakened Roar (pulls) | Action2 | no | 0.70 s | 0.35 s | Abilities `awakened` | as InfernalRoar |
 | `HitLight` | Flinch | Action3 | no | as authored (about 0.25 s) | none | `Hit` event | Dead |

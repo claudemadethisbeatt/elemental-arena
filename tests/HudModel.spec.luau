@@ -116,23 +116,55 @@ suite["viewport scale uses 1080p reference and clamps narrow widths to prevent h
 	TestKit.equal(HudModel.scale(24, 800), 0)
 end
 
-suite["malformed viewport widths fall back to height-based scale across 720, 1080, and 1440"] = function()
+suite["malformed viewport widths fall back to height-based scale across 720, 1080, and 2160"] = function()
 	local nan = 0 / 0
-	local badWidths: { unknown } = { nil, 0, -100, nan, math.huge, -math.huge, "1920" }
+	-- Wrapped records prevent Lua array holes from skipping the nil case.
+	local badWidths: { { label: string, value: unknown } } = {
+		{ label = "nil", value = nil },
+		{ label = "0", value = 0 },
+		{ label = "-100", value = -100 },
+		{ label = "NaN", value = nan },
+		{ label = "+inf", value = math.huge },
+		{ label = "-inf", value = -math.huge },
+		{ label = "invalid", value = "invalid" },
+	}
+	local executed = 0
 	for _, case in
 		{
 			{ height = 720, expected = 0.85 },
-			{ height = 1080, expected = 1 },
-			{ height = 1440, expected = 1.25 },
+			{ height = 1080, expected = 1.00 },
+			{ height = 2160, expected = 1.25 },
 		}
 	do
 		for _, badWidth in badWidths do
-			TestKit.equal(HudModel.scale(badWidth, case.height), case.expected)
+			executed += 1
+			local actual = HudModel.scale(badWidth.value, case.height)
+			TestKit.equal(
+				actual,
+				case.expected,
+				string.format(
+					"width=%s height=%d expected=%.2f got=%s",
+					badWidth.label,
+					case.height,
+					case.expected,
+					tostring(actual)
+				)
+			)
 		end
 	end
+	TestKit.equal(executed, 21, "all 21 malformed-width combinations must execute")
+
 	-- Malformed or non-positive heights still fall back to 1.0 without error.
-	for _, badHeight in { nil, 0, -100, nan, math.huge, "1080" } do
-		TestKit.equal(HudModel.scale(1920, badHeight), 1)
+	local badHeights: { { value: unknown } } = {
+		{ value = nil },
+		{ value = 0 },
+		{ value = -100 },
+		{ value = nan },
+		{ value = math.huge },
+		{ value = "1080" },
+	}
+	for _, badHeight in badHeights do
+		TestKit.equal(HudModel.scale(1920, badHeight.value), 1)
 	end
 end
 

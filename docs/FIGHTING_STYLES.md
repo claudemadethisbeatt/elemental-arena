@@ -59,7 +59,7 @@ Read from the code and D-022. "Met" means on paper; nobody has played it.
 | 5 | **Not met** | Nothing in the data makes the Brawler fragile: same health, block and dash as any future style. The real gaps are structural (cooldowns of 4, 8 and 11 s, nothing past 24 studs, recovery after a whiff) and only matter against a ranged opponent, who does not exist yet. |
 | 6 | Met | Rush in, light combo, Ignition Fist to extend, Roar to separate or finish. |
 | 7 | **Not met** | No style-specific defence. Roar separates only when it hits an unblocked target. A glass cannon may be the right trade, but it is untested and probably the first thing a playtest judges. |
-| 8 | Met, with a caveat | Three clear jobs. All three are the same shape (Wave) with the same status, so the roles differ by range, cast time, lunge and knockback, not by mechanic. Acceptable for the first style; a second style that differs only this way would be shallow. |
+| 8 | Met, with a caveat | Three clear jobs. Roar is a Wave; Fist and Rush are Strikes. All three share one status, so the roles differ by range, cast time, lunge and knockback, not by mechanic. Acceptable for the first style; a second style that differs only this way would be shallow. |
 | 9 | **Not met** | Placeholder parts and emitters in `Client/Feedback/FeedbackController`; no animation, sound or uploaded asset. |
 | 10 | Met | One button gives a four-hit combo that ends in Burning. |
 | 11 | Open | Candidates: Ignition Fist timing, the recovery cut of D-021, spending the 8 s Rush well, reading Roar's cast. Selective recovery canceling is only Proposed in D-022. |
@@ -73,7 +73,7 @@ Counterplay by the numbers:
 |---|---|---|
 | Light hits 1 to 3 | spacing, block, dash away | Startup (0.10 to 0.12 s) is too short to react to by sight; the counter is spacing or holding block. |
 | Finisher | spacing, dash, punish its 0.60 s recovery | Block cuts the damage but not Burning, so block alone is a partial answer. |
-| Ignition Fist | spacing (8 studs), block | Short cast, short reach. |
+| Ignition Fist | spacing (6 studs), block | Short cast, short reach. |
 | Crimson Rush | spacing beyond the lunge, block, punish 0.25 s recovery and the 8 s cooldown | The lunge is the cast, so the defender must act on the wind-up cue, not on seeing the lunge. |
 | Infernal Roar | sidestep or dash across the lane, block (stops the push), punish 0.35 s recovery | Readable 0.40 s cast, 9 studs wide. |
 
@@ -91,7 +91,7 @@ checklist is met. Nothing should be added to it before it is played; items 5 and
 | Id, display name | none | Ability ids are global keys of `Config/Abilities.defs` and the client looks abilities up by id, so they must stay unique across styles. `Elements.displayName` names an attribute only. |
 | Attribute | `Config/Elements` (`ElementId` is `"Fire" \| "Water"`; palette, identity), `element` on every ability and every status | Only elemental attributes can be expressed (3.3). |
 | Category, archetype | none | Docs only. Add nothing to code until something reads it. |
-| Abilities | `Config/Abilities.defs`, data | Two shapes: Projectile and Wave, both a flat line along the aim. Optional `lungeStuds` and `knockbackStuds`. No self effect, ground zone, pull, teleport, summon, parry or buff. |
+| Abilities | `Config/Abilities.defs`, data | Three shapes: Projectile, Wave and Strike (a blow that lands at once, Phase 2.6), all a flat line along the aim. Optional `lungeStuds` and `knockbackStuds`. No self effect, ground zone, pull, teleport, summon, parry or buff. |
 | Loadout | `Config/Styles` `loadout` per style (the Brawler's three; `duo` for the Studio self-test), built in A1 | Per fighter: `Entry.style`. `Abilities.inSlot(slot, loadout)` takes the style's list. |
 | Combat config | `Config/LightCombo`, `Config/Dash`, `Config/Block`, `Config/Combat` (max health) | All data, all global. One combo config serves every fighter. |
 | Movement | `Config/Dash`, global; a lunge reuses the dash numbers; walk speed is not configured anywhere | A style cannot yet move differently except through its abilities. |
@@ -193,7 +193,7 @@ longer chain. Precision, mobility, battlefield control.
 
 | | Inferno Brawler | Tidal Vanguard |
 |---|---|---|
-| Fights at | inside about 8 studs | roughly 10 to 25 studs: outside the Brawler's reach, inside its own |
+| Fights at | inside about 6 studs | roughly 10 to 25 studs: outside the Brawler's reach, inside its own |
 | Wins by | committing and chaining: lunge, combo, extend, finish | winning exchanges: poke, reposition, punish recoveries |
 | Tempo | burst, then separate | steady; each ability is one clean hit, not a chain |
 | Status role | Burning: persistence after the hit | Soaked: a mark that sets up reactions, little damage of its own |

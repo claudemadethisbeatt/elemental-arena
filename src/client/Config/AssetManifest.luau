@@ -1,0 +1,103 @@
+--!strict
+--[[
+	Central Dev 2 asset manifest for R15 animations, combat SFX, and optional VFX textures/meshes.
+	Pure module: no Roblox APIs, safe to require under Lune.
+
+	ASSET HYGIENE: Never invent fake Roblox AssetIds. Every slot starts as "" ([MISSING]) until
+	an original asset is uploaded in Roblox Studio and its real "rbxassetid://<digits>" string is
+	pasted here. Pass sub-tables to ActionAnimator.applyManifest, SfxController.applyManifest,
+	and InfernoVfx.applyManifest (or edit the defaults here) for 30-second bulk binding.
+]]
+
+export type ManifestValidation = {
+	valid: boolean,
+	invalidKeys: { string },
+}
+
+local AssetManifest = {}
+
+AssetManifest.ANIMATIONS = table.freeze({
+	MeleeHit1 = "", -- [MISSING] Elemental_Melee_Hit1 (R15, Action2, 23f @ 60Hz)
+	MeleeHit2 = "", -- [MISSING] Elemental_Melee_Hit2 (R15, Action2, 23f @ 60Hz)
+	MeleeHit3 = "", -- [MISSING] Elemental_Melee_Hit3 (R15, Action2, 28f @ 60Hz)
+	MeleeHit4 = "", -- [MISSING] Elemental_Melee_Hit4 (R15, Action3, 41f @ 60Hz)
+	Block = "", -- [MISSING] Elemental_Block_Loop (R15, Action2, looped)
+	DirectionalDash = "", -- [MISSING] Elemental_Dash_Forward (R15, Action3, 26f @ 60Hz)
+	Fire1EmberBurst = "", -- [MISSING] Elemental_Fire1_EmberBurst (R15, Action3, 57f @ 60Hz)
+	Fire2BrawlerRush = "", -- [MISSING] Elemental_Fire2_BrawlerRush (R15, Action3, 42f @ 60Hz)
+	Fire3FlameUpper = "", -- [MISSING] Elemental_Fire3_FlameUpper (R15, Action4, 40f @ 60Hz)
+	HitReactLight = "", -- [MISSING] Elemental_HitReact_Light (R15, Action4, 12f @ 60Hz)
+	HitReactHeavy = "", -- [MISSING] Elemental_HitReact_Heavy (R15, Action4, 20f @ 60Hz)
+	HitReactStun = "", -- [MISSING] Elemental_HitReact_StunLoop (R15, Action4, looped)
+})
+
+-- Optional directional dash variant slots for 4-way strafe leans once dash direction is passed.
+AssetManifest.DASH_DIRECTIONAL = table.freeze({
+	Forward = "", -- [MISSING] Elemental_Dash_Forward
+	Backward = "", -- [MISSING] Elemental_Dash_Backward
+	Left = "", -- [MISSING] Elemental_Dash_Left
+	Right = "", -- [MISSING] Elemental_Dash_Right
+})
+
+AssetManifest.SOUNDS = table.freeze({
+	MeleeWhoosh1 = "", -- [MISSING] light jab whoosh
+	MeleeWhoosh2 = "", -- [MISSING] cross swing whoosh
+	MeleeWhoosh3 = "", -- [MISSING] hook swing whoosh
+	MeleeWhoosh4 = "", -- [MISSING] heavy finisher whoosh
+	HitConfirm = "", -- [MISSING] crisp martial impact (combo stages 1-3)
+	HitConfirmHeavy = "", -- [MISSING] heavy combo finisher / guard-crush impact (stage 4)
+	BlockClang = "", -- [MISSING] guarded forearm/brace impact
+	DashBurst = "", -- [MISSING] footwork step burst
+	FireCast = "", -- [MISSING] Inferno Brawler ignition burst
+	FireImpact = "", -- [MISSING] Ember/Flame detonation impact
+	SteamHiss = "", -- [MISSING] pressurized Steam reaction hiss
+	StaggerLight = "", -- [MISSING] light hit-react flinch / body snap
+	StaggerHeavy = "", -- [MISSING] heavy hit-react stagger / knockback thud
+	LowHealthCue = "", -- [MISSING] low-HP heartbeat/focus cue
+	UiClick = "", -- [MISSING] subtle UI slot cue
+})
+
+local VFX_SLOTS: { [string]: string } = {
+	sparkTextureId = "", -- [MISSING] optional ember spark particle texture
+	flameRibbonTextureId = "", -- [MISSING] optional flame arc flipbook/texture
+	smokeTextureId = "", -- [MISSING] optional warm char smoke puff texture
+	arcMeshId = "", -- [MISSING] optional curved sweep arc mesh
+	ringMeshId = "", -- [MISSING] optional grounded eruption ring mesh
+}
+AssetManifest.VFX = table.freeze(VFX_SLOTS)
+
+-- Accepts "" (explicitly missing placeholder) or "rbxassetid://<non-zero digits>".
+-- Rejects fake formats, bare numbers, "rbxassetid://0", whitespace, and non-strings.
+function AssetManifest.isValidAssetId(value: unknown): boolean
+	if type(value) ~= "string" then
+		return false
+	end
+	if value == "" then
+		return true
+	end
+	local digits = string.match(value, "^rbxassetid://(%d+)$")
+	if not digits then
+		return false
+	end
+	return string.match(digits, "^0+$") == nil
+end
+
+-- Validates a table of { [key]: assetId } against an allowed schema table.
+function AssetManifest.validateMap(
+	candidate: { [string]: unknown },
+	schema: { [string]: unknown }
+): ManifestValidation
+	local invalid: { string } = {}
+	for key, value in candidate do
+		if schema[key] == nil or not AssetManifest.isValidAssetId(value) then
+			table.insert(invalid, tostring(key))
+		end
+	end
+	table.sort(invalid)
+	return {
+		valid = #invalid == 0,
+		invalidKeys = invalid,
+	}
+end
+
+return table.freeze(AssetManifest)

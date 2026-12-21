@@ -11,6 +11,8 @@
 	shape "Wave": a lane widthStuds wide that hits everyone it passes.
 	Both travel rangeStuds at speedStudsPerSecond, and are resolved in `slices` equal parts: each part is
 	checked once, at the moment the far end of it arrives, so nothing is stepped per frame.
+	shape "Strike": a blow, not something sent: everyone within rangeStuds ahead and widthStuds across is hit at
+	once, the moment the cast ends (Phase 2.6: the flames erupt on contact). It has no speed and no slices.
 
 ]]
 
@@ -22,14 +24,14 @@ export type AbilityDef = {
 	-- the base's). Provisional names; Developer 2 owns how they are shown.
 	displayName: string,
 	element: Elements.ElementId,
-	shape: "Projectile" | "Wave",
+	shape: "Projectile" | "Wave" | "Strike",
 	castSeconds: number,
 	recoverySeconds: number,
 	cooldownSeconds: number,
 	rangeStuds: number,
-	speedStudsPerSecond: number,
+	speedStudsPerSecond: number?, -- Projectile and Wave only
 	widthStuds: number,
-	slices: number, -- whole number >= 1
+	slices: number?, -- Projectile and Wave only: a whole number >= 1
 	damage: number,
 	stunSeconds: number,
 	status: string?, -- a key of Config/Statuses, applied unless the hit makes a reaction
@@ -71,32 +73,30 @@ local defs: { [string]: AbilityDef } = {
 		id = "IgnitionFist",
 		displayName = "Ignition Fist",
 		element = "Fire",
-		shape = "Wave",
-		castSeconds = 0.15,
+		-- Phase 2.6: a full-body blow, not a projectile. The longer wind-up is the anticipation the animation
+		-- needs (the flames gather on the arm); the hit lands on contact, then the follow-through recovers.
+		shape = "Strike",
+		castSeconds = 0.25,
 		recoverySeconds = 0.2,
 		cooldownSeconds = 4,
-		rangeStuds = 8,
-		speedStudsPerSecond = 70,
+		rangeStuds = 6,
 		widthStuds = 5,
-		slices = 2,
 		damage = 9,
 		stunSeconds = 0.3,
 		status = "Burning",
 		cancelsRecovery = true,
 	},
-	-- A gap-closer: the caster is carried 12 studs forward, then a short punch leaves from where it lands.
+	-- A gap-closer: the caster is carried 12 studs forward, shoulder first, and the impact erupts where it lands.
 	CrimsonRush = {
 		id = "CrimsonRush",
 		displayName = "Crimson Rush",
 		element = "Fire",
-		shape = "Wave",
+		shape = "Strike",
 		castSeconds = 0.22,
 		recoverySeconds = 0.25,
 		cooldownSeconds = 8,
-		rangeStuds = 4,
-		speedStudsPerSecond = 60,
-		widthStuds = 4,
-		slices = 1,
+		rangeStuds = 4.5, -- the shoulder's impact: a body length ahead of where the rush stops
+		widthStuds = 5,
 		damage = 8,
 		stunSeconds = 0.4,
 		status = "Burning",
@@ -228,19 +228,27 @@ end
 -- Inferno Awakening's three (docs/AWAKENING_AND_INTERACTIONS.md 1.3, Proposed). Each costs a longer cast or a
 -- slower punch and changes a decision: Breaker Fist is not stopped by a block, Hook Roar pulls instead of
 -- pushing, and Rebound Rush is the cheap data-only form of the design (a longer, wider punch, no second lunge).
+-- Phase 2.6 (docs/PHASE2_6_INFERNO_REDESIGN.md): the transformation exaggerates each one, never replaces it. The
+-- Fist's eruption and the Rush's impact are larger, and the Roar's torrent is wider and longer.
 local awakened = {
-	IgnitionFist = variant(
-		defs.IgnitionFist,
-		{ displayName = "Breaker Fist", castSeconds = 0.22, ignoresBlockStun = true }
-	),
+	IgnitionFist = variant(defs.IgnitionFist, {
+		displayName = "Breaker Fist",
+		castSeconds = 0.32,
+		rangeStuds = 7.5,
+		widthStuds = 8,
+		ignoresBlockStun = true,
+	}),
 	CrimsonRush = variant(
 		defs.CrimsonRush,
-		{ displayName = "Rebound Rush", rangeStuds = 6, widthStuds = 6 }
+		{ displayName = "Rebound Rush", rangeStuds = 6, widthStuds = 7 }
 	),
-	InfernalRoar = variant(
-		defs.InfernalRoar,
-		{ displayName = "Hook Roar", castSeconds = 0.35, knockbackToward = true }
-	),
+	InfernalRoar = variant(defs.InfernalRoar, {
+		displayName = "Hook Roar",
+		castSeconds = 0.35,
+		rangeStuds = 28,
+		widthStuds = 13,
+		knockbackToward = true,
+	}),
 }
 
 return table.freeze({

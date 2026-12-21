@@ -3212,7 +3212,7 @@ never seen by the server, so the self-test cannot check them. Report what looks 
 
 | Step | Expect |
 |---|---|
-| Player 1 presses 1 (Ignition Fist) at player 2 | A short orange glow at player 1 while casting, an orange wave leaves forward, player 2 flashes and throws sparks, then burns (a flame on them for about 3 s). Both clients see it. |
+| Player 1 presses 1 (Ignition Fist) at player 2 | A short orange glow at player 1 while casting, a flash and sparks appear in front of player 1 as the cast ends (no wave), player 2 flashes and throws sparks, then burns (a flame on them for about 3 s). Both clients see it. |
 | Player 2 holds F (block) facing player 1, player 1 presses 1 | Pale blue flash and fewer sparks on player 2. |
 | Player 1 presses 3 (Infernal Roar) at an unblocking player 2 | A heavier burst on player 2 as they are pushed. |
 | Soak player 2 (self-test Tidal Pulse), then hit them with fire | A white steam burst, then a pale cloud about 16 studs across for about 5 s that fades out when it ends. |
@@ -3328,7 +3328,7 @@ here is automatic: report what you see. All the effects are TEMPORARY procedural
 ([DEVELOPER2_PHASE2_HANDOFF.md](DEVELOPER2_PHASE2_HANDOFF.md) section 9).
 
 1. Rojo Disconnect then Connect. Play (one player). Command Bar (server): `local d = game.ServerStorage.CombatDebug;
-   local yourName = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", yourName, { distance = 6 })`.
+   local yourName = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", yourName, { distance = 4 })`.
 2. **Imbuement:** four light attacks on the dummy. Each strike lights a hand briefly; the fourth lights both hands
    and forearms, brighter and longer. Ignition Fist glows on the right arm through its wind-up and flares as it
    leaves. Crimson Rush glows on both fists and low on the body. Infernal Roar gathers in the chest.
@@ -3408,7 +3408,7 @@ and power are 0 while charging and come back after). Paste the summary line and 
 `[INCONCLUSIVE]` line.
 
 **Part B, by hand (1 player, about 15 minutes).** Play. In the Server context, define the two names the steps use and spawn a dummy:
-`local d = game.ServerStorage.CombatDebug; local name = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", name, { distance = 6 })`.
+`local d = game.ServerStorage.CombatDebug; local name = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", name, { distance = 4 })`.
 
 1. Rest: hands smoulder; walking, running and jumping feel exactly as before (no animation ids yet).
 2. Light combo and the three abilities on the dummy: hit feedback shows on the dummy, the imbuement brightens and
@@ -3426,6 +3426,23 @@ and power are 0 while charging and come back after). Paste the summary line and 
    old bodies, no red Output lines.
 
 Report: Part A summary and failures; for Part B, each step "as described", "different (what)" or "not run".
+
+## S24. Phase 2.6 Inferno redesign (by hand, Provisional, never run)
+
+Design: [PHASE2_6_INFERNO_REDESIGN.md](PHASE2_6_INFERNO_REDESIGN.md). Two players, or one and a training dummy. Run
+the automatic self-test first: S15, S17 and S18 must still pass with the new shapes.
+
+1. **Fist, no projectile.** Press 1 with the target 4 studs ahead. Nothing flies. A flash and sparks appear in front
+   of you about 0.25 s after the press, and the target takes 9 and burns. At 8 studs ahead, the Fist misses.
+2. **Fist in a combo.** Land a light attack, then press 1 in its recovery. The Fist comes out (D-022).
+3. **Rush impact.** Press 2 with the target about 13 studs ahead. You travel, and the hit lands as you arrive, not
+   after a gap. Report whether it reads as a shoulder impact or as a punch.
+4. **Roar.** Press 3 at 10 studs: the target is pushed back about 6 studs, as before.
+5. **Awakened.** In the Command Bar's **Server** context, fill the meter (`game.ServerStorage.CombatDebug:Invoke("awakening", "<name>", 100)`), then press G. The Fist's flash is
+   bigger and reaches 7.5 studs; it still hits through a block. The Rush impact is wider. Hook Roar reaches 28 studs
+   and still pulls.
+6. **Feel notes for the project lead:** is the 0.25 s wind-up readable or slow; does the Fist feel like a blow now;
+   does the wider Hook Roar's pull feel right (kept by the project lead's decision, 2026-12-20).
 
 ## Performance procedures (P1-P3)
 

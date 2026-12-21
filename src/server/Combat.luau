@@ -2,8 +2,9 @@
 --[[
 	Server combat core: one Fighter (Shared.Fighter) per living character, the lifecycle around it,
 	and the actions that act on fighters. The server decides health, state, cooldowns and hits.
-	Clients only read the result, from attributes on their character: CombatState, CombatHealth,
-	CombatMaxHealth, CombatDashDirection. An attribute is written only when its value changed
+	Clients only read the result, from attributes on their character (CombatState, CombatHealth,
+	CombatMaxHealth, CombatDashDirection and the Combat* energy, ability and Awakening ones in
+	Shared.Presentation). An attribute is written only when its value changed
 	(Shared.Published), so an operation that changes nothing writes nothing. Nothing here trusts a
 	client.
 
@@ -692,6 +693,10 @@ world = {
 		if not (entry and root) then
 			return nil
 		end
+		-- A cast's only movement is its own lunge, due to end now. End it first, so its overshoot correction
+		-- runs before the origin is read: a Strike at the end of a lunge must not land from where a late frame
+		-- carried the caster past the planned 12 studs.
+		Movement.stop(entry.character, false)
 		local origin, look = root.Position, root.CFrame.LookVector
 		if not (isFiniteVector(origin) and isFiniteVector(look)) then
 			return nil

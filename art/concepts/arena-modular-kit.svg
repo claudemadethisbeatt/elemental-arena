@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 770" width="1020" height="770" role="img" aria-labelledby="title desc">
+  <title id="title">The Confluence — Modular Environment Asset Kit &amp; Grid Standard Revision 2 (Provisional, D2-03)</title>
+  <desc id="desc">Modular asset system reference sheet at 1 stud = 6 px showing exact 33 px (5.5 stud) R15 scale benchmark, 20x16x4 arch with exact 72 px (12 stud) clear opening between 24 px (4 stud) piers, canonical local-axis SizeX x SizeY x SizeZ convention, collision proxy vs non-colliding trim rule, and the 10 modular categories (target 320 parts, hard ceiling 350 parts).</desc>
+
+  <defs>
+    <pattern id="stud4" width="24" height="24" patternUnits="userSpaceOnUse">
+      <path d="M 24 0 L 0 0 0 24" fill="none" stroke="#2D3545" stroke-width="1"/>
+    </pattern>
+  </defs>
+
+  <rect x="0" y="0" width="1020" height="770" fill="#101319"/>
+  <rect x="28" y="84" width="964" height="658" rx="8" fill="#171C25" stroke="#2D3545" stroke-width="1.5"/>
+  <rect x="28" y="84" width="964" height="658" fill="url(#stud4)" opacity="0.55"/>
+
+  <!-- Header -->
+  <text x="32" y="40" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="21" font-weight="700">ARENA ENVIRONMENT MODULAR ASSET PLAN — REVISION 2 (D2-03)</text>
+  <text x="32" y="63" fill="#94A3B8" font-family="Segoe UI, Arial, sans-serif" font-size="12.5">Status: PROVISIONAL | Canonical Local Axes: SizeX x SizeY x SizeZ (Orientation 0,0,0) | Target &lt;= 320 Parts (Hard Ceiling 350)</text>
+
+  <!-- Top Row Left: Unified Scale & R15 Clearance Benchmark (1 stud = 6 px exact!) -->
+  <rect x="46" y="104" width="452" height="214" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+  <text x="62" y="130" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">1. UNIFIED SCALE &amp; R15 CLEARANCE RULE (1 stud = 6 px)</text>
+
+  <!-- Baseline Y = 0 at y = 280 -->
+  <line x1="62" y1="280" x2="482" y2="280" stroke="#94A3B8" stroke-width="1.5"/>
+  <text x="62" y="298" fill="#94A3B8" font-family="Consolas, monospace" font-size="10">Y = 0.0 st</text>
+
+  <!-- Exact 5.5 stud = 33 px R15 Rig Silhouette: y = 247..280 (body 257..280 = 23 px, head cy=252 r=5 => top y=247, 280-247 = 33 px!) -->
+  <rect x="82" y="257" width="18" height="23" rx="3" fill="#10B981"/>
+  <circle cx="91" cy="252" r="5" fill="#34D399"/>
+  <text x="91" y="238" fill="#34D399" font-family="Consolas, monospace" font-size="9.5" text-anchor="middle">R15 5.5st</text>
+
+  <!-- Step Module 8x4x8 (48 px wide x 24 px high => y = 256..280) -->
+  <rect x="122" y="256" width="48" height="24" fill="#323948" stroke="#94A3B8" stroke-width="1.5"/>
+  <text x="146" y="247" fill="#CBD5E1" font-family="Consolas, monospace" font-size="9.5" text-anchor="middle">Step 8x4x8</text>
+
+  <!-- Platform Module 16x8x16 (96 px wide x 48 px high => y = 232..280) -->
+  <rect x="184" y="232" width="96" height="48" fill="#3B4354" stroke="#E2E8F0" stroke-width="1.8"/>
+  <text x="232" y="222" fill="#F8FAFC" font-family="Consolas, monospace" font-size="9.5" text-anchor="middle">Deck 16x8x16</text>
+
+  <!-- Wall Module 16x12x4 side profile (4 st thick = 24 px, 12 st high = 72 px => y = 208..280) -->
+  <rect x="296" y="208" width="24" height="72" fill="#2D3340" stroke="#94A3B8" stroke-width="1.5"/>
+  <text x="308" y="198" fill="#CBD5E1" font-family="Consolas, monospace" font-size="9.5" text-anchor="middle">Wall 12h</text>
+
+  <!-- Arch 20x16x4 (120 px total width = 24 px pier + 72 px clear opening + 24 px pier; 96 px high => y = 184..280; lintel 24 px high => 72 px = 12 st clear height) -->
+  <rect x="342" y="208" width="24" height="72" fill="#475569" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="438" y="208" width="24" height="72" fill="#475569" stroke="#CBD5E1" stroke-width="1.5"/>
+  <rect x="342" y="184" width="120" height="24" fill="#64748B" stroke="#CBD5E1" stroke-width="1.5"/>
+  <line x1="366" y1="250" x2="438" y2="250" stroke="#38BDF8" stroke-width="1.4" stroke-dasharray="3,2"/>
+  <text x="402" y="174" fill="#38BDF8" font-family="Consolas, monospace" font-size="9.5" text-anchor="middle">Arch 20x16x4 (12w x 12h clear)</text>
+  <text x="402" y="264" fill="#38BDF8" font-family="Consolas, monospace" font-size="9" text-anchor="middle">72px = 12st</text>
+
+  <!-- Top Row Right: Collision Proxy vs Non-Colliding Visual Geometry -->
+  <rect x="514" y="104" width="460" height="214" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+  <text x="532" y="130" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">2. COLLISION PROXY VS VISUAL MESH CONVENTION</text>
+
+  <rect x="534" y="164" width="192" height="104" rx="4" fill="#152220" stroke="#10B981" stroke-width="1.5"/>
+  <rect x="594" y="180" width="68" height="68" fill="#334155" stroke="#10B981" stroke-width="2.2"/>
+  <rect x="586" y="194" width="8" height="40" fill="#64748B" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="3,2"/>
+  <rect x="662" y="194" width="8" height="40" fill="#64748B" stroke="#38BDF8" stroke-width="1.2" stroke-dasharray="3,2"/>
+  <text x="630" y="156" fill="#34D399" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="middle">APPROVED: Proxy + Visual</text>
+  <text x="630" y="286" fill="#CBD5E1" font-family="Consolas, monospace" font-size="9.5" text-anchor="middle">Core Proxy: CanCollide=true</text>
+  <text x="630" y="302" fill="#38BDF8" font-family="Consolas, monospace" font-size="9.5" text-anchor="middle">Trim: Collide/Query/Touch=false</text>
+
+  <rect x="748" y="164" width="206" height="104" rx="4" fill="#2A181D" stroke="#F43F5E" stroke-width="1.5"/>
+  <rect x="816" y="180" width="68" height="68" fill="#334155" stroke="#F43F5E" stroke-width="2"/>
+  <rect x="802" y="206" width="14" height="16" fill="#475569" stroke="#F43F5E" stroke-width="2"/>
+  <path d="M 762 214 L 798 214" stroke="#FBBF24" stroke-width="2"/>
+  <text x="780" y="204" fill="#FBBF24" font-family="Consolas, monospace" font-size="9.5" text-anchor="middle">Dash</text>
+  <text x="851" y="156" fill="#FDA4AF" font-family="Segoe UI, Arial, sans-serif" font-size="11" font-weight="700" text-anchor="middle">FORBIDDEN: Collidable Lip</text>
+  <text x="851" y="286" fill="#FDA4AF" font-family="Consolas, monospace" font-size="9.5" text-anchor="middle">Protruding colliders catch R15</text>
+  <text x="851" y="302" fill="#FDA4AF" font-family="Consolas, monospace" font-size="9.5" text-anchor="middle">&amp; shorten server Blockcasts</text>
+
+  <!-- Bottom Grid: 10 Required Categories -->
+  <text x="46" y="344" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="13.5" font-weight="700">3. TEN MODULAR CATEGORIES (PHASE 5 DRESSED TARGET &lt;= 320 PARTS, HARD CEILING 350 PARTS)</text>
+
+  <!-- Row 1 -->
+  <g transform="translate(46, 360)">
+    <rect width="176" height="172" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+    <text x="12" y="22" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">1. Platforms &amp; Ramps</text>
+    <rect x="22" y="46" width="84" height="32" fill="#3B4354" stroke="#E2E8F0" stroke-width="1.5"/>
+    <polygon points="106,78 148,78 106,46" fill="#475569" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="12" y="102" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Deck: 16x8x16, 48x8x16</text>
+    <text x="12" y="118" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Ramp/Stair: 12x8x16</text>
+    <text x="12" y="134" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Step: 8x4x8, 16x4x4</text>
+    <text x="12" y="152" fill="#FBBF24" font-family="Consolas, monospace" font-size="9.5">Budget: &lt;=6 parts/mod</text>
+  </g>
+
+  <g transform="translate(236, 360)">
+    <rect width="176" height="172" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+    <text x="12" y="22" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">2. Pillars &amp; Props</text>
+    <rect x="72" y="34" width="32" height="8" fill="#64748B"/>
+    <rect x="76" y="42" width="24" height="34" fill="#475569" stroke="#CBD5E1" stroke-width="1.5"/>
+    <rect x="70" y="76" width="36" height="8" fill="#64748B"/>
+    <text x="12" y="102" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Column: 4x12x4, 4x16x4</text>
+    <text x="12" y="118" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Reactive: 4x4.5x4, 4x1.2x4</text>
+    <text x="12" y="134" fill="#34D399" font-family="Consolas, monospace" font-size="9.5">Collide: 1 box shaft</text>
+    <text x="12" y="152" fill="#FBBF24" font-family="Consolas, monospace" font-size="9.5">Budget: &lt;=4 parts/mod</text>
+  </g>
+
+  <g transform="translate(426, 360)">
+    <rect width="176" height="172" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+    <text x="12" y="22" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">3. Walls</text>
+    <rect x="28" y="44" width="120" height="36" fill="#2D3340" stroke="#94A3B8" stroke-width="1.5"/>
+    <text x="12" y="102" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Cover: 16x4x4, 16x12x4</text>
+    <text x="12" y="118" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Inv: 168x60x4, 4x60x160</text>
+    <text x="12" y="134" fill="#34D399" font-family="Consolas, monospace" font-size="9.5">Collide: Flat face</text>
+    <text x="12" y="152" fill="#FBBF24" font-family="Consolas, monospace" font-size="9.5">Budget: &lt;=4 parts/seg</text>
+  </g>
+
+  <g transform="translate(616, 360)">
+    <rect width="176" height="172" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+    <text x="12" y="22" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">4. Bridges &amp; Tiles</text>
+    <rect x="24" y="50" width="128" height="14" fill="#3B4354" stroke="#CBD5E1" stroke-width="1.5"/>
+    <text x="12" y="102" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Bridge: 12x2x16, 16x2x24</text>
+    <text x="12" y="118" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Floor Tile: 16x1x16</text>
+    <text x="12" y="134" fill="#34D399" font-family="Consolas, monospace" font-size="9.5">Collide: Base slab/deck</text>
+    <text x="12" y="152" fill="#FBBF24" font-family="Consolas, monospace" font-size="9.5">Budget: &lt;=5 parts/mod</text>
+  </g>
+
+  <g transform="translate(806, 360)">
+    <rect width="168" height="172" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+    <text x="12" y="22" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">5. Stone Structures</text>
+    <rect x="28" y="38" width="16" height="42" fill="#475569"/>
+    <rect x="124" y="38" width="16" height="42" fill="#475569"/>
+    <rect x="28" y="36" width="112" height="10" fill="#64748B"/>
+    <text x="12" y="102" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Arch: 20x16x4 (12w clr)</text>
+    <text x="12" y="118" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Alcove: 24x16x8</text>
+    <text x="12" y="134" fill="#34D399" font-family="Consolas, monospace" font-size="9.5">Collide: 2 piers</text>
+    <text x="12" y="152" fill="#FBBF24" font-family="Consolas, monospace" font-size="9.5">Budget: &lt;=6 parts</text>
+  </g>
+
+  <!-- Row 2 -->
+  <g transform="translate(46, 548)">
+    <rect width="176" height="172" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+    <text x="12" y="22" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">6. Water Channels</text>
+    <rect x="26" y="54" width="124" height="22" fill="#1A2230" stroke="#475569" stroke-width="1.2"/>
+    <rect x="32" y="56" width="112" height="12" fill="#22D3EE" fill-opacity="0.5"/>
+    <text x="12" y="102" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Seg: 10x0.1x16, 10x0.1x48</text>
+    <text x="12" y="118" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Top Y = +0.08 st sheen</text>
+    <text x="12" y="134" fill="#38BDF8" font-family="Consolas, monospace" font-size="9.5">Collide: Floor slab</text>
+    <text x="12" y="152" fill="#FBBF24" font-family="Consolas, monospace" font-size="9.5">Budget: &lt;=3 parts/seg</text>
+  </g>
+
+  <g transform="translate(236, 548)">
+    <rect width="176" height="172" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+    <text x="12" y="22" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">7. Monuments</text>
+    <polygon points="56,36 72,78 40,78" fill="#FF6A1A" stroke="#FFB627" stroke-width="1.5"/>
+    <circle cx="120" cy="58" r="18" fill="#1E6FD9" stroke="#22D3EE" stroke-width="1.5"/>
+    <text x="12" y="102" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Fire: 12x18x12 (+18st)</text>
+    <text x="12" y="118" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Water: 12x16x12 (+16st)</text>
+    <text x="12" y="134" fill="#34D399" font-family="Consolas, monospace" font-size="9.5">Collide: 2 ortho boxes</text>
+    <text x="12" y="152" fill="#FBBF24" font-family="Consolas, monospace" font-size="9.5">Budget: &lt;=10 parts ea</text>
+  </g>
+
+  <g transform="translate(426, 548)">
+    <rect width="176" height="172" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+    <text x="12" y="22" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">8. Vegetation</text>
+    <ellipse cx="64" cy="64" rx="22" ry="12" fill="#1F4D3D" stroke="#2EC4B6" stroke-width="1.2"/>
+    <ellipse cx="112" cy="68" rx="16" ry="9" fill="#275E4B"/>
+    <text x="12" y="102" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Clump: 4x2x4, 8x3x4</text>
+    <text x="12" y="118" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Outer edge (&gt;= 64st)</text>
+    <text x="12" y="134" fill="#38BDF8" font-family="Consolas, monospace" font-size="9.5">Collide: FALSE always</text>
+    <text x="12" y="152" fill="#FBBF24" font-family="Consolas, monospace" font-size="9.5">Budget: &lt;=3 parts/clump</text>
+  </g>
+
+  <g transform="translate(616, 548)">
+    <rect width="176" height="172" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+    <text x="12" y="22" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">9. Boundary Curbs</text>
+    <rect x="26" y="64" width="124" height="10" fill="#475569" stroke="#F43F5E" stroke-width="1.2"/>
+    <text x="12" y="102" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Curb: 16x0.6x1, 160x0.6x1</text>
+    <text x="12" y="118" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Marks +-80 wall line</text>
+    <text x="12" y="134" fill="#38BDF8" font-family="Consolas, monospace" font-size="9.5">Curb Collide: FALSE</text>
+    <text x="12" y="152" fill="#FBBF24" font-family="Consolas, monospace" font-size="9.5">Budget: &lt;=3 parts/seg</text>
+  </g>
+
+  <g transform="translate(806, 548)">
+    <rect width="168" height="172" rx="6" fill="#1E2430" stroke="#475569" stroke-width="1.5"/>
+    <text x="12" y="22" fill="#F8FAFC" font-family="Segoe UI, Arial, sans-serif" font-size="12" font-weight="700">10. Spawn Landmarks</text>
+    <rect x="52" y="44" width="64" height="32" rx="4" fill="#064E3B" stroke="#10B981" stroke-width="1.8"/>
+    <text x="12" y="102" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Pad: 8x0.2x8 (+0.05st)</text>
+    <text x="12" y="118" fill="#94A3B8" font-family="Consolas, monospace" font-size="9.5">Stock Duration (D-019)</text>
+    <text x="12" y="134" fill="#38BDF8" font-family="Consolas, monospace" font-size="9.5">Collide: FALSE (flush)</text>
+    <text x="12" y="152" fill="#FBBF24" font-family="Consolas, monospace" font-size="9.5">Budget: &lt;=3 parts/pad</text>
+  </g>
+</svg>

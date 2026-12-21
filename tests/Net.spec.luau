@@ -68,6 +68,9 @@ suite["ActionRequest rejects malformed payloads"] = function()
 		hugeSeq = { action = "Dash", seq = 2 ^ 53 },
 		stringSeq = { action = "Dash", seq = "1" },
 		extraKey = { action = "Dash", seq = 1, damage = 9999 },
+		chargeWithAim = { action = "ChargeStart", seq = 1, dx = 0, dz = 1 },
+		chargeWithSlot = { action = "ChargeStart", seq = 1, slot = 1 },
+		chargeEndWithSlot = { action = "ChargeEnd", seq = 1, slot = 1 },
 		arrayPart = { [1] = "Dash", action = "Dash", seq = 1 },
 		withMetatable = setmetatable({ action = "Dash", seq = 1 }, {}),
 	}

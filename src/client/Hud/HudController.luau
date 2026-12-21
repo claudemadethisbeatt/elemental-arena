@@ -10,8 +10,7 @@
 	are read at once when a character is bound (the server may have published already), and again on
 	each attribute change. A missing attribute shows "-- / --" or "--", never a guess.
 
-	Wiring. Nothing calls HudController.start() yet: init.client.luau is Developer 1's file while
-	PR #7 is open. After it merges, Developer 1 adds one line there (require(script.Hud.HudController).start()).
+	Wiring. init.client.luau calls HudController.start().
 	Status: PROVISIONAL presentation. Replicated attribute contracts live in
 	docs/INTEGRATION_CONTRACTS.md (on main); layout numbers are proposals in docs/HUD_SPEC.md
 	(pending in PR #15).
@@ -30,9 +29,10 @@ local CLUSTER_WIDTH = HudModel.CLUSTER_WIDTH
 local CLUSTER_HEIGHT = HudModel.CLUSTER_HEIGHT
 local TEXT_SIZE = 13
 
--- CoreGuiType.Health registration can trail client startup; retry boundedly and cancel on stop().
-local COREGUI_RETRY_LIMIT = 20
-local COREGUI_RETRY_INTERVAL = 0.25
+-- CoreGuiType.Health registration can trail client startup or momentarily fail during recovery.
+-- A single cancellable worker retries with capped exponential backoff until the state is applied.
+local COREGUI_BACKOFF_INITIAL = 0.25
+local COREGUI_BACKOFF_MAX = 4.0
 local PLAYERGUI_WAIT_TIMEOUT = 15
 
 local COLOR_TEXT = Color3.fromHex("#F8FAFC")
@@ -56,12 +56,15 @@ type Ui = {
 	trackStroke: UIStroke,
 }
 
+type CoreGuiWorkerKind = "suppress" | "restore"
+
 local ui: Ui? = nil
 local started = false
 local sessionId = 0
 local savedCoreHealth: boolean? = nil
-local coreGuiThread: thread? = nil
-local restoreThread: thread? = nil
+local coreGuiWorker: thread? = nil
+local coreGuiWorkerKind: CoreGuiWorkerKind? = nil
+local coreGuiWorkerSession = 0
 local initThread: thread? = nil
 local characterScope: { RBXScriptConnection } = {}
 local cameraConnection: RBXScriptConnection? = nil
@@ -73,17 +76,70 @@ local function cancelThread(handle: thread?)
 	end
 end
 
--- Remember the prior CoreGuiType.Health setting and hide the stock Humanoid.Health bar (D-019).
--- Requires a successful GetCoreGuiEnabled read before calling SetCoreGuiEnabled(Health, false),
--- retrying the full read-and-disable step boundedly if CoreScripts have not registered Health yet.
-local function suppressCoreHealth(activeSession: number)
-	cancelThread(restoreThread)
-	restoreThread = nil
-	cancelThread(coreGuiThread)
-	coreGuiThread = nil
+local function cancelCoreGuiWorker()
+	local handle = coreGuiWorker
+	coreGuiWorker = nil
+	coreGuiWorkerKind = nil
+	coreGuiWorkerSession = 0
+	cancelThread(handle)
+end
 
+local function runCoreGuiWorker(kind: CoreGuiWorkerKind, ownerSession: number, step: () -> boolean)
+	cancelCoreGuiWorker()
+	if step() then
+		return
+	end
+
+	coreGuiWorkerKind = kind
+	coreGuiWorkerSession = ownerSession
+	local delaySeconds = COREGUI_BACKOFF_INITIAL
+
+	local handle: thread? = nil
+	handle = task.spawn(function()
+		while true do
+			task.wait(delaySeconds)
+			-- Cancellation guard covering all lifecycle transitions:
+			-- * suppress runs only for the current active session
+			-- * restore runs only for the current stopped session
+			if coreGuiWorkerSession ~= ownerSession or coreGuiWorkerKind ~= kind then
+				return
+			end
+			if kind == "suppress" and (not started or sessionId ~= ownerSession) then
+				if coreGuiWorker == handle then
+					coreGuiWorker = nil
+					coreGuiWorkerKind = nil
+					coreGuiWorkerSession = 0
+				end
+				return
+			end
+			if kind == "restore" and (started or sessionId ~= ownerSession) then
+				if coreGuiWorker == handle then
+					coreGuiWorker = nil
+					coreGuiWorkerKind = nil
+					coreGuiWorkerSession = 0
+				end
+				return
+			end
+			if step() then
+				if coreGuiWorker == handle then
+					coreGuiWorker = nil
+					coreGuiWorkerKind = nil
+					coreGuiWorkerSession = 0
+				end
+				return
+			end
+			delaySeconds = math.min(delaySeconds * 2, COREGUI_BACKOFF_MAX)
+		end
+	end)
+	coreGuiWorker = handle
+end
+
+-- Remember the prior CoreGuiType.Health setting and hide the stock Humanoid.Health bar (D-019).
+-- Requires a successful GetCoreGuiEnabled read before calling SetCoreGuiEnabled(Health, false).
+-- Preserves any unrestored snapshot from a prior stop() so the user's original preference is
+-- never overwritten with the temporarily disabled value.
+local function suppressCoreHealth(activeSession: number)
 	local function tryDisable(): boolean
-		-- Preserve any unrestored snapshot from a failed prior stop() instead of re-reading CoreGui.
 		if savedCoreHealth == nil then
 			local okGet, current =
 				pcall(StarterGui.GetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health)
@@ -95,33 +151,13 @@ local function suppressCoreHealth(activeSession: number)
 		return pcall(StarterGui.SetCoreGuiEnabled, StarterGui, Enum.CoreGuiType.Health, false)
 	end
 
-	if tryDisable() then
-		return
-	end
-
-	coreGuiThread = task.spawn(function()
-		for _ = 1, COREGUI_RETRY_LIMIT do
-			task.wait(COREGUI_RETRY_INTERVAL)
-			if not started or sessionId ~= activeSession then
-				return
-			end
-			if tryDisable() then
-				coreGuiThread = nil
-				return
-			end
-		end
-		coreGuiThread = nil
-	end)
+	runCoreGuiWorker("suppress", activeSession, tryDisable)
 end
 
 -- Restore the remembered CoreGuiType.Health setting, keeping savedCoreHealth intact until
--- SetCoreGuiEnabled succeeds and retrying boundedly if needed (cancelled if start() runs again).
+-- SetCoreGuiEnabled succeeds. Uses a single capped-backoff worker so CoreGui recovery past
+-- short windows always restores the original preference without spawning competing workers.
 local function restoreCoreHealth(stopSession: number)
-	cancelThread(coreGuiThread)
-	coreGuiThread = nil
-	cancelThread(restoreThread)
-	restoreThread = nil
-
 	local function tryRestore(): boolean
 		local prior = savedCoreHealth
 		if prior == nil then
@@ -135,23 +171,12 @@ local function restoreCoreHealth(stopSession: number)
 		return okSet
 	end
 
-	if tryRestore() then
+	if savedCoreHealth == nil then
+		cancelCoreGuiWorker()
 		return
 	end
 
-	restoreThread = task.spawn(function()
-		for _ = 1, COREGUI_RETRY_LIMIT do
-			task.wait(COREGUI_RETRY_INTERVAL)
-			if started or sessionId ~= stopSession then
-				return
-			end
-			if tryRestore() then
-				restoreThread = nil
-				return
-			end
-		end
-		restoreThread = nil
-	end)
+	runCoreGuiWorker("restore", stopSession, tryRestore)
 end
 
 local function newLabel(parent: Instance, name: string, size: UDim2, position: UDim2): TextLabel
@@ -393,15 +418,17 @@ end
 -- Build the HUD and follow the local player's characters. Call once, from the client entry point.
 function HudController.start()
 	assert(not started, "HudController.start was already called")
+
+	-- Validate startup prerequisites BEFORE invalidating the previous session, bumping sessionId,
+	-- or cancelling any pending CoreGui restoration worker (HUD-01).
+	local player = Players.LocalPlayer
+	if not player then
+		return
+	end
+
 	started = true
 	sessionId += 1
 	local activeSession = sessionId
-
-	local player = Players.LocalPlayer
-	if not player then
-		started = false
-		return
-	end
 
 	table.insert(
 		permanentScope,
@@ -434,14 +461,25 @@ function HudController.start()
 	end
 end
 
--- Remove the HUD, cancel pending retries, restore stock Health CoreGui, and disconnect every scope.
+-- Remove the HUD, cancel pending suppress retries, restore stock Health CoreGui, and disconnect
+-- every scope. Repeated stop() calls are idempotent and preserve any active restore worker.
 function HudController.stop()
+	local wasStarted = started
 	started = false
-	sessionId += 1
-	local stopSession = sessionId
 	cancelThread(initThread)
 	initThread = nil
-	restoreCoreHealth(stopSession)
+
+	if wasStarted then
+		sessionId += 1
+		restoreCoreHealth(sessionId)
+	elseif savedCoreHealth ~= nil then
+		if coreGuiWorkerKind ~= "restore" or coreGuiWorker == nil then
+			restoreCoreHealth(sessionId)
+		end
+	elseif coreGuiWorkerKind == "suppress" then
+		cancelCoreGuiWorker()
+	end
+
 	clearCharacterScope()
 	for _, connection in permanentScope do
 		connection:Disconnect()

@@ -65,7 +65,7 @@ the profile defines it (none do yet).
 | Key | Moment | From | Volume | Length / loop |
 |---|---|---|---|---|
 | `Swing1`..`Swing4` | Light attack swing 1 to 4 (4 is the finisher, heavier) | hand | 0.5 to 0.7 | short, one-shot |
-| `CastIgnitionFist` | Wind-up of Ignition Fist | right hand | 0.6 | about 0.15 s |
+| `CastIgnitionFist` | Wind-up of Ignition Fist | right hand | 0.6 | about 0.25 s |
 | `CastCrimsonRush` | Wind-up of Crimson Rush | root | 0.6 | about 0.22 s |
 | `CastInfernalRoar` | Wind-up of Infernal Roar (gathering) | chest | 0.7 | about 0.25 s |
 | `CastAwaken` | Awakening activation wind-up | chest | 0.8 | about 0.5 s |

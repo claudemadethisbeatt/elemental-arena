@@ -35,7 +35,7 @@ All times are seconds from the config at the time of writing. "Fit" is the total
 | Light 4 (finisher) | 0.16 | 0.16 + 0.24 + 0.60 | Clear wind-up, heavy follow-through, long visible recovery. The finisher sets Burning, so the fist ends in a flare. |
 | Dash | n/a | 0.25 + 0.15 | One clip per direction (forward, back, left, right) or one clip rotated by the model. The server publishes the direction. |
 | Block raise, hold, lower | n/a | hold up to 5 | Guard in front of the face. A hit while blocking needs a short recoil on top of the hold. |
-| Ignition Fist | 0.15 | 0.15 + 0.20 | Thrown fist that releases a fast fireball (travels 8 studs at 70 studs/s). Reads as a short, snappy punch. |
+| Ignition Fist | 0.25 | 0.25 + 0.20 | Full-body flame blow that lands at the cast end as an instant Strike (no projectile; reach 6 studs). Reads as a short, snappy punch. |
 | Crimson Rush | 0.22 | 0.22 + 0.25 | A forward body lunge of about 12 studs (about 9 delivered in Studio so far). The clip should lean the whole body and finish with a hit pose. Crimson is darker and heavier than orange. |
 | Infernal Roar | 0.25 (proposed, was 0.40) | 0.25 + 0.35 | Plant feet, chest out, a shout that sends a wide wave of fire (24 studs). Needs the most visible wind-up of the three so an opponent can read it. |
 | Hit reaction (light) | at damage | 0.2 to 0.3 | Short flinch; must not look like a stun or lock the character visually. |

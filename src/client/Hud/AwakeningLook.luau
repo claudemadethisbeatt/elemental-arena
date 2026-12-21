@@ -51,10 +51,13 @@ export type Sweep = { from: number, to: number, strength: number }
 
 local AwakeningLook = {}
 
--- Under this share of the meter nothing burns; from it, a few low licks that grow into a lively row near full.
+-- The fixed pool of flames. An empty meter burns nothing; from the first points of it a few small embers, rising
+-- steadily in count, height, size, speed and temperature to a tall blaze near full.
+AwakeningLook.POOL = 32
+local CHARGE_LOW = 0.1
+local CHARGE_HIGH = 0.85
+-- From this share of the meter the lit cells of the gauge start to warm.
 AwakeningLook.CHARGE_START = 0.3
-local CHARGE_LOW = 0.15
-local CHARGE_HIGH = 0.7
 -- How much faster the flames run in the last stretch of an Awakening.
 AwakeningLook.URGENT_SPEED = 1.7
 -- The ready sweep: seconds to cross the gauge, and the band's width as a share of it.
@@ -63,6 +66,10 @@ local SWEEP_WIDTH = 0.22
 -- The headline's pop: where its scale starts, and how far past 1 it overshoots (an ease-out-back constant).
 local POP_START = 0.5
 local POP_BACK = 2.5
+-- The one-time ready banner: how long it takes to sweep in and to fade out, and how long it lasts in all.
+AwakeningLook.BANNER = 2
+local BANNER_IN = 0.3
+local BANNER_OUT = 0.5
 -- After an Awakening: seconds for the blaze to die down, and how much of the gauge it still burns over at the start.
 AwakeningLook.DIE_DOWN = 0.5
 local AFTERGLOW_REACH = 0.25
@@ -74,25 +81,26 @@ local HEAT_STEP = 0.1
 -- The heat shimmer: one slow drift per period, at most this far (a share of a cell), drawn in steps so a frame
 -- changes the gauge only when the drift has moved a visible amount.
 local SHIMMER_PERIOD = 2.4
-local SHIMMER_AMPLITUDE = 0.12
-AwakeningLook.SHIMMER_STEP = 0.02
+local SHIMMER_AMPLITUDE = 0.25
+AwakeningLook.SHIMMER_STEP = 0.025
 -- From this share of the meter the charging line reads as close to ready: the accent and a larger percent.
 AwakeningLook.NEAR_READY = 0.75
 -- The gauge's share of the box height (it sits on the box's bottom edge, on the strip), and the pixels between it
 -- and the text band.
 local GAUGE_SHARE = 0.26
 local BAND_GAP = 2
--- Text sizes as shares of the band: small charging text, a large ready headline, a smaller Awakened title.
-local LABEL_SHARE = 0.36
-local PERCENT_SHARE = 0.52
-local PERCENT_NEAR_SHARE = 0.7
+-- Text sizes as shares of the band: a small quiet label, a big percent, a large ready headline (at most
+-- TEXT.NOTICE), a smaller Awakened title.
+local LABEL_SHARE = 0.3
+local PERCENT_SHARE = 0.76
+local PERCENT_NEAR_SHARE = 0.88
 local TITLE_SHARE = 0.64
 local CHIP_SHARE = 0.46
 
 local FIRE: Theme = table.freeze({
 	shape = "flame" :: "flame",
 	core = HudStyle.FLAME_CORE,
-	embers = 4,
+	embers = 6,
 	rise = HudStyle.LIFE.FLAME_RISE,
 	emberRise = HudStyle.LIFE.FLAME_RISE * 1.8,
 })
@@ -125,26 +133,61 @@ function AwakeningLook.isEmber(theme: Theme, index: number, count: number): bool
 	return index > count - theme.embers
 end
 
+local function unit(value: number): number
+	return math.clamp(if finite(value) then value else 0, 0, 1)
+end
+
 -- How hard the flames burn (0 none, 1 a full blaze; HudMotion.flames' intensity) for a state and the meter's share.
 function AwakeningLook.intensity(state: State, fill: number): number
 	if state == "ready" or state == "active" then
 		return 1
 	end
-	if not finite(fill) or fill < AwakeningLook.CHARGE_START then
-		return 0
-	end
-	local u = math.min(1, (fill - AwakeningLook.CHARGE_START) / (1 - AwakeningLook.CHARGE_START))
-	return CHARGE_LOW + (CHARGE_HIGH - CHARGE_LOW) * u
+	local u = unit(fill)
+	return if u > 0 then CHARGE_LOW + (CHARGE_HIGH - CHARGE_LOW) * u else 0
 end
 
 -- How tall the flames lick at an intensity, as a share of their full rise: low licks first, tall at a blaze.
 function AwakeningLook.lick(intensity: number): number
-	return 0.45 + 0.55 * math.clamp(if finite(intensity) then intensity else 0, 0, 1)
+	return 0.25 + 0.75 * unit(intensity)
 end
 
--- How fast the flames' clock runs (1 normal).
-function AwakeningLook.speed(state: State, urgent: boolean): number
-	return if state == "active" and urgent then AwakeningLook.URGENT_SPEED else 1
+-- A mote's size at an intensity, as a share of the largest: small embers first.
+function AwakeningLook.girth(intensity: number): number
+	return 0.3 + 0.7 * unit(intensity)
+end
+
+-- How fast the flames' clock runs (1 at a middling fire): faster as they intensify, faster still in the last
+-- stretch of an Awakening.
+function AwakeningLook.speed(state: State, urgent: boolean, intensity: number): number
+	local base = 0.6 + 0.7 * unit(intensity)
+	return if state == "active" and urgent then base * AwakeningLook.URGENT_SPEED else base
+end
+
+-- The flames' color temperature (0 deep red embers, 1 white-hot), in steps so their gradients are repainted only
+-- when it moves one.
+function AwakeningLook.temperature(intensity: number): number
+	return math.floor(unit(intensity) / HEAT_STEP + 0.5) * HEAT_STEP
+end
+
+-- How much of its alpha a mote keeps behind the text, so the percent and the headline stay readable at full heat:
+-- `inText` it has risen into the text, `onPercent` it is also under the percent.
+function AwakeningLook.veil(inText: boolean, onPercent: boolean): number
+	if not inText then
+		return 1
+	end
+	return if onPercent then 0.4 else 0.7
+end
+
+-- The ready banner `elapsed` seconds in: how much of its sweep is still to come (1 where it starts, 0 in place) and
+-- its alpha; nil before it starts, after BANNER, and for a bad time.
+function AwakeningLook.banner(elapsed: number): (number?, number)
+	if not finite(elapsed) or elapsed < 0 or elapsed >= AwakeningLook.BANNER then
+		return nil, 0
+	end
+	local left = 1 - math.min(1, elapsed / BANNER_IN)
+	local fadeIn = math.min(1, elapsed / (BANNER_IN * 0.6))
+	local fadeOut = math.min(1, (AwakeningLook.BANNER - elapsed) / BANNER_OUT)
+	return left * left * left, fadeIn * fadeOut
 end
 
 -- What going from `previous` to `current` starts (nil: nothing was drawn, between lives or before the first frame).
@@ -260,7 +303,7 @@ function AwakeningLook.metrics(height: number): Metrics
 		label = share(band, LABEL_SHARE, 8),
 		percent = share(band, PERCENT_SHARE, 8),
 		percentNear = share(band, PERCENT_NEAR_SHARE, 9),
-		headline = band,
+		headline = math.min(band, HudStyle.TEXT.NOTICE),
 		title = share(band, TITLE_SHARE, 9),
 		chip = share(band, CHIP_SHARE, 9),
 	}

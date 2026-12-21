@@ -9,7 +9,7 @@ local suite: TestKit.Suite = {}
 
 local function burning(intensity: number): number
 	local count = 0
-	for _, flame in HudMotion.flames(1.3, HudStyle.LIFE.FLAMES, 1, intensity) do
+	for _, flame in HudMotion.flames(1.3, AwakeningLook.POOL, 1, intensity) do
 		if flame.alpha > 0 then
 			count += 1
 		end
@@ -17,35 +17,69 @@ local function burning(intensity: number): number
 	return count
 end
 
-suite["no flames under the start share, a few licks at half, a lively row near full, a blaze ready and Awakened"] = function()
+suite["a few embers near empty, rising steadily to the whole pool ready and Awakened"] = function()
 	TestKit.equal(AwakeningLook.intensity("charging", 0), 0, "empty")
-	TestKit.equal(
-		AwakeningLook.intensity("charging", AwakeningLook.CHARGE_START - 0.01),
-		0,
-		"just under"
-	)
 	TestKit.equal(AwakeningLook.intensity("charging", 0 / 0), 0, "a bad meter does not burn")
-	local half = AwakeningLook.intensity("charging", 0.5)
-	local nearFull = AwakeningLook.intensity("charging", 0.9)
-	TestKit.truthy(
-		half > 0 and half < nearFull and nearFull < 1,
-		"rises with the meter, below a blaze"
-	)
-	local few = burning(half)
-	TestKit.truthy(few >= 2 and few <= 6, "a few licks at half: " .. few)
-	TestKit.truthy(burning(nearFull) > few, "more near full")
+	local previous = 0
+	for step = 1, 99 do
+		local now = AwakeningLook.intensity("charging", step / 100)
+		TestKit.truthy(now > previous and now < 1, "rises with every step, below a blaze: " .. step)
+		previous = now
+	end
+	local few = burning(AwakeningLook.intensity("charging", 0.02))
+	TestKit.truthy(few >= 2 and few <= 6, "a few embers near empty: " .. few)
+	local half = burning(AwakeningLook.intensity("charging", 0.5))
+	local nearFull = burning(AwakeningLook.intensity("charging", 0.95))
+	TestKit.truthy(few < half and half < nearFull, "denser as it builds")
 	TestKit.equal(AwakeningLook.intensity("ready", 1), 1, "ready blazes")
 	TestKit.equal(AwakeningLook.intensity("active", 0.1), 1, "Awakened blazes along what remains")
-	TestKit.equal(burning(1), HudStyle.LIFE.FLAMES, "a blaze lights the whole pool")
+	TestKit.equal(burning(1), AwakeningLook.POOL, "a blaze lights the whole pool")
 end
 
-suite["flames lick low at a low intensity and full at a blaze; only the last stretch runs faster"] = function()
-	TestKit.truthy(AwakeningLook.lick(0.15) < AwakeningLook.lick(1), "lower licks")
-	TestKit.equal(AwakeningLook.lick(1), 1, "full rise at a blaze")
-	TestKit.equal(AwakeningLook.lick(0 / 0), AwakeningLook.lick(0), "bad input is the lowest lick")
-	TestKit.equal(AwakeningLook.speed("active", true), AwakeningLook.URGENT_SPEED, "urgent")
-	TestKit.equal(AwakeningLook.speed("active", false), 1, "Awakened, not urgent")
-	TestKit.equal(AwakeningLook.speed("charging", true), 1, "urgent means only Awakened")
+suite["height, size, speed and temperature all rise with the fire; the last stretch runs faster"] = function()
+	for _, look in { AwakeningLook.lick, AwakeningLook.girth, AwakeningLook.temperature } do
+		TestKit.truthy(look(0.1) < look(0.5) and look(0.5) < look(1), "rises")
+		TestKit.equal(look(1), 1, "full at a blaze")
+		TestKit.equal(look(0 / 0), look(0), "bad input is the lowest")
+	end
+	local speed = AwakeningLook.speed
+	TestKit.truthy(speed("charging", false, 0.2) < speed("charging", false, 0.9), "faster")
+	TestKit.equal(
+		speed("active", true, 1),
+		speed("active", false, 1) * AwakeningLook.URGENT_SPEED,
+		"urgent"
+	)
+	TestKit.equal(
+		speed("charging", true, 1),
+		speed("charging", false, 1),
+		"urgent means only Awakened"
+	)
+end
+
+suite["motes behind the text are dimmed, most under the percent"] = function()
+	TestKit.equal(AwakeningLook.veil(false, true), 1, "below the text: full")
+	local behind, percent = AwakeningLook.veil(true, false), AwakeningLook.veil(true, true)
+	TestKit.truthy(percent > 0 and percent < behind and behind < 1, "dimmed, the percent most")
+end
+
+suite["the ready banner sweeps in, holds, fades within its time, then is gone"] = function()
+	local function at(elapsed: number): (number?, number)
+		return AwakeningLook.banner(elapsed)
+	end
+	local startLeft, startAlpha = at(0)
+	TestKit.equal(startLeft, 1, "starts at the far end of the sweep")
+	TestKit.equal(startAlpha, 0, "from nothing")
+	local holdLeft, holdAlpha = at(1)
+	TestKit.equal(holdLeft, 0, "in place")
+	TestKit.equal(holdAlpha, 1, "solid")
+	local _, late = at(AwakeningLook.BANNER - 0.1)
+	TestKit.truthy(late > 0 and late < 1, "fading")
+	TestKit.truthy(AwakeningLook.BANNER <= 2.5, "about two seconds")
+	for _, bad in { -1, AwakeningLook.BANNER, 0 / 0 } do
+		local left, alpha = at(bad)
+		TestKit.equal(left, nil, "gone")
+		TestKit.equal(alpha, 0, "gone")
+	end
 end
 
 suite["the ready sweep fires once, when the meter fills; the slab pops on ready and on Awakening"] = function()
@@ -133,23 +167,20 @@ suite["the shimmer drifts slowly in steps, stronger with heat, and is still when
 		weak = math.max(weak, math.abs(AwakeningLook.shimmer(t, 0.3)))
 	end
 	TestKit.truthy(strongest > weak and weak > 0, "stronger with heat")
-	TestKit.truthy(strongest <= 0.2, "subtle")
+	TestKit.truthy(strongest <= 0.3, "subtle")
 end
 
 suite["fire has flames and embers; any other element gets the simple theme as data"] = function()
 	local fire = AwakeningLook.theme("Fire")
 	TestKit.equal(fire.shape, "flame")
 	TestKit.equal(fire.core, HudStyle.FLAME_CORE, "a hot core")
-	TestKit.truthy(
-		fire.embers > 0 and fire.embers < HudStyle.LIFE.FLAMES,
-		"a few embers in the pool"
-	)
+	TestKit.truthy(fire.embers > 0 and fire.embers < AwakeningLook.POOL, "a few embers in the pool")
 	TestKit.truthy(fire.emberRise > fire.rise, "embers rise farther")
 	local water = AwakeningLook.theme("Water")
 	TestKit.equal(water.shape, "spark", "another element gets sparks or droplets")
 	TestKit.equal(water.core, nil, "in its own accent")
 	TestKit.equal(AwakeningLook.theme(nil).shape, "spark", "no element")
-	local count = HudStyle.LIFE.FLAMES
+	local count = AwakeningLook.POOL
 	TestKit.falsy(AwakeningLook.isEmber(fire, 1, count), "the first motes are flames")
 	TestKit.truthy(AwakeningLook.isEmber(fire, count, count), "the last are embers")
 	TestKit.falsy(AwakeningLook.isEmber(water, count, count), "no embers without them in the theme")
@@ -201,11 +232,13 @@ suite["the sizes fit the box: a thin gauge at the bottom, the ready headline big
 		)
 		TestKit.truthy(m.band > 0 and m.band < m.gaugeTop, "the band sits over the gauge")
 		TestKit.truthy(m.headline <= m.band, "the headline fits the band")
+		TestKit.truthy(m.headline <= HudStyle.TEXT.NOTICE, "no larger than a notice")
 		TestKit.truthy(
-			m.headline > m.title and m.title > m.percent and m.percentNear > m.percent,
-			"ready biggest, then Awakened, then the charging line; the percent grows near ready"
+			m.percentNear > m.percent and m.percent > m.title,
+			"the percent is primary and grows near ready"
 		)
-		TestKit.truthy(m.label <= m.percent, "the label is the smallest text")
+		TestKit.truthy(m.headline > m.title, "ready bigger than the Awakened title")
+		TestKit.truthy(m.label * 1.5 <= m.percent, "the label is clearly smaller")
 	end
 	local bad = AwakeningLook.metrics(0 / 0)
 	TestKit.truthy(bad.gauge >= 1 and bad.band >= 1, "a bad height still draws something")

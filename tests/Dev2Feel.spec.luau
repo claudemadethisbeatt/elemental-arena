@@ -374,7 +374,6 @@ suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, cooldown cl
 	TestKit.equal(HudModel.scale(1280, 720), 0.85)
 	TestKit.equal(HudModel.scale(1920, 1080), 1.0)
 	TestKit.equal(HudModel.scale(2560, 1440), 1.25)
-
 end
 
 suite["SfxEngine enforces missing-ID silence, same-frame dedupe, voice-cap eviction, and ducking"] = function()

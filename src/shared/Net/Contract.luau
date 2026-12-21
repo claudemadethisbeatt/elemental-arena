@@ -36,9 +36,17 @@ local ACTIONS: { [string]: boolean } = table.freeze({
 	-- Elemental Energy: hold to charge (R), let go to stop. No slot and no aim, like a block.
 	ChargeStart = true,
 	ChargeEnd = true,
+	-- Hold to sprint. The server owns the speed and the stamina it costs.
+	SprintStart = true,
+	SprintEnd = true,
+	-- A second jump in the air, toward (dx, dz) if given. The server gives the lift.
+	AirJump = true,
 })
 
--- What a validated ActionRequest holds. dx and dz travel together, and only with a Dash or an Ability:
+-- The actions that may carry a direction.
+local AIMED: { [string]: boolean } = table.freeze({ Dash = true, Ability = true, AirJump = true })
+
+-- What a validated ActionRequest holds. dx and dz travel together, and only with a Dash, an Ability or an AirJump:
 -- the direction the player is moving or aiming in the world, each from -1 to 1 (the server normalizes
 -- it). `slot` is the ability's place in the player's own list, 1 to MAX_SLOT: required on an Ability
 -- and rejected on every other action. Provisional (T1.0 decision sheet rows 4 and 13).
@@ -72,7 +80,7 @@ local function validateActionRequest(payload: unknown): boolean
 	if request.dx == nil and request.dz == nil then
 		return true
 	end
-	return (request.action == "Dash" or request.action == "Ability")
+	return AIMED[request.action :: string] == true
 		and Check.isNumber(request.dx, -1, 1)
 		and Check.isNumber(request.dz, -1, 1)
 end
@@ -117,6 +125,39 @@ local function validateDebugRequest(payload: unknown): boolean
 		end
 	end
 	return request.xp == nil or Check.isInteger(request.xp, 1, MAX_DEBUG_XP)
+end
+
+-- SettingsRequest: the whole of what the player chose, to be saved. The server cleans every value again
+-- (Shared/SettingsRules); this only bounds the shape and the size.
+local SETTINGS_KEYS: { [string]: boolean } =
+	table.freeze({ settings = true, keybinds = true, layout = true })
+local MAX_SETTINGS_ENTRIES = 160
+
+local function validateSettings(payload: unknown): boolean
+	if not Check.hasOnlyKeys(payload, SETTINGS_KEYS) then
+		return false
+	end
+	local request = payload :: { [string]: unknown }
+	if next(request) == nil then
+		return false
+	end
+	for _, part in request do
+		if type(part) ~= "table" then
+			return false
+		end
+	end
+	return Check.isPlainData(payload, MAX_SETTINGS_ENTRIES, 4)
+end
+
+-- FastTravelRequest names a shrine; the server decides whether the player has found it and may leave now.
+local TRAVEL_KEYS: { [string]: boolean } = table.freeze({ shrine = true })
+
+local function validateTravel(payload: unknown): boolean
+	if not Check.hasOnlyKeys(payload, TRAVEL_KEYS) then
+		return false
+	end
+	local shrine = (payload :: { [string]: unknown }).shrine
+	return type(shrine) == "string" and #shrine >= 1 and #shrine <= 32
 end
 
 -- SkyDropRequest and DropBlastRequest carry nothing (or an empty table): the server reads everything itself
@@ -166,6 +207,25 @@ local remotes: { [string]: Remote } = {
 		perSecond = 2,
 		burst = 2,
 		validate = validateEmpty,
+	},
+	SettingsRequest = {
+		name = "SettingsRequest",
+		direction = "ClientToServer",
+		perSecond = 1,
+		burst = 4,
+		validate = validateSettings,
+	},
+	FastTravelRequest = {
+		name = "FastTravelRequest",
+		direction = "ClientToServer",
+		perSecond = 1,
+		burst = 2,
+		validate = validateTravel,
+	},
+	-- Server to ONE client: that player's saved settings and progression, on arrival and after every change.
+	ProfileChanged = {
+		name = "ProfileChanged",
+		direction = "ServerToClient",
 	},
 }
 for _, remote in remotes do

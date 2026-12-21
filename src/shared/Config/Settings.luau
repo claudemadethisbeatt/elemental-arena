@@ -1,0 +1,137 @@
+--!strict
+--[[
+	The player's settings, as data: what exists, its default and what it may be. Shared/SettingsRules cleans anything
+	that comes from a save or a client against this list; the panel (client Settings/SettingsPanel) is drawn from it.
+	Adding a setting is one entry here plus the module that reads it.
+
+	Settings are presentation and controls only. None of them changes a combat result.
+]]
+
+export type Field = {
+	key: string,
+	label: string,
+	group: "Audio" | "Graphics" | "Clarity" | "Interface",
+	kind: "number" | "toggle" | "choice",
+	default: any,
+	-- number
+	min: number?,
+	max: number?,
+	step: number?,
+	unit: string?,
+	-- choice
+	options: { string }?,
+	hint: string?,
+}
+
+local function number(
+	key: string,
+	label: string,
+	group: any,
+	default: number,
+	min: number,
+	max: number,
+	step: number,
+	hint: string?
+): Field
+	return table.freeze({
+		key = key,
+		label = label,
+		group = group,
+		kind = "number" :: "number",
+		default = default,
+		min = min,
+		max = max,
+		step = step,
+		unit = "%",
+		hint = hint,
+	})
+end
+
+local function toggle(
+	key: string,
+	label: string,
+	group: any,
+	default: boolean,
+	hint: string?
+): Field
+	return table.freeze({
+		key = key,
+		label = label,
+		group = group,
+		kind = "toggle" :: "toggle",
+		default = default,
+		hint = hint,
+	})
+end
+
+local function choice(
+	key: string,
+	label: string,
+	group: any,
+	default: string,
+	options: { string },
+	hint: string?
+): Field
+	return table.freeze({
+		key = key,
+		label = label,
+		group = group,
+		kind = "choice" :: "choice",
+		default = default,
+		options = table.freeze(options),
+		hint = hint,
+	})
+end
+
+local FIELDS: { Field } = {
+	number("master", "Master volume", "Audio", 80, 0, 100, 5),
+	number("sfx", "Effects", "Audio", 90, 0, 100, 5),
+	number("ui", "Interface", "Audio", 70, 0, 100, 5),
+	number("ambience", "Ambience", "Audio", 60, 0, 100, 5),
+	number("music", "Music", "Audio", 60, 0, 100, 5),
+
+	choice("graphics", "Quality", "Graphics", "High", { "Low", "Medium", "High", "Ultra" }),
+	toggle(
+		"autoGuard",
+		"Auto-FPS guard",
+		"Graphics",
+		true,
+		"Lowers quality while the frame rate drops"
+	),
+	toggle("telemetry", "FPS and ping", "Graphics", false),
+
+	number("enemyVfx", "Enemy effect opacity", "Clarity", 100, 20, 100, 10),
+	number("screenShake", "Screen shake", "Clarity", 100, 0, 100, 10),
+	toggle("hitstop", "Hitstop", "Clarity", true),
+	toggle("damageNumbers", "Damage numbers", "Clarity", true),
+	choice(
+		"outline",
+		"Target outline",
+		"Clarity",
+		"Off",
+		{ "Off", "Ember", "Red-green safe", "Blue-yellow safe", "High contrast" }
+	),
+	toggle(
+		"reducedMotion",
+		"Reduced motion",
+		"Clarity",
+		false,
+		"No camera nudges or screen sweeps"
+	),
+
+	number("hudScale", "HUD scale", "Interface", 100, 80, 120, 5),
+	toggle("compass", "Compass", "Interface", true),
+	toggle("nametags", "Nametags", "Interface", true),
+}
+
+local byKey: { [string]: Field } = {}
+for _, field in FIELDS do
+	assert(byKey[field.key] == nil, "two settings share the key " .. field.key)
+	byKey[field.key] = field
+end
+
+return table.freeze({
+	fields = table.freeze(FIELDS),
+	byKey = table.freeze(byKey),
+	groups = table.freeze({ "Audio", "Graphics", "Clarity", "Interface" }),
+})

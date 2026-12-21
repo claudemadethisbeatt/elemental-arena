@@ -1,0 +1,379 @@
+--!strict
+--[[
+	Each player's saved profile: XP, the treasures and shrines they found, and their settings (Shared/ProfileSchema
+	says what it looks like and how an old one becomes it). The one owner of progression, and the only module that
+	talks to a DataStore.
+
+	What keeps a save safe
+	  - A profile that could not be READ is never written: the player plays on defaults for this session and the stored
+	    copy stays as it was. The same goes for a profile saved by a newer version of the game.
+	  - Every write goes through UpdateAsync and MERGES with what is stored (claims are a union, XP is the higher), so a
+	    second server or a late save cannot take progress away.
+	  - Calls are retried with a growing pause; a closing server saves everyone at once, within Timings.closeSaveMs.
+
+	What the client sees: its level, on the Player (Shared/PlayerLevel), and a ProfileChanged message with the details,
+	sent on arrival and after each change. A level changes looks and titles only.
+
+	`previewLevel` shows another level for a Studio test. It is never saved.
+	-- shortcut: no session lock. Two servers holding one player at once merge safely, but the later settings win;
+	-- add a lock if trading or currency is ever stored here.
+]]
+
+local DataStoreService = game:GetService("DataStoreService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local LevelCurve = require(ReplicatedStorage.Shared.LevelCurve)
+local Ms = require(ReplicatedStorage.Shared.Ms)
+local Network = require(script.Parent.Network)
+local Persistence = require(ReplicatedStorage.Shared.Config.Persistence)
+local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
+local ProfileSchema = require(ReplicatedStorage.Shared.ProfileSchema)
+local SettingsRules = require(ReplicatedStorage.Shared.SettingsRules)
+local Timings = require(ReplicatedStorage.Shared.Config.Timings)
+
+type Session = {
+	profile: ProfileSchema.Profile,
+	-- Whether this session may write: the stored copy was read, and it is not from a newer version.
+	canSave: boolean,
+	loaded: boolean,
+	dirty: boolean,
+	saving: boolean,
+	preview: number?,
+}
+
+local ProfileService = {}
+
+local sessions: { [Player]: Session } = {}
+local store: DataStore? = nil
+local started = false
+-- Ids a debug command may hand out; the world registers its own (Server/World).
+local knownShrines: { string } = {}
+local changed: { (player: Player) -> () } = {}
+
+local function keyOf(player: Player): string
+	return Persistence.keyPrefix .. tostring(player.UserId)
+end
+
+-- Run a DataStore call until it works or the tries are used up.
+local function attempt(call: () -> any): (boolean, any)
+	local wait_ = Timings.profileRetryMs
+	local last: any = nil
+	for try = 1, Persistence.tries do
+		local ok, result = pcall(call)
+		if ok then
+			return true, result
+		end
+		last = result
+		if try < Persistence.tries then
+			task.wait(Ms.seconds(wait_))
+			wait_ *= 2
+		end
+	end
+	return false, last
+end
+
+local function sortedKeys(claims: ProfileSchema.Claims): { string }
+	local list: { string } = {}
+	for id in claims do
+		table.insert(list, id)
+	end
+	table.sort(list)
+	return list
+end
+
+local function levelOf(session: Session): number
+	return session.preview or LevelCurve.levelFor(session.profile.xp)
+end
+
+-- Tell the player, and everyone who shows their level. `event` names what just happened, for a banner.
+local function publish(player: Player, event: { [string]: any }?)
+	local session = sessions[player]
+	if not session or not session.loaded or player.Parent == nil then
+		return
+	end
+	local level = levelOf(session)
+	PlayerLevel.set(player, level)
+	local character = player.Character
+	if character then
+		PlayerLevel.set(character, level)
+	end
+	local progress = LevelCurve.progress(session.profile.xp)
+	Network.send("ProfileChanged", player, {
+		level = level,
+		xp = session.profile.xp,
+		into = progress.into,
+		needed = progress.needed,
+		treasures = sortedKeys(session.profile.treasures),
+		shrines = sortedKeys(session.profile.shrines),
+		settings = session.profile.settings,
+		keybinds = session.profile.keybinds,
+		layout = session.profile.layout,
+		saved = session.canSave,
+		event = event,
+	})
+	for _, listener in changed do
+		listener(player)
+	end
+end
+
+local function save(player: Player, session: Session): boolean
+	local target = store
+	if not (target and session.canSave and session.dirty) or session.saving then
+		return true
+	end
+	session.saving = true
+	session.dirty = false
+	local ok, reason = attempt(function()
+		return target:UpdateAsync(keyOf(player), function(stored: any)
+			local old = ProfileSchema.migrate(stored)
+			if old.future then
+				return nil -- a newer game wrote this meanwhile: leave it alone
+			end
+			return ProfileSchema.serialize(ProfileSchema.merge(old, session.profile))
+		end)
+	end)
+	session.saving = false
+	if not ok then
+		session.dirty = true
+		warn("[Profile] a save failed and will be tried again: " .. tostring(reason))
+	end
+	return ok
+end
+
+local function load(player: Player)
+	local session: Session = {
+		profile = ProfileSchema.new(),
+		canSave = false,
+		loaded = false,
+		dirty = false,
+		saving = false,
+		preview = nil,
+	}
+	sessions[player] = session
+	local target = store
+	if target then
+		local ok, result = attempt(function()
+			return target:GetAsync(keyOf(player))
+		end)
+		if sessions[player] ~= session then
+			return -- left while it loaded
+		end
+		if ok then
+			local stored = ProfileSchema.migrate(result)
+			-- what was found while loading is kept
+			session.profile = if session.dirty
+				then ProfileSchema.merge(stored, session.profile)
+				else stored
+			session.canSave = not stored.future
+			if stored.future then
+				warn("[Profile] a newer version saved this profile: this session will not write it")
+			end
+		else
+			warn(
+				"[Profile] a profile could not be read, so it will not be written this session: "
+					.. tostring(result)
+			)
+		end
+	end
+	session.loaded = true
+	publish(player)
+end
+
+-- The last save of a session: wait for one already under way, then write whatever it missed.
+local function flush(player: Player, session: Session)
+	while session.saving do
+		task.wait()
+	end
+	save(player, session)
+end
+
+local function forget(player: Player)
+	local session = sessions[player]
+	if session then
+		sessions[player] = nil
+		flush(player, session)
+	end
+end
+
+local function touch(session: Session)
+	session.dirty = true
+end
+
+--------------------------------------------------------------------------------
+-- What the rest of the server calls
+--------------------------------------------------------------------------------
+
+-- Add progression XP. Returns the levels gained.
+function ProfileService.addXp(player: Player, amount: number, reason: string): number
+	local session = sessions[player]
+	if not session or not (amount > 0) then
+		return 0
+	end
+	local before = LevelCurve.levelFor(session.profile.xp)
+	session.profile.xp = LevelCurve.clampXp(session.profile.xp + amount)
+	touch(session)
+	local gained = LevelCurve.levelFor(session.profile.xp) - before
+	publish(player, { kind = "xp", amount = amount, reason = reason, levels = gained })
+	return gained
+end
+
+function ProfileService.hasTreasure(player: Player, id: string): boolean
+	local session = sessions[player]
+	-- until the save is read nobody knows, so nothing may be collected yet
+	return session == nil or not session.loaded or session.profile.treasures[id] == true
+end
+
+-- Collect a treasure, once for good. Returns whether it was new.
+function ProfileService.claimTreasure(
+	player: Player,
+	id: string,
+	title: string,
+	xp: number
+): boolean
+	if ProfileService.hasTreasure(player, id) then
+		return false
+	end
+	local session = sessions[player]
+	session.profile.treasures[id] = true
+	local before = LevelCurve.levelFor(session.profile.xp)
+	session.profile.xp = LevelCurve.clampXp(session.profile.xp + math.max(0, xp))
+	touch(session)
+	publish(player, {
+		kind = "treasure",
+		id = id,
+		title = title,
+		amount = xp,
+		levels = LevelCurve.levelFor(session.profile.xp) - before,
+	})
+	return true
+end
+
+function ProfileService.hasShrine(player: Player, id: string): boolean
+	local session = sessions[player]
+	return session ~= nil and session.profile.shrines[id] == true
+end
+
+-- Discover a shrine, once for good. Returns whether it was new.
+function ProfileService.discoverShrine(
+	player: Player,
+	id: string,
+	title: string,
+	xp: number
+): boolean
+	local session = sessions[player]
+	if not session or not session.loaded or session.profile.shrines[id] then
+		return false
+	end
+	session.profile.shrines[id] = true
+	session.profile.xp = LevelCurve.clampXp(session.profile.xp + math.max(0, xp))
+	touch(session)
+	publish(player, { kind = "shrine", id = id, title = title, amount = xp })
+	return true
+end
+
+function ProfileService.registerShrines(ids: { string })
+	knownShrines = ids
+end
+
+-- Run whenever a player's profile was published (also right after it loaded).
+function ProfileService.onChanged(listener: (player: Player) -> ())
+	table.insert(changed, listener)
+end
+
+-- Show another level in a Studio test, without touching the save. nil goes back to the real one.
+function ProfileService.previewLevel(player: Player, level: number?)
+	local session = sessions[player]
+	if session then
+		session.preview = if level then PlayerLevel.clamp(level) else nil
+		publish(player)
+	end
+end
+
+function ProfileService.debugDiscoverAll(player: Player)
+	for _, id in knownShrines do
+		ProfileService.discoverShrine(player, id, id, 0)
+	end
+end
+
+function ProfileService.debugReclaim(player: Player)
+	local session = sessions[player]
+	if session then
+		-- this session only: the merge on save keeps every claim that was ever stored
+		table.clear(session.profile.treasures)
+		publish(player)
+	end
+end
+
+--------------------------------------------------------------------------------
+
+local function onSettings(player: Player, payload: any)
+	local session = sessions[player]
+	if not session or not session.loaded then
+		return
+	end
+	if payload.settings then
+		session.profile.settings = SettingsRules.sanitize(payload.settings)
+	end
+	if payload.keybinds then
+		session.profile.keybinds = SettingsRules.sanitizeKeybinds(payload.keybinds)
+	end
+	if payload.layout then
+		session.profile.layout = payload.layout
+	end
+	touch(session)
+end
+
+local function openStore()
+	if not Persistence.enabled then
+		print("[Profile] saving is off (Config/Persistence): progress lasts for this session")
+		return
+	end
+	local ok, result = pcall(function()
+		return DataStoreService:GetDataStore(Persistence.store)
+	end)
+	if ok then
+		store = result
+	else
+		-- a place that was never published, or Studio without API access
+		warn("[Profile] no DataStore here, so nothing is saved: " .. tostring(result))
+	end
+end
+
+function ProfileService.start()
+	assert(not started, "ProfileService.start was already called")
+	started = true
+	openStore()
+	Network.handle("SettingsRequest", onSettings)
+	Players.PlayerAdded:Connect(function(player)
+		load(player)
+	end)
+	Players.PlayerRemoving:Connect(forget)
+	for _, player in Players:GetPlayers() do
+		task.spawn(load, player)
+	end
+	task.spawn(function()
+		while true do
+			task.wait(Ms.seconds(Timings.autosaveMs))
+			for player, session in table.clone(sessions) do
+				task.spawn(save, player, session)
+			end
+		end
+	end)
+	game:BindToClose(function()
+		local left = 0
+		for player, session in table.clone(sessions) do
+			left += 1
+			task.spawn(function()
+				flush(player, session)
+				left -= 1
+			end)
+		end
+		local deadline = os.clock() + Ms.seconds(Timings.closeSaveMs)
+		while left > 0 and os.clock() < deadline do
+			task.wait()
+		end
+	end)
+end
+
+return ProfileService

@@ -7,6 +7,8 @@
 	  startMenu    the start menu and its PLAY button (client), which sends the SkyDropRequest
 	  skyDrop      the sky-drop spawn dive, its landing blast and the Studio level preview (server and client)
 	  levels       PlayerLevel scaling of the visuals (aura, halos, blast size) and the Studio debug level setter
+	  profiles     saved progression and settings (Server/ProfileService, Config/Persistence)
+	  world        the valley: its builder, reactive scenery, shrines, treasures and fast travel (Server/World)
 	  serverGate   level-gated servers (ServerGateService). OFF: on a live place it moves or kicks players, so
 	               a human turns it on per place once the place ids exist (Config/ServerTiers)
 
@@ -17,5 +19,7 @@ return table.freeze({
 	startMenu = true,
 	skyDrop = true,
 	levels = true,
+	profiles = true,
+	world = true,
 	serverGate = false,
 })

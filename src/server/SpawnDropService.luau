@@ -19,13 +19,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
-local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local SpawnDropRules = require(ReplicatedStorage.Shared.SpawnDropRules)
 local StudioPreviewRules = require(ReplicatedStorage.Shared.StudioPreviewRules)
 
 local Combat = require(script.Parent.Combat)
 local Invulnerable = require(script.Parent.Invulnerable)
 local Network = require(script.Parent.Network)
+local ProfileService = require(script.Parent.ProfileService)
 
 local SpawnDropService = {}
 
@@ -90,7 +90,7 @@ end
 
 -- Studio playtests only (StudioPreviewRules): PLAY can enter at the level cap so the halos, aura and full
 -- earthquake show without typing /lvl 500. A live server never passes IsStudio, so this never runs there.
-local function applyStudioPreview(player: Player, character: Model?)
+local function applyStudioPreview(player: Player)
 	local level = StudioPreviewRules.level(
 		RunService:IsStudio(),
 		StudioPreviewRules.ENABLED_BY_DEFAULT,
@@ -99,10 +99,7 @@ local function applyStudioPreview(player: Player, character: Model?)
 	if level == nil then
 		return
 	end
-	PlayerLevel.set(player, level)
-	if character then
-		PlayerLevel.set(character, level)
-	end
+	ProfileService.previewLevel(player, level)
 	warn(("[StudioPreview] %s enters at Lv %d (Studio only)"):format(player.Name, level))
 end
 
@@ -286,7 +283,7 @@ function SpawnDropService.start()
 	started = true
 	Network.handle("SkyDropRequest", function(player)
 		entered[player] = true
-		applyStudioPreview(player, player.Character)
+		applyStudioPreview(player)
 		-- PLAY starts the dive of the character that is waiting, from where it stands now
 		local character = pending[player]
 		pending[player] = nil

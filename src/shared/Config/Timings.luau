@@ -1,0 +1,61 @@
+--!strict
+--[[
+	Every timing of the exploration, progression, settings and quality-of-life systems, in MILLISECONDS, in one place.
+	Use them through Shared/Ms (`task.wait(Ms.seconds(Timings.warpFadeMs))`). Combat's own numbers stay with the rule
+	they belong to: Config/Movement, Config/Stamina and Config/Block for the new ones (also in ms), and the older
+	combat configs in seconds until they are next tuned.
+
+	All Provisional: nobody has played them.
+]]
+
+return table.freeze({
+	-- Rig lock (Server/RigLock)
+	rigBuildRetryMs = 800,
+	rigCheckMs = 1500, -- after a spawn, look at the joints this much later
+
+	-- Profiles (Server/ProfileService)
+	profileRetryMs = 1200, -- first retry; doubles each time
+	autosaveMs = 120000,
+	closeSaveMs = 25000, -- the most a closing server spends saving
+	settingsSaveDebounceMs = 900, -- the client waits for a quiet moment before it sends its settings
+
+	-- Combat lock: no fast travel and no photo mode until this long after the last blow given or taken
+	outOfCombatMs = 6000,
+
+	-- Exploration
+	worldStepMs = 50, -- the server's one pass over fighters and props
+	treasurePopMs = 650,
+	discoveryBannerMs = 3400,
+	discoveryFadeMs = 450,
+	discoveryDebounceMs = 1200,
+	warpFadeMs = 260,
+	warpHoldMs = 320,
+	warpCooldownMs = 4000,
+	recoveryGraceMs = 1500, -- after a rescue from the void, movement is not judged
+
+	-- Biomes (client)
+	biomeSampleMs = 200,
+	biomeBlendMs = 1800, -- how long the light takes to follow a walk from one biome into the next
+	photoBlendMs = 350,
+
+	-- Reactive props
+	propRegenMs = 25000,
+	propHealMs = 40000,
+	debrisMs = 3500,
+	scarMs = 13000,
+	scarFadeMs = 4000,
+
+	-- Interface
+	panelOpenMs = 160,
+	panelCloseMs = 110,
+	buttonDebounceMs = 180,
+	presetDebounceMs = 400,
+	compassPingMs = 1400,
+	telemetryMs = 500,
+
+	-- Audio
+	duckAttackMs = 90,
+	duckReleaseMs = 900,
+	comboWindowMs = 2500, -- landed or taken blows this close together count as one heavy exchange
+	ambienceFadeMs = 1600,
+})

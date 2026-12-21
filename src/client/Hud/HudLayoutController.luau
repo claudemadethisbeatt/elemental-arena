@@ -1367,7 +1367,7 @@ function HudLayoutController.start(): boolean
 	buildActionButton(gui, "LightAttack", "M1")
 	buildActionButton(gui, "Block", "BLK")
 	buildActionButton(gui, "Dash", "DASH")
-	buildActionButton(gui, "Jump", "JMP")
+	buildActionButton(gui, "Charge", "CHG")
 	buildEditorUI(gui)
 	refreshAllWidgets()
 

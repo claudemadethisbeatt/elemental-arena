@@ -1,0 +1,236 @@
+--!strict
+local AwakeningConfig = require("../src/shared/Config/Awakening")
+local EnergyConfig = require("../src/shared/Config/Energy")
+local HudFeed = require("../src/shared/HudFeed")
+local StylesConfig = require("../src/shared/Config/Styles")
+local TestKit = require("./TestKit")
+
+local suite: TestKit.Suite = {}
+
+local NAN = 0 / 0
+
+suite["secondsLeft: a future time counts down, anything else is zero"] = function()
+	TestKit.equal(HudFeed.secondsLeft(110, 100), 10)
+	TestKit.equal(HudFeed.secondsLeft(100, 100), 0, "now")
+	TestKit.equal(HudFeed.secondsLeft(90, 100), 0, "past")
+	for _, bad in { NAN, math.huge, -math.huge, "110", true, {} } do
+		TestKit.equal(HudFeed.secondsLeft(bad, 100), 0, "bad time " .. tostring(bad))
+	end
+	TestKit.equal(HudFeed.secondsLeft(nil, 100), 0, "absent")
+	TestKit.equal(HudFeed.secondsLeft(110, NAN), 0, "bad now")
+end
+
+suite["cooldown: ready when absent or past, a wipe against the total otherwise"] = function()
+	local absent = HudFeed.cooldown(nil, 100, 4)
+	TestKit.truthy(absent.ready, "absent is ready")
+	TestKit.equal(absent.fraction, 0)
+	TestKit.truthy(HudFeed.cooldown(99, 100, 4).ready, "past is ready")
+	local half = HudFeed.cooldown(102, 100, 4)
+	TestKit.falsy(half.ready, "running")
+	TestKit.equal(half.remaining, 2)
+	TestKit.equal(half.fraction, 0.5)
+	TestKit.equal(
+		HudFeed.cooldown(108, 100, 4).fraction,
+		1,
+		"longer than the noted total clamps to full"
+	)
+	TestKit.equal(HudFeed.cooldown(102, 100, nil).fraction, 1, "no total: full wipe")
+	TestKit.equal(HudFeed.cooldown(102, 100, 0).fraction, 1, "zero total: full wipe")
+	TestKit.equal(HudFeed.cooldown(102, 100, NAN).fraction, 1, "bad total: full wipe")
+	TestKit.truthy(HudFeed.cooldown(NAN, 100, 4).ready, "a bad time is ready, not a stuck wipe")
+end
+
+suite["cards come from the style's loadout, with the awakened names and the energy costs"] = function()
+	local brawler = HudFeed.cards("inferno_brawler")
+	TestKit.equal(#brawler, 3)
+	TestKit.equal(brawler[1].name, "Ignition Fist")
+	TestKit.equal(brawler[2].name, "Crimson Rush")
+	TestKit.equal(brawler[3].name, "Infernal Roar")
+	TestKit.equal(brawler[1].awakenedName, "Breaker Fist")
+	TestKit.equal(brawler[2].awakenedName, "Rebound Rush")
+	TestKit.equal(brawler[3].awakenedName, "Hook Roar")
+	for slot, card in brawler do
+		TestKit.equal(card.slot, slot)
+		TestKit.equal(card.cost, EnergyConfig.costs[card.id] or 0, card.id .. " cost")
+	end
+	local vanguard = HudFeed.cards("tidal_vanguard")
+	TestKit.equal(#vanguard, 3)
+	TestKit.equal(vanguard[1].name, "Tidal Lance")
+	TestKit.equal(vanguard[2].name, "Current Shift")
+	TestKit.equal(vanguard[3].name, "Crushing Wave")
+	for _, card in vanguard do
+		TestKit.equal(card.awakenedName, nil, card.id .. " has no awakened form")
+	end
+end
+
+suite["an unknown or missing style is the default style"] = function()
+	local default = HudFeed.cards(StylesConfig.default)
+	for _, style in { "nope", "", 5, true, {} } do
+		local cards = HudFeed.cards(style)
+		TestKit.equal(#cards, #default, "cards for " .. tostring(style))
+		TestKit.equal(cards[1].id, default[1].id)
+	end
+	TestKit.equal(HudFeed.cards(nil)[1].id, default[1].id, "nil")
+	TestKit.truthy(HudFeed.canAwaken(nil), "the default style can awaken")
+end
+
+suite["only a style with an awakened form can awaken"] = function()
+	TestKit.truthy(HudFeed.canAwaken("inferno_brawler"))
+	TestKit.falsy(HudFeed.canAwaken("tidal_vanguard"))
+	TestKit.falsy(HudFeed.canAwaken("duo"))
+end
+
+suite["awakening: ready only at the full meter, active while its time runs, then the meter again"] = function()
+	local max = AwakeningConfig.meterMax
+	local charging = HudFeed.awakening("inferno_brawler", max - 10, nil, 100)
+	TestKit.equal(charging.state, "charging", "one step short is not ready")
+	TestKit.truthy(charging.available, "a Brawler has the meter")
+	TestKit.equal(charging.meterFraction, (max - 10) / max)
+	local ready = HudFeed.awakening("inferno_brawler", max, nil, 100)
+	TestKit.equal(ready.state, "ready")
+	TestKit.equal(ready.meterFraction, 1)
+	-- The old design gated at 75 percent: that must not be ready.
+	TestKit.equal(
+		HudFeed.awakening("inferno_brawler", max * 0.75, nil, 100).state,
+		"charging",
+		"75 is not ready"
+	)
+	local active =
+		HudFeed.awakening("inferno_brawler", 0, 100 + AwakeningConfig.durationSeconds / 2, 100)
+	TestKit.equal(active.state, "active")
+	TestKit.equal(active.secondsLeft, AwakeningConfig.durationSeconds / 2)
+	TestKit.equal(active.fractionLeft, 0.5)
+	-- The until attribute is cleared at the next write, so a past value is common: it is over, not active.
+	local over = HudFeed.awakening("inferno_brawler", max, 99, 100)
+	TestKit.equal(over.state, "ready", "past until with a full meter is ready again")
+	TestKit.equal(over.secondsLeft, 0)
+	TestKit.equal(over.fractionLeft, 0)
+end
+
+suite["awakening: bad values show an empty meter, and a Vanguard has none"] = function()
+	for _, bad in { NAN, math.huge, -5, "100", true } do
+		local view = HudFeed.awakening("inferno_brawler", bad, nil, 100)
+		TestKit.equal(view.state, "charging", "meter " .. tostring(bad))
+		TestKit.equal(view.meterFraction, 0, "meter " .. tostring(bad))
+	end
+	TestKit.equal(HudFeed.awakening("inferno_brawler", NAN, nil, 100).meterFraction, 0)
+	TestKit.equal(HudFeed.awakening("inferno_brawler", -5, nil, 100).meterFraction, 0)
+	TestKit.falsy(HudFeed.awakening("tidal_vanguard", AwakeningConfig.meterMax, nil, 100).available)
+	-- A longer remaining time than the whole Awakening cannot draw more than a full bar.
+	TestKit.equal(HudFeed.awakening("inferno_brawler", 0, 100 + 999, 100).fractionLeft, 1)
+end
+
+suite["energy: the published value plus regeneration, charging from the charge time"] = function()
+	local now = 200
+	local still = HudFeed.energy(50, now, nil, now)
+	TestKit.equal(still.value, 50)
+	TestKit.equal(still.fraction, 50 / EnergyConfig.max)
+	TestKit.falsy(still.charging)
+	local later = HudFeed.energy(50, now, nil, now + 2)
+	TestKit.equal(later.value, math.min(EnergyConfig.max, 50 + 2 * EnergyConfig.passivePerSecond))
+	local charging = HudFeed.energy(10, now, now, now + 1)
+	TestKit.truthy(charging.charging, "a charge time means charging")
+	TestKit.equal(charging.value, math.min(EnergyConfig.max, 10 + EnergyConfig.chargePerSecond))
+	TestKit.equal(
+		HudFeed.energy(EnergyConfig.max, now, nil, now + 100).value,
+		EnergyConfig.max,
+		"capped at max"
+	)
+	for _, bad in { NAN, "50", true } do
+		TestKit.equal(HudFeed.energy(bad, now, nil, now).value, 0, "bad value " .. tostring(bad))
+	end
+	TestKit.equal(HudFeed.energy(nil, nil, nil, now).value, 0, "nothing published yet")
+end
+
+suite["affordable dims a card only below its cost"] = function()
+	TestKit.truthy(HudFeed.affordable(12, 12), "exactly enough")
+	TestKit.falsy(HudFeed.affordable(11.9, 12))
+	TestKit.truthy(HudFeed.affordable(0, 0), "a free ability")
+end
+
+suite["statuses lists what is on, longest first, and ignores past and malformed times"] = function()
+	local times: { [string]: unknown } = { Burning = 103, Soaked = 105 }
+	local read = function(kind: string): unknown
+		return times[kind]
+	end
+	local on = HudFeed.statuses(read, 100)
+	TestKit.equal(#on, 2)
+	TestKit.equal(on[1].kind, "Soaked", "longest first")
+	TestKit.equal(on[1].secondsLeft, 5)
+	TestKit.equal(on[2].kind, "Burning")
+	times.Soaked = 99
+	TestKit.equal(#HudFeed.statuses(read, 100), 1, "a status that ran out is off")
+	times.Burning = NAN
+	TestKit.equal(#HudFeed.statuses(read, 100), 0, "a malformed time is off")
+	times.Burning = 110
+	times.Soaked = 110
+	local tie = HudFeed.statuses(read, 100)
+	TestKit.equal(tie[1].kind, "Burning", "a tie is ordered by name")
+	TestKit.equal(#HudFeed.statuses(function()
+		return nil
+	end, 100), 0, "nothing published")
+end
+
+suite["combo pips follow the style's own combo"] = function()
+	local brawler = StylesConfig.defs.inferno_brawler.combo
+	local vanguard = StylesConfig.defs.tidal_vanguard.combo
+	TestKit.equal(HudFeed.combo("inferno_brawler", 1, 100, 100).total, #brawler.stages)
+	TestKit.equal(HudFeed.combo("tidal_vanguard", 1, 100, 100).total, #vanguard.stages)
+	TestKit.truthy(
+		#brawler.stages ~= #vanguard.stages,
+		"the two styles differ, so a fixed pip count would be wrong"
+	)
+	TestKit.equal(HudFeed.combo("inferno_brawler", 2, 100, 100.1).lit, 2, "lit during the swing")
+	local first = brawler.stages[1]
+	local end1 = 100 + first.startupSeconds + first.activeSeconds
+	TestKit.equal(
+		HudFeed.combo("inferno_brawler", 1, 100, end1 + brawler.continueWindowSeconds - 0.01).lit,
+		1,
+		"still alive in the window"
+	)
+	TestKit.equal(
+		HudFeed.combo("inferno_brawler", 1, 100, end1 + brawler.continueWindowSeconds + 0.01).lit,
+		0,
+		"window over"
+	)
+	local last = #brawler.stages
+	local lastDef = brawler.stages[last]
+	local endLast = 100 + lastDef.startupSeconds + lastDef.activeSeconds
+	TestKit.equal(
+		HudFeed.combo("inferno_brawler", last, 100, endLast + lastDef.recoverySeconds - 0.01).lit,
+		last,
+		"the finisher stays lit through its recovery"
+	)
+	TestKit.equal(
+		HudFeed.combo("inferno_brawler", last, 100, endLast + lastDef.recoverySeconds + 0.01).lit,
+		0,
+		"then goes dark"
+	)
+end
+
+suite["combo pips: a stage outside the combo or a bad time lights nothing"] = function()
+	for _, stage in { 0, -1, 99, NAN, "2", true } do
+		TestKit.equal(
+			HudFeed.combo("inferno_brawler", stage, 100, 100).lit,
+			0,
+			"stage " .. tostring(stage)
+		)
+	end
+	TestKit.equal(HudFeed.combo("inferno_brawler", 1, NAN, 100).lit, 0, "bad swing time")
+	TestKit.equal(HudFeed.combo("inferno_brawler", 1, nil, 100).lit, 0, "no swing yet")
+	TestKit.equal(HudFeed.combo("inferno_brawler", 1, 100, NAN).lit, 0, "bad now")
+end
+
+suite["binding labels come from Config/Input"] = function()
+	TestKit.equal(HudFeed.bindingLabel("LightAttack"), "M1")
+	TestKit.equal(HudFeed.bindingLabel("Dash"), "Q")
+	TestKit.equal(HudFeed.bindingLabel("Block"), "F")
+	TestKit.equal(HudFeed.bindingLabel("Awaken"), "G")
+	TestKit.equal(HudFeed.bindingLabel("Charge"), "R")
+	TestKit.equal(HudFeed.bindingLabel("Ability1"), "1")
+	TestKit.equal(HudFeed.bindingLabel("Ability2"), "2")
+	TestKit.equal(HudFeed.bindingLabel("Ability3"), "3")
+	TestKit.equal(HudFeed.bindingLabel("NoSuchAction"), nil)
+end
+
+return suite

@@ -29,20 +29,21 @@ export type KeybindAction =
 	"LightAttack"
 	| "Block"
 	| "Dash"
-	| "Jump"
 	| "Ability1"
 	| "Ability2"
 	| "Ability3"
-	| "Awakening"
+	| "Awaken"
+	| "Charge"
 
 export type WidgetId =
 	"HealthHeader"
 	| "AbilityStack"
 	| "AwakeningMeter"
+	| "EnergyBar"
 	| "LightAttack"
 	| "Block"
 	| "Dash"
-	| "Jump"
+	| "Charge"
 
 export type WidgetTransform = {
 	anchorX: number,
@@ -115,43 +116,45 @@ local WIDGET_IDS: { WidgetId } = {
 	"HealthHeader",
 	"AbilityStack",
 	"AwakeningMeter",
+	"EnergyBar",
 	"LightAttack",
 	"Block",
 	"Dash",
-	"Jump",
+	"Charge",
 }
 
 local KEYBIND_ACTIONS: { KeybindAction } = {
 	"LightAttack",
 	"Block",
 	"Dash",
-	"Jump",
 	"Ability1",
 	"Ability2",
 	"Ability3",
-	"Awakening",
+	"Awaken",
+	"Charge",
 }
 
 local DEFAULT_KEYBINDS: { [string]: string } = {
 	LightAttack = "M1",
 	Block = "F",
 	Dash = "Q",
-	Jump = "SPACE",
 	Ability1 = "1",
 	Ability2 = "2",
 	Ability3 = "3",
-	Awakening = "G",
+	Awaken = "G",
+	Charge = "R",
 }
 
 -- Core combat telemetry stays essential; optional touch action buttons may be hidden in LAYOUT editor.
 local BASE_SIZES: { [string]: { w: number, h: number, essential: boolean } } = {
-	HealthHeader = { w = 312, h = 78, essential = true },
-	AbilityStack = { w = 166, h = 188, essential = true },
-	AwakeningMeter = { w = 328, h = 40, essential = true },
+	HealthHeader = { w = 368, h = 48, essential = true },
+	AbilityStack = { w = 186, h = 152, essential = true },
+	AwakeningMeter = { w = 360, h = 30, essential = true },
+	EnergyBar = { w = 360, h = 18, essential = true },
 	LightAttack = { w = 74, h = 74, essential = false },
 	Block = { w = 60, h = 60, essential = false },
 	Dash = { w = 60, h = 60, essential = false },
-	Jump = { w = 64, h = 64, essential = false },
+	Charge = { w = 60, h = 60, essential = false },
 }
 
 local function makeWidget(
@@ -205,33 +208,36 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.988, 0.024, 1.0, 0.96, true),
 		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.988, 0.48, 1.0, 0.96, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.965, 1.02, 0.96, true),
+		EnergyBar = makeWidget("EnergyBar", 0.5, 1, 0.50, 0.931, 1.02, 0.96, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
-		Jump = makeWidget("Jump", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
+		Charge = makeWidget("Charge", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
 	},
 
-	-- Default reference matching Developer 1's combat HUD spec:
+	-- Default reference matching the combat HUD spec:
 	-- top-right Inferno Brawler HP/state header, vertical right ability stack, bottom-center Awakening bar.
 	Standard = {
 		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.985, 0.025, 1.0, 0.95, true),
 		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.985, 0.46, 1.0, 0.95, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.96, 1.0, 0.95, true),
+		EnergyBar = makeWidget("EnergyBar", 0.5, 1, 0.50, 0.926, 1.0, 0.95, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
-		Jump = makeWidget("Jump", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
+		Charge = makeWidget("Charge", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
 	},
 
-	-- Three-finger claw (mobile): right index handles Light/Block/Dash at upper-right; thumb hits Jump.
+	-- Three-finger claw (mobile): right index handles Light/Block/Charge at upper-right, the thumb Dash.
 	ThreeFingerClaw = {
 		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.98, 0.03, 0.86, 0.94, true),
 		AbilityStack = makeWidget("AbilityStack", 0, 0.5, 0.02, 0.44, 0.84, 0.92, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.97, 0.84, 0.94, true),
+		EnergyBar = makeWidget("EnergyBar", 0.5, 1, 0.50, 0.945, 0.84, 0.94, true),
 		LightAttack = makeWidget("LightAttack", 1, 0, 0.95, 0.24, 0.96, 0.90, true),
 		Block = makeWidget("Block", 1, 0, 0.84, 0.26, 0.90, 0.88, true),
 		Dash = makeWidget("Dash", 1, 1, 0.83, 0.82, 0.94, 0.90, true),
-		Jump = makeWidget("Jump", 1, 1, 0.96, 0.86, 0.96, 0.90, true),
+		Charge = makeWidget("Charge", 1, 0, 0.73, 0.28, 0.90, 0.88, true),
 	},
 
 	-- Four-finger claw (mobile): both top corners active for high-APM combat without thumb congestion.
@@ -239,10 +245,11 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		HealthHeader = makeWidget("HealthHeader", 0.5, 0, 0.50, 0.025, 0.84, 0.94, true),
 		AbilityStack = makeWidget("AbilityStack", 0, 0.5, 0.02, 0.48, 0.80, 0.90, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.97, 0.82, 0.92, true),
+		EnergyBar = makeWidget("EnergyBar", 0.5, 1, 0.50, 0.945, 0.82, 0.92, true),
 		LightAttack = makeWidget("LightAttack", 1, 0, 0.96, 0.16, 0.92, 0.88, true),
 		Block = makeWidget("Block", 0, 0, 0.04, 0.16, 0.90, 0.88, true),
 		Dash = makeWidget("Dash", 1, 1, 0.84, 0.80, 0.90, 0.88, true),
-		Jump = makeWidget("Jump", 1, 1, 0.96, 0.85, 0.92, 0.88, true),
+		Charge = makeWidget("Charge", 0, 0, 0.13, 0.17, 0.90, 0.88, true),
 	},
 
 	-- Tablet: roomier spacing and slightly larger readable headers/bars.
@@ -250,10 +257,11 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.98, 0.03, 1.08, 0.95, true),
 		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.98, 0.46, 1.04, 0.95, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.955, 1.06, 0.95, true),
+		EnergyBar = makeWidget("EnergyBar", 0.5, 1, 0.50, 0.918, 1.06, 0.95, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.86, 0.82, 1.05, 0.90, true),
 		Block = makeWidget("Block", 1, 1, 0.77, 0.87, 1.00, 0.88, true),
 		Dash = makeWidget("Dash", 1, 1, 0.77, 0.73, 1.00, 0.88, true),
-		Jump = makeWidget("Jump", 1, 1, 0.95, 0.89, 1.05, 0.90, true),
+		Charge = makeWidget("Charge", 1, 1, 0.68, 0.80, 1.00, 0.88, true),
 	},
 
 	-- Left-handed mirror: HP header top-left, ability stack left edge, action buttons lower-left.
@@ -261,10 +269,11 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		HealthHeader = makeWidget("HealthHeader", 0, 0, 0.015, 0.025, 1.0, 0.95, true),
 		AbilityStack = makeWidget("AbilityStack", 0, 0.5, 0.015, 0.46, 1.0, 0.95, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.96, 1.0, 0.95, true),
+		EnergyBar = makeWidget("EnergyBar", 0.5, 1, 0.50, 0.926, 1.0, 0.95, true),
 		LightAttack = makeWidget("LightAttack", 0, 1, 0.13, 0.84, 0.92, 0.88, true),
 		Block = makeWidget("Block", 0, 1, 0.22, 0.88, 0.90, 0.86, true),
 		Dash = makeWidget("Dash", 0, 1, 0.22, 0.74, 0.90, 0.86, true),
-		Jump = makeWidget("Jump", 0, 1, 0.05, 0.90, 0.92, 0.88, true),
+		Charge = makeWidget("Charge", 0, 1, 0.31, 0.81, 0.90, 0.86, true),
 	},
 
 	-- Minimalist: compact, lower-opacity peripheral elements keeping maximum arena sightline open.
@@ -272,10 +281,11 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.985, 0.02, 0.84, 0.82, true),
 		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.985, 0.52, 0.80, 0.78, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.975, 0.82, 0.82, true),
+		EnergyBar = makeWidget("EnergyBar", 0.5, 1, 0.50, 0.946, 0.82, 0.82, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.88, 0.86, 0.82, 0.72, false),
 		Block = makeWidget("Block", 1, 1, 0.80, 0.89, 0.80, 0.72, false),
 		Dash = makeWidget("Dash", 1, 1, 0.80, 0.77, 0.80, 0.72, false),
-		Jump = makeWidget("Jump", 1, 1, 0.95, 0.91, 0.82, 0.72, false),
+		Charge = makeWidget("Charge", 1, 1, 0.95, 0.91, 0.80, 0.72, false),
 	},
 
 	-- Custom starts from Standard and captures user edits without mutating Standard.
@@ -283,10 +293,11 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.985, 0.025, 1.0, 0.95, true),
 		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.985, 0.46, 1.0, 0.95, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.96, 1.0, 0.95, true),
+		EnergyBar = makeWidget("EnergyBar", 0.5, 1, 0.50, 0.926, 1.0, 0.95, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
-		Jump = makeWidget("Jump", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
+		Charge = makeWidget("Charge", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
 	},
 }
 

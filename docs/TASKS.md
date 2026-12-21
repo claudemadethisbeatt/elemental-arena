@@ -103,7 +103,7 @@ Detail, order, gates and questions: [NEXT_PLAN.md](NEXT_PLAN.md). Stage 4 (arena
 |---|---|---|---|
 | N1 | Device model: Desktop, Tablet or Phone from facts, pure and tested | D1 | built on `go/device-model`; S25 by hand |
 | N2 | Touch input through the existing `Input` callback, no Contract change | D1 | built on `go/touch-input` (`Input.start` returns `Controls`); the buttons themselves are N3 |
-| N3 | One HUD: Developer 2's controller adapted to the server's attributes and events | D1, D2 agreement | Proposed; Q-N1 answered (Developer 2's HUD, adapted) |
+| N3 | One HUD: Developer 2's controller adapted to the server's attributes and events. Port map and steps N3.1 to N3.11 (agent research, in the PR). Part 1 built on `go/hud-data`: layout data without Jump and with an energy bar and Charge, the pure feed model, the cooldown label | D1, D2 agreement | doing; Q-N1 answered (Developer 2's HUD, adapted) |
 | N4 | Load-in menu, reduced, camera through `CameraFeel` | D1 | Proposed; needs Q-N2 |
 | N5 | Developer 2 pure libraries (pose, clips, theme, sound engine, VFX libraries) | D1 | Proposed |
 | N6 | Attack presentation adapters (moves, hits, awakening, camera) from events | D1 | Proposed |

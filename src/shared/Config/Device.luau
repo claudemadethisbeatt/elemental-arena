@@ -10,7 +10,7 @@ export type Class = "Desktop" | "Tablet" | "Phone"
 export type DeviceConfig = {
 	-- A touch-only device whose shorter viewport side, in pixels, is at least this is a tablet.
 	tabletMinShortSide: number,
-	-- The layout preset a class starts with (Hud/HudLayoutModel.PresetName). Desktop hides the touch buttons.
+	-- The layout preset a class starts with (Hud/HudLayoutModel.PresetName). Desktop hides the touch buttons; the touch classes show them.
 	presets: { [Class]: string },
 }
 
@@ -19,7 +19,7 @@ local DeviceConfig: DeviceConfig = {
 	presets = table.freeze({
 		Desktop = "Desktop",
 		Tablet = "Tablet",
-		Phone = "Standard",
+		Phone = "ThreeFingerClaw",
 	}),
 }
 

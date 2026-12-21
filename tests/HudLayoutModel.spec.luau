@@ -108,21 +108,22 @@ suite["resetWidgetToPreset and resetAll restore exact preset values"] = function
 	TestKit.falsy(desktop.widgets.LightAttack.visible, "Desktop hides touch LightAttack by default")
 	TestKit.falsy(desktop.widgets.Block.visible, "Desktop hides touch Block by default")
 	TestKit.falsy(desktop.widgets.Dash.visible, "Desktop hides touch Dash by default")
-	TestKit.falsy(desktop.widgets.Jump.visible, "Desktop hides touch Jump by default")
+	TestKit.falsy(desktop.widgets.Charge.visible, "Desktop hides touch Charge by default")
 	TestKit.truthy(desktop.widgets.HealthHeader.visible, "HealthHeader stays visible on Desktop")
 	TestKit.truthy(desktop.widgets.AbilityStack.visible, "AbilityStack stays visible on Desktop")
 	TestKit.truthy(
 		desktop.widgets.AwakeningMeter.visible,
 		"AwakeningMeter stays visible on Desktop"
 	)
+	TestKit.truthy(desktop.widgets.EnergyBar.visible, "EnergyBar stays visible on Desktop")
 
-	for _, id in { "HealthHeader", "AbilityStack", "AwakeningMeter" } do
+	for _, id in { "HealthHeader", "AbilityStack", "AwakeningMeter", "EnergyBar" } do
 		local coreState = HudLayoutModel.new("Standard")
 		HudLayoutModel.updateWidget(coreState, id, { visible = false }, 1920, 1080)
 		TestKit.truthy(coreState.widgets[id].visible, id .. " essential widget cannot be hidden")
 	end
 
-	for _, id in { "LightAttack", "Block", "Dash", "Jump" } do
+	for _, id in { "LightAttack", "Block", "Dash", "Charge" } do
 		local touchState = HudLayoutModel.new("ThreeFingerClaw")
 		TestKit.truthy(touchState.widgets[id].visible, id .. " visible on ThreeFingerClaw")
 		HudLayoutModel.updateWidget(touchState, id, { visible = false }, 1920, 1080)
@@ -156,11 +157,11 @@ suite["keybind sanitization, overrides, reset, and serialization round-trip safe
 	TestKit.equal(state.keybinds.LightAttack, "M1")
 	TestKit.equal(state.keybinds.Block, "F")
 	TestKit.equal(state.keybinds.Dash, "Q")
-	TestKit.equal(state.keybinds.Jump, "SPACE")
 	TestKit.equal(state.keybinds.Ability1, "1")
 	TestKit.equal(state.keybinds.Ability2, "2")
 	TestKit.equal(state.keybinds.Ability3, "3")
-	TestKit.equal(state.keybinds.Awakening, "G")
+	TestKit.equal(state.keybinds.Awaken, "G")
+	TestKit.equal(state.keybinds.Charge, "R")
 
 	TestKit.truthy(HudLayoutModel.setKeybind(state, "Block", "r"), "valid rebind")
 	TestKit.equal(state.keybinds.Block, "R")

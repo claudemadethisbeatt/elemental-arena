@@ -135,7 +135,7 @@ suite["every class starts with a real HUD layout preset, and the config is froze
 	-- Each class gets its own: Desktop hides the touch buttons, so a Phone must not start with it.
 	TestKit.equal(Device.preset("Desktop"), "Desktop")
 	TestKit.equal(Device.preset("Tablet"), "Tablet")
-	TestKit.equal(Device.preset("Phone"), "Standard")
+	TestKit.equal(Device.preset("Phone"), "ThreeFingerClaw")
 end
 
 return suite

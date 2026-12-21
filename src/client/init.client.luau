@@ -26,3 +26,8 @@ end
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S3).
 Players.LocalPlayer:SetAttribute("ClientReady", true)
 print("[Client] ready")
+
+require(script.Menu.StartMenuController).start()
+
+-- Studio-only chat commands and hotkeys (no-op on live servers; see Dev/StudioDebug.luau)
+require(script.Dev.StudioDebug).start()

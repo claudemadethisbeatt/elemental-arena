@@ -240,3 +240,47 @@ Record numbers only from real measurements, with the date, device and player cou
 - **P2 Network:** Developer Console (F9) > Network / Stats during a fight: remote events per second.
 - **P3 Memory and instances:** Developer Console > Memory; Explorer instance counts for effects before
   and after 2 minutes of fighting (they must return to baseline).
+
+## Melee, shockwave and sky-drop (needs a human in Studio)
+
+Not verified by automated tests: replication, physics, animation and VFX.
+
+- **M1 Melee hits:** Play Solo, press PLAY, wait for the landing, press DUMMY, stand 4-6 studs from the dummy
+  and click four times. Expected: damage numbers 5, 6, 8, 14; the dummy flashes and slides on the finisher;
+  hit-stop on your swing; `Player.MeleeLastResult` says `hit stage N`; the dummy's `CombatHealth` drops; it
+  resets ~2 s after death. Swinging at nothing: `MeleeLastResult` says `miss: ...` with the distance.
+- **M2 After debug commands:** `/class`, `/lvl 250`, `/cd`, `/domain`, then swing again: still hits, never
+  stuck in Stunned or Dead.
+- **M3 Two players (Local Server, 2 players):** hit the other player: their health drops, they flinch and are
+  pushed, both screens show the number and impact. Hits while they are in the sky-drop do nothing.
+- **M4 Shock bracing:** `/lvl 250`, cast Awakening next to a second player at Lv 1. Expected: both see the
+  victim planted low with crossed forearms, heel dust and sparks, slid back at Lv 1; the caster braces too
+  and a Lv 250 observer walks through with the aura. The victim's walk speed is back to normal afterwards.
+- **M5 Sky-drop:** PLAY: you appear ~160 studs up, dive with ribbons, speed lines and wider FOV, land in the
+  three-point pose for ~0.8 s, then guard. Die and respawn: it repeats. Under a roof the drop is skipped
+  or shortened. Watch from a second client: the other player's dive and landing pose are visible.
+- **M6 Tiers:** `/lvl 50`, `/lvl 150`, `/lvl 250` and respawn: burst, ember vortex ring, boss pillar + sky-flash +
+  fissure. Idle aura changes with the level. Effects disappear within ~5 s; Explorer shows no leftovers
+  (`ElementalGroundFx`, `ElementalAfterimages`).
+- **P1 Aura rings:** `/lvl 250`, look at your character from every side: two slim translucent orbital rings, nothing crossing the head or torso.
+- **P2 Kit:** Ignition Fist (no projectile; eruption only when it connects), Crimson Rush (shoulder rush), Infernal Roar (cone telegraph, torrent, victims brace), M4 spiral + pillar. Repeat at `/lvl 250`.
+- **P3 Awakening:** press G at Lv 250 with a second player nearby: 9 s cutscene, 900-stud beam until 10 s, red sky for the full 25 s with golden lightning, Dragon Force overlay on you (and visible to the other client), camera restored afterwards. Die mid-cutscene: the camera must still come back.
+- **P4 Emotes:** `/emote ignite`, `/emote roar`.
+- **Changed by this work:** `ActionRequest` with action `LightAttack` or `Ability` is now handled, so S6's expected
+  `Unhandled` count no longer includes it (other actions are still dropped as unhandled).
+
+### HUD vibe pass (manual, Studio)
+- Header card shows a NOVICE / SKY / DOMAIN badge that follows `/servertier`; the profile drawer shows the same badge.
+- Swinging M1 lights the combo pips under the title (fades after about a second, gold on the fourth hit).
+- `/ult` or G at Lv 250: both panels pulse gold, the meter title reads DRAGON FORCE, and its sliver drains over 25 s (turns crimson in the last 5 s).
+- Casting an ability flashes its slot border gold for a quarter second; slot names never clip ("Inferno Awakening" fits).
+- Shrink the Studio window: the profile drawer scales down and stays on screen. Respawn five times: no duplicate HUD, no console errors.
+- `/lvl`, `/cd`, `/ult`, `/domain`, `/class`, `/clearance`, `/servertier`, `/emote` all still work with the HUD open.
+
+### HUD bold pass (manual, Studio; supersedes the combo-pip and glow lines above)
+- Health card: crest glows amber at Lv 1-99, blazing orange at 100-249, molten gold-and-crimson at 250 (use `/lvl`), brighter and faster-pulsing as the level rises. The HP bar is thick with a glossy stripe and diagonal hazard texture; taking a hit leaves a white-gold-crimson ghost that drains away.
+- Combo shards: each M1 ignites one diamond with a pop; the fourth is larger and gold; they fade out after about a second.
+- Awakening meter: fire gradient fill; the border pulses gold at 75%+ when ready; while Awakened the banner reads "AWAKENED // DRAGON FORCE" over a pulsing gold tint, flipping to flashing crimson in the last 5 s.
+- Ability cards: heavy borders, askew keycaps, a full-card cooldown wipe with a big countdown, a key bounce and golden flare on cast and when the cooldown ends. "Inferno Awakening" is fully readable; no card text clips at any layout preset.
+- Damage numbers: heavy dark outline, a pop on appear, gold-orange on finishers, crimson on kills.
+- Check against both grass and the crimson Domain sky; edges and numbers stay readable.

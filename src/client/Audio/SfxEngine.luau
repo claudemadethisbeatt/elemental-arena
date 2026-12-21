@@ -123,7 +123,8 @@ function SfxEngine.acquire(
 	end
 
 	local lastAt = engine.lastPlayedAt[key]
-	if lastAt ~= nil and (engine.at - lastAt) < SfxConfig.DEDUPE_WINDOW_SECONDS then
+	local dedupeWindow = entry.dedupeWindow or SfxConfig.DEDUPE_WINDOW_SECONDS
+	if lastAt ~= nil and (engine.at - lastAt) < dedupeWindow then
 		return {
 			accepted = false,
 			reason = "deduped",

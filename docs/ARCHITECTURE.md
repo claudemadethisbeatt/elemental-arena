@@ -177,7 +177,7 @@ Rules for the runtime (Phase 1):
   already has. The stock health bar does not follow CombatHealth.
 - One `task.delay` per fighter, armed for the next state end and cancelled on re-arm or removal. No
   per-frame loop.
-- Not built yet: the `ActionRequest` handler and `seq` check (T1.2), combo windows (T1.3), blocking
+- `ActionRequest` now has a handler for `LightAttack` only (`server/MeleeService`: seq check, server combo clock, hit test; see ULT_PRESENTATION.md). Not built yet: other actions, blocking
   (T1.5), input buffering. In Studio only, `ServerStorage.CombatDebug` (a BindableFunction) lets a
   human call `damage` and `act` from the server Command Bar (STUDIO_TEST_PLAN S7).
 

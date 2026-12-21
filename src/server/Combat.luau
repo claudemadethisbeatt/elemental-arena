@@ -26,6 +26,8 @@ local ServerStorage = game:GetService("ServerStorage")
 
 local CombatConfig = require(ReplicatedStorage.Shared.Config.Combat)
 local Fighter = require(ReplicatedStorage.Shared.Fighter)
+local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
+local UltBroadcast = require(script.Parent.UltBroadcast)
 
 type Entry = {
 	fighter: Fighter.Fighter,
@@ -33,6 +35,7 @@ type Entry = {
 	humanoid: Humanoid,
 	connections: { RBXScriptConnection },
 	timer: thread?,
+	invulnerableUntil: number,
 }
 
 local Combat = {}
@@ -122,6 +125,7 @@ local function adopt(player: Player, character: Model, humanoid: Humanoid)
 		humanoid = humanoid,
 		connections = {},
 		timer = nil,
+		invulnerableUntil = 0,
 	}
 	entries[player] = entry
 	table.insert(
@@ -196,6 +200,9 @@ function Combat.damage(player: Player, amount: number): number
 		return 0
 	end
 	reconcile(player, entry)
+	if os.clock() < entry.invulnerableUntil then
+		return 0 -- spawn drop, landing pose: nothing can hurt the fighter
+	end
 	local applied, died = Fighter.damage(entry.fighter, amount)
 	if died then
 		entry.humanoid.Health = 0 -- Humanoid.Died then runs die() again: harmless
@@ -203,6 +210,48 @@ function Combat.damage(player: Player, amount: number): number
 	publish(entry)
 	schedule(player, entry)
 	return applied
+end
+
+-- The fighter's combat state ("Idle", "Attacking", "Stunned", "Dead"...), nil without a living entry.
+function Combat.getState(player: Player): string?
+	local entry = entries[player]
+	if not entry then
+		return nil
+	end
+	reconcile(player, entry)
+	Fighter.update(entry.fighter, os.clock())
+	return entry.fighter.state
+end
+
+-- Flinch: interrupts the current action for `seconds` (refused for a dodge and for the dead).
+function Combat.stun(player: Player, seconds: number): boolean
+	local entry = entries[player]
+	if not entry or os.clock() < entry.invulnerableUntil then
+		return false
+	end
+	reconcile(player, entry)
+	local stunned = Fighter.stun(entry.fighter, seconds, os.clock())
+	publish(entry)
+	schedule(player, entry)
+	return stunned
+end
+
+-- Nothing can damage or stun the fighter for `seconds` (0 clears it). Published as Invulnerable.
+function Combat.setInvulnerable(player: Player, seconds: number)
+	local entry = entries[player]
+	if not entry then
+		return
+	end
+	local until_ = os.clock() + math.max(0, seconds)
+	entry.invulnerableUntil = until_
+	entry.character:SetAttribute("Invulnerable", seconds > 0)
+	if seconds > 0 then
+		task.delay(seconds, function()
+			if entries[player] == entry and entry.invulnerableUntil == until_ then
+				entry.character:SetAttribute("Invulnerable", false)
+			end
+		end)
+	end
 end
 
 -- Start a timed action if the fighter may. Returns whether it started.
@@ -240,6 +289,12 @@ function Combat.start()
 				return Combat.damage(player, argument)
 			elseif command == "act" then
 				return Combat.startAction(player, argument)
+			elseif command == "ult" then
+				-- publish a cast so every client plays it: argument is "Light", "Heavy" or nil
+				return UltBroadcast.publish(player, argument)
+			elseif command == "level" then
+				-- sets PlayerLevel and Level on the player so the server publishes the right CasterLevel
+				return PlayerLevel.set(player, argument)
 			end
 			return "unknown command"
 		end

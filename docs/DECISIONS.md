@@ -337,3 +337,10 @@ D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
   Inferno's transformation "Inferno Awakening". Internal identifiers keep their names.
 - Questions for the project lead: the hotbar on desktop (instead of the right-hand column), the off-white health fill,
   the 10-cell Awakening gauge, the docked editor panel, and whether to add widget locking (not built).
+- Life pass (the project lead's follow-up of 2026-12-21, still Proposed): the "no gradients or glow" rule is relaxed
+  for motion that answers an event or shows a resource (health colors mint `#3DF2A6`, amber `#FFD34D`, red `#FF3B4E`;
+  energy flow; Awakening flames). Idle motion stays faint and slow; the strongest effects mark important events. A
+  hit counter (confirmed hits only, no gameplay effect) and small damage numbers are added. Every decorative motion
+  scales with `HudStyle.MOTION.INTENSITY`. Questions: the colorful health fill, whether damage numbers stay on by
+  default, and whether casting without enough energy should give feedback (that needs a server "refused" event, a
+  network contract change; not built).

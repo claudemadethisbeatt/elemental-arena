@@ -3671,3 +3671,44 @@ in a dark corner of the arena for every step.
     at rest and in a fight; watch for CanvasGroup re-renders every frame when nothing changes.
 
 Report what you saw. Not run until a human reports it.
+
+## S28. HUD life pass (D-029, Proposed, never run in Studio)
+
+The life pass animates the redesigned HUD (S27 still describes the look at rest). The decisions behind every animation
+(when it fires, how strong, when it stops) are Lune-tested; this checks how it looks and what it costs. Play a client
+as the Inferno Brawler against the training dummy, on Computer at 1920x1080, then a phone (ThreeFingerClaw) and a
+tablet in the device emulator.
+
+1. Rest: stand still at full health. Nothing moves except a faint, slow stripe drift inside the energy fill. No flicker
+   anywhere.
+2. Health: the fill is mint at full, amber near 60 %, red at 30 % and under, darker at its left end with a thin bright
+   edge. Take a hit: the fill eases down, a short white flash covers only the stretch lost, the red ghost holds, then
+   drains. A big hit flashes a little brighter. Heal: one soft glint sweeps along the fill. Under 30 %: the number is
+   red and the fill lightens with a slow double beat about once a second; it reads as a heartbeat, not a flash. A state
+   change fades and slides the state word in.
+3. Energy: charge: the stripes speed up and brighten, the fill blends toward warm amber, the edge glows softly and
+   steadily (no strobe). Cast a costly ability: the spent stretch stays as a deep ghost and shrinks away in about a
+   third of a second; the number flashes once and stays readable. A cost mark you can no longer afford pulses red once.
+4. Awakening meter: no flames under 30 %, a few low flames around half, a lively row near full. Flames stay inside the
+   gauge and never cover the hotbar above it or the label line. At full: one bright sweep across the cells and the
+   `AWAKENING READY` slab pops in, then only a slow breath. Respawning with a full meter does not replay the sweep.
+5. Awakened: the slab becomes `INFERNO AWAKENING`, the seconds are bigger, flames burn along what remains; the last
+   stretch turns deep with faster flames; at the end they die down in about half a second. The header's element tick
+   and the rule under its title brighten and breathe; the energy stripes take the accent.
+6. Ability tiles: a cast dips the tile and springs back with an accent diamond spreading out. A cooldown ending gives
+   one flash and pop and the keycap turns orange briefly. Energy under a cost: the cost shakes once and turns red, the
+   icon fades. Stunned or dead: the tiles fade dim and back. Awakening crossfades the names to the awakened names with
+   a sliding bright band on the top rules. The AWAKEN tile's bottom line rises with the meter; ready shows a small flame
+   mark. Other players' casts do nothing to your tiles. The new icons read at row, column and phone tile sizes.
+7. Hit counter (right side): the second confirmed hit shows `02 HITS`; each hit pops it; the underline drains over
+   about 2.5 s. At 5 hits a `COMBO` tag; at 10 a brighter tag and a slow shimmer on the number. Stop: it fades out.
+   A blocked hit does not count; taking an unblocked hit, dying or respawning ends it. Missed swings never count.
+   Hide it in the layout editor: it stays hidden in a fight.
+8. Damage numbers: dealt in off-white over the dummy's head, taken in red over yours, a small grey `BLOCK` for a block;
+   each rises and fades in about 0.7 s. Fast hits never show more than 8 at once. None remain after the HUD stops.
+9. Layout editor and opacity: at lower widget opacity the flames, pulses and bands fade too; hidden widgets show none
+   of them; the effect layers never block a tap or a drag.
+10. Performance: with the MicroProfiler, the HUD at rest costs about what it did before the life pass; in a fight and
+    while Awakened, no frame spike from CanvasGroup re-renders. Report the phone emulator numbers.
+
+Report what you saw. Not run until a human reports it.

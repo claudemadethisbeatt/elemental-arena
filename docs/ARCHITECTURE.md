@@ -473,6 +473,17 @@ scales every decorative motion and is where a reduced-motion setting would go. F
 fading the HUD during a cinematic (no cinematic hook exists yet), widget locking in the editor, saving a layout,
 uploaded icon images (an id enters Config only after a human uploads it).
 
+Motion (the life pass, D-029). Each widget keeps its animation decisions in a pure module with a spec
+(`Hud/HudMotion` for shared curves, flames and health colors; `HeaderLook`, `EnergyLook`, `AwakeningLook`,
+`AbilityTileModel`; `Shared/HitCount` and `Hud/DamageNumberModel` for the counters), and the widget only draws them.
+Moving layers that change every frame sit outside the widget's CanvasGroup where the shape allows, so the group does
+not re-render each frame; they follow the widget's opacity by hand. Pools are fixed (14 flame motes, 5 energy stripes, 8
+damage numbers at most 6 a second), nothing is created per frame, and a frame at rest writes nothing. The hit counter
+counts only `Hit` events whose attacker is the local player and that were not blocked; ticks of Burning and Steam carry
+no attacker and do not count. Damage numbers are BillboardGuis under PlayerGui (a BillboardGui does not draw inside a
+ScreenGui) and are turned off by one constant, `ENABLED` at the top of `Hud/DamageNumbers`, the hook for a future setting. A readiness sound
+would play where `AwakeningMeter` marks it; no sound asset is authorized.
+
 ## 13. Performance (design targets, not measurements)
 
 Target 8-12 players (PROVISIONAL). Budgets below are starting limits, to be measured in Phase 8 with

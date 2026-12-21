@@ -335,4 +335,26 @@ suite["the Tablet preset's size limit is the device class's"] = function()
 	TestKit.truthy(HudLayoutModel.presetFits("Desktop", 320, 240), "the others fit anywhere")
 end
 
+suite["a saved Custom layout keeps the box its preset gave the ability tiles, and only a known box"] = function()
+	for _, name in { "Desktop", "ThreeFingerClaw" } do
+		local state = HudLayoutModel.new(name)
+		local before = state.widgets.AbilityStack
+		state.preset = "Custom" -- what any edit does
+		local restored = HudLayoutModel.deserialize(HudLayoutModel.serialize(state), 1920, 1080)
+		TestKit.equal(restored.widgets.AbilityStack.width, before.width, name .. " width")
+		TestKit.equal(restored.widgets.AbilityStack.height, before.height, name .. " height")
+	end
+	local saved = HudLayoutModel.serialize(HudLayoutModel.new("Desktop"))
+	saved.preset = "Custom"
+	saved.widgets.AbilityStack.w = 5000
+	local restored = HudLayoutModel.deserialize(saved, 1920, 1080)
+	local custom = HudLayoutModel.new("Custom").widgets.AbilityStack
+	TestKit.equal(
+		restored.widgets.AbilityStack.width,
+		custom.width,
+		"an unknown box is not restored"
+	)
+	TestKit.equal(restored.widgets.AbilityStack.height, custom.height, "nor half of it")
+end
+
 return suite

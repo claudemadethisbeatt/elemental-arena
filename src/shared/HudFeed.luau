@@ -294,6 +294,29 @@ end
 -- What the energy bar draws: the energy as `energy` has it, a readout in whole points (never above what the fighter
 -- has, so a number that reads as an ability's cost always pays for it), and a mark per cost of the style's loadout.
 -- Nothing published yet is an empty bar and "--".
+-- A style's cost marks never change (the config is frozen), so they are worked out once per style, not every frame.
+local ticksByStyle: { [string]: { EnergyTick } } = {}
+
+local function ticksOf(styleId: unknown): { EnergyTick }
+	local key = if knownStyle(styleId) then styleId :: string else ""
+	local cached = ticksByStyle[key]
+	if cached then
+		return cached
+	end
+	local costs: { number } = {}
+	if key ~= "" then
+		for _, card in HudFeed.cards(key) do
+			table.insert(costs, card.cost)
+		end
+	end
+	local ticks = HudFeed.costTicks(costs)
+	for _, tick in ticks do
+		table.freeze(tick)
+	end
+	ticksByStyle[key] = table.freeze(ticks)
+	return ticks
+end
+
 function HudFeed.energyLook(
 	styleId: unknown,
 	value: unknown,
@@ -301,13 +324,7 @@ function HudFeed.energyLook(
 	gainAt: unknown,
 	serverNow: number
 ): EnergyLook
-	local costs: { number } = {}
-	if knownStyle(styleId) then
-		for _, card in HudFeed.cards(styleId) do
-			table.insert(costs, card.cost)
-		end
-	end
-	local ticks = HudFeed.costTicks(costs)
+	local ticks = ticksOf(styleId)
 	if not (finite(value) and finite(at) and finite(serverNow)) then
 		return {
 			known = false,

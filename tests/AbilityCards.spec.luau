@@ -62,6 +62,24 @@ suite["settle keeps what is shown until a real style is published, and draws not
 	)
 end
 
+suite["a new character keeps nothing of the last one's style until its own is published"] = function()
+	TestKit.equal(
+		AbilityCards.settle(nil, "inferno_brawler", true),
+		nil,
+		"a respawn as another style must not show the Brawler's AWAKEN tile meanwhile"
+	)
+	TestKit.equal(
+		AbilityCards.settle("tidal_vanguard", "inferno_brawler", true),
+		"tidal_vanguard",
+		"its own style, once published"
+	)
+	TestKit.equal(
+		AbilityCards.settle(nil, "inferno_brawler", false),
+		"inferno_brawler",
+		"the same character keeps its tiles while the attribute is missing"
+	)
+end
+
 suite["a style switch changes the key, so the widget rebuilds, and the same style does not"] = function()
 	TestKit.equal(
 		AbilityCards.styleKey("inferno_brawler"),

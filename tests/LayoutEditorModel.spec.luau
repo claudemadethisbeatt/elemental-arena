@@ -444,4 +444,46 @@ suite["the bars show where scale and opacity sit between their limits"] = functi
 	near(LayoutEditorModel.opacityFraction(health), 1, "full")
 end
 
+suite["the panel's picker reaches every widget, so one the panel covers can still be selected"] = function()
+	local ids = HudLayoutModel.WIDGET_IDS
+	local seen: { [string]: boolean } = {}
+	local id = ids[1]
+	for _ = 1, #ids do
+		seen[id] = true
+		id = LayoutEditorModel.cycle(id, 1)
+	end
+	TestKit.equal(id, ids[1], "a full turn comes back")
+	for _, each in ids do
+		TestKit.truthy(seen[each], each .. " is reached")
+	end
+	TestKit.equal(LayoutEditorModel.cycle(ids[1], -1), ids[#ids], "back from the first is the last")
+	TestKit.equal(
+		LayoutEditorModel.cycle(LayoutEditorModel.cycle(ids[3], 1), -1),
+		ids[3],
+		"and steps undo"
+	)
+	-- Selecting a covered widget docks the panel on its other side, so almost all of it is uncovered.
+	local state = HudLayoutModel.new("ThreeFingerClaw")
+	for _, vp in { { 568, 284 }, { 733, 355 } } do
+		local width, height = vp[1], vp[2]
+		for _, each in ids do
+			local rect = LayoutEditorModel.widgetBox(state, each, width, height)
+			local side = LayoutEditorModel.panelSide(state, each, width, height)
+			local panelL = if side == "Left" then 10 else width - 10 - 280
+			local covered = math.max(0, math.min(rect.r, panelL + 280) - math.max(rect.l, panelL))
+			local share = covered / math.max(1e-9, rect.r - rect.l)
+			TestKit.truthy(
+				share <= 0.1,
+				string.format(
+					"%s at %dx%d: %.0f%% under the panel",
+					each,
+					width,
+					height,
+					share * 100
+				)
+			)
+		end
+	end
+end
+
 return suite

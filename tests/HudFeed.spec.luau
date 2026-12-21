@@ -482,4 +482,16 @@ suite["the Awakening gauge has a cell per published step, filled cell by cell"] 
 	TestKit.equal(HudFeed.cellShare(2, 1, 10), 1, "an overfull bar is full, not more")
 end
 
+suite["a style's energy cost marks are worked out once, not every frame"] = function()
+	local first = HudFeed.energyLook("inferno_brawler", 50, 100, nil, 100).ticks
+	local again = HudFeed.energyLook("inferno_brawler", 70, 100, nil, 101).ticks
+	TestKit.equal(first, again, "the same marks, not a new table each frame")
+	TestKit.truthy(table.isfrozen(first), "and nobody can change them")
+	TestKit.truthy(
+		HudFeed.energyLook("tidal_vanguard", 50, 100, nil, 100).ticks ~= first,
+		"per style"
+	)
+	TestKit.equal(#first, 3, "the Brawler's three costs")
+end
+
 return suite

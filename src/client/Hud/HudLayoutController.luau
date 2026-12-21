@@ -301,6 +301,12 @@ function HudLayoutController.start(
 		selected = function()
 			return selected
 		end,
+		select = function(id)
+			if editing and not drag then
+				selected = id
+				placeAll()
+			end
+		end,
 		setEditing = setEditing,
 		commit = commit,
 		onChange = function(handler)

@@ -228,6 +228,13 @@ end
 
 -- The editor's panel docks to the side away from the selected widget, so the widget stays in view while it is
 -- edited: left when the widget's center is on the right half of the screen, else right.
+-- The widget before (`step` -1) or after (1) `id` in the layout's order, wrapping around, for the panel's picker.
+function LayoutEditorModel.cycle(id: HudLayoutModel.WidgetId, step: number): HudLayoutModel.WidgetId
+	local ids = HudLayoutModel.WIDGET_IDS
+	local at = table.find(ids, id) or 1
+	return ids[(at - 1 + (if step < 0 then -1 else 1)) % #ids + 1]
+end
+
 function LayoutEditorModel.panelSide(
 	state: HudLayoutModel.LayoutState,
 	id: string,

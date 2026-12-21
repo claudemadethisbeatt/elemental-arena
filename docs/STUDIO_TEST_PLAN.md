@@ -3663,7 +3663,9 @@ in a dark corner of the arena for every step.
     and opacity with - / + and a bar, `SHOWN` / `HIDDEN` (Health reads `ALWAYS ON (ESSENTIAL)` and does nothing),
     RESET WIDGET, RESET ALL and an orange DONE. The selected widget has a 2 px off-white outline and a name tag.
     Drag Health across the middle: the panel moves to the other side and the drag keeps following. A press inside
-    the panel never drags a widget. At 568x284 the panel scrolls. No text is cut off in any button.
+    the panel never drags a widget. At 568x284 the panel scrolls. No text is cut off in any button. The < and >
+    buttons beside the widget's name select the previous and next widget, and the panel moves away from it, so a
+    widget the panel covered can be reached. Switch presets with a cooldown running: the shade keeps its place.
 12. Small phone at 568x284 and 640x324: everything is smaller and nothing overlaps; text is still readable.
 13. Performance: on a phone (or the emulator with the MicroProfiler) the HUD costs no more than before the redesign
     at rest and in a fight; watch for CanvasGroup re-renders every frame when nothing changes.

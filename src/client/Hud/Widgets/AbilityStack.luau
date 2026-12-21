@@ -380,6 +380,8 @@ end
 function AbilityStack.build(host: HudKit.Host): HudKit.Widget
 	local tiles: { Tile } = {}
 	local shownStyle: string? = nil
+	-- The character the tiles were drawn for: a new one shows nothing of the old one's style.
+	local shownCharacter: Model? = nil
 	local accent = HudKit.accent(nil)
 
 	local function releaseAll()
@@ -399,6 +401,16 @@ function AbilityStack.build(host: HudKit.Host): HudKit.Widget
 	end
 
 	local function render(stack: AbilityCards.Stack)
+		-- A new box for the same style keeps each cooldown's noted total, so its shade does not restart.
+		local notes: { [string]: AbilityCards.Note } = {}
+		if stack.styleId == shownStyle then
+			for _, tile in tiles do
+				local card, note = tile.card, tile.note
+				if card and note then
+					notes[card.id] = note
+				end
+			end
+		end
 		clear()
 		shownStyle = stack.styleId
 		accent = HudKit.accent(HudFeed.element(stack.styleId))
@@ -424,6 +436,10 @@ function AbilityStack.build(host: HudKit.Host): HudKit.Widget
 		for index, spec in specs do
 			local tile =
 				buildTile(group, host, spec, layout.slots[index], layout.size, layout.named)
+			local card = spec.card
+			if card then
+				tile.note = notes[card.id]
+			end
 			local fill = tile.fill
 			if fill then
 				fill.BackgroundColor3 = accent.base
@@ -462,8 +478,16 @@ function AbilityStack.build(host: HudKit.Host): HudKit.Widget
 		local serverNow = ctx.serverNow
 		-- Keep the tiles that are up until a real style is published: between lives, or while it replicates, another
 		-- style's tiles must not flash. Before the first one, nothing is drawn.
-		local styleId = AbilityCards.settle(read(character, STYLE_ATTRIBUTE), shownStyle)
+		local newLife = character ~= nil and character ~= shownCharacter
+		if character ~= nil then
+			shownCharacter = character
+		end
+		local styleId = AbilityCards.settle(read(character, STYLE_ATTRIBUTE), shownStyle, newLife)
 		if styleId == nil then
+			if shownStyle ~= nil then
+				clear()
+				shownStyle = nil
+			end
 			return
 		end
 		if styleId ~= shownStyle then

@@ -73,6 +73,9 @@ export type SerializedWidget = {
 	s: number,
 	o: number,
 	v: boolean,
+	-- The widget's box: a preset may give it its own (the ability tiles' row, column or block).
+	w: number?,
+	h: number?,
 }
 
 export type SerializedLayout = {
@@ -571,6 +574,8 @@ function HudLayoutModel.serialize(state: LayoutState): SerializedLayout
 			s = HudLayoutModel.clampScale(w.scale, 1.0),
 			o = HudLayoutModel.clampOpacity(w.opacity, w.essential),
 			v = if w.essential then true else w.visible,
+			w = w.width,
+			h = w.height,
 		}
 	end
 	return {
@@ -579,6 +584,18 @@ function HudLayoutModel.serialize(state: LayoutState): SerializedLayout
 		widgets = outWidgets,
 		kb = cloneKeybinds(state.keybinds),
 	}
+end
+
+-- Whether `width` x `height` is a box some preset gives widget `id`: a stored box is restored only then, so a saved
+-- layout cannot make a widget any size it likes.
+local function knownBox(id: string, width: unknown, height: unknown): boolean
+	for _, preset in PRESETS do
+		local widget = preset[id]
+		if widget and widget.width == width and widget.height == height then
+			return true
+		end
+	end
+	return false
 end
 
 -- Safely restores a serialized layout; malformed inputs fall back cleanly to Standard preset.
@@ -627,8 +644,8 @@ function HudLayoutModel.deserialize(
 				anchorY = if isFinite(entry.ay) then entry.ay :: number else base.anchorY,
 				posX = if isFinite(entry.px) then entry.px :: number else base.posX,
 				posY = if isFinite(entry.py) then entry.py :: number else base.posY,
-				width = base.width,
-				height = base.height,
+				width = if knownBox(id, entry.w, entry.h) then entry.w :: number else base.width,
+				height = if knownBox(id, entry.w, entry.h) then entry.h :: number else base.height,
 				scale = if isFinite(entry.s) then entry.s :: number else base.scale,
 				opacity = if isFinite(entry.o) then entry.o :: number else base.opacity,
 				visible = if type(entry.v) == "boolean" then entry.v else base.visible,

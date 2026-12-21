@@ -41,11 +41,12 @@ end
 
 -- The style to draw this frame: the published one when it is a real style, else the one already shown (between lives,
 -- or before the attribute replicates), and nothing at all before the first real one, rather than another style's cards.
-function AbilityCards.settle(published: unknown, shown: string?): string?
+-- A new character (`newLife`) may be a new style, so it keeps nothing until its own style is published.
+function AbilityCards.settle(published: unknown, shown: string?, newLife: boolean?): string?
 	if type(published) == "string" and StylesConfig.defs[published] ~= nil then
 		return published
 	end
-	return shown
+	return if newLife then nil else shown
 end
 
 function AbilityCards.stack(styleId: unknown): Stack

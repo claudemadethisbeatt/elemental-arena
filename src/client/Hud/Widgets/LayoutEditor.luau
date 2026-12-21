@@ -45,6 +45,8 @@ export type Session = {
 	devicePreset: HudLayoutModel.PresetName,
 	layout: () -> HudLayoutModel.LayoutState,
 	selected: () -> HudLayoutModel.WidgetId,
+	-- Select a widget without touching it (the panel may cover it on a small screen). Ignored during a drag.
+	select: (id: HudLayoutModel.WidgetId) -> (),
 	-- Open or close the editor. Opening lets go of every held control first.
 	setEditing: (editing: boolean) -> (),
 	-- The editor changed the layout (`replacement` when it built a whole new one): place every widget again.
@@ -180,7 +182,16 @@ function LayoutEditor.build(host: HudKit.Host, session: Session)
 	title.Size = UDim2.fromOffset(inner, 18)
 	local widgetName = HudKit.text(panel, FACE.LABEL, TEXT.BODY, STYLE.MUTED)
 	widgetName.Position = UDim2.fromOffset(PAD, PAD + 20)
-	widgetName.Size = UDim2.fromOffset(inner, 14)
+	widgetName.Size = UDim2.fromOffset(inner - 2 * ROW - CELL_GAP, 14)
+	-- Step through the widgets: the only way to reach one the panel covers on a small phone.
+	for index, step in { -1, 1 } do
+		local picker = button(panel, if step < 0 then "<" else ">", function()
+			session.select(LayoutEditorModel.cycle(session.selected(), step))
+		end)
+		picker.Name = if step < 0 then "PreviousWidget" else "NextWidget"
+		picker.Position =
+			UDim2.fromOffset(PAD + inner - (3 - index) * ROW - (2 - index) * CELL_GAP, PAD)
+	end
 
 	local presetLabel = sectionLabel(panel, "PRESET")
 	presetLabel.Position = UDim2.fromOffset(PAD, PAD + 44)

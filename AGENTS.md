@@ -223,6 +223,7 @@ Keep it short and current. When you change behavior, update the doc that describ
 | Inferno Brawler handoff, sprint handoff and animation brief for Developer 2 | [docs/INFERNO_BRAWLER_HANDOFF.md](docs/INFERNO_BRAWLER_HANDOFF.md), [docs/DEVELOPER2_SPRINT_HANDOFF.md](docs/DEVELOPER2_SPRINT_HANDOFF.md), [docs/INFERNO_BRAWLER_ANIMATION_BRIEF.md](docs/INFERNO_BRAWLER_ANIMATION_BRIEF.md) |
 | Future styles, Awakening, interactions, game direction (all Proposed) | [docs/FIGHTING_STYLES.md](docs/FIGHTING_STYLES.md), [docs/AWAKENING_AND_INTERACTIONS.md](docs/AWAKENING_AND_INTERACTIONS.md), [docs/GAME_DIRECTION.md](docs/GAME_DIRECTION.md) |
 | Phase 2: Developer 2 handoff, technical notes, animation and asset integration | [docs/DEVELOPER2_PHASE2_HANDOFF.md](docs/DEVELOPER2_PHASE2_HANDOFF.md), [docs/PHASE2_TECHNICAL_NOTES.md](docs/PHASE2_TECHNICAL_NOTES.md), [docs/ANIMATION_INTEGRATION.md](docs/ANIMATION_INTEGRATION.md), [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) |
+| Phase 2.6: Inferno Brawler redesign (Strike shape, Awakened forms, Developer 2 timings) (Proposed) | [docs/PHASE2_6_INFERNO_REDESIGN.md](docs/PHASE2_6_INFERNO_REDESIGN.md) |
 | Phase 2.5: style profile and the Developer 2 asset inventory (animations, sounds, meshes, stand-ins) | [docs/PHASE2_5_ASSET_INVENTORY.md](docs/PHASE2_5_ASSET_INVENTORY.md) |
 
 Never present an agent proposal as a confirmed human decision. Label status explicitly.

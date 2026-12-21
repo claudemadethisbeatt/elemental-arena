@@ -163,10 +163,30 @@ suite["bad numbers are rejected"] = function()
 		{ "TidalPulse", "id", "Other" },
 		{ "TidalPulse", "status", "Frozen" },
 		{ "TidalPulse", "status", "Burning" }, -- a Water ability cannot cause Burning
+		{ "TidalPulse", "speedStudsPerSecond", nil }, -- a Wave travels, so it needs a speed
+		{ "TidalPulse", "slices", nil },
+		{ "IgnitionFist", "speedStudsPerSecond", 70 }, -- a Strike lands at once: no speed, no slices
+		{ "IgnitionFist", "slices", 1 },
+		{ "IgnitionFist", "rangeStuds", 0 },
 	}
 	for _, case in cases do
 		local label = tostring(case[1]) .. "." .. tostring(case[2]) .. " = " .. tostring(case[3])
 		TestKit.falsy((pcall(Abilities.check, with(case[1], case[2], case[3]))), label)
+	end
+end
+
+suite["Phase 2.6: the Fist and the Rush's impact are blows that land at once; the Roar still travels"] = function()
+	local defs = AbilitiesConfig.defs
+	TestKit.equal(defs.IgnitionFist.shape, "Strike", "no projectile from the Fist")
+	TestKit.equal(defs.CrimsonRush.shape, "Strike", "the shoulder impact")
+	TestKit.equal(defs.InfernalRoar.shape, "Wave", "the torrent")
+	TestKit.equal(defs.IgnitionFist.cancelsRecovery, true, "the Fist still extends a combo")
+	-- The Awakened forms exaggerate the same blow: a wider, longer eruption, impact and torrent.
+	local awake = AbilitiesConfig.awakened
+	for id, def in awake do
+		TestKit.equal(def.shape, defs[id].shape, id .. " keeps its shape")
+		TestKit.truthy(def.widthStuds > defs[id].widthStuds, id .. " is wider")
+		TestKit.truthy(def.rangeStuds > defs[id].rangeStuds, id .. " reaches farther")
 	end
 end
 

@@ -215,11 +215,11 @@ local function launch(state: State, owner: number, world: World, now: number)
 	if not start then
 		return
 	end
-	local slices = AbilitySweep.plan(
-		math.min(def.rangeStuds, start.freeStuds),
-		def.speedStudsPerSecond,
-		def.slices
-	)
+	local reach = math.min(def.rangeStuds, start.freeStuds)
+	-- Shared/Abilities.check: a Projectile or a Wave has a speed and slices, a Strike has neither.
+	local slices = if def.shape == "Strike"
+		then AbilitySweep.strike(reach)
+		else AbilitySweep.plan(reach, def.speedStudsPerSecond :: number, def.slices :: number)
 	if #slices == 0 then
 		return -- a wall right in front: nothing to send
 	end

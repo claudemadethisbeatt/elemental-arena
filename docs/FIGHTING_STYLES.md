@@ -91,7 +91,7 @@ checklist is met. Nothing should be added to it before it is played; items 5 and
 | Id, display name | none | Ability ids are global keys of `Config/Abilities.defs` and the client looks abilities up by id, so they must stay unique across styles. `Elements.displayName` names an attribute only. |
 | Attribute | `Config/Elements` (`ElementId` is `"Fire" \| "Water"`; palette, identity), `element` on every ability and every status | Only elemental attributes can be expressed (3.3). |
 | Category, archetype | none | Docs only. Add nothing to code until something reads it. |
-| Abilities | `Config/Abilities.defs`, data | Two shapes: Projectile and Wave, both a flat line along the aim. Optional `lungeStuds` and `knockbackStuds`. No self effect, ground zone, pull, teleport, summon, parry or buff. |
+| Abilities | `Config/Abilities.defs`, data | Three shapes: Projectile, Wave and Strike (a blow that lands at once, Phase 2.6), all a flat line along the aim. Optional `lungeStuds` and `knockbackStuds`. No self effect, ground zone, pull, teleport, summon, parry or buff. |
 | Loadout | `Config/Abilities.loadout` (the Brawler's three) and `duoLoadout` (Studio self-test only) | One list for every player, held in a module-level variable in `Server/Combat` that a Studio-only command changes. `Abilities.inSlot(slot, loadout)` already takes a loadout argument. |
 | Combat config | `Config/LightCombo`, `Config/Dash`, `Config/Block`, `Config/Combat` (max health) | All data, all global. One combo config serves every fighter. |
 | Movement | `Config/Dash`, global; a lunge reuses the dash numbers; walk speed is not configured anywhere | A style cannot yet move differently except through its abilities. |

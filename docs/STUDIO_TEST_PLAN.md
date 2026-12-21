@@ -3416,6 +3416,23 @@ and power are 0 while charging and come back after). Paste the summary line and 
 
 Report: Part A summary and failures; for Part B, each step "as described", "different (what)" or "not run".
 
+## S24. Phase 2.6 Inferno redesign (by hand, Provisional, never run)
+
+Design: [PHASE2_6_INFERNO_REDESIGN.md](PHASE2_6_INFERNO_REDESIGN.md). Two players, or one and a training dummy. Run
+the automatic self-test first: S15, S17 and S18 must still pass with the new shapes.
+
+1. **Fist, no projectile.** Press 1 with the target 4 studs ahead. Nothing flies. A flash and sparks appear in front
+   of you about 0.25 s after the press, and the target takes 9 and burns. At 8 studs ahead, the Fist misses.
+2. **Fist in a combo.** Land a light attack, then press 1 in its recovery. The Fist comes out (D-022).
+3. **Rush impact.** Press 2 with the target about 13 studs ahead. You travel, and the hit lands as you arrive, not
+   after a gap. Report whether it reads as a shoulder impact or as a punch.
+4. **Roar.** Press 3 at 10 studs: the target is pushed back about 6 studs, as before.
+5. **Awakened.** Fill the meter (`ServerStorage.CombatDebug:Invoke("awakening", "<name>", 100)`), then press G. The Fist's flash is
+   bigger and reaches 7.5 studs; it still hits through a block. The Rush impact is wider. Hook Roar reaches 28 studs
+   and still pulls.
+6. **Feel notes for the project lead:** is the 0.25 s wind-up readable or slow; does the Fist feel like a blow now;
+   should the Awakened Roar keep pulling or push harder (section 2's open question).
+
 ## Performance procedures (P1-P3)
 
 Record numbers only from real measurements, with the date, device and player count.

@@ -31,6 +31,29 @@ local function pick(
 	return AbilitySweep.pick(shape, ORIGIN, FORWARD, WHOLE, BODY, targets, hit or {}, 0)
 end
 
+suite["a Strike is one check of its whole reach, at once; nothing to reach gives nothing"] = function()
+	local strike = AbilitySweep.strike(6)
+	TestKit.equal(#strike, 1, "one check")
+	TestKit.equal(strike[1].fromStuds, 0, "from the caster")
+	TestKit.equal(strike[1].toStuds, 6, "to the reach")
+	TestKit.equal(strike[1].afterSeconds, 0, "at once")
+	TestKit.equal(#AbilitySweep.strike(0), 0, "a wall right ahead")
+	TestKit.equal(#AbilitySweep.strike(0 / 0), 0, "NaN")
+	TestKit.equal(#AbilitySweep.strike(math.huge), 0, "infinite")
+	-- Like a Wave, a Strike reaches everyone in it, nearest first.
+	local reached = AbilitySweep.pick(
+		"Strike",
+		ORIGIN,
+		FORWARD,
+		strike[1],
+		BODY,
+		{ at(2, 0, -5), at(1, 1, -2), at(3, 0, -8) },
+		{},
+		0
+	)
+	TestKit.equal(ids(reached), "1,2", "both in reach, the one past it not")
+end
+
 suite["plan cuts the range into equal slices, each checked when its far end arrives"] = function()
 	local plan = AbilitySweep.plan(40, 80, 2)
 	TestKit.equal(#plan, 2, "two slices")

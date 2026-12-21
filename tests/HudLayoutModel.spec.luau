@@ -151,15 +151,28 @@ suite["the meters still meet a resized strip after the screen grows"] = function
 	TestKit.truthy(math.abs(bottom - stripTop) < 0.01, "they meet")
 end
 
-suite["a meter reset in a column layout takes that preset's place, clear of the other meter"] = function()
-	for _, id in { "EnergyBar", "AwakeningMeter" } do
-		local state = HudLayoutModel.new("Standard")
+suite["a meter reset in a layout with no hotbar takes that preset's place, clear of the other meter"] = function()
+	for _, case in
+		{
+			{ "Standard", "EnergyBar" },
+			{ "Standard", "AwakeningMeter" },
+			{ "ThreeFingerClaw", "EnergyBar" },
+			{ "FourFingerClaw", "AwakeningMeter" },
+			{ "LeftHanded", "EnergyBar" },
+			{ "Tablet", "AwakeningMeter" },
+		}
+	do
+		local preset, id = case[1] :: HudLayoutModel.PresetName, case[2]
+		local state = HudLayoutModel.new(preset)
 		HudLayoutModel.updateWidget(state, id, { posX = 0.2, posY = 0.5 }, 733, 391)
 		local restored = HudLayoutModel.deserialize(HudLayoutModel.serialize(state), 733, 391)
 		HudLayoutModel.resetWidgetToPreset(restored, id, "Desktop")
-		local fresh = HudLayoutModel.new("Standard")
+		local fresh = HudLayoutModel.new(preset)
 		local top = drawnEdges(restored, id, 733, 391)
-		TestKit.truthy(math.abs(top - drawnEdges(fresh, id, 733, 391)) < 0.01, id .. " is home")
+		TestKit.truthy(
+			math.abs(top - drawnEdges(fresh, id, 733, 391)) < 0.01,
+			preset .. " " .. id .. " is home"
+		)
 	end
 end
 

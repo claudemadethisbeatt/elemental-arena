@@ -505,6 +505,11 @@ function HudLayoutModel.clampToScreen(
 	}
 end
 
+-- The strip is a hotbar row (the shape AbilityTileModel.strip draws as one), not a column or a 2 x 2 block.
+local function isRow(strip: WidgetTransform): boolean
+	return strip.width >= 4 * strip.height
+end
+
 -- Where `id` is drawn on this screen. A docked widget stands on the ability strip's drawn top edge, whatever size the
 -- player made the strip and however the screen was resized; with the strip moved to the upper half, or laid out as a
 -- column (another preset's), it keeps its own place.
@@ -517,7 +522,7 @@ function HudLayoutModel.place(
 	local widget = state.widgets[id]
 	local placed = HudLayoutModel.clampToScreen(widget, viewportWidth, viewportHeight)
 	local strip = state.widgets.AbilityStack
-	if widget.docked and strip and strip.width > strip.height then
+	if widget.docked and strip and isRow(strip) then
 		local vw, vh = screenSize(viewportWidth, viewportHeight)
 		local drawn = HudLayoutModel.clampToScreen(strip, vw, vh)
 		local height = drawn.height * drawn.scale
@@ -604,11 +609,11 @@ function HudLayoutModel.resetWidgetToPreset(
 	if not template then
 		return false
 	end
-	-- A meter that stands on a row has no place beside a column: give it the one of the preset picked, else it
+	-- A meter that stands on a row has no place beside a column or a block: give it the one of the preset picked, else it
 	-- lands on the other meter.
 	local strip = state.widgets.AbilityStack
 	local base = state.base
-	if template.docked and strip.width <= strip.height and base then
+	if template.docked and not isRow(strip) and base then
 		targetPreset = base :: PresetName
 		template = PRESETS[base][widgetId]
 	end

@@ -836,4 +836,26 @@ suite["the transition table still refuses a cast from Recovering: only startFrom
 	TestKit.equal(f.state, "Recovering")
 end
 
+suite["releasing a charge starts its recovery, once, and only while charging"] = function()
+	local fighter = fresh()
+	local charge = spec({ state = "Charging", activeSeconds = 10, recoverySeconds = 0.4 })
+	TestKit.falsy(Fighter.release(fighter, 0, "Charging"), "nothing to release while Idle")
+	TestKit.truthy(Fighter.start(fighter, charge, 1), "the charge starts")
+	TestKit.truthy(Fighter.release(fighter, 3, "Charging"), "released")
+	TestKit.equal(fighter.state, "Recovering", "recovery follows")
+	TestKit.equal(fighter.stateEndsAt, 3.4, "for the action's recovery")
+	TestKit.falsy(Fighter.release(fighter, 3.1, "Charging"), "a second release changes nothing")
+	Fighter.update(fighter, 3.5)
+	TestKit.equal(fighter.state, "Idle", "Idle once the recovery is over")
+end
+
+suite["a release after a stun changes nothing"] = function()
+	local fighter = fresh()
+	local charge = spec({ state = "Charging", activeSeconds = 10, recoverySeconds = 0.4 })
+	TestKit.truthy(Fighter.start(fighter, charge, 0), "the charge starts")
+	TestKit.truthy(Fighter.stun(fighter, 1, 2), "stunned mid-charge")
+	TestKit.falsy(Fighter.release(fighter, 2.5, "Charging"), "the late release is refused")
+	TestKit.equal(fighter.state, "Stunned", "still stunned")
+end
+
 return suite

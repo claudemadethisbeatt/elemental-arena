@@ -112,7 +112,8 @@ local function retryRelease(release: string)
 	end)
 end
 
-Input.start(map.resolve, function(action, phase)
+-- The one place an intent becomes a request: physical input and on-screen controls both end here.
+local function onIntent(action: string, phase: "press" | "release")
 	local request = map.requestFor(action, phase)
 	if request then
 		local aim = if request == "Dash"
@@ -130,7 +131,10 @@ Input.start(map.resolve, function(action, phase)
 			end
 		end
 	end
-end)
+end
+
+-- shortcut: nothing uses the on-screen controls yet; the HUD (N3) takes them, one call to HudLayoutController.start.
+local _controls = Input.start(map.resolve, onIntent)
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S3).
 Players.LocalPlayer:SetAttribute("ClientReady", true)

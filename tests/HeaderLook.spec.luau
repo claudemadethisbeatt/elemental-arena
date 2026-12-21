@@ -206,6 +206,45 @@ suite["the awakened accent breathes a little and is gone when not awakened"] = f
 	TestKit.truthy(HeaderLook.awakenGlow(0.5, 0) < HeaderLook.awakenGlow(1, 0), "eases in")
 end
 
+suite["the identity chip runs deep to highlight at rest and deepens and heats when awakened"] = function()
+	local fire = HudStyle.ACCENT.Fire
+	local left, middle, right = HeaderLook.chipColors(fire, 0)
+	TestKit.equal(left, fire.deep, "rest: deep on the left")
+	TestKit.equal(middle, fire.base, "rest: base in the middle")
+	TestKit.equal(right, fire.highlight, "rest: highlight on the right")
+	local _, hotMiddle, hotRight = HeaderLook.chipColors(fire, 1)
+	TestKit.equal(hotRight, fire.hot, "awakened: hot on the right")
+	TestKit.truthy(hotMiddle ~= fire.base, "awakened: the middle deepens")
+	local _, _, badRight = HeaderLook.chipColors(fire, 0 / 0)
+	TestKit.equal(badRight, fire.highlight, "NaN glow is at rest")
+	-- INK names the style on it, so every stop stays readable under ink, at rest and awakened, for every element.
+	for element, accent in HudStyle.ACCENT do
+		for _, glow in { 0, 1 } do
+			for index, stop in { HeaderLook.chipColors(accent, glow) } do
+				TestKit.truthy(
+					HudStyle.contrast(stop, HudStyle.COLOR.INK) >= 4,
+					`{element} stop {index} at glow {glow} reads under ink`
+				)
+			end
+		end
+	end
+end
+
+suite["a status chip keeps ink readable on both fills and shows the spent time paler"] = function()
+	for _, color in { "#FF6A1A", "#1E6FD9", "#000000" } do
+		local fill, spent = HeaderLook.statusFill(color)
+		TestKit.truthy(HudStyle.contrast(fill, HudStyle.COLOR.INK) >= 4.5, color .. " fill reads")
+		TestKit.truthy(HudStyle.contrast(spent, HudStyle.COLOR.INK) >= 4.5, color .. " spent reads")
+		TestKit.truthy(spent ~= fill, color .. " the drain shows")
+	end
+	TestKit.equal(
+		(HeaderLook.statusFill("#FF6A1A")),
+		"#FF6A1A",
+		"a readable color is kept as it is"
+	)
+	TestKit.truthy((HeaderLook.statusFill("#1E6FD9")) ~= "#1E6FD9", "a dark color is lightened")
+end
+
 suite["only the newest lit pip pops, and it settles back to its size"] = function()
 	TestKit.equal(HeaderLook.newPip(1, 2), 2, "the newest pip")
 	TestKit.equal(HeaderLook.newPip(0, 3), 3, "a jump pops the newest only")

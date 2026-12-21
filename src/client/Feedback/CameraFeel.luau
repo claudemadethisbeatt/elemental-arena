@@ -5,7 +5,8 @@
 	CFrame, because there is no camera owner yet and the default camera must keep working. Every number is in
 	Shared/FeedbackLook (cap about 0.35 studs, gone 0.15 s after the last bump); this file only applies them.
 	It is also the one place that takes the camera itself: hold() gives a caller (Developer 2's showcase) a fixed
-	shot and puts the camera back as it was.
+	shot and puts the camera back as it was; play() runs a moving shot (the start menu pan, the drop-in dive, the
+	Awakening cutscene), hands the camera back with an optional blend, and ends it when the character dies.
 
 	One loop owner: a RenderStepped connection that exists only while a nudge runs and ends when it is gone, on
 	stop() and when the character changes. The offset is put back to what it was before. With the player's
@@ -123,6 +124,187 @@ function CameraFeel.hold(cframe: CFrame, fieldOfView: number): (() -> ())?
 	end
 end
 
+-- A moving shot: the start menu's pan, the drop-in dive and the Awakening cutscene. They give the frames; this
+-- module is the only one that sets CameraType and CameraSubject, takes the camera and hands it back.
+export type Shot = {
+	-- Called every frame with the seconds since the shot began and since the last frame. Returns the camera's
+	-- CFrame and, optionally, its field of view (nil leaves FieldOfView to whoever else sets it). Returns nil when
+	-- the shot is over.
+	frame: (elapsed: number, dt: number) -> (CFrame?, number?),
+	-- Seconds to ease from the last frame into the player's own camera when the shot ends. 0 cuts.
+	blendSeconds: number?,
+	-- Called once when the shot is over, for whatever reason: "done", "released", "replaced", "died", "taken",
+	-- "error" or "stopped". It may start another shot.
+	onEnd: ((reason: string) -> ())?,
+}
+
+type Active = {
+	shot: Shot,
+	camera: Camera,
+	humanoid: Humanoid?,
+	diedConnection: RBXScriptConnection?,
+	startedAt: number,
+	fov0: number, -- the field of view to give back
+	setsFov: boolean,
+	last: CFrame,
+	phase: "play" | "blend",
+	blendFrom: CFrame,
+	blendStart: number,
+}
+
+local SHOT_BIND = "CameraFeelShot"
+local active: Active? = nil
+
+local function smooth(t: number): number
+	local x = math.clamp(t, 0, 1)
+	return x * x * (3 - 2 * x)
+end
+
+-- Give the camera back to the player's own camera script, once its character has a Humanoid to follow.
+local function giveBack(camera: Camera)
+	camera.CameraType = Enum.CameraType.Custom
+	local character = player.Character
+	local own = character and character:FindFirstChildOfClass("Humanoid")
+	if own then
+		camera.CameraSubject = own
+		return
+	end
+	task.spawn(function()
+		local spawned = player.Character or player.CharacterAdded:Wait()
+		local found = spawned:WaitForChild("Humanoid", 5)
+		if found and found:IsA("Humanoid") and camera.CameraType == Enum.CameraType.Custom then
+			camera.CameraSubject = found
+		end
+	end)
+end
+
+-- End the shot. `restore`: put the camera, subject and field of view back (only when we still own the camera).
+local function finish(reason: string, restore: boolean)
+	local current = active
+	if not current then
+		return
+	end
+	active = nil
+	pcall(function()
+		RunService:UnbindFromRenderStep(SHOT_BIND)
+	end)
+	if current.diedConnection then
+		current.diedConnection:Disconnect()
+	end
+	if restore and current.camera.Parent then
+		if current.camera.CameraType == Enum.CameraType.Scriptable then
+			giveBack(current.camera)
+		end
+		if current.setsFov then
+			current.camera.FieldOfView = current.fov0
+		end
+	end
+	local onEnd = current.shot.onEnd
+	if onEnd then
+		onEnd(reason)
+	end
+end
+
+local function shotStep(dt: number)
+	local current = active
+	if not current then
+		return
+	end
+	local camera, now = current.camera, os.clock()
+	if current.phase == "play" then
+		if camera.CameraType ~= Enum.CameraType.Scriptable then
+			finish("taken", false) -- something else owns the camera now: leave it alone
+			return
+		end
+		local ok, cframe, fov = pcall(current.shot.frame, now - current.startedAt, dt)
+		if not ok then
+			finish("error", true)
+			return
+		end
+		if cframe == nil then
+			local blend = current.shot.blendSeconds or 0
+			if blend <= 0 then
+				finish("done", true)
+				return
+			end
+			current.phase = "blend"
+			current.blendFrom = current.last
+			current.blendStart = now
+			giveBack(camera) -- the default camera places itself first each frame; we ease away from the shot
+			return
+		end
+		camera.CFrame = cframe
+		current.last = cframe
+		if fov ~= nil then
+			current.setsFov = true
+			camera.FieldOfView = fov
+		end
+		return
+	end
+	local blend = current.shot.blendSeconds or 0
+	local alpha = smooth((now - current.blendStart) / math.max(blend, 1e-3))
+	camera.CFrame = current.blendFrom:Lerp(camera.CFrame, alpha)
+	if current.setsFov then
+		camera.FieldOfView += (current.fov0 - camera.FieldOfView) * alpha
+	end
+	if alpha >= 1 then
+		finish("done", false) -- already the player's camera: nothing left to restore
+	end
+end
+
+-- Take the camera for a shot. Returns the function that ends it early (safe twice), or nil when it cannot start:
+-- no camera, or another shot is playing and `replace` is not true. A cutscene passes replace = true, a decoration
+-- such as the drop-in dive does not, so it never fights a cutscene.
+function CameraFeel.play(shot: Shot, replace: boolean?): (() -> ())?
+	local camera = workspace.CurrentCamera
+	if camera == nil then
+		return nil
+	end
+	local previous = active
+	if previous then
+		if replace ~= true then
+			return nil
+		end
+		finish("replaced", false) -- the new shot inherits the field of view to give back
+	elseif camera.CameraType == Enum.CameraType.Scriptable then
+		return nil -- somebody else's scripted camera
+	end
+	local character = player.Character
+	local found = character and character:FindFirstChildOfClass("Humanoid")
+	local mine: Active = {
+		shot = shot,
+		camera = camera,
+		humanoid = found,
+		diedConnection = nil,
+		startedAt = os.clock(),
+		fov0 = if previous then previous.fov0 else camera.FieldOfView,
+		setsFov = if previous then previous.setsFov else false,
+		last = camera.CFrame,
+		phase = "play",
+		blendFrom = camera.CFrame,
+		blendStart = 0,
+	}
+	if found then
+		mine.diedConnection = found.Died:Connect(function()
+			if active == mine then
+				finish("died", true)
+			end
+		end)
+	end
+	active = mine
+	camera.CameraType = Enum.CameraType.Scriptable
+	RunService:BindToRenderStep(SHOT_BIND, Enum.RenderPriority.Camera.Value + 1, shotStep)
+	return function()
+		if active == mine then
+			finish("released", true)
+		end
+	end
+end
+
+function CameraFeel.isPlaying(): boolean
+	return active ~= nil
+end
+
 function CameraFeel.start()
 	assert(#connections == 0, "CameraFeel is already started")
 	table.insert(connections, player.CharacterRemoving:Connect(rest))
@@ -130,6 +312,7 @@ function CameraFeel.start()
 end
 
 function CameraFeel.stop()
+	finish("stopped", true)
 	for _, connection in connections do
 		connection:Disconnect()
 	end

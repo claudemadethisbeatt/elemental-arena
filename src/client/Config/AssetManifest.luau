@@ -47,14 +47,34 @@ AssetManifest.SOUNDS = table.freeze({
 	HitConfirm = "", -- [MISSING] crisp martial impact (combo stages 1-3)
 	HitConfirmHeavy = "", -- [MISSING] heavy combo finisher / guard-crush impact (stage 4)
 	BlockClang = "", -- [MISSING] guarded forearm/brace impact
+	BlockParry = "", -- [MISSING] crisp perfect-block / parry ring
 	DashBurst = "", -- [MISSING] footwork step burst
+	JumpBurst = "", -- [MISSING] upward jump push-off cue
 	FireCast = "", -- [MISSING] Inferno Brawler ignition burst
 	FireImpact = "", -- [MISSING] Ember/Flame detonation impact
+	EvolvedFireCast = "", -- [MISSING] Lv50+ evolved Ability1 cast (Solar Lance)
+	EvolvedFireImpact = "", -- [MISSING] Lv50+ evolved Ability1 impact (Solar Lance)
+	EvolvedRushCast = "", -- [MISSING] Lv50+ evolved Ability2 rush (Cataclysm Stride)
+	EvolvedRoarCast = "", -- [MISSING] Lv50+ evolved Ability3 roar buildup (Supernova Roar)
+	EvolvedRoarImpact = "", -- [MISSING] Lv50+ evolved Ability3 roar shockwave (Supernova Roar)
 	SteamHiss = "", -- [MISSING] pressurized Steam reaction hiss
+	AwakeningActivate = "", -- [MISSING] Awakening [G] activation burst
+	AwakeningExpire = "", -- [MISSING] Awakening [G] dissipation cue
+	ImpactBass = "", -- [MISSING] deep sub-bass thump layered under heavy hits
+	UltRumble = "", -- [MISSING] long low rumble under heavy ult beams and domains
 	StaggerLight = "", -- [MISSING] light hit-react flinch / body snap
 	StaggerHeavy = "", -- [MISSING] heavy hit-react stagger / knockback thud
 	LowHealthCue = "", -- [MISSING] low-HP heartbeat/focus cue
 	UiClick = "", -- [MISSING] subtle UI slot cue
+	UiToggle = "", -- [MISSING] HUD layout drawer open/close toggle cue
+	-- Cues bound by the reported pools in Audio/SfxConfig (POOLS); the slot itself stays empty
+	UiHover = "", -- [MISSING] menu hover tick
+	SkyDropImpact = "", -- [MISSING] sky-drop landing and drop-blast impact
+	DiveWind = "", -- [MISSING] wind rush while diving in
+	FireBreath = "", -- [MISSING] sweeping mouth-fire breath
+	ShockBrace = "", -- [MISSING] shockwave brace / warning
+	SprintStep = "", -- [MISSING] sprint footsteps
+	HaloHum = "", -- [MISSING] level-250 halo hum
 })
 
 local VFX_SLOTS: { [string]: string } = {

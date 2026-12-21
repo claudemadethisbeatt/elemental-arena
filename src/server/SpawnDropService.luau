@@ -1,0 +1,267 @@
+--!strict
+--[[
+	Sky-drop spawn. A character that enters the arena is lifted to ~160 studs (clear sky only), dives, and
+	lands in a superhero pose:
+	  start    the first drop waits for the start menu's PLAY: the SkyDropRequest handler starts the dive of
+	           the waiting character from where it stands; every later respawn drops by itself.
+	  height   SpawnDropRules.dropHeight: an upward raycast (it ignores non-collidable and near-invisible
+	           parts such as cloud layers) finds a ceiling; under a roof the drop is
+	           shortened or skipped (the player just does the landing flourish, never stuck inside geometry)
+	  dive     attributes SpawnDropState = "Diving", SpawnDropSeq, SpawnDropHeight replicate to everyone, so
+	           every client draws the aura, trails and dive pose. Invulnerable for the whole dive.
+	  landing  a downward raycast every 0.05 s; ground contact (or the 9 s timeout, which also snaps the
+	           player to the ground) flips the state to "Landed" and grants landing invulnerability.
+	Fall damage does not exist in this game; the invulnerability is for being attacked mid-air or while
+	posing. A kill switch: workspace attribute SkyDropEnabled = false.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
+local SpawnDropRules = require(ReplicatedStorage.Shared.SpawnDropRules)
+local StudioPreviewRules = require(ReplicatedStorage.Shared.StudioPreviewRules)
+
+local Combat = require(script.Parent.Combat)
+local Invulnerable = require(script.Parent.Invulnerable)
+local Network = require(script.Parent.Network)
+
+local SpawnDropService = {}
+
+local CLEARANCE_PROBE = 220
+local DIVE_ACCELERATION = 450 -- studs/s^2 the dive may push with: gravity (196) plus a fast ramp to speed
+local entered: { [Player]: boolean } = {}
+local pending: { [Player]: Model } = {} -- the first-life character waiting for PLAY
+local seq = 0
+local started = false
+
+local function parts(character: Model): (Humanoid?, BasePart?)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart")
+	return humanoid, if root and root:IsA("BasePart") then root else nil
+end
+
+local function raycastParams(): RaycastParams
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	-- ignore parts that cannot be stood on or hit (cloud layers, weather volumes, trigger zones)
+	params.RespectCanCollide = true
+	local ignore: { Instance } = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(ignore, player.Character)
+		end
+	end
+	params.FilterDescendantsInstances = ignore
+	return params
+end
+
+-- Free sky above a point in studs (math.huge when open), and what blocks it. Invisible parts (cloud layers and
+-- weather volumes that are collidable or not) are looked through, so only real ceilings shorten the drop.
+local function clearance(position: Vector3): (number, Instance?)
+	local params = raycastParams()
+	for _ = 1, 8 do
+		local hit = workspace:Raycast(position, Vector3.new(0, CLEARANCE_PROBE, 0), params)
+		if not hit then
+			return math.huge, nil
+		end
+		local part = hit.Instance
+		if part:IsA("BasePart") and part.Transparency >= 0.9 and part ~= workspace.Terrain then
+			local ignore = params.FilterDescendantsInstances
+			table.insert(ignore, part)
+			params.FilterDescendantsInstances = ignore
+		else
+			return hit.Distance, part
+		end
+	end
+	return math.huge, nil
+end
+
+-- Studs from the root down to the ground, nil if there is none in 600 studs
+local function heightAboveGround(position: Vector3): (number?, Vector3?)
+	local hit = workspace:Raycast(position, Vector3.new(0, -600, 0), raycastParams())
+	if hit then
+		return position.Y - hit.Position.Y, hit.Position
+	end
+	return nil, nil
+end
+
+-- Studio playtests only (StudioPreviewRules): PLAY can enter at Lv 250 so the halos, aura and full
+-- earthquake show without typing /lvl 250. A live server never passes IsStudio, so this never runs there.
+local function applyStudioPreview(player: Player, character: Model?)
+	local level = StudioPreviewRules.level(
+		RunService:IsStudio(),
+		StudioPreviewRules.ENABLED_BY_DEFAULT,
+		workspace:GetAttribute(StudioPreviewRules.ATTRIBUTE)
+	)
+	if level == nil then
+		return
+	end
+	PlayerLevel.set(player, level)
+	if character then
+		PlayerLevel.set(character, level)
+	end
+	warn(("[StudioPreview] %s enters at Lv %d (Studio only)"):format(player.Name, level))
+end
+
+local function land(character: Model, token: number)
+	if character:GetAttribute("SpawnDropSeq") ~= token then
+		return
+	end
+	character:SetAttribute("SpawnDropLandedAt", workspace:GetServerTimeNow())
+	character:SetAttribute("SpawnDropState", "Landed")
+	Invulnerable.set(
+		character,
+		SpawnDropRules.LANDING_HOLD_SECONDS + SpawnDropRules.INVULNERABLE_AFTER_LANDING
+	)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		Invulnerable.holdStill(humanoid, SpawnDropRules.LANDING_HOLD_SECONDS) -- the planted crouch
+	end
+end
+
+-- The dive's speed is the server's: a LinearVelocity along the fall line, ramped by SpawnDropRules.fallCap
+-- (steady dive speed high up, a hard acceleration into the ground). The client only draws it.
+local function diveConstraint(root: BasePart): (LinearVelocity, Attachment)
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "SkyDropAttachment"
+	attachment.Parent = root
+	local drive = Instance.new("LinearVelocity")
+	drive.Name = "SkyDropDive"
+	drive.Attachment0 = attachment
+	drive.RelativeTo = Enum.ActuatorRelativeTo.World
+	drive.VelocityConstraintMode = Enum.VelocityConstraintMode.Line
+	drive.LineDirection = Vector3.new(0, -1, 0)
+	drive.LineVelocity = 0
+	drive.MaxForce = root.AssemblyMass * DIVE_ACCELERATION
+	drive.Parent = root
+	return drive, attachment
+end
+
+local function drop(player: Player, character: Model, spawnPosition: Vector3)
+	local humanoid, root = parts(character)
+	if
+		not (humanoid and root)
+		or humanoid.Health <= 0
+		or workspace:GetAttribute("SkyDropEnabled") == false
+	then
+		return
+	end
+	-- the Combat entry is created on the same CharacterAdded; give it a moment
+	for _ = 1, 20 do
+		if Combat.getState(player) ~= nil then
+			break
+		end
+		task.wait(0.05)
+	end
+
+	local free, blocker = clearance(spawnPosition + Vector3.new(0, 3, 0))
+	local height = SpawnDropRules.dropHeight(free)
+	seq += 1
+	local token = seq
+	character:SetAttribute("SpawnDropSeq", token)
+	character:SetAttribute("SpawnDropHeight", height or 0)
+	if not height then
+		-- no room to fall: a short landing flourish at the spawn point. Say why, so a ceiling or an
+		-- overhead model that blocks the dive is easy to find in the Output window.
+		character:SetAttribute("SpawnDropSkipReason", ("clear sky %.0f studs"):format(free))
+		warn(
+			("[SpawnDrop] no dive for %s: only %.0f studs of sky above the spawn, blocked by %s"):format(
+				player.Name,
+				free,
+				if blocker then blocker:GetFullName() else "nothing"
+			)
+		)
+		land(character, token)
+		return
+	end
+
+	Invulnerable.set(character, SpawnDropRules.INVULNERABLE_DIVE_SECONDS)
+	character:PivotTo(character:GetPivot() + Vector3.new(0, height, 0))
+	root.AssemblyLinearVelocity = Vector3.zero
+	local drive, attachment = diveConstraint(root)
+	character:SetAttribute("SpawnDropState", "Diving")
+
+	-- ground contact, with a hard timeout that snaps the player down so nobody is ever stuck in the sky
+	local deadline = os.clock() + SpawnDropRules.DIVE_TIMEOUT_SECONDS
+	while
+		character.Parent
+		and humanoid.Health > 0
+		and character:GetAttribute("SpawnDropSeq") == token
+	do
+		local above, groundPoint = heightAboveGround(root.Position)
+		if SpawnDropRules.hasLanded(above) then
+			break
+		end
+		drive.LineVelocity = SpawnDropRules.fallCap(above)
+		if os.clock() >= deadline then
+			if groundPoint then
+				character:PivotTo(CFrame.new(groundPoint + Vector3.new(0, 3.2, 0)))
+			else
+				character:PivotTo(CFrame.new(spawnPosition)) -- no ground found: back to the spawn point
+			end
+			root.AssemblyLinearVelocity = Vector3.zero
+			break
+		end
+		RunService.Heartbeat:Wait()
+	end
+	drive:Destroy()
+	attachment:Destroy()
+	if character.Parent and humanoid.Health > 0 then
+		land(character, token)
+	end
+end
+
+local function onCharacter(player: Player, character: Model)
+	local _, root = parts(character)
+	if not root then
+		root = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
+	end
+	if not root then
+		return
+	end
+	local spawnPosition = root.Position
+	-- the first life waits for PLAY; every respawn after that drops immediately
+	if entered[player] then
+		task.spawn(drop, player, character, spawnPosition)
+	else
+		pending[player] = character
+	end
+end
+
+function SpawnDropService.start()
+	assert(not started, "SpawnDropService.start was already called")
+	started = true
+	Network.handle("SkyDropRequest", function(player)
+		entered[player] = true
+		applyStudioPreview(player, player.Character)
+		-- PLAY starts the dive of the character that is waiting, from where it stands now
+		local character = pending[player]
+		pending[player] = nil
+		if character and character.Parent and character:GetAttribute("SpawnDropSeq") == nil then
+			local _, root = parts(character)
+			if root then
+				task.spawn(drop, player, character, root.Position)
+			end
+		end
+	end)
+	local function hook(player: Player)
+		player.CharacterAdded:Connect(function(character)
+			onCharacter(player, character)
+		end)
+		if player.Character then
+			task.spawn(onCharacter, player, player.Character)
+		end
+	end
+	for _, player in Players:GetPlayers() do
+		hook(player)
+	end
+	Players.PlayerAdded:Connect(hook)
+	Players.PlayerRemoving:Connect(function(player)
+		entered[player] = nil
+		pending[player] = nil
+	end)
+end
+
+return SpawnDropService

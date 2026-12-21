@@ -30,6 +30,7 @@ local AnimationController = require(script.Parent.Parent.Animation.AnimationCont
 local CameraFeel = require(script.Parent.CameraFeel)
 local Effects = require(script.Parent.Effects)
 local Fighters = require(script.Parent.Fighters)
+local HitFeedback = require(script.Parent.Parent.Vfx.HitFeedback)
 local Imbue = require(script.Parent.Imbue)
 local Sounds = require(script.Parent.Sounds)
 
@@ -544,6 +545,7 @@ function FeedbackController.start(remote: RemoteEvent)
 		Sounds.onEvent(event :: Presentation.Event)
 		Effects.onEvent(event :: Presentation.Event)
 		CameraFeel.onEvent(event :: Presentation.Event)
+		HitFeedback.onEvent(event :: Presentation.Event, characterOf)
 	end))
 	Fighters.watch(watchCharacter)
 	AnimationController.start(Fighters.characterOf)
@@ -551,6 +553,7 @@ function FeedbackController.start(remote: RemoteEvent)
 end
 
 function FeedbackController.stop()
+	HitFeedback.clearAll()
 	CameraFeel.stop()
 	AnimationController.stop()
 	Fighters.stop()

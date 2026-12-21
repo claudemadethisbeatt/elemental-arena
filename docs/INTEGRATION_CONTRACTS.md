@@ -46,8 +46,8 @@ servers. Presentation code never uses it.
 ### The action request remote
 
 `ReplicatedStorage.Remotes.ActionRequest` is a `RemoteEvent`, client to server. Payload
-`{ action: string, seq: integer }`, where `action` is one of `LightAttack`, `BlockStart`, `BlockEnd`,
-`Dash`, `Ability` and `seq` is an integer from 0 to 2147483647. It is rate limited to 20 per second with a
+`{ action: string, seq: integer, slot?: 1-3 }`, where `action` is one of `LightAttack`, `BlockStart`, `BlockEnd`,
+`Dash`, `Ability` and `seq` is an integer from 0 to 2147483647. `slot` (1 Ignition Fist, 2 Crimson Rush, 3 Infernal Roar) is allowed only with `Ability`. The one handler is `server/Actions` (see CONSOLIDATION.md): there is no second `ActionRequest` handler. It is rate limited to 20 per second with a
 burst of 10 per player (Temporary values). On `main` the server has **no handler**: valid requests are
 dropped (the handlers are in the pull requests listed in section 2). Presentation code must not send it. Verified: validation and rate limit by unit tests and Studio
 S6.

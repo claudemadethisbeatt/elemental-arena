@@ -3442,3 +3442,76 @@ Record numbers only from real measurements, with the date, device and player cou
 - **P2 Network:** Developer Console (F9) > Network / Stats during a fight: remote events per second.
 - **P3 Memory and instances:** Developer Console > Memory; Explorer instance counts for effects before
   and after 2 minutes of fighting (they must return to baseline).
+
+## Melee, shockwave and sky-drop (needs a human in Studio)
+
+Not verified by automated tests: replication, physics, animation and VFX.
+
+- **M1 Melee hits:** Play Solo, press PLAY, wait for the landing, press DUMMY, stand 4-6 studs from the dummy
+  and click four times. Expected: damage numbers 5, 6, 8, 14; the dummy flashes and slides on the finisher;
+  hit-stop on your swing; `Player.MeleeLastResult` says `hit stage N`; the dummy's `CombatHealth` drops; it
+  resets ~2 s after death. Swinging at nothing: `MeleeLastResult` says `miss: ...` with the distance.
+- **M2 After debug commands:** `/class`, `/lvl 250`, `/cd`, `/domain`, then swing again: still hits, never
+  stuck in Stunned or Dead.
+- **M3 Two players (Local Server, 2 players):** hit the other player: their health drops, they flinch and are
+  pushed, both screens show the number and impact. Hits while they are in the sky-drop do nothing.
+- **M4 Shock bracing:** `/lvl 250`, cast Awakening next to a second player at Lv 1. Expected: both see the
+  victim planted low with crossed forearms, heel dust and sparks, slid back at Lv 1; the caster braces too
+  and a Lv 250 observer walks through with the aura. The victim's walk speed is back to normal afterwards.
+- **M5 Sky-drop:** PLAY: you appear ~160 studs up, dive with ribbons, speed lines and wider FOV, land in the
+  three-point pose for ~0.8 s, then guard. Die and respawn: it repeats. Under a roof the drop is skipped
+  or shortened. Watch from a second client: the other player's dive and landing pose are visible.
+- **M6 Tiers:** `/lvl 50`, `/lvl 150`, `/lvl 250` and respawn: burst, ember vortex ring, boss pillar + sky-flash +
+  fissure. Idle aura changes with the level. Effects disappear within ~5 s; Explorer shows no leftovers
+  (`ElementalGroundFx`, `ElementalAfterimages`).
+- **P1 Aura rings:** `/lvl 250`, look at your character from every side: two slim translucent orbital rings, nothing crossing the head or torso.
+- **P2 Kit:** Ignition Fist (no projectile; eruption only when it connects), Crimson Rush (shoulder rush), Infernal Roar (cone telegraph, torrent, victims brace), M4 spiral + pillar. Repeat at `/lvl 250`.
+- **P3 Awakening:** press G at Lv 250 with a second player nearby: 9 s cutscene, 900-stud beam until 10 s, red sky for the full 25 s with golden lightning, Dragon Force overlay on you (and visible to the other client), camera restored afterwards. Die mid-cutscene: the camera must still come back.
+- **P4 Emotes:** `/emote ignite`, `/emote roar`.
+- **Changed by this work:** `ActionRequest` with action `LightAttack` or `Ability` is now handled, so S6's expected
+  `Unhandled` count no longer includes it (other actions are still dropped as unhandled).
+
+### HUD vibe pass (manual, Studio)
+- Header card shows a NOVICE / SKY / DOMAIN badge that follows `/servertier`; the profile drawer shows the same badge.
+- Swinging M1 lights the combo pips under the title (fades after about a second, gold on the fourth hit).
+- `/ult` or G at Lv 250: both panels pulse gold, the meter title reads DRAGON FORCE, and its sliver drains over 25 s (turns crimson in the last 5 s).
+- Casting an ability flashes its slot border gold for a quarter second; slot names never clip ("Inferno Awakening" fits).
+- Shrink the Studio window: the profile drawer scales down and stays on screen. Respawn five times: no duplicate HUD, no console errors.
+- `/lvl`, `/cd`, `/ult`, `/domain`, `/class`, `/clearance`, `/servertier`, `/emote` all still work with the HUD open.
+
+### HUD bold pass (manual, Studio; supersedes the combo-pip and glow lines above)
+- Health card: crest glows amber at Lv 1-99, blazing orange at 100-249, molten gold-and-crimson at 250 (use `/lvl`), brighter and faster-pulsing as the level rises. The HP bar is thick with a glossy stripe and diagonal hazard texture; taking a hit leaves a white-gold-crimson ghost that drains away.
+- Combo shards: each M1 ignites one diamond with a pop; the fourth is larger and gold; they fade out after about a second.
+- Awakening meter: fire gradient fill; the border pulses gold at 75%+ when ready; while Awakened the banner reads "AWAKENED // DRAGON FORCE" over a pulsing gold tint, flipping to flashing crimson in the last 5 s.
+- Ability cards: heavy borders, askew keycaps, a full-card cooldown wipe with a big countdown, a key bounce and golden flare on cast and when the cooldown ends. "Inferno Awakening" is fully readable; no card text clips at any layout preset.
+- Damage numbers: heavy dark outline, a pop on appear, gold-orange on finishers, crimson on kills.
+- Check against both grass and the crimson Domain sky; edges and numbers stay readable.
+
+### Start menu and drop-in blast (manual, Studio)
+- Menu: full-screen dark edges, a pulsing crimson glow along the bottom, drifting embers and a slow gold scan line; the title lockup reads ELEMENTAL / ARENA with the INFERNO // DRAGON FORCE tag. No flat card.
+- DESKTOP and MOBILE plates: the picked one glows gold and says SELECTED, both grow on hover and squash on press; on a touch-only device (emulate a phone) Desktop shows NO KEYBOARD and cannot be picked. `LocalPlayer:GetAttribute("InputMode")` follows the pick.
+- PLAY: squashes on press, double-clicking it launches once. After it the menu, its tweens and its glow are gone, the camera is the normal gameplay camera and the HUD and sky-drop begin. No stuck FOV or camera.
+- Drop-in blast: during the dive or within about two seconds of landing, click (desktop) or tap (mobile): one shockwave ring pair, ground crack, ember burst and a camera kick, once per drop. Clicking again is ignored. Clicking a HUD button does not blast. With a dummy or second player within ~16 studs of the landing: they take damage and get the Brace/Slide foot-plant. Click outside the window: nothing. Respawn: a new drop allows a new blast.
+- The Awakening cutscene still restores camera, FOV and walk speed; a blast during it shows FX but does not touch the camera.
+
+### Real dive + environmental blast (manual, Studio)
+- PLAY must start a real dive: the character is lifted ~160 studs, `SpawnDropState` reads `Diving`, then `Landed`. If it lands flat, open Output: `[SpawnDrop] no dive for <name>: only N studs of sky ... blocked by <part>` names what is overhead (the character attribute `SpawnDropSkipReason` repeats it). Cloud layers or weather volumes that are non-collidable or about invisible (Transparency 0.9+) are ignored; a real roof is not.
+- During the dive and about 2 s after landing, a left click or tap fires the blast and does NOT throw an M1 punch (server logs "the click belongs to the drop-in blast" in the melee debug notes). Before PLAY's drop and after the window, M1 punches normally again.
+- Blast on the ground: three rings, radial sparks with a light flash, a scorch disc that glows then fades over ~8 s, two cracks, floor-coloured chunks flying outward. Spam-click ten blasts across drops: at most 8 scorch discs and 36 chunks exist, and everything is gone within ~10 s. A blast mid-dive shows rings and sparks around you only.
+- Dummy or player within ~16 studs: damage, shove, Brace/Slide. Camera kicks unless the camera is scripted (Awakening cutscene).
+
+### One-foot-down dive and level-scaled earthquake (manual, Studio)
+- Dive pose: right leg straight down with the toes pointed, left knee folded high across the torso, torso leaning back a little, head looking down at the landing, right arm trailing back, left arm out and forward. On touchdown it snaps into a deep one-foot-planted crouch (right foot out front, left knee down behind), then releases to guard after about 1.5 s. Watch your own dive and another player's dive (RemotePoser).
+- Impact by level (`/lvl 1`, `/lvl 100`, `/lvl 250`, then drop and click during the window): Lv 1 one ring, a small scorch, 3 chips, a short gentle shake only within about 25 studs. Lv 100 two rings, a glowing crack plus one branch, 8 chunks, a stronger FOV kick and a rumble felt within about 60 studs. Lv 250 three rings, a crater-size scorch, three branching cracks, 14 chunks, a bright flash, a heavy FOV snap, a second rolling pulse about 0.35 s later and a sustained shake felt within about 125 studs.
+- Run next to an Awakening cutscene or stand far away: no camera movement from a scripted camera, and no shake beyond each level's radius.
+
+### Drop-in camera, instant ground break and Lv 250 preview (manual, Studio)
+- Drop camera: after PLAY the dive is filmed from a low angle that swings around you over about 2 s, embers streaming past, with the FOV pulling wider as you speed up. At touchdown it blends back into the normal gameplay camera in about 0.4 s. Check: die or reset mid-dive (camera returns to you, FOV back to normal), trigger the Awakening cutscene mid-dive (the drop camera lets go, the cutscene owns the camera and restores it as before).
+- Ground break: the rings, scorch, cracks, chunks and first rumble start at the moment your feet touch, not after a visible pause. At Lv 250 the second rolling pulse lands about 0.16 s after the first. Clicking or tapping in the window blasts at the click (no round-trip wait); a second click in the same drop does nothing.
+- Lv 250 preview (Studio only): the repository now ships `StudioPreviewRules.ENABLED_BY_DEFAULT = true`, so every Studio playtest enters at Lv 250 on PLAY (Output prints `[StudioPreview] <name> enters at Lv 250 (Studio only)`). Set workspace attribute `StudioPreviewLevel` to a number 1-250 to pick another level, or to `false` to opt out for one run; set the constant to false in `src/shared/StudioPreviewRules.luau` to turn the default off. On a live server (not Studio) nothing happens whatever the attribute or the default says.
+
+### Higher-impact slam (manual, Studio)
+- Final drop: the dive holds ~80 studs/s, then in the last ~70 studs the speed cap rises to ~135 so you are dragged hard into the ground; the speed streaks get longer, thicker and faster, the drop camera pushes in and tips toward the ground. On contact a brief warm-white exposure snap (stronger with level, half as strong at Lv 250 because the boss slam already flashes the sky). It never plays while the Awakening cutscene owns the camera.
+- Column: a neon shaft with a white-hot core and climbing embers rises from the landing point and collapses in under a second: ~14 studs and 0.3 s at Lv 1, ~45 studs at Lv 100, ~120 studs wide and 12 studs thick at Lv 250, plus a smaller second column with the Lv 250 aftershock. At most 3 columns exist at once and all are gone in about 1.5 s.
+- Lv 250 is wider and rougher than before: bigger rings, scorch and cracks, a fourth branching crack, chunks thrown about 1.5x as far, and a heavier 3 s rolling shake.
+- Landing crouch: the planted pose snaps deeper, settles, holds with one breath under the weight, and releases to guard at 1.8 s (movement is locked for the first 0.9 s).

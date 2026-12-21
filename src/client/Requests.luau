@@ -8,6 +8,10 @@
 	script, which is as long as the player is in the server, and a respawn does not reset it.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Contract = require(ReplicatedStorage.Shared.Net.Contract)
+
 local Requests = {}
 
 local remote: RemoteEvent? = nil
@@ -29,6 +33,25 @@ function Requests.send(action: string, aim: Vector3?, slot: number?)
 		payload.dx, payload.dz = aim.X, aim.Z
 	end
 	event:FireServer(payload)
+end
+
+-- Every other client-to-server request declared in Net/Contract (SkyDropRequest, DropBlastRequest,
+-- StudioDebugRequest). They carry no sequence number: each has its own validator and rate limit on the
+-- server. A remote that is not there (a Studio-only request on a live server, a switched-off feature) is
+-- skipped quietly; returns whether it was sent.
+function Requests.fire(name: string, payload: { [string]: any }?): boolean
+	local declared = Contract.remotes[name]
+	assert(
+		declared and declared.direction == "ClientToServer" and name ~= "ActionRequest",
+		"not a request declared in Net/Contract: " .. name
+	)
+	local folder = assert(remote, "Requests.start was not called").Parent
+	local event = folder and folder:FindFirstChild(name)
+	if event and event:IsA("RemoteEvent") then
+		event:FireServer(payload or {})
+		return true
+	end
+	return false
 end
 
 return Requests

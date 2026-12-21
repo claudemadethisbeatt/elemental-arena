@@ -11,8 +11,10 @@
 	- Presentation-only: zero remotes, zero gameplay state.
 ]]
 
+local ContentProvider = game:GetService("ContentProvider")
 local SoundService = game:GetService("SoundService")
 
+local SfxConfig = require("./SfxConfig")
 local SfxEngine = require("./SfxEngine")
 
 type LiveVoice = {
@@ -28,6 +30,43 @@ local rng = Random.new()
 local engine = SfxEngine.new()
 local liveVoices: { [number]: LiveVoice } = {}
 local soundFolder: Folder? = nil
+local warnedFailedIds: { [string]: boolean } = {}
+
+-- Apply any non-empty temp Creator Store overrides from SfxConfig.TEMP_OVERRIDES immediately
+-- while keeping AssetManifest.SOUNDS / SfxConfig.SOUNDS defaults strictly "".
+do
+	local nonEmpty: { [string]: unknown } = {}
+	for key, id in SfxConfig.TEMP_OVERRIDES do
+		if type(id) == "string" and id ~= "" then
+			nonEmpty[key] = id
+		end
+	end
+	if next(nonEmpty) ~= nil then
+		SfxEngine.applyManifest(engine, nonEmpty)
+	end
+end
+
+local function checkLoadFailureOnce(key: string, sound: Sound, soundId: string)
+	if warnedFailedIds[soundId] then
+		return
+	end
+	task.spawn(function()
+		local ok, err = pcall(function()
+			ContentProvider:PreloadAsync({ sound })
+		end)
+		if (not ok or not sound.IsLoaded) and not warnedFailedIds[soundId] then
+			warnedFailedIds[soundId] = true
+			warn(
+				string.format(
+					"[SfxController] Failed to load SFX '%s' (%s)%s",
+					key,
+					soundId,
+					if err then ": " .. tostring(err) else ""
+				)
+			)
+		end
+	end)
+end
 
 local function getSoundFolder(): Folder
 	local existing = soundFolder
@@ -141,19 +180,43 @@ local function startSound(key: string, hostParent: Instance?, ownedHost: Instanc
 	}
 
 	syncLiveVolumes()
+	if SfxConfig.TEMP_OVERRIDES[key] == result.soundId and not sound.IsLoaded then
+		checkLoadFailureOnce(key, sound, result.soundId)
+	end
 	sound:Play()
 	return true
+end
+
+-- A cue with a reported pool and no SoundId of its own plays one of the pool's sounds (SfxConfig.POOLS): the
+-- primary most of the time, an alternate for variety. A cue that has its own id keeps it.
+local function bindPool(key: string)
+	local entry = SfxConfig.SOUNDS[key]
+	local poolDef = SfxConfig.POOLS[key]
+	if not poolDef or not entry or entry.soundId ~= "" or SfxConfig.TEMP_OVERRIDES[key] ~= nil then
+		return
+	end
+	local id = SfxConfig.pickFromPool(poolDef, rng:NextNumber(), rng:NextNumber())
+	if
+		key == "BlockParry"
+		and SfxConfig.PARRY_MEME_ENABLED
+		and rng:NextNumber() < 1 / (#poolDef.alternates + 2)
+	then
+		id = SfxConfig.PARRY_MEME_ID
+	end
+	SfxEngine.applyManifest(engine, { [key] = id })
 end
 
 -- Play a configured SFX key. Optional parent attaches 3D audio to a BasePart/Attachment.
 -- Returns true if a sound was started, false if skipped (unknown key, [MISSING] ID, or deduped).
 function SfxController.play(key: string, parent: Instance?): boolean
+	bindPool(key)
 	return startSound(key, parent, nil)
 end
 
 -- Play a 3D positional SFX at a world Vector3 using a self-cleaning Terrain Attachment, so
 -- destroying a short-lived VFX projectile/eruption never chops off the sound tail.
 function SfxController.playAtPosition(key: string, worldPosition: Vector3): boolean
+	bindPool(key)
 	local terrain = workspace.Terrain
 	if not terrain then
 		return startSound(key, nil, nil)

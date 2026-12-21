@@ -76,6 +76,47 @@ local function validateActionRequest(payload: unknown): boolean
 		and Check.isNumber(request.dz, -1, 1)
 end
 
+-- StudioDebugRequest: Studio-only tools (the server registers no handler on live servers, so a live
+-- server drops it as Unhandled). All keys optional, at least one required.
+local DEBUG_KEYS: { [string]: boolean } = table.freeze({
+	level = true,
+	classId = true,
+	fireUlt = true,
+	serverTier = true,
+})
+local MAX_DEBUG_STRING = 32
+
+local function validateDebugRequest(payload: unknown): boolean
+	if not Check.hasOnlyKeys(payload, DEBUG_KEYS) then
+		return false
+	end
+	local request = payload :: { [string]: unknown }
+	if next(request) == nil then
+		return false
+	end
+	if request.level ~= nil and not Check.isInteger(request.level, 1, 250) then
+		return false
+	end
+	for _, key in { "classId", "serverTier" } do
+		local value = request[key]
+		if
+			value ~= nil
+			and not (type(value) == "string" and #value >= 1 and #value <= MAX_DEBUG_STRING)
+		then
+			return false
+		end
+	end
+	if request.fireUlt ~= nil and type(request.fireUlt) ~= "boolean" then
+		return false
+	end
+	return true
+end
+
+-- SkyDropRequest and DropBlastRequest carry nothing (or an empty table): the server reads everything itself
+local function validateEmpty(payload: unknown): boolean
+	return payload == nil or Check.hasOnlyKeys(payload, {})
+end
+
 local Contract = {}
 
 Contract.ACTIONS = ACTIONS
@@ -94,6 +135,30 @@ local remotes: { [string]: Remote } = {
 	CombatHappened = {
 		name = "CombatHappened",
 		direction = "ServerToClient",
+	},
+	StudioDebugRequest = {
+		name = "StudioDebugRequest",
+		direction = "ClientToServer",
+		perSecond = 10,
+		burst = 10,
+		validate = validateDebugRequest,
+	},
+	-- The start menu's PLAY button: begin the first sky-drop (later respawns drop automatically)
+	SkyDropRequest = {
+		name = "SkyDropRequest",
+		direction = "ClientToServer",
+		perSecond = 1,
+		burst = 2,
+		validate = validateEmpty,
+	},
+	-- A click or tap during the sky-drop dive or just after landing: blast everything nearby. The request
+	-- carries nothing; the server reads the drop state itself (DropBlastRules.canFire)
+	DropBlastRequest = {
+		name = "DropBlastRequest",
+		direction = "ClientToServer",
+		perSecond = 2,
+		burst = 2,
+		validate = validateEmpty,
 	},
 }
 for _, remote in remotes do

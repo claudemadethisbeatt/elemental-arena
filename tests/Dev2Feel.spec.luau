@@ -195,7 +195,7 @@ suite["every default SFX, VFX, and Animation asset slot stays empty (zero fake A
 		TestKit.equal(entry.soundId, "")
 		TestKit.equal(AssetManifest.SOUNDS[key], "")
 	end
-	TestKit.equal(soundCount, 15)
+	TestKit.equal(soundCount, 34) -- 27 combat cues, plus the 7 pool cues (see SfxPools.spec)
 
 	for _, val in VfxConfig.ASSETS do
 		TestKit.equal(val, "")
@@ -297,6 +297,7 @@ suite["every VfxConfig silhouette obeys part/light budgets and maps to valid Sfx
 		"EmberBurst",
 		"BrawlerRush",
 		"FlameUpper",
+		"ImpactKick",
 	}
 	for _, name in expectedSilhouettes do
 		TestKit.truthy(VfxConfig.SILHOUETTES[name] ~= nil, "missing silhouette " .. name)
@@ -325,7 +326,7 @@ suite["every VfxConfig silhouette obeys part/light budgets and maps to valid Sfx
 			)
 		end
 	end
-	TestKit.equal(count, 12)
+	TestKit.equal(count, 15)
 end
 
 suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, cooldown clamp, and portrait scaling"] = function()
@@ -353,6 +354,10 @@ suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, cooldown cl
 	-- Cooldown clamps and glint expiry
 	TestKit.equal(HudPolishModel.cooldownView(12.0, 6.0, nil).fraction, 1.0)
 	TestKit.equal(HudPolishModel.cooldownView(-1.0, 0, nil).fraction, 0.0)
+	TestKit.equal(HudPolishModel.cooldownLabel(1.5), "1.5s")
+	TestKit.equal(HudPolishModel.cooldownLabel(42.2), "43s")
+	TestKit.equal(HudPolishModel.cooldownLabel(110), "1:50", "heavy ult cooldowns read as M:SS")
+	TestKit.equal(HudPolishModel.cooldownLabel(0 / 0), "0.0s")
 	TestKit.truthy(HudPolishModel.cooldownView(0, 6.0, 0.2).glint, "glint active within 0.35s")
 	TestKit.falsy(HudPolishModel.cooldownView(0, 6.0, 0.5).glint, "glint expires after 0.35s")
 	TestKit.equal(HudPolishModel.lowHealthPulse(nan, true), 0)

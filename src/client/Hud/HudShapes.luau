@@ -53,21 +53,6 @@ function HudShapes.span(width: number, slant: number): number
 	return math.max(0, width - slant)
 end
 
--- `count` equal cells along a bar, `gap` pixels apart: the left edge and span of each, for `slab`.
-function HudShapes.cells(
-	span: number,
-	count: number,
-	gap: number
-): { { left: number, span: number } }
-	assert(count >= 1 and count == math.floor(count), "a gauge needs a whole number of cells")
-	local each = math.max(0, (span - gap * (count - 1)) / count)
-	local out = {}
-	for index = 1, count do
-		table.insert(out, { left = (index - 1) * (each + gap), span = each })
-	end
-	return out
-end
-
 -- How `count` square tiles fill a `width` x `height` box with `gap` between them: the column count that gives the
 -- largest tile (the fewer rows on a tie), and the size the block takes (center it in the box).
 function HudShapes.grid(count: number, width: number, height: number, gap: number): Grid

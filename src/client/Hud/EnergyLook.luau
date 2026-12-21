@@ -2,8 +2,7 @@
 --[[
 	What the energy bar draws that is a choice of the HUD, not a published value: when the shown energy counts as a
 	gain or a spend, how the gain glow merges so steady charging is a soft steady glow and not a strobe, how the spent
-	stretch trails the fill, which cost mark just went out of reach, how fast and bright the stripes flow, the number
-	counting with the fill, and where the mark, label, value and rail sit in the layout's box. Pure
+	stretch trails the fill, which cost mark just went out of reach, and the number counting with the fill. Pure
 	(Hud/HudStyle and Hud/HudMotion only), so Lune tests it; Hud/Widgets/EnergyBar draws it. Every decision reads the
 	energy the server published (plus its unpublished regeneration, HudFeed.energyLook); nothing here decides a cast.
 ]]
@@ -23,9 +22,6 @@ local SOFT = 0.5
 local ATTACK = 0.15
 -- The spent stretch holds this long before it shrinks away; the whole trail lasts MOTION.SLOW.
 local SPEND_HOLD = 0.1
--- The sheen's offset runs from -SHEEN_REACH to SHEEN_REACH (its band has then left the fill), in SHEEN_STEP steps.
-local SHEEN_REACH = 0.7
-local SHEEN_STEP = 0.02
 
 export type Track = {
 	-- The value at the last gain or spend (nil until a value is known).
@@ -42,9 +38,6 @@ export type Track = {
 export type Change = "gain" | "spend"
 
 local EnergyLook = {}
-
--- Seconds for the sheen to cross the fill at rest: two stripe periods, so one clock drives both without a jump.
-EnergyLook.SHEEN_PERIOD = 2 * LIFE.STRIPE_PERIOD
 
 local function finite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
@@ -145,40 +138,6 @@ function EnergyLook.lost(was: boolean?, now: boolean): boolean
 	return was == true and not now
 end
 
--- How fast (stripes per STRIPE_PERIOD) and how strongly (0 to 1, before MOTION.INTENSITY) the stripes flow: slow and
--- light at rest, faster and brighter while charging, a little faster while Awakened.
-function EnergyLook.flow(charging: boolean, awakened: boolean): (number, number)
-	local speed = if charging then 2.5 else 1
-	local alpha = if charging then 0.55 else 0.3
-	if awakened then
-		speed *= 1.3
-		alpha += 0.1
-	end
-	return speed, alpha
-end
-
--- Stripe `index` of `count`, spaced evenly along a bar `span` pixels long and drifted `phase` (0 to 1 of one
--- spacing), clipped to the fill's `reach`: its left edge and its width in whole pixels (width 0: hidden).
-function EnergyLook.stripe(
-	index: number,
-	count: number,
-	phase: number,
-	span: number,
-	reach: number,
-	width: number
-): (number, number)
-	if not (finite(phase) and finite(span) and finite(reach)) or count <= 0 or span <= 0 then
-		return 0, 0
-	end
-	local pitch = span / count
-	local left = math.floor(((index - 1) + phase) * pitch)
-	local length = math.floor(math.min(width, reach - left))
-	if length <= 0 then
-		return 0, 0
-	end
-	return left, length
-end
-
 -- The whole number shown while the fill (`shown`, a fraction) eases to `target`: it counts along with the fill, and
 -- is exactly `value` once the fill is within half a point, so it never rests on a rounded guess.
 function EnergyLook.count(shown: number, target: number, value: number, max: number): number
@@ -186,111 +145,6 @@ function EnergyLook.count(shown: number, target: number, value: number, max: num
 		return math.floor(value)
 	end
 	return math.floor(shown * max + 0.5)
-end
-
--- The sheen's gradient offset at `clock` (seconds, wrapping at SHEEN_PERIOD): from just left of the fill to just
--- right of it, in steps of SHEEN_STEP so it is written only when it visibly moves.
-function EnergyLook.sheen(clock: number): number
-	local phase = ((if finite(clock) then clock else 0) / EnergyLook.SHEEN_PERIOD) % 1
-	return math.floor((phase * 2 - 1) * SHEEN_REACH / SHEEN_STEP + 0.5) * SHEEN_STEP
-end
-
-export type Box = {
-	-- The row above the rail: every text stands on its bottom edge.
-	row: number,
-	-- The spark mark's side, at the box's left.
-	mark: number,
-	labelSize: number,
-	labelX: number,
-	labelWidth: number,
-	-- The charging cue between the label and the value: the word where it fits, else chevrons.
-	chargeSize: number,
-	chargeX: number,
-	chargeWidth: number,
-	chargeText: string,
-	-- The value's right-aligned slot, then the small "/max" ending at the box's right.
-	number: number,
-	numberX: number,
-	numberWidth: number,
-	maxSize: number,
-	maxX: number,
-	maxWidth: number,
-	-- The rail spans the whole width on the box's bottom edge.
-	railY: number,
-	railWidth: number,
-	railHeight: number,
-	-- A cost mark's height and center: its bottom on the rail's, the rest standing above it.
-	tickHeight: number,
-	tickY: number,
-	-- How many flow stripes fit along the rail.
-	stripes: number,
-}
-
--- Widest advance of a character as a share of the text size, rounded up so a slot is never short.
-local DIGIT_EM = 0.6
-local LETTER_EM = 0.68
--- The value's largest text size, and how far the cost marks stand above the rail.
-local NUMBER_MAX = 28
-local TICK_OVER = 2
--- Room kept at the right edge for the text's outline (the widget's CanvasGroup would cut it).
-local EDGE_PAD = 2
--- Pixels between flow stripes.
-local STRIPE_PITCH = 28
-
--- How the bar fills a `width` x `height` box for a resource of `max` points: a spark mark and a large ENERGY label at
--- the left, the value big at the right with "/max" after it, and the thick rail below them on the box's bottom edge,
--- so it meets the ability strip under the dock line. The cost marks end inside the box.
-function EnergyLook.layout(width: number, height: number, max: number): Box
-	local w = if finite(width) then math.max(1, width) else 1
-	local h = if finite(height) then math.max(1, height) else 1
-	local digits = #tostring(max)
-	local rail = math.clamp(math.floor(h * 0.2 + 0.5), 3, 10)
-	local tickHeight = rail + TICK_OVER
-	local row = math.max(1, h - rail - TICK_OVER)
-	local number = math.min(NUMBER_MAX, row)
-	local labelSize = math.min(row, math.clamp(math.floor(h * 0.375 + 0.5), 12, 18))
-	local mark = math.max(1, labelSize - 2)
-	local labelX = mark + 4
-	local labelWidth = math.ceil(#"ENERGY" * LETTER_EM * labelSize)
-	local maxSize = math.clamp(math.floor(number / 2), 10, 14)
-	local maxWidth = math.ceil((digits + 1) * DIGIT_EM * maxSize)
-	local maxX = w - maxWidth - EDGE_PAD
-	local numberWidth = math.ceil(digits * DIGIT_EM * number)
-	local numberX = maxX - numberWidth - 1
-	local chargeSize = math.clamp(math.floor(labelSize * 0.65 + 0.5), 10, 12)
-	local chargeX = labelX + labelWidth + 8
-	local chargeWidth = math.max(0, numberX - chargeX - 6)
-	local word = "CHARGING >>>"
-	return {
-		row = row,
-		mark = mark,
-		labelSize = labelSize,
-		labelX = labelX,
-		labelWidth = labelWidth,
-		chargeSize = chargeSize,
-		chargeX = chargeX,
-		chargeWidth = chargeWidth,
-		chargeText = if chargeWidth >= math.ceil(#word * LETTER_EM * chargeSize)
-			then word
-			else ">>>",
-		number = number,
-		numberX = numberX,
-		numberWidth = numberWidth,
-		maxSize = maxSize,
-		maxX = maxX,
-		maxWidth = maxWidth,
-		railY = math.max(0, h - rail),
-		railWidth = w,
-		railHeight = rail,
-		tickHeight = tickHeight,
-		tickY = h - tickHeight / 2,
-		stripes = math.max(2, math.floor(w / STRIPE_PITCH)),
-	}
-end
-
--- Whether the fighter is Awakened: the published end time is still ahead of the server clock.
-function EnergyLook.awakened(untilAt: unknown, serverNow: number): boolean
-	return finite(untilAt) and finite(serverNow) and (untilAt :: number) > serverNow
 end
 
 return table.freeze(EnergyLook)

@@ -60,17 +60,6 @@ suite["no slant is a plain rectangle, and no span draws nothing"] = function()
 	TestKit.equal(HudShapes.span(5, 8), 0, "never negative")
 end
 
-suite["cells divide the span evenly with the gaps between them"] = function()
-	local cells = HudShapes.cells(100, 10, 2)
-	TestKit.equal(#cells, 10, "ten cells")
-	near(cells[1].left, 0, "the first starts at the start")
-	near(cells[1].span, 8.2, "each is (100 - 9 gaps of 2) / 10")
-	near(cells[2].left - (cells[1].left + cells[1].span), 2, "one gap apart")
-	near(cells[10].left + cells[10].span, 100, "the last ends at the end")
-	TestKit.equal(#HudShapes.cells(50, 1, 4), 1, "one cell is the whole bar")
-	near(HudShapes.cells(50, 1, 4)[1].span, 50, "and spans it")
-end
-
 suite["a grid picks the arrangement with the largest square tile"] = function()
 	local row = HudShapes.grid(4, 362, 86, 6)
 	TestKit.equal(row.columns, 4, "a hotbar box is one row")

@@ -3594,3 +3594,25 @@ Report what you saw. Not run until a human reports it.
 8. Look: the round plate clips its cover and key tag, the rim is not cut off, the hit target feels as big as the plate.
 
 Report what you saw. Not run until a human reports it.
+
+### S26f. Layout editor (N3.10)
+
+1. A small gold LAYOUT chip sits top-left (bottom-right in the left-handed preset), covering no widget. Click it: every
+   widget shows a handle with its id and an outline, the drawer opens centered, the chip hides.
+2. On a touch preset hold the Dash button, then open LAYOUT: the hold ends at once. While editing, tapping a button's
+   handle fires nothing. After DONE the button works again. (Keyboard keys still work in the editor; only touch controls
+   are blocked.)
+3. Drag HealthHeader past every screen edge: it stops 8 px inside the edge and its outline turns gold. A second finger
+   elsewhere must not move it. Release outside the widget: the drag ends.
+4. Select a widget and step the scale `-` and `+` twenty times each: the readout stops at 0.65x and 1.45x. Opacity stops
+   at 35% for essential widgets and 25% for the buttons.
+5. HealthHeader reads LOCKED ON and cannot be hidden. A hidden button (Computer preset) reads SHOW and appears after DONE.
+6. Each preset button changes the layout and highlights; after an edit none is highlighted. RESET ALL and RESET SELECTED
+   go back to the preset of the device (not Standard). Rejoin: the default layout is back, nothing is saved.
+7. At 733x391 the drawer covers part of the ability stack and the side buttons while open (it is 60% of the width); that
+   is expected, close it with DONE.
+8. Small phones: in the emulator at 568x320 (landscape) every widget is smaller than at 733x391 and nothing overlaps.
+   In portrait (320x568) the HUD is not a target; if the place allows it to rotate, the buttons are tiny. A human may set
+   the place's screen orientation to landscape.
+
+Report what you saw. Not run until a human reports it.

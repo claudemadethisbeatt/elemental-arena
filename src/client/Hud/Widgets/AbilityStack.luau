@@ -488,10 +488,12 @@ function AbilityStack.build(host: HudKit.Host): HudKit.Widget
 	local function update(ctx: HudKit.Ctx)
 		local character = ctx.character
 		local serverNow = ctx.serverNow
-		-- Between lives there is no character: keep the cards that are up rather than flash the default style's.
-		local styleId = if character == nil and shownStyle ~= nil
-			then shownStyle
-			else AbilityCards.styleKey(read(character, STYLE))
+		-- Keep the cards that are up until a real style is published: between lives, or while it replicates, another
+		-- style's cards must not flash. Before the first one, nothing is drawn.
+		local styleId = AbilityCards.settle(read(character, STYLE), shownStyle)
+		if styleId == nil then
+			return
+		end
 		if styleId ~= shownStyle then
 			render(AbilityCards.stack(styleId))
 		end

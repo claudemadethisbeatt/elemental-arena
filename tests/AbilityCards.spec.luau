@@ -31,11 +31,49 @@ suite["a Brawler's stack has its three cards and the Awaken card, a Vanguard's h
 	end
 end
 
+suite["settle keeps what is shown until a real style is published, and draws nothing before one"] = function()
+	TestKit.equal(
+		AbilityCards.settle("tidal_vanguard", "inferno_brawler"),
+		"tidal_vanguard",
+		"a real style wins"
+	)
+	TestKit.equal(
+		AbilityCards.settle(nil, "tidal_vanguard"),
+		"tidal_vanguard",
+		"not replicated yet: keep it"
+	)
+	TestKit.equal(
+		AbilityCards.settle("nope", "tidal_vanguard"),
+		"tidal_vanguard",
+		"unknown: keep it"
+	)
+	TestKit.equal(
+		AbilityCards.settle(42, "inferno_brawler"),
+		"inferno_brawler",
+		"malformed: keep it"
+	)
+	TestKit.equal(
+		AbilityCards.settle(nil, nil),
+		nil,
+		"before the first real style, nothing, not the default"
+	)
+	TestKit.equal(
+		AbilityCards.settle("nope", nil),
+		nil,
+		"an unknown style is not the default either"
+	)
+end
+
 suite["a style switch changes the key, so the widget rebuilds, and the same style does not"] = function()
 	TestKit.equal(
 		AbilityCards.styleKey("inferno_brawler"),
-		AbilityCards.styleKey("inferno_brawler"),
-		"the same style is the same key"
+		"inferno_brawler",
+		"a known style is its own key"
+	)
+	TestKit.equal(
+		AbilityCards.styleKey("tidal_vanguard"),
+		"tidal_vanguard",
+		"so is every other known one"
 	)
 	TestKit.truthy(
 		AbilityCards.styleKey("inferno_brawler") ~= AbilityCards.styleKey("tidal_vanguard"),

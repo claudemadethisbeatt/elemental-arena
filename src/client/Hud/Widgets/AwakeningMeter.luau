@@ -91,13 +91,19 @@ local function mark(parent: Instance, position: UDim2, size: number)
 	glyph.ZIndex = 3
 	glyph.Parent = root
 end
+local INSET_Y = 2
+local STROKE_REST = 1.6
+local STROKE_PULSE = INSET_Y - STROKE_REST
+
 function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 	local _, group = host.register("AwakeningMeter")
 	-- Config/Input does not change while the HUD runs: read the key once.
 	local key = HudFeed.bindingLabel("Awaken")
 	local card, panelStroke = HudTheme.panel(group, { name = "AwakeningCard" })
-	card.Position = UDim2.fromOffset(3, 2)
-	card.Size = UDim2.new(1, -6, 1, -4)
+	-- The stroke is drawn outside the panel and the widget clips at its own edge, so the thickest the stroke gets
+	-- (STROKE_REST + STROKE_PULSE) must not exceed the smaller inset, the vertical one.
+	card.Position = UDim2.fromOffset(3, INSET_Y)
+	card.Size = UDim2.new(1, -6, 1, -2 * INSET_Y)
 	-- Invisible until Awakened, then a gold tint that breathes (crimson in the last stretch).
 	local banner = Instance.new("Frame")
 	banner.Name = "AwakenedBanner"
@@ -226,7 +232,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			then HudTheme.EDGE
 			elseif look.urgent and glow > 0.5 then COLOR.CRIMSON
 			else COLOR.GOLD
-		panelStroke.Thickness = if lit then 2.5 + 1.3 * glow else 2.5
+		panelStroke.Thickness = if lit then STROKE_REST + STROKE_PULSE * glow else STROKE_REST
 		panelStroke.Transparency = if lit then 0.25 * (1 - glow) else 0
 		banner.BackgroundColor3 = if look.urgent then COLOR.CRIMSON else COLOR.GOLD
 		banner.BackgroundTransparency = if not active

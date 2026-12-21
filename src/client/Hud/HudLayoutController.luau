@@ -349,11 +349,19 @@ function HudLayoutController.start(
 		connections,
 		workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(watchCamera)
 	)
+	local lastCharacter = player.Character
 	table.insert(
 		connections,
 		RunService.RenderStepped:Connect(function(dt: number)
+			local character = player.Character
+			-- A new life starts with nothing held: a finger still down on a button from the last one would otherwise
+			-- own the action, and its next press would send nothing (Shared/HeldActions waits for the last holder).
+			if character ~= lastCharacter then
+				lastCharacter = character
+				releaseHolds()
+			end
 			local context: HudKit.Ctx = {
-				character = player.Character,
+				character = character,
 				serverNow = workspace:GetServerTimeNow(),
 				dt = dt,
 			}

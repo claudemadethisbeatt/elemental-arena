@@ -55,8 +55,15 @@ suite["no two visible widgets of a preset overlap, at every viewport the preset 
 	-- screen also holds on a tall one. A tablet is at least 600 px on its short side (Shared/Device), so its preset
 	-- is not checked below that.
 	local viewports = { { 733, 391 }, { 1024, 768 }, { 1280, 720 }, { 1920, 1080 } }
+	-- The touch presets for a hand-held phone are also checked at the small landscape sizes of the smallest phones.
+	local phoneSizes = { { 568, 320 }, { 640, 360 } }
+	local phonePresets = { ThreeFingerClaw = true, FourFingerClaw = true, LeftHanded = true }
 	for _, name in HudLayoutModel.PRESET_ORDER do
-		for _, vp in viewports do
+		local sizes = table.clone(viewports)
+		if phonePresets[name] then
+			table.move(phoneSizes, 1, #phoneSizes, #sizes + 1, sizes)
+		end
+		for _, vp in sizes do
 			if name == "Tablet" and math.min(vp[1], vp[2]) < 600 then
 				continue
 			end
@@ -92,9 +99,12 @@ end
 
 suite["a widget wider than the screen is centered, never pushed off one side"] = function()
 	local state = HudLayoutModel.new("ThreeFingerClaw")
-	local header = state.widgets.HealthHeader -- anchored at its right edge
-	for _, width in { 320, 200 } do
-		local clamped = HudLayoutModel.clampToScreen(header, width, 640)
+	-- A custom widget, wider than the screen even at its design size (no preset widget is).
+	local wide = table.clone(state.widgets.HealthHeader) -- anchored at its right edge
+	wide.width = 900
+	wide.scale = 1
+	for _, width in { 800, 750 } do
+		local clamped = HudLayoutModel.clampToScreen(wide, width, 600)
 		local scaledW = clamped.width * clamped.scale
 		local left = clamped.posX * width - clamped.anchorX * scaledW
 		local right = left + scaledW
@@ -103,8 +113,25 @@ suite["a widget wider than the screen is centered, never pushed off one side"] =
 			"even overflow at " .. width .. " px"
 		)
 	end
-	local fits = HudLayoutModel.clampToScreen(header, 1920, 1080)
+	local fits = HudLayoutModel.clampToScreen(state.widgets.HealthHeader, 1920, 1080)
 	TestKit.truthy(fits.posX > 0.9, "a widget that fits keeps its place at the right")
+end
+
+suite["on a screen smaller than the design size every widget shrinks by one factor, the stored scale untouched"] = function()
+	local state = HudLayoutModel.new("ThreeFingerClaw")
+	local button = state.widgets.LightAttack
+	local full = HudLayoutModel.clampToScreen(button, 733, 391)
+	TestKit.equal(full.scale, button.scale, "no change at the design size")
+	TestKit.equal(
+		HudLayoutModel.clampToScreen(button, 1920, 1080).scale,
+		button.scale,
+		"nor above it"
+	)
+	local half = HudLayoutModel.clampToScreen(button, 733 / 2, 391 / 2)
+	TestKit.truthy(math.abs(half.scale - button.scale / 2) < 1e-9, "half the screen, half the size")
+	local tall = HudLayoutModel.clampToScreen(button, 733, 391 / 2)
+	TestKit.truthy(math.abs(tall.scale - button.scale / 2) < 1e-9, "the smaller side decides")
+	TestKit.equal(button.scale, 0.96, "the widget in the layout keeps the preset's scale")
 end
 
 suite["clampToScreen prevents off-screen dragging and enforces scale/opacity/visibility bounds"] = function()

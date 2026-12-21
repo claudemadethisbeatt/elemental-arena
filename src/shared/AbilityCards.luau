@@ -47,6 +47,15 @@ function AbilityCards.styleKey(styleId: unknown): string
 	return StylesConfig.default
 end
 
+-- The style to draw this frame: the published one when it is a real style, else the one already shown (between lives,
+-- or before the attribute replicates), and nothing at all before the first real one, rather than another style's cards.
+function AbilityCards.settle(published: unknown, shown: string?): string?
+	if type(published) == "string" and StylesConfig.defs[published] ~= nil then
+		return published
+	end
+	return shown
+end
+
 function AbilityCards.stack(styleId: unknown): Stack
 	local key = AbilityCards.styleKey(styleId)
 	return {

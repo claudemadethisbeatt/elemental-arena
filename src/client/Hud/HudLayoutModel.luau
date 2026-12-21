@@ -369,6 +369,11 @@ function HudLayoutModel.clampOpacity(opacity: unknown, essential: boolean?): num
 	return math.clamp(opacity :: number, minOp, MAX_OPACITY)
 end
 
+-- The smallest landscape screen the presets are laid out for (a phone's usable area); tests/HudLayoutModel.spec checks
+-- them there and at the smaller sizes of the smallest phones.
+local FIT_WIDTH = 733
+local FIT_HEIGHT = 391
+
 -- Clamp normalized (posX, posY) so the scaled widget box stays fully within the viewport minus safe margin.
 function HudLayoutModel.clampToScreen(
 	widget: WidgetTransform,
@@ -382,7 +387,11 @@ function HudLayoutModel.clampToScreen(
 		then viewportHeight :: number
 		else 1080
 
-	local scale = HudLayoutModel.clampScale(widget.scale, 1.0)
+	-- The presets are laid out for a screen of at least FIT_WIDTH x FIT_HEIGHT; on a smaller one (the smallest phones,
+	-- held sideways) every widget shrinks by the same factor, so the positions, which are fractions of the screen, keep
+	-- their gaps. The stored scale stays what the player chose; only what is drawn is fitted.
+	local fit = math.min(1, vw / FIT_WIDTH, vh / FIT_HEIGHT)
+	local scale = HudLayoutModel.clampScale(widget.scale, 1.0) * fit
 	local opacity = HudLayoutModel.clampOpacity(widget.opacity, widget.essential)
 	local ax = if isFinite(widget.anchorX) then math.clamp(widget.anchorX, 0, 1) else 0.5
 	local ay = if isFinite(widget.anchorY) then math.clamp(widget.anchorY, 0, 1) else 0.5

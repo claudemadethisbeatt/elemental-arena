@@ -70,7 +70,7 @@ Rules:
 | `Server/Elemental` | server | Per fighter: the cast, effects in flight, statuses, Burning ticks; it asks `Combat` (a `World`) for positions, walls and the damage path (W3) | Studio S12 |
 | `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
 | `Client/Input`, `Client/Requests` | client | Read devices; number and send requests; `Input.start` returns `Controls` so on-screen buttons share the one intent path | Studio S8 |
-| `Client/Hud/HudLayoutController`, `Hud/Widgets/*`, `Hud/HudKit`, `Hud/HudTheme`, `Hud/HudLayoutModel`, `Hud/HudController` | client | The HUD (N3): the controller places widgets from one layout (device preset) and calls each once a frame with the server's state and clock; a widget draws one thing (`HealthHeader` with the combat state and combo pips, `StatusPills`, `AbilityStack` with the Awaken card, `AwakeningMeter`, `EnergyBar`, `ControlButtons`, the touch buttons). `HudController` only hides Roblox's own health bar. Presentation only: no remote of its own, input only through `Controls` | `HudLayoutModel.spec`, `HudController.spec`, Studio S26 |
+| `Client/Hud/HudLayoutController`, `Hud/Widgets/*`, `Hud/HudKit`, `Hud/HudTheme`, `Hud/HudLayoutModel`, `Hud/HudController` | client | The HUD (N3): the controller places widgets from one layout (device preset) and calls each once a frame with the server's state and clock; a widget draws one thing (`HealthHeader` with the combat state and combo pips, `StatusPills`, `AbilityStack` with the Awaken card, `AwakeningMeter`, `EnergyBar`, `ControlButtons`, the touch buttons, `LayoutEditor`, the layout drawer (edits are kept in memory only)). `HudController` only hides Roblox's own health bar. Presentation only: no remote of its own, input only through `Controls` | `HudLayoutModel.spec`, `HudController.spec`, Studio S26 |
 | `Shared/HudFeed` | shared | What the HUD shows from the published attributes: cooldown wipes, ability cards by style, Awakening, energy, statuses, combo pips, binding labels; server time throughout, bad values show the quiet state (N3) | `HudFeed.spec` |
 | `Shared/HeldActions` | shared | Which actions on-screen controls hold and who holds them: first press and last release send, a control that goes away lets go (N2) | `HeldActions.spec` |
 | `Client/Feedback/FeedbackController`, `Client/Feedback/CameraFeel`, `Shared/FeedbackLook` | client, shared | Draw what the server publishes (CombatHappened events, Combat* attributes): wind-up, swing and dash streaks, flying wave, hit flash and sparks, shove burst, Burning flame, steam burst and cloud, a small grey puff for a cancelled cast. Local parts and emitters only (no asset IDs, no sound), capped at 60, removed with the character. CameraFeel nudges only the local `Humanoid.CameraOffset` (about 0.35 studs at most, gone within 0.15 s, off when the player's `ReducedMotion` attribute is true) and never the camera's CFrame. The HUD (2D) is `Client/Hud`, Developer 2's | Studio S14, S16 |
@@ -458,7 +458,10 @@ rules, tested in Lune. Presentation only, client side, no new remote. Asset inve
 One HUD (`Hud/HudLayoutController`) built from small widgets: health header with the combat state, ability
 cards with cooldowns, energy bar, Awakening meter, touch buttons, layout editor (N3). Pure look rules live in
 `Shared/HudFeed`, `Shared/AbilityCards` (cooldown wipe totals, pulses) and `Shared/ControlLook` (lit and dimmed
-buttons), so Lune tests them; a widget only draws what they return. Every state is readable
+buttons), so Lune tests them; a widget only draws what they return. The HUD is laid out for landscape screens of at
+least 733 x 391; on a smaller one every widget shrinks by the same factor (`HudLayoutModel.clampToScreen`), so the
+smallest phones held sideways keep their gaps. A portrait phone is not a target: the place's screen orientation
+(Studio-owned, StarterGui) should be landscape, which a human sets. Every state is readable
 without color alone (icons, text, shape). Layout scales for desktop, touch and gamepad.
 
 ## 13. Performance (design targets, not measurements)

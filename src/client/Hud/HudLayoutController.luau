@@ -25,9 +25,11 @@ local UserInputService = game:GetService("UserInputService")
 local AbilityStack = require("./Widgets/AbilityStack")
 local AwakeningMeter = require("./Widgets/AwakeningMeter")
 local ControlButtons = require("./Widgets/ControlButtons")
+local DamageNumbers = require("./DamageNumbers")
 local Device = require(ReplicatedStorage.Shared.Device)
 local EnergyBar = require("./Widgets/EnergyBar")
 local HealthHeader = require("./Widgets/HealthHeader")
+local HitCounter = require("./Widgets/HitCounter")
 local HudKit = require("./HudKit")
 local HudLayoutModel = require("./HudLayoutModel")
 local Input = require("../Input")
@@ -318,6 +320,9 @@ function HudLayoutController.start(
 	table.insert(widgets, AwakeningMeter.build(host))
 	table.insert(widgets, EnergyBar.build(host))
 	table.insert(widgets, AbilityStack.build(host))
+	table.insert(widgets, HitCounter.build(host))
+	-- Not a layout widget (no slot): its world-space numbers live under PlayerGui, and its destroy removes them.
+	table.insert(widgets, DamageNumbers.build(host, playerGui))
 
 	table.insert(
 		connections,

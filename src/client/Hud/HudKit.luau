@@ -198,6 +198,21 @@ function HudKit.text(
 	return label
 end
 
+-- A "#RRGGBB" token as a Color3 (for the tokens HudKit.STYLE does not carry: HudStyle.HEALTH, FLAME_CORE, a mix).
+function HudKit.color(value: string): Color3
+	return hex(value)
+end
+
+-- A two-color blend across a frame (`rotation` in degrees, 0 left to right): a fill's light end, a flame's hot core.
+-- Color, not glow: transparency stays the frame's own.
+function HudKit.blend(frame: GuiObject, from: Color3, to: Color3, rotation: number?): UIGradient
+	local gradient = Instance.new("UIGradient")
+	gradient.Color = ColorSequence.new(from, to)
+	gradient.Rotation = rotation or 0
+	gradient.Parent = frame
+	return gradient
+end
+
 -- A square turned 45 degrees, `side` pixels a side, centered on its Position (pips, status dots, gauge marks).
 function HudKit.diamond(parent: Instance, side: number, color: Color3, name: string?): Frame
 	local diamond = Instance.new("Frame")

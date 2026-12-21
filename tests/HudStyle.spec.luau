@@ -60,4 +60,22 @@ suite["contrast is 21 : 1 for black on white and 1 : 1 for a color on itself"] =
 	TestKit.truthy(math.abs(HudStyle.contrast("#3A3D44", "#3A3D44") - 1) < 1e-9, "same color")
 end
 
+suite["health colors are hex, distinct, and stand out on a plate (3 : 1, a graphic, not text)"] = function()
+	local H = HudStyle.HEALTH
+	for _, name in { "HIGH", "MID", "LOW", "EDGE" } do
+		local value = (H :: any)[name]
+		TestKit.truthy(string.match(value, HEX) ~= nil, name .. " is a hex color")
+		TestKit.truthy(
+			HudStyle.contrast(value, HudStyle.COLOR.BG) >= 3,
+			name .. " reads on a plate"
+		)
+	end
+	TestKit.truthy(H.HIGH ~= H.MID and H.MID ~= H.LOW, "three different stops")
+	TestKit.truthy(
+		H.MID_AT > HudStyle.LOW_HEALTH and H.MID_AT < 1,
+		"the middle stop is between low and full"
+	)
+	TestKit.truthy(string.match(HudStyle.FLAME_CORE, HEX) ~= nil, "the flame core is a hex color")
+end
+
 return suite

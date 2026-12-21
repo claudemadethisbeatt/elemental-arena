@@ -100,6 +100,37 @@ HudStyle.MOTION = table.freeze({
 -- Health under this share of the maximum turns the bar to DANGER.
 HudStyle.LOW_HEALTH = 0.3
 
+-- Health has its own colors, apart from every element, so it reads the same for every style: vivid mint when
+-- healthy, amber in the middle, red when low (the fill blends between these stops by the share of health left).
+-- `edge` is the bright leading edge of the fill.
+HudStyle.HEALTH = table.freeze({
+	HIGH = "#3DF2A6",
+	MID = "#FFD34D",
+	LOW = "#FF3B4E",
+	EDGE = "#F3F2EB",
+	-- The share of health at which the fill is exactly MID; LOW is reached at LOW_HEALTH.
+	MID_AT = 0.6,
+})
+
+-- The core of a flame, hotter than any element's highlight.
+HudStyle.FLAME_CORE = "#FFF4D8"
+
+-- How much of the HUD is alive: the counts and rates of the decorative motion. Every one is still scaled by
+-- MOTION.INTENSITY at the point of use.
+HudStyle.LIFE = table.freeze({
+	-- Flames along the Awakening gauge: a fixed pool, never created per frame.
+	FLAMES = 14,
+	-- Seconds for one flame to rise and fade.
+	FLAME_LIFE = 0.9,
+	-- How far above the gauge a flame rises, as a share of the gauge's height.
+	FLAME_RISE = 1.6,
+	-- How long the energy bar glows after it grows, and how long a tile pops when it comes off cooldown.
+	GLOW = 0.45,
+	POP = 0.28,
+	-- Seconds for the diagonal stripes in a bar's track to drift one stripe.
+	STRIPE_PERIOD = 1.4,
+})
+
 -- The accent of an element (Fire's for an unknown one).
 function HudStyle.accent(element: string?): Accent
 	local found = if element then HudStyle.ACCENT[element] else nil

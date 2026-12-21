@@ -34,13 +34,8 @@ local TAG_SLIDE = 6
 local SHIMMER_DEPTH, GLOW_STEP = 0.3, 0.05
 -- The identity chip's gradient drifts this far either way (a share of its width), once in this many seconds, in
 -- steps so it is redrawn only when it visibly moved.
-local DRIFT_DEPTH, DRIFT_PERIOD, DRIFT_STEP = 0.15, 7, 0.01
 -- A new combo pip grows by this share at the top of its pop.
 local POP_SCALE = 0.35
--- How much darker than the fill's color its left end is (mixed toward the plate's charcoal).
-local FILL_DEPTH = 0.35
--- Awakened, how far the identity chip's middle leans from base to deep.
-local CHIP_DEEPEN = 0.35
 -- INK on a status chip stays at least this readable (WCAG AA for small text); the spent stretch is this much paler.
 local INK_CONTRAST, SPENT_TINT = 4.5, 0.45
 
@@ -103,12 +98,6 @@ function HeaderLook.shownHealth(
 	end
 	-- The small subtraction keeps 0.55 * 100 from rounding up to 56.
 	return math.clamp(math.ceil(shown * maximum - 1e-6), if fraction > 0 then 1 else 0, maximum)
-end
-
--- The fill's two colors for the share drawn: a deeper shade at its left end, HudMotion.healthColor at its right.
-function HeaderLook.fillColors(share: number): (string, string)
-	local color = HudMotion.healthColor(share)
-	return HudMotion.mix(color, HudStyle.COLOR.BG, FILL_DEPTH), color
 end
 
 -- Under HudStyle.LOW_HEALTH of the maximum the bar and the number turn to danger.
@@ -248,25 +237,6 @@ function HeaderLook.awakenGlow(mix: number, t: number): number
 			* (0.5 - 0.5 * math.cos(2 * math.pi * t / MOTION.READY_PERIOD))
 	end
 	return stepped(amount * (1 - shimmer), GLOW_STEP)
-end
-
--- The identity chip's three gradient stops (left, CHIP_MIDDLE, right) for the style's accent at an Awakened `glow`
--- (0 to 1, HeaderLook.awakenGlow): at rest deep, base, highlight; Awakened it deepens (the middle leans to deep) and
--- heats (the right end turns hot), so the breath of the glow shimmers along it.
-function HeaderLook.chipColors(accent: HudStyle.Accent, glow: number): (string, string, string)
-	local heat = if finite(glow) then math.clamp(glow, 0, 1) else 0
-	return accent.deep,
-		HudMotion.mix(accent.base, HudMotion.mix(accent.base, accent.deep, CHIP_DEEPEN), heat),
-		HudMotion.mix(accent.highlight, accent.hot, heat)
-end
-
--- The identity chip's gradient offset at time `t`: a slow sway, 0 with no motion or a bad clock.
-function HeaderLook.chipDrift(t: number): number
-	if MOTION.INTENSITY <= 0 or not finite(t) then
-		return 0
-	end
-	local sway = math.sin(2 * math.pi * t / DRIFT_PERIOD)
-	return stepped(DRIFT_DEPTH * MOTION.INTENSITY * sway, DRIFT_STEP)
 end
 
 -- A status chip's two fills for its element's color: the time left (the color, lightened only as far as INK text on

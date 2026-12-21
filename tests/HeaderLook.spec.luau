@@ -1,7 +1,6 @@
 --!strict
 
 local HeaderLook = require("../src/client/Hud/HeaderLook")
-local HudMotion = require("../src/client/Hud/HudMotion")
 local HudStyle = require("../src/client/Hud/HudStyle")
 local TestKit = require("./TestKit")
 
@@ -92,17 +91,6 @@ suite["the fill eases toward the value at any frame rate and snaps when close"] 
 	TestKit.equal(HeaderLook.ease(0.4, 0.9, -1), 0.4, "nor does a negative one")
 end
 
-suite["the fill is the health color at its end and deeper at its start"] = function()
-	local deep, bright = HeaderLook.fillColors(0.8)
-	TestKit.equal(bright, HudMotion.healthColor(0.8), "end is the health color")
-	TestKit.truthy(
-		HudStyle.contrast(deep, HudStyle.COLOR.BG) < HudStyle.contrast(bright, HudStyle.COLOR.BG),
-		"start is darker"
-	)
-	local _, low = HeaderLook.fillColors(0.1)
-	TestKit.equal(low, HudStyle.HEALTH.LOW, "low health is red")
-end
-
 suite["the health number counts with the fill, is exact at rest and never 0 while alive"] = function()
 	TestKit.equal(HeaderLook.shownHealth(0.55, 0.55, 55, 100), 55, "exact at rest")
 	TestKit.equal(HeaderLook.shownHealth(0.8, 0.55, 55, 100), 80, "on the way down")
@@ -113,20 +101,6 @@ suite["the health number counts with the fill, is exact at rest and never 0 whil
 	TestKit.equal(HeaderLook.shownHealth(0.4, 0, 0, 100), 40, "counts down to defeat")
 	TestKit.equal(HeaderLook.shownHealth(1.2, 0.5, 50, 100), 100, "never past the maximum")
 	TestKit.equal(HeaderLook.shownHealth(0 / 0, 0.5, 50, 100), 50, "a bad drawn value is exact")
-end
-
-suite["the identity chip's gradient sways slowly, a little and in steps"] = function()
-	local lowest, highest, last = 0, 0, HeaderLook.chipDrift(0)
-	for frame = 1, 600 do
-		local drift = HeaderLook.chipDrift(frame / 60)
-		lowest, highest = math.min(lowest, drift), math.max(highest, drift)
-		TestKit.truthy(math.abs(drift - last) <= 0.0101, "no jump")
-		TestKit.truthy(math.abs(drift * 100 - math.round(drift * 100)) < 1e-9, "stepped")
-		last = drift
-	end
-	TestKit.truthy(highest > 0 and lowest < 0, "both ways")
-	TestKit.truthy(highest <= 0.2 and lowest >= -0.2, "a little")
-	TestKit.equal(HeaderLook.chipDrift(0 / 0), 0, "nothing for a bad clock")
 end
 
 suite["the ghost shows after a hit but hides behind a fill that is still growing"] = function()
@@ -230,30 +204,6 @@ suite["the awakened accent breathes a little and is gone when not awakened"] = f
 	TestKit.truthy(lowest < 1, "it breathes")
 	TestKit.truthy(lowest >= 0.65, "only a little")
 	TestKit.truthy(HeaderLook.awakenGlow(0.5, 0) < HeaderLook.awakenGlow(1, 0), "eases in")
-end
-
-suite["the identity chip runs deep to highlight at rest and deepens and heats when awakened"] = function()
-	local fire = HudStyle.ACCENT.Fire
-	local left, middle, right = HeaderLook.chipColors(fire, 0)
-	TestKit.equal(left, fire.deep, "rest: deep on the left")
-	TestKit.equal(middle, fire.base, "rest: base in the middle")
-	TestKit.equal(right, fire.highlight, "rest: highlight on the right")
-	local _, hotMiddle, hotRight = HeaderLook.chipColors(fire, 1)
-	TestKit.equal(hotRight, fire.hot, "awakened: hot on the right")
-	TestKit.truthy(hotMiddle ~= fire.base, "awakened: the middle deepens")
-	local _, _, badRight = HeaderLook.chipColors(fire, 0 / 0)
-	TestKit.equal(badRight, fire.highlight, "NaN glow is at rest")
-	-- INK names the style on it, so every stop stays readable under ink, at rest and awakened, for every element.
-	for element, accent in HudStyle.ACCENT do
-		for _, glow in { 0, 1 } do
-			for index, stop in { HeaderLook.chipColors(accent, glow) } do
-				TestKit.truthy(
-					HudStyle.contrast(stop, HudStyle.COLOR.INK) >= 4.5,
-					`{element} stop {index} at glow {glow} reads under ink`
-				)
-			end
-		end
-	end
 end
 
 suite["a status chip keeps ink readable on both fills and shows the spent time paler"] = function()

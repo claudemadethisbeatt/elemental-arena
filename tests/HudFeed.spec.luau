@@ -264,4 +264,215 @@ suite["binding labels come from Config/Input"] = function()
 	TestKit.equal(HudFeed.bindingLabel("NoSuchAction"), nil)
 end
 
+suite["awakening look: charging, ready only at the full meter with the key, then active for the config's time"] = function()
+	local max = AwakeningConfig.meterMax
+	local half = HudFeed.awakeningLook("inferno_brawler", max / 2, nil, 100, "G")
+	TestKit.truthy(half.visible, "a Brawler has the meter")
+	TestKit.equal(half.state, "charging")
+	TestKit.equal(half.fill, 0.5)
+	TestKit.equal(half.valueText, "50 / 100")
+	TestKit.equal(half.statusText, "CHARGING")
+	TestKit.falsy(half.urgent, "a filling meter is not urgent")
+	TestKit.equal(half.timerFraction, 0)
+	local short = HudFeed.awakeningLook("inferno_brawler", max - 10, nil, 100, "G")
+	TestKit.equal(short.statusText, "CHARGING", "one step short is not ready")
+	TestKit.equal(
+		HudFeed.awakeningLook("inferno_brawler", max * 0.75, nil, 100, "G").statusText,
+		"CHARGING",
+		"75 is not ready"
+	)
+	local ready = HudFeed.awakeningLook("inferno_brawler", max, nil, 100, "G")
+	TestKit.equal(ready.state, "ready")
+	TestKit.equal(ready.statusText, "READY [G]")
+	TestKit.equal(ready.valueText, "100 / 100")
+	TestKit.equal(ready.fill, 1)
+	TestKit.equal(
+		HudFeed.awakeningLook("inferno_brawler", max, nil, 100, nil).statusText,
+		"READY",
+		"no binding, no bracket"
+	)
+	local active =
+		HudFeed.awakeningLook("inferno_brawler", 0, 100 + AwakeningConfig.durationSeconds, 100, "G")
+	TestKit.equal(active.state, "active")
+	TestKit.equal(active.fill, 1, "the bar is full while Awakened")
+	TestKit.equal(active.valueText, "ACTIVE")
+	TestKit.equal(active.statusText, string.format("%.1fs", AwakeningConfig.durationSeconds))
+	TestKit.equal(active.timerFraction, 1, "the timer starts full")
+	TestKit.falsy(active.urgent, "a fresh Awakening is not urgent")
+	TestKit.equal(
+		HudFeed.awakeningLook(
+			"inferno_brawler",
+			0,
+			100 + AwakeningConfig.durationSeconds / 2,
+			100,
+			"G"
+		).timerFraction,
+		0.5
+	)
+end
+suite["awakening look: the last stretch is urgent, an ended Awakening is not"] = function()
+	local last = HudFeed.awakeningLook("inferno_brawler", 0, 101, 100, "G")
+	TestKit.truthy(last.urgent, "one second left")
+	TestKit.equal(last.statusText, "1.0s")
+	TestKit.falsy(
+		HudFeed.awakeningLook(
+			"inferno_brawler",
+			0,
+			100 + AwakeningConfig.durationSeconds - 1,
+			100,
+			"G"
+		).urgent,
+		"just started"
+	)
+	local over = HudFeed.awakeningLook("inferno_brawler", 0, 99, 100, "G")
+	TestKit.equal(over.state, "charging", "a past time is over")
+	TestKit.falsy(over.urgent, "an ended Awakening is not urgent")
+	TestKit.equal(over.timerFraction, 0)
+end
+suite["awakening look: a style that cannot awaken, or none yet, draws nothing"] = function()
+	local max = AwakeningConfig.meterMax
+	for _, style in { "tidal_vanguard", "duo", "nope", "", 5, true } do
+		local look = HudFeed.awakeningLook(style, max, 100 + 10, 100, "G")
+		TestKit.falsy(look.visible, "style " .. tostring(style))
+		TestKit.equal(look.statusText, "", "style " .. tostring(style))
+		TestKit.equal(look.fill, 0, "style " .. tostring(style))
+	end
+	TestKit.falsy(
+		HudFeed.awakeningLook(nil, max, nil, 100, "G").visible,
+		"the style has not replicated: wait, do not guess the default"
+	)
+end
+suite["awakening look: a missing or bad meter is an empty bar and dashes, never a number"] = function()
+	local max = AwakeningConfig.meterMax
+	for _, bad in { NAN, math.huge, -math.huge, "50", true } do
+		local look = HudFeed.awakeningLook("inferno_brawler", bad, nil, 100, "G")
+		TestKit.truthy(look.visible, "meter " .. tostring(bad))
+		TestKit.equal(look.fill, 0, "meter " .. tostring(bad))
+		TestKit.equal(look.valueText, "-- / 100", "meter " .. tostring(bad))
+		TestKit.equal(look.statusText, "--", "meter " .. tostring(bad))
+		TestKit.equal(look.state, "charging", "meter " .. tostring(bad))
+	end
+	local none = HudFeed.awakeningLook("inferno_brawler", nil, nil, 100, "G")
+	TestKit.equal(none.valueText, "-- / 100", "not published yet")
+	TestKit.equal(
+		HudFeed.awakeningLook("inferno_brawler", -30, nil, 100, "G").valueText,
+		"0 / 100",
+		"below empty"
+	)
+	TestKit.equal(
+		HudFeed.awakeningLook("inferno_brawler", max + 50, nil, 100, "G").valueText,
+		"100 / 100",
+		"above full"
+	)
+	TestKit.equal(
+		HudFeed.awakeningLook("inferno_brawler", 29, nil, 100, "G").valueText,
+		"29 / 100",
+		"the whole meter, not a fraction of it"
+	)
+	local active = HudFeed.awakeningLook("inferno_brawler", NAN, 110, 100, "G")
+	TestKit.equal(active.state, "active", "a bad meter does not hide an Awakening")
+	TestKit.equal(active.valueText, "ACTIVE")
+	TestKit.equal(
+		HudFeed.awakeningLook("inferno_brawler", max, nil, NAN, "G").state,
+		"ready",
+		"a bad clock is not an active Awakening"
+	)
+end
+suite["approach: eases toward the target by the same share at any frame rate"] = function()
+	TestKit.equal(HudFeed.approach(0.2, 0.8, 0), 0.2, "no time, no movement")
+	local one = HudFeed.approach(0, 1, 0.1)
+	TestKit.truthy(one > 0 and one < 1, "partway")
+	local twoHalves = HudFeed.approach(HudFeed.approach(0, 1, 0.05), 1, 0.05)
+	TestKit.truthy(math.abs(one - twoHalves) < 1e-9, "two half frames equal one frame")
+	TestKit.truthy(HudFeed.approach(1, 0, 0.1) < 1, "and downward")
+	TestKit.equal(HudFeed.approach(0, 1, 1000), 1, "a long frame arrives, never overshoots")
+	TestKit.equal(HudFeed.approach(0.9996, 1, 0.001), 1, "close enough snaps")
+	TestKit.equal(HudFeed.approach(0.3, 0.8, -1), 0.3, "time does not run backwards")
+	TestKit.equal(HudFeed.approach(0.3, 0.8, NAN), 0.3, "a bad time step leaves it")
+	TestKit.equal(HudFeed.approach(NAN, 0.8, 0.1), 0.8, "a bad bar starts at the target")
+	TestKit.equal(HudFeed.approach(0.3, NAN, 0.1), 0, "a bad target is empty")
+end
+suite["cost ticks: one per distinct cost the bar can pay, cheapest first"] = function()
+	local ticks = HudFeed.costTicks({ 30, 12, 30, 20 })
+	TestKit.equal(#ticks, 3, "30 appears once")
+	TestKit.equal(ticks[1].cost, 12)
+	TestKit.equal(ticks[2].cost, 20)
+	TestKit.equal(ticks[3].cost, 30)
+	TestKit.equal(ticks[1].fraction, 12 / EnergyConfig.max)
+	TestKit.equal(
+		#HudFeed.costTicks({ 0, -5, NAN, math.huge, EnergyConfig.max + 1 }),
+		0,
+		"free, negative, bad and unpayable costs have no mark"
+	)
+	local top = HudFeed.costTicks({ EnergyConfig.max })
+	TestKit.equal(top[1].fraction, 1, "a cost of the whole bar sits at its end")
+	TestKit.equal(#HudFeed.costTicks({}), 0)
+end
+suite["energy look: marks at each ability's cost, for the style's own loadout"] = function()
+	local brawler = HudFeed.energyLook("inferno_brawler", 50, 200, nil, 200)
+	TestKit.equal(#brawler.ticks, 3)
+	for index, cost in { 15, 20, 30 } do
+		TestKit.equal(brawler.ticks[index].cost, cost, "brawler tick " .. index)
+		TestKit.equal(brawler.ticks[index].fraction, cost / EnergyConfig.max)
+	end
+	local vanguard = HudFeed.energyLook("tidal_vanguard", 50, 200, nil, 200)
+	for index, cost in { 12, 20, 30 } do
+		TestKit.equal(vanguard.ticks[index].cost, cost, "vanguard tick " .. index)
+	end
+	TestKit.equal(
+		#HudFeed.energyLook("duo", 50, 200, nil, 200).ticks,
+		0,
+		"the duo's abilities are free"
+	)
+	TestKit.equal(
+		#HudFeed.energyLook(nil, 50, 200, nil, 200).ticks,
+		0,
+		"no style yet, no guessed marks"
+	)
+	TestKit.equal(#HudFeed.energyLook("nope", 50, 200, nil, 200).ticks, 0)
+end
+suite["energy look: whole points that never read higher than the energy, gold only while charging"] = function()
+	local now = 200
+	local look = HudFeed.energyLook("inferno_brawler", 14.9, now, nil, now)
+	TestKit.truthy(look.known)
+	TestKit.equal(look.text, "14 / 100", "14.9 reads 14: 15 would promise an ability it cannot pay")
+	TestKit.falsy(HudFeed.affordable(look.value, 15), "14.9 does not pay 15")
+	TestKit.truthy(math.abs(look.fraction - 0.149) < 1e-9, "14.9 of 100")
+	TestKit.equal(HudFeed.energyLook("inferno_brawler", 15, now, nil, now).text, "15 / 100")
+	TestKit.falsy(look.charging, "no charge time, no gold")
+	local startup = HudFeed.energyLook("inferno_brawler", 10, now, now + 0.35, now + 0.1)
+	TestKit.truthy(startup.charging, "charging from the press, before energy comes in")
+	TestKit.equal(startup.text, "10 / 100")
+	local charging = HudFeed.energyLook("inferno_brawler", 10, now, now, now + 2)
+	TestKit.equal(charging.value, 10 + 2 * EnergyConfig.chargePerSecond)
+	TestKit.equal(charging.text, "40 / 100")
+	local full = HudFeed.energyLook("inferno_brawler", 90, now, nil, now + 1000)
+	TestKit.equal(full.text, "100 / 100", "capped at the bar")
+	TestKit.equal(full.fraction, 1)
+end
+suite["energy look: nothing published, or a bad value, is an empty bar and dashes"] = function()
+	local now = 200
+	for _, bad in { NAN, math.huge, -math.huge, "50", true } do
+		local look = HudFeed.energyLook("inferno_brawler", bad, now, now, now)
+		TestKit.falsy(look.known, "value " .. tostring(bad))
+		TestKit.equal(look.text, "--", "value " .. tostring(bad))
+		TestKit.equal(look.fraction, 0, "value " .. tostring(bad))
+		TestKit.falsy(look.charging, "no gold on an empty bar: value " .. tostring(bad))
+		TestKit.equal(#look.ticks, 3, "the costs are config, not a published value")
+	end
+	TestKit.falsy(HudFeed.energyLook("inferno_brawler", nil, nil, nil, now).known)
+	TestKit.falsy(HudFeed.energyLook("inferno_brawler", 50, nil, nil, now).known, "no time")
+	TestKit.falsy(HudFeed.energyLook("inferno_brawler", 50, NAN, nil, now).known, "bad time")
+	TestKit.falsy(HudFeed.energyLook("inferno_brawler", 50, now, nil, NAN).known, "bad clock")
+	TestKit.equal(
+		HudFeed.energyLook("inferno_brawler", -10, now, nil, now).text,
+		"0 / 100",
+		"below empty"
+	)
+	TestKit.equal(
+		HudFeed.energyLook("tidal_vanguard", NAN, now, nil, now).text,
+		"--",
+		"the Vanguard too"
+	)
+end
 return suite

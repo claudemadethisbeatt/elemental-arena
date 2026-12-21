@@ -9,7 +9,8 @@
 	with ids a human uploaded and reported, and nothing else needs to change.
 	Budget (a ceiling checked in tests/ImbuementLook.spec): a fighter holds at most 18 emitters and 3 lights, and
 	a cue at full strength on every limb it lights, with its one-off burst, stays under `liveBudget` particles
-	alive at once.
+	alive at once. The Soaked, Burning and Awakened emitters on the root (Feedback/FeedbackController) are not
+	counted here: all three together add about 90 more.
 ]]
 export type Tint = "hot" | "mid" | "deep"
 -- One strength of one layer. `size` is the peak size in studs; `speed` and `life` are the upper ends of a range.

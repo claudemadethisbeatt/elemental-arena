@@ -155,4 +155,56 @@ suite["fire has flames and embers; any other element gets the simple theme as da
 	TestKit.falsy(AwakeningLook.isEmber(water, count, count), "no embers without them in the theme")
 end
 
+suite["the stage tells empty, building, near, ready, Awakened and the last stretch apart"] = function()
+	TestKit.equal(AwakeningLook.stage("charging", 0, false), "empty")
+	TestKit.equal(AwakeningLook.stage("charging", 0 / 0, false), "empty", "a bad meter")
+	TestKit.equal(AwakeningLook.stage("charging", 0.4, false), "building")
+	TestKit.equal(
+		AwakeningLook.stage("charging", AwakeningLook.NEAR_READY - 0.01, false),
+		"building"
+	)
+	TestKit.equal(AwakeningLook.stage("charging", AwakeningLook.NEAR_READY, false), "near")
+	TestKit.equal(AwakeningLook.stage("ready", 1, false), "ready")
+	TestKit.equal(AwakeningLook.stage("active", 0.6, false), "active")
+	TestKit.equal(AwakeningLook.stage("active", 0.1, true), "urgent")
+	TestKit.equal(
+		AwakeningLook.stage("charging", 0.5, true),
+		"building",
+		"urgent means only Awakened"
+	)
+end
+
+suite["the percent is whole, clamped, and unknown until the server publishes a meter"] = function()
+	TestKit.equal(AwakeningLook.percent(0.7), "70%")
+	TestKit.equal(AwakeningLook.percent(0.999), "99%", "never rounds up to a full meter")
+	TestKit.equal(AwakeningLook.percent(1), "100%")
+	TestKit.equal(AwakeningLook.percent(1.5), "100%")
+	TestKit.equal(AwakeningLook.percent(-0.2), "0%")
+	TestKit.equal(AwakeningLook.percent(nil), "--%")
+	TestKit.equal(AwakeningLook.percent(0 / 0), "--%")
+end
+
+suite["tracked labels space letters and words apart"] = function()
+	TestKit.equal(AwakeningLook.tracked("PRESS G"), "P R E S S   G")
+	TestKit.equal(AwakeningLook.tracked("AWAKENING"), "A W A K E N I N G")
+	TestKit.equal(AwakeningLook.tracked(""), "")
+end
+
+suite["the sizes fit the box: a thin gauge at the bottom, the ready headline biggest"] = function()
+	for _, height in { 40, 26, 40 * 0.84 } do
+		local m = AwakeningLook.metrics(height)
+		TestKit.truthy(m.gauge >= 3 and m.gauge < height / 2, "a thin gauge at " .. height)
+		TestKit.truthy(m.gaugeTop + m.gauge <= height, "the gauge stays in the box")
+		TestKit.truthy(m.band > 0 and m.band < m.gaugeTop, "the band sits over the gauge")
+		TestKit.truthy(m.headline <= m.band, "the headline fits the band")
+		TestKit.truthy(
+			m.headline > m.title and m.title > m.percent and m.percentNear > m.percent,
+			"ready biggest, then Awakened, then the charging line; the percent grows near ready"
+		)
+		TestKit.truthy(m.label <= m.percent, "the label is the smallest text")
+	end
+	local bad = AwakeningLook.metrics(0 / 0)
+	TestKit.truthy(bad.gauge >= 1 and bad.band >= 1, "a bad height still draws something")
+end
+
 return suite

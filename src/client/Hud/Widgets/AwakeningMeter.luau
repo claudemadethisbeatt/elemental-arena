@@ -1,20 +1,24 @@
 --!strict
 --[[
-	The Awakening meter: a label line (the state word on the left, the meter or the time left on the right) over a
-	slanted gauge with one cell per step the server publishes the meter in. Everything comes from the two attributes
-	the server publishes (Shared/Presentation) through HudFeed.awakeningLook: ready only at a full meter, the time
-	left on the server's clock, nothing at all for a style with nothing to awaken (the frame stays registered so the
-	layout stays valid, its content is hidden).
-	Charging, the lit cells are off-white and warm toward the accent as the meter builds (a slow heat shimmer), and
-	from CHARGE_START flames lick along the lit part of the meter's top edge, more and taller toward full. Ready, a
-	bright sweep crosses the cells once, the AWAKENING READY slab pops in, every cell takes the accent and the gauge
-	breathes slowly under a full blaze. Awakened, the cells drain with the time left, the transformation's name and
-	the seconds stay on the label line, and the flames burn along what remains (the deep accent and faster in the
-	last stretch); when it ends they die down. The look by element is data in Hud/AwakeningLook; all of this motion
-	is cosmetic and runs on the frame time, never compared with a published value.
+	The Awakening meter: no plate, floating on the world. A thin slanted gauge along the bottom of the box (one cell per
+	step the server publishes the meter in) and, over it, a band that changes with the state, so each state differs in
+	size and color, not only in its words. Everything comes from the two attributes the server publishes
+	(Shared/Presentation) through HudFeed.awakeningLook: ready only at a full meter, the time left on the server's
+	clock, nothing at all for a style with nothing to awaken (the frame stays registered so the layout stays valid,
+	its content is hidden).
+	Charging, a small tracked AWAKENING label and the percent sit on the gauge. The lit cells carry the style's
+	gradient (deep, base, highlight) and heat with the meter (a slow shimmer); from CHARGE_START flames lick inside the
+	gauge, more and taller toward full; close to ready the label and the percent take the accent and the percent
+	grows. Ready, a bright sweep crosses the cells once, a large AWAKENING READY headline in the style's gradient pops
+	in with a PRESS <key> chip beside it (not on a touch screen), and the gauge breathes slowly under a full blaze.
+	Awakened, the transformation's name takes the band at a smaller size with the seconds, the gauge drains with the
+	time left, deeper and with faster flames in the last stretch; when it ends the name fades as the flames die down.
+	The look by element is data in Hud/AwakeningLook; all of this motion is cosmetic and runs on the frame time, never
+	compared with a published value.
 ]]
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
+local UserInputService = game:GetService("UserInputService")
 local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local AwakeningLook = require("../AwakeningLook")
 local HudFeed = require(ReplicatedStorage.Shared.HudFeed)
@@ -29,38 +33,30 @@ local FACE = HudKit.FACE
 local MOTION = HudStyle.MOTION
 local CELLS = HudFeed.AWAKENING_CELLS
 local CAST_NAME = string.upper(AwakeningConfig.cast.displayName)
--- HudFeed's ready word, here only to size the slab before the first frame.
-local READY_NAME = "AWAKENING READY"
+local CHIP_TEXT = AwakeningLook.tracked("PRESS " .. (HudFeed.bindingLabel("Awaken") or "--"))
 local PAD = HudStyle.SPACE.XS
-local LABEL_H = 10
--- The seconds left read a size up while Awakened: the time is what the player watches then.
-local ACTIVE_VALUE_SIZE = HudStyle.TEXT.BODY + 2
+local GAP = HudStyle.SPACE.S
+-- The headline's ink outline: solid, since its gradient fill can sit on a sky as bright as its gold end. May belong in
+-- HudStyle beside TEXT_STROKE.
+local HEADLINE_STROKE = 1.5
 -- How far the gauge fades at the bottom of a ready breath, before MOTION.INTENSITY.
 local BREATH_DEPTH = 0.35
 -- An ember's side, as a share of the gauge's height.
 local EMBER_SIZE = 0.28
--- A lit cell's frame is taller than the gauge (Hud/HudShapes.slab), so its heat gradient keeps its two colors in the
--- middle, the part the gauge shows.
-local HEAT_LOW_AT, HEAT_HIGH_AT = 0.3, 0.7
--- The gradients run bottom to top on screen: -90 for an upright cell layer, and -135 for a mote's diamonds, which
--- are turned 45 degrees.
-local HEAT_ROTATION = -90
+-- The motes' gradients run bottom to top on screen: they are diamonds, turned 45 degrees.
 local MOTE_ROTATION = -135
 local WHITE = Color3.new(1, 1, 1)
 
--- shortcut: measured with the Enum font nearest FACE.DISPLAY (same family and weight, upright) because the exact
--- measure, GetTextBoundsAsync, yields; switch to it if a name is ever clipped.
-local function textWidth(text: string, size: number): number
-	return TextService:GetTextSize(text, size, Enum.Font.GothamBlack, Vector2.new(1000, 100)).X
+-- shortcut: GetTextSize knows only the Enum fonts (regular weight, upright), so the bold faces are measured with the
+-- regular one of the same family and widened by BOLD_WIDTH; switch to GetTextBoundsAsync (it yields) if text clips.
+local BOLD_WIDTH = 1.1
+local function textWidth(text: string, size: number, font: Enum.Font): number
+	return TextService:GetTextSize(text, size, font, Vector2.new(2000, 200)).X * BOLD_WIDTH
 end
 
-local function heatSequence(low: Color3, high: Color3): ColorSequence
-	return ColorSequence.new({
-		ColorSequenceKeypoint.new(0, low),
-		ColorSequenceKeypoint.new(HEAT_LOW_AT, low),
-		ColorSequenceKeypoint.new(HEAT_HIGH_AT, high),
-		ColorSequenceKeypoint.new(1, high),
-	})
+-- The style's ramp (deep, base, highlight) at `at` along the gauge, 0 to 1.
+local function ramp(low: Color3, mid: Color3, high: Color3, at: number): Color3
+	return if at < 0.5 then low:Lerp(mid, at * 2) else mid:Lerp(high, at * 2 - 1)
 end
 
 type Cell = {
@@ -72,50 +68,59 @@ type Cell = {
 }
 -- One mote of the flame pool: a teardrop (a body diamond under a smaller tip) or, for a spark or an ember, the body.
 type Mote = { box: Frame, body: Frame, tip: Frame, bodyBlend: UIGradient, tipBlend: UIGradient }
+-- What the band shows: the charging line, the ready headline, the Awakened title, or that title fading out.
+type Mode = "charging" | "ready" | "active" | "ending"
 
 local AwakeningMeter = {}
 
 function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 	local root, group = host.register("AwakeningMeter")
-	local plate = HudKit.plate(group, "AwakeningPlate")
-	plate.Size = UDim2.fromScale(1, 1)
-	local stateText = HudKit.text(plate, FACE.LABEL, HudStyle.TEXT.LABEL, STYLE.MUTED)
+
+	-- Charging: the tracked label on the left and the percent on the right, both standing on the gauge.
+	local stateText =
+		HudKit.outline(HudKit.text(group, FACE.LABEL, HudStyle.TEXT.LABEL, STYLE.MUTED))
 	stateText.Name = "State"
-	stateText.Position = UDim2.fromOffset(PAD, 1)
-	local value =
-		HudKit.text(plate, FACE.DISPLAY, HudStyle.TEXT.BODY, STYLE.TEXT, Enum.TextXAlignment.Right)
-	value.Name = "Value"
-	value.Position = UDim2.fromOffset(PAD, 1)
-	-- A slab on the label line in place of the state word: AWAKENING READY, then the transformation's name.
-	local slabWidth = math.max(
-		textWidth(CAST_NAME, HudStyle.TEXT.LABEL),
-		textWidth(READY_NAME, HudStyle.TEXT.LABEL)
-	) + 2 * PAD + LABEL_H * HudStyle.SHAPE.SLANT_RATIO
-	local slab = HudKit.slantBar(plate, slabWidth, LABEL_H, "NameSlab")
-	-- Centered on the label line so its pop grows from the middle of the line.
-	slab.group.AnchorPoint = Vector2.new(0, 0.5)
-	slab.group.Position = UDim2.fromOffset(PAD, 1 + LABEL_H / 2)
-	slab.group.Visible = false
-	local slabScale = Instance.new("UIScale")
-	slabScale.Parent = slab.group
-	local slabFill = slab.layer("Fill", STYLE.TEXT)
-	local slabText = HudKit.text(
-		slab.group,
-		FACE.DISPLAY,
-		HudStyle.TEXT.LABEL,
-		STYLE.INK,
-		Enum.TextXAlignment.Center
+	stateText.TextYAlignment = Enum.TextYAlignment.Bottom
+	local percentText = HudKit.outline(
+		HudKit.text(group, FACE.NUMBER, HudStyle.TEXT.BODY, STYLE.MUTED, Enum.TextXAlignment.Right)
 	)
-	slabText.Size = UDim2.fromScale(1, 1)
-	slabText.ZIndex = 2
-	slabText.Text = CAST_NAME
-	local widestValue =
-		textWidth(string.format("%.1fs", AwakeningConfig.durationSeconds), ACTIVE_VALUE_SIZE)
+	percentText.Name = "Percent"
+	percentText.TextYAlignment = Enum.TextYAlignment.Bottom
+
+	-- Ready and Awakened: the headline, anchored on its right so its pop grows out of the gem's side.
+	local headline = Instance.new("Frame")
+	headline.Name = "Headline"
+	headline.BackgroundTransparency = 1
+	headline.AnchorPoint = Vector2.new(1, 0.5)
+	headline.Visible = false
+	headline.Parent = group
+	local headScale = Instance.new("UIScale")
+	headScale.Parent = headline
+	-- White text under the style's gradient (a UIGradient multiplies the text's own color), fitted to its box.
+	local title = HudKit.text(headline, FACE.DISPLAY, HudStyle.TEXT.TITLE, WHITE)
+	title.Name = "Title"
+	title.TextScaled = true
+	local titleLimit = Instance.new("UITextSizeConstraint")
+	titleLimit.Parent = title
+	local titleBlend = HudKit.blend(title, WHITE, WHITE)
+	local titleStroke = HudKit.stroke(title, STYLE.INK, HEADLINE_STROKE, 0)
+	titleStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+	local seconds = HudKit.outline(
+		HudKit.text(
+			headline,
+			FACE.NUMBER,
+			HudStyle.TEXT.DISPLAY,
+			STYLE.TEXT,
+			Enum.TextXAlignment.Right
+		)
+	)
+	seconds.Name = "Seconds"
+	seconds.Size = UDim2.fromScale(1, 1)
 
 	-- The flames live in an overlay on the widget's own frame, outside its CanvasGroup: they move every frame while
-	-- they burn, and inside the group each of those frames would re-render the whole meter. They burn over the gauge's
-	-- cells, inside its height, so they cover neither its text nor the widget above it (the desktop hotbar sits
-	-- just over the meters). Over the content, under the layout editor's handle.
+	-- they burn, and inside the group each of those frames would re-render the whole meter. They burn inside the
+	-- gauge's height, so they cover neither the text above it nor the widget above the meter. Over the content, under
+	-- the layout editor's handle.
 	local overlay = Instance.new("Frame")
 	overlay.Name = "Flames"
 	overlay.BackgroundTransparency = 1
@@ -150,39 +155,78 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 
 	local gauge: HudKit.SlantBar? = nil
 	local sweepLayer: HudKit.SlantLayer? = nil
+	local chip: HudKit.SlantBar? = nil
 	local cells: { Cell } = {}
-	local slabFits = false
-	-- Where the gauge's lit part starts along the meter's top edge, and the gauge's size, for the flames.
+	local metrics = AwakeningLook.metrics(1)
+	local inner, chipWidth, secondsWidth = 1, 0, 0
+	-- Where the gauge's top edge starts, its length and size, for the flames.
 	local flameLeft, flameSpan, gaugeHeight, gaugeBottom = 0, 0, 1, 1
 	-- What is drawn, so a frame where nothing moved changes nothing inside a CanvasGroup.
-	local heatLow: Color3? = nil
-	local heatAt, heatTone = 0, Color3.new()
+	local cellsKey: number? = nil
 	local shimmerDrawn = 0
 	local breathDrawn = 0
+	local modeKey: string? = nil
+	local titleKey: string? = nil
+	local wordDrawn: string? = nil
+	local fadeDrawn = 0
+	local stageDrawn: string? = nil
 
-	-- The box comes from the layout and a preset can change it: rebuild the gauge to the new size.
+	-- The box comes from the layout and a preset can change it: rebuild the gauge and the chip to the new size.
 	local function layout()
 		local width, height = root.Size.X.Offset, root.Size.Y.Offset
-		local inner = math.max(1, width - 2 * PAD)
-		stateText.Size = UDim2.fromOffset(inner, LABEL_H)
-		value.Size = UDim2.fromOffset(inner, LABEL_H)
-		slabFits = slabWidth + HudStyle.SPACE.S + widestValue <= inner
+		metrics = AwakeningLook.metrics(height)
+		local m = metrics
+		inner = math.max(1, width - 2 * PAD)
+		local percentWidth = textWidth("100%", m.percentNear, Enum.Font.Oswald)
+		stateText.Position = UDim2.fromOffset(PAD, 0)
+		stateText.Size = UDim2.fromOffset(math.max(1, inner - percentWidth - GAP), m.band)
+		stateText.TextSize = m.label
+		percentText.Position = UDim2.fromOffset(PAD, 0)
+		percentText.Size = UDim2.fromOffset(inner, m.band)
+		headline.Position = UDim2.fromOffset(PAD + inner, m.band / 2)
+		headline.Size = UDim2.fromOffset(inner, m.band)
+		-- The seconds read larger than the name: the time is what the player watches while Awakened.
+		seconds.TextSize = m.percentNear
+		secondsWidth = textWidth(
+			string.format("%.1fs", AwakeningConfig.durationSeconds),
+			m.percentNear,
+			Enum.Font.Oswald
+		)
+
+		if chip then
+			chip.group:Destroy()
+		end
+		local chipSize = math.max(7, m.chip - 3)
+		chipWidth = textWidth(CHIP_TEXT, chipSize, Enum.Font.TitilliumWeb)
+			+ 2 * GAP
+			+ m.chip * HudStyle.SHAPE.SLANT_RATIO
+		local press = HudKit.slantBar(headline, chipWidth, m.chip, "PressChip")
+		press.group.AnchorPoint = Vector2.new(1, 0.5)
+		press.group.Position = UDim2.fromOffset(inner, m.band / 2)
+		press.group.Visible = false
+		press.layer("Fill", STYLE.TEXT)
+		local chipText =
+			HudKit.text(press.group, FACE.LABEL, chipSize, STYLE.INK, Enum.TextXAlignment.Center)
+		chipText.Size = UDim2.fromScale(1, 1)
+		chipText.ZIndex = 2
+		chipText.Text = CHIP_TEXT
+		chip = press
+
 		if gauge then
 			gauge.group:Destroy()
 		end
-		-- 1 px above the label line, 1 between it and the gauge, 2 below.
-		local barHeight = math.max(1, height - LABEL_H - 4)
-		local bar = HudKit.slantBar(plate, inner, barHeight, "Gauge")
-		bar.group.Position = UDim2.fromOffset(PAD, LABEL_H + 2)
+		local bar = HudKit.slantBar(group, inner, m.gauge, "Gauge")
+		bar.group.Position = UDim2.fromOffset(PAD, m.gaugeTop)
 		table.clear(cells)
 		for index, cell in HudShapes.cells(bar.span, CELLS, HudStyle.SHAPE.CELL_GAP) do
-			bar.layer("Cell" .. index, STYLE.SURFACE).setPixels(cell.left, cell.span)
+			bar.layer("Cell" .. index, STYLE.BG, HudStyle.TRACK_TRANSPARENCY)
+				.setPixels(cell.left, cell.span)
 			-- White under a gradient that carries the color: a UIGradient multiplies the frame's own color.
 			local lit = bar.layer("Lit" .. index, WHITE)
 			lit.setPixels(cell.left, 0)
 			table.insert(cells, {
 				layer = lit,
-				blend = HudKit.blend(lit.frame, STYLE.TEXT, STYLE.TEXT, HEAT_ROTATION),
+				blend = HudKit.blend(lit.frame, WHITE, WHITE),
 				left = cell.left,
 				span = cell.span,
 				drawn = 0,
@@ -192,12 +236,12 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		sweep.set(0, 0)
 		gauge = bar
 		sweepLayer = sweep
-		-- Over the gauge's top edge (shifted right by the slant), so the flames stand above the lit cells.
-		flameLeft = PAD + barHeight * HudStyle.SHAPE.SLANT_RATIO
+		-- Along the gauge's top edge (shifted right by the slant), standing on its bottom.
+		flameLeft = PAD + m.gauge * HudStyle.SHAPE.SLANT_RATIO
 		flameSpan = bar.span
-		gaugeHeight = barHeight
-		gaugeBottom = LABEL_H + 2 + barHeight
-		heatLow = nil
+		gaugeHeight = m.gauge
+		gaugeBottom = m.gaugeTop + m.gauge
+		cellsKey, modeKey, stageDrawn = nil, nil, nil
 		shimmerDrawn = 0
 		breathDrawn = 0
 	end
@@ -291,16 +335,49 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		end
 	end
 
+	-- Show the band's parts for a mode, and size the title for it: the ready headline fills the band and hugs the chip
+	-- on the gem's side; the Awakened title is smaller, on the left, with the seconds on the right.
+	local function applyMode(mode: Mode, chipShown: boolean)
+		local key = mode .. (if chipShown then "+chip" else "")
+		if key == modeKey then
+			return
+		end
+		modeKey = key
+		local charging = mode == "charging"
+		stateText.Visible = charging
+		percentText.Visible = charging
+		headline.Visible = not charging
+		seconds.Visible = mode == "active"
+		if chip then
+			chip.group.Visible = mode == "ready" and chipShown
+		end
+		if mode == "ready" then
+			local right = inner - (if chipShown then chipWidth + GAP else 0)
+			title.AnchorPoint = Vector2.new(1, 0)
+			title.Position = UDim2.fromOffset(right, 0)
+			title.Size = UDim2.fromOffset(math.max(1, right), metrics.band)
+			title.TextXAlignment = Enum.TextXAlignment.Right
+			titleLimit.MaxTextSize = metrics.headline
+		else
+			title.AnchorPoint = Vector2.new(0, 0)
+			title.Position = UDim2.fromOffset(0, 0)
+			title.Size = UDim2.fromOffset(math.max(1, inner - secondsWidth - GAP), metrics.band)
+			title.TextXAlignment = Enum.TextXAlignment.Left
+			titleLimit.MaxTextSize = metrics.title
+		end
+	end
+
 	local function update(ctx: HudKit.Ctx)
 		local character = ctx.character
 		local styleId = if character
 			then character:GetAttribute(Presentation.styleAttribute())
 			else nil
+		local meter = if character
+			then character:GetAttribute(Presentation.awakeningMeterAttribute())
+			else nil
 		local look = HudFeed.awakeningLook(
 			styleId,
-			if character
-				then character:GetAttribute(Presentation.awakeningMeterAttribute())
-				else nil,
+			meter,
 			if character
 				then character:GetAttribute(Presentation.awakeningUntilAttribute())
 				else nil,
@@ -317,7 +394,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 				sweepLayer.set(0, 0)
 			end
 			if popAge then
-				slabScale.Scale = 1
+				headScale.Scale = 1
 			end
 			previous, sweepAge, popAge, dieAge = nil, nil, nil, nil
 			hideFlames()
@@ -328,7 +405,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			local element = HudFeed.element(styleId)
 			accent = HudKit.accent(element)
 			theme = AwakeningLook.theme(element)
-			heatLow = nil
+			cellsKey, titleKey, stageDrawn = nil, nil, nil
 		end
 		local dt = math.max(0, ctx.dt)
 		local state: AwakeningLook.State = look.state
@@ -351,10 +428,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		end
 		local active = state == "active"
 		local ready = state == "ready"
-		local tone = if active and look.urgent
-			then accent.deep
-			elseif active or ready then accent.highlight
-			else STYLE.TEXT
+		local urgent = active and look.urgent
 		shown = HudFeed.approach(shown, look.fill, ctx.dt)
 		for index, cell in cells do
 			local share = HudFeed.cellShare(shown, index, CELLS)
@@ -364,16 +438,25 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 			end
 		end
 
-		-- Heat: the lit cells blend from the deep accent to the highlight, more as the meter builds, and drift slowly.
+		-- Heat: the lit cells carry the style's ramp, its deep end coming in as the meter builds; the last stretch
+		-- deepens it. Each cell takes its own stretch of the ramp, so the gauge reads as one gradient.
 		local heat = AwakeningLook.heat(state, look.fill, look.urgent)
-		-- Heat moves in steps, so the colors are worked out only when the step or the tone changes.
-		if heatLow == nil or heat ~= heatAt or tone ~= heatTone then
-			heatAt, heatTone = heat, tone
-			local low, high = tone:Lerp(accent.deep, heat), tone:Lerp(accent.highlight, heat)
-			heatLow = low
-			local sequence = heatSequence(low, high)
+		-- The heat moves in steps; urgent is a separate ramp, so it counts as a heat of its own.
+		local key = if urgent then -1 else heat
+		if key ~= cellsKey then
+			cellsKey = key
+			local low, mid, high
+			if urgent then
+				low, mid, high = accent.deep, accent.deep, accent.base
+			else
+				low, mid, high = accent.base:Lerp(accent.deep, heat), accent.base, accent.highlight
+			end
+			local span = math.max(1, bar.span)
 			for _, cell in cells do
-				cell.blend.Color = sequence
+				cell.blend.Color = ColorSequence.new(
+					ramp(low, mid, high, cell.left / span),
+					ramp(low, mid, high, (cell.left + cell.span) / span)
+				)
 			end
 		end
 		local shimmer = 0
@@ -383,7 +466,7 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		end
 		if shimmer ~= shimmerDrawn then
 			shimmerDrawn = shimmer
-			local offset = Vector2.new(0, shimmer)
+			local offset = Vector2.new(shimmer, 0)
 			for _, cell in cells do
 				cell.blend.Offset = offset
 			end
@@ -416,10 +499,12 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		-- Flames along the lit part: by the meter while charging, a blaze ready and Awakened, then dying down.
 		local intensity = AwakeningLook.intensity(state, look.fill)
 		local reach = shown
+		local glow = 0
 		local dieAt = dieAge
 		if dieAt then
 			dieAt += dt
-			local glow, glowReach = AwakeningLook.afterglow(dieAt)
+			local glowReach
+			glow, glowReach = AwakeningLook.afterglow(dieAt)
 			dieAge = if glow > 0 then dieAt else nil
 			intensity = math.max(intensity, glow)
 			reach = math.max(reach, glowReach)
@@ -427,45 +512,80 @@ function AwakeningMeter.build(host: HudKit.Host): HudKit.Widget
 		drawFlames(
 			intensity,
 			reach,
-			if active and look.urgent then accent.deep else accent.base,
+			if urgent then accent.deep else accent.base,
 			dt,
 			AwakeningLook.speed(state, look.urgent)
 		)
 
-		local showSlab = (active or ready) and slabFits
-		if slab.group.Visible ~= showSlab then
-			slab.group.Visible = showSlab
-			stateText.Visible = not showSlab
-		end
-		if showSlab then
-			local slabColor = if look.urgent then accent.deep else accent.base
-			if slabFill.frame.BackgroundColor3 ~= slabColor then
-				slabFill.frame.BackgroundColor3 = slabColor
+		-- The band. An Awakening that just ended keeps its name, fading with the flames, before the charging line
+		-- comes back.
+		local ending = dieAge ~= nil and not (active or ready)
+		local mode: Mode = if active
+			then "active"
+			elseif ready then "ready"
+			elseif ending then "ending"
+			else "charging"
+		applyMode(mode, ready and UserInputService.KeyboardEnabled)
+		if mode == "charging" then
+			local stage = AwakeningLook.stage(state, look.fill, look.urgent)
+			if stage ~= stageDrawn then
+				stageDrawn = stage
+				local tone = if stage == "empty"
+					then STYLE.MUTED
+					elseif stage == "near" then accent.highlight
+					else STYLE.TEXT
+				stateText.TextColor3 = tone
+				percentText.TextColor3 = tone
+				percentText.TextSize = if stage == "near"
+					then metrics.percentNear
+					else metrics.percent
 			end
-			local slabName = if active then CAST_NAME else look.statusText
-			if slabText.Text ~= slabName then
-				slabText.Text = slabName
+			-- Tracked only when the word changes: spacing it out builds a table.
+			if look.statusText ~= wordDrawn then
+				wordDrawn = look.statusText
+				stateText.Text = AwakeningLook.tracked(look.statusText)
+			end
+			local percent =
+				AwakeningLook.percent(if type(meter) == "number" then look.fill else nil)
+			if percentText.Text ~= percent then
+				percentText.Text = percent
+			end
+		else
+			local name = if ready then look.statusText else CAST_NAME
+			if title.Text ~= name then
+				title.Text = name
+			end
+			-- The style's gradient, gold to red across the title; deeper in the last stretch.
+			local titleLook = if urgent then "urgent" else "lit"
+			if titleLook ~= titleKey then
+				titleKey = titleLook
+				titleBlend.Color = if urgent
+					then ColorSequence.new({
+						ColorSequenceKeypoint.new(0, accent.base),
+						ColorSequenceKeypoint.new(0.5, accent.deep),
+						ColorSequenceKeypoint.new(1, accent.deep),
+					})
+					else ColorSequence.new({
+						ColorSequenceKeypoint.new(0, accent.highlight),
+						ColorSequenceKeypoint.new(0.5, accent.base),
+						ColorSequenceKeypoint.new(1, accent.deep),
+					})
+			end
+			local titleFade = if mode == "ending" then 1 - glow else 0
+			if titleFade ~= fadeDrawn then
+				fadeDrawn = titleFade
+				title.TextTransparency = titleFade
+				titleStroke.Transparency = titleFade
+			end
+			if active and seconds.Text ~= look.valueText then
+				seconds.Text = look.valueText
 			end
 		end
 		local popAt = popAge
 		if popAt then
 			popAt += dt
 			popAge = if popAt < HudStyle.LIFE.POP then popAt else nil
-			slabScale.Scale = 1 + (AwakeningLook.pop(popAt) - 1) * MOTION.INTENSITY
-		end
-		local wordColor = if active or ready then tone else STYLE.MUTED
-		if stateText.Text ~= look.statusText then
-			stateText.Text = look.statusText
-		end
-		if stateText.TextColor3 ~= wordColor then
-			stateText.TextColor3 = wordColor
-		end
-		local valueSize = if active then ACTIVE_VALUE_SIZE else HudStyle.TEXT.BODY
-		if value.TextSize ~= valueSize then
-			value.TextSize = valueSize
-		end
-		if value.Text ~= look.valueText then
-			value.Text = look.valueText
+			headScale.Scale = 1 + (AwakeningLook.pop(popAt) - 1) * MOTION.INTENSITY
 		end
 	end
 	return { update = update }

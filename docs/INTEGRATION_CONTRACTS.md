@@ -47,10 +47,11 @@ servers. Presentation code never uses it.
 
 `ReplicatedStorage.Remotes.ActionRequest` is a `RemoteEvent`, client to server. Payload
 `{ action: string, seq: integer }`, where `action` is one of `LightAttack`, `BlockStart`, `BlockEnd`,
-`Dash`, `Ability` and `seq` is an integer from 0 to 2147483647. It is rate limited to 20 per second with a
-burst of 10 per player (Temporary values). On `main` the server has **no handler**: valid requests are
-dropped (the handlers are in the pull requests listed in section 2). Presentation code must not send it. Verified: validation and rate limit by unit tests and Studio
-S6.
+`Dash`, `Ability`, `Awaken`, `ChargeStart`, `ChargeEnd` and `seq` is an integer from 0 to 2147483647. A
+`Dash` or `Ability` also carries `dx` and `dz` (the aim, each from -1 to 1, together), and an `Ability`
+carries `slot`; no other action carries either. It is rate limited to 20 per second with a burst of 10 per
+player (Temporary values). The server has a handler for every action (`src/server/init.server.luau`).
+Presentation code must not send it. Verified: validation and rate limit by unit tests and Studio S6.
 
 ### Element data (`Shared/Config/Elements`, `Shared/Config/Reactions`)
 

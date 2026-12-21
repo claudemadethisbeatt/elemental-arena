@@ -10,8 +10,7 @@
 	are read at once when a character is bound (the server may have published already), and again on
 	each attribute change. A missing attribute shows "-- / --" or "--", never a guess.
 
-	Wiring. Nothing calls HudController.start() yet: init.client.luau is Developer 1's file while
-	PR #7 is open. After it merges, Developer 1 adds one line there (require(script.Hud.HudController).start()).
+	Wiring. init.client.luau calls HudController.start().
 	Status: PROVISIONAL presentation. Replicated attribute contracts live in
 	docs/INTEGRATION_CONTRACTS.md (on main); layout numbers are proposals in docs/HUD_SPEC.md
 	(pending in PR #15).

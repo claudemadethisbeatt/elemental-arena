@@ -142,7 +142,34 @@ suite["the flow is faster and brighter while charging, a little more while Awake
 	local awakeSpeed, awakeAlpha = EnergyLook.flow(false, true)
 	TestKit.truthy(chargeSpeed > restSpeed and chargeAlpha > restAlpha, "charging")
 	TestKit.truthy(awakeSpeed > restSpeed and awakeAlpha > restAlpha, "Awakened")
-	TestKit.truthy(restAlpha < 0.25, "subtle at rest")
+	TestKit.truthy(restAlpha < 0.35, "light at rest")
+end
+
+suite["the layout keeps the rail low and every part inside the box"] = function()
+	for _, box in { { 300, 40 }, { 180, 26 }, { 120, 20 }, { 40, 12 } } do
+		local width, height = box[1], box[2]
+		local look = EnergyLook.layout(width, height)
+		local where = `{width} x {height}`
+		local over = (look.tickHeight - look.railHeight) / 2
+		TestKit.truthy(look.railY - over >= 0, `marks start inside the box at {where}`)
+		TestKit.truthy(
+			look.railY + look.railHeight + over <= height,
+			`marks end inside the box at {where}`
+		)
+		TestKit.truthy(look.railX + look.railWidth <= width, `the rail ends at the edge at {where}`)
+		TestKit.truthy(look.railWidth >= 1 and look.stripes >= 2, `a rail to draw at {where}`)
+		TestKit.truthy(look.tickHeight > look.railHeight, `marks taller than the rail at {where}`)
+	end
+	local desktop = EnergyLook.layout(300, 40)
+	TestKit.equal(desktop.railHeight, 7, "a thin rail on the dock")
+	TestKit.truthy(desktop.railY + desktop.railHeight >= 40 - 5, "the rail sits low, on the strip")
+	TestKit.truthy(desktop.railX > desktop.labelX, "the label sits between the value and the rail")
+	TestKit.truthy(
+		desktop.number > EnergyLook.layout(180, 26).number,
+		"a bigger value on a bigger box"
+	)
+	local broken = EnergyLook.layout(0 / 0, math.huge)
+	TestKit.truthy(broken.railWidth >= 1 and broken.number >= 1, "a broken box still draws")
 end
 
 suite["stripes are spaced along the bar and clipped to the fill"] = function()

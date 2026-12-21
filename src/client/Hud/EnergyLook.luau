@@ -2,7 +2,8 @@
 --[[
 	What the energy bar draws that is a choice of the HUD, not a published value: when the shown energy counts as a
 	gain or a spend, how the gain glow merges so steady charging is a soft steady glow and not a strobe, how the spent
-	stretch trails the fill, which cost mark just went out of reach, and how fast and bright the stripes flow. Pure
+	stretch trails the fill, which cost mark just went out of reach, how fast and bright the stripes flow, and where the
+	value, its label and the rail sit in the layout's box. Pure
 	(Hud/HudStyle and Hud/HudMotion only), so Lune tests it; Hud/Widgets/EnergyBar draws it. Every decision reads the
 	energy the server published (plus its unpublished regeneration, HudFeed.energyLook); nothing here decides a cast.
 ]]
@@ -139,10 +140,10 @@ function EnergyLook.lost(was: boolean?, now: boolean): boolean
 end
 
 -- How fast (stripes per STRIPE_PERIOD) and how strongly (0 to 1, before MOTION.INTENSITY) the stripes flow: slow and
--- faint at rest, faster and brighter while charging, a little faster while Awakened.
+-- light at rest, faster and brighter while charging, a little faster while Awakened.
 function EnergyLook.flow(charging: boolean, awakened: boolean): (number, number)
 	local speed = if charging then 2.5 else 1
-	local alpha = if charging then 0.45 else 0.18
+	local alpha = if charging then 0.55 else 0.3
 	if awakened then
 		speed *= 1.3
 		alpha += 0.1
@@ -170,6 +171,55 @@ function EnergyLook.stripe(
 		return 0, 0
 	end
 	return left, length
+end
+
+export type Box = {
+	-- The value's text size, and the width of its right-aligned slot at the box's left.
+	number: number,
+	numberWidth: number,
+	-- Where the ENERGY label starts.
+	labelX: number,
+	-- The rail: its top-left, size, and the height of a cost mark centered on it.
+	railX: number,
+	railY: number,
+	railWidth: number,
+	railHeight: number,
+	tickHeight: number,
+	-- How many flow stripes fit along the rail.
+	stripes: number,
+}
+
+-- The ENERGY label's width at HudStyle.TEXT.LABEL, and the gaps around it.
+local LABEL_W = 36
+local LABEL_GAP = 4
+local RAIL_GAP = 8
+-- Pixels between flow stripes.
+local STRIPE_PITCH = 28
+
+-- How the bar fills a `width` x `height` box: the value big at the left, its label beside it, then the thin rail to the
+-- right edge, low in the box so it meets the ability strip under the dock line. The cost marks stand out of the rail
+-- above and below and still end inside the box (the widget's CanvasGroup would cut them).
+function EnergyLook.layout(width: number, height: number): Box
+	local w = if finite(width) then math.max(1, width) else 1
+	local h = if finite(height) then math.max(1, height) else 1
+	local rail = math.clamp(math.floor(h * 0.18 + 0.5), 3, 7)
+	local over = math.max(2, math.floor(rail / 2))
+	local number = math.max(1, math.floor(h * 0.7))
+	local numberWidth = math.ceil(number * 1.5)
+	local labelX = numberWidth + LABEL_GAP
+	local railX = math.min(labelX + LABEL_W + RAIL_GAP, w - 1)
+	local railWidth = math.max(1, w - railX)
+	return {
+		number = number,
+		numberWidth = numberWidth,
+		labelX = labelX,
+		railX = railX,
+		railY = math.max(over, h - 1 - over - rail),
+		railWidth = railWidth,
+		railHeight = rail,
+		tickHeight = rail + 2 * over,
+		stripes = math.max(2, math.floor(railWidth / STRIPE_PITCH)),
+	}
 end
 
 -- Whether the fighter is Awakened: the published end time is still ahead of the server clock.

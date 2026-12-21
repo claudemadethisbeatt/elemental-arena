@@ -8,8 +8,8 @@ local suite: TestKit.Suite = {}
 local NAN = 0 / 0
 
 suite["the dock's wide box is a strip: slots on the band, in order, clear of the gem"] = function()
-	local strip = AbilityTileModel.strip(3, true, 600, 84)
-	assert(strip, "600 x 84 is a strip")
+	local strip = AbilityTileModel.strip(3, true, 600, 64)
+	assert(strip, "600 x 64 is a strip")
 	local gem = strip.gem
 	assert(gem, "a style that awakens has its gem")
 	TestKit.equal(#strip.cells, 3)
@@ -26,22 +26,26 @@ suite["the dock's wide box is a strip: slots on the band, in order, clear of the
 	local lastCell = strip.cells[3]
 	TestKit.truthy(lastCell.x + lastCell.width <= gem.x, "the slots stop before the gem")
 	TestKit.truthy(
-		gem.x + gem.width <= 600 and gem.y >= 0 and gem.y + gem.height <= 84,
+		gem.x + gem.width <= 600 and gem.y >= 0 and gem.y + gem.height <= 64,
 		"gem in the box"
 	)
-	TestKit.truthy(gem.height > strip.band.height, "the gem is taller than the band")
-	TestKit.truthy(gem.y < strip.band.y, "and rises over the band's top")
+	TestKit.equal(strip.band.y, 0, "the band starts at the box's top, where the meters stand")
+	TestKit.equal(gem.height, strip.band.height, "the gem is as tall as the band")
 	TestKit.truthy(gem.x < strip.band.width, "the gem covers the band's right end")
 	local plate = strip.plate
 	TestKit.truthy(
 		plate.y >= 0 and plate.y + plate.height + 5 <= strip.band.height,
 		"the plate and its underline sit on the band"
 	)
+	TestKit.truthy(
+		plate.y >= HudStyle.SHAPE.KEYCAP / 2,
+		"the keycap on the plate's top edge stays in the box"
+	)
 	TestKit.truthy(plate.width > plate.height, "the plate is wider than tall")
 end
 
 suite["a strip without AWAKEN runs the band the whole width; square boxes are not strips"] = function()
-	local strip = AbilityTileModel.strip(3, false, 600, 84)
+	local strip = AbilityTileModel.strip(3, false, 600, 64)
 	assert(strip, "still a strip")
 	TestKit.equal(strip.gem, nil, "no gem")
 	TestKit.equal(strip.band.width, 600)
@@ -52,21 +56,32 @@ suite["a strip without AWAKEN runs the band the whole width; square boxes are no
 	)
 	TestKit.equal(AbilityTileModel.strip(3, true, 186, 152), nil, "the 2 x 2 block")
 	TestKit.equal(AbilityTileModel.strip(3, true, 80, 338), nil, "the column")
-	TestKit.equal(AbilityTileModel.strip(0, true, 600, 84), nil, "nothing to show")
+	TestKit.equal(AbilityTileModel.strip(0, true, 600, 64), nil, "nothing to show")
 	TestKit.equal(AbilityTileModel.strip(3, true, NAN, 84), nil, "a bad box")
-	local crowded = AbilityTileModel.strip(8, true, 600, 84)
+	local crowded = AbilityTileModel.strip(8, true, 600, 64)
 	assert(crowded, "eight slots still fit")
 	TestKit.falsy(crowded.named, "but without names")
 end
 
-suite["a touch tile's plate leaves room for the underline, and the name when named"] = function()
+suite["a touch tile's plate leaves room for the keycap, the underline, and the name when named"] = function()
+	local under = AbilityTileModel.UNDERLINE_GAP + AbilityTileModel.UNDERLINE
 	for _, size in { 60, 73, 80, 90 } do
 		local plain = AbilityTileModel.tilePlate(size, false)
-		TestKit.truthy(plain.y + plain.height + 5 <= size, "underline fits at " .. size)
+		TestKit.truthy(plain.y + plain.height + under <= size, "underline fits at " .. size)
 		local named = AbilityTileModel.tilePlate(size, true)
 		TestKit.truthy(
-			named.y + named.height + 5 + HudStyle.TEXT.BODY <= size,
+			named.y
+					+ named.height
+					+ under
+					+ AbilityTileModel.NAME_GAP
+					+ AbilityTileModel.NAME_HEIGHT
+				<= size,
 			"the name fits at " .. size
+		)
+		-- The keycap is centered on the plate's top edge.
+		TestKit.truthy(
+			plain.y >= HudStyle.SHAPE.KEYCAP / 2,
+			"the keycap is inside the tile at " .. size
 		)
 		TestKit.equal(plain.width, size, "the plate spans the tile")
 	end

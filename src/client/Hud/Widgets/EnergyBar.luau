@@ -293,8 +293,10 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 			drawnEdge = lead
 			edgeLayer.setPixels(math.max(0, lead - MARK), math.min(MARK, lead))
 		end
-		if value.Text ~= look.text then
-			value.Text = look.text
+		-- Only the current value: the rail already shows it against the maximum, and "100 / 100" would not fit.
+		local valueText = if look.known then tostring(math.floor(look.value)) else "--"
+		if value.Text ~= valueText then
+			value.Text = valueText
 		end
 		if INTENSITY <= 0 then
 			return
@@ -335,7 +337,7 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 		end
 		-- The flow inside the fill: always drifting slowly, only while there is a fill to drift in.
 		local speed, alpha = EnergyLook.flow(look.charging, awakened)
-		-- White streaks; the style's deep color while Awakened, which reads on the yellow where its highlight would not.
+		-- White streaks; the style's deep color while Awakened, which reads on the yellow (its highlight would not).
 		local color = if awakened then accent.deep else WHITE
 		if color ~= stripeColor then
 			stripeColor = color

@@ -33,7 +33,7 @@ suite["every element has the four parts of its color identity, and ink reads on 
 			TestKit.truthy((accent :: any)[part] ~= nil, element .. " has " .. part)
 		end
 		-- Ink text sits on the style's colored chips and plates (the identity chip, a lit tag, the AWAKEN gem).
-		for _, part in { "base", "highlight", "hot" } do
+		for _, part in { "deep", "base", "highlight", "hot" } do
 			TestKit.truthy(
 				HudStyle.contrast(HudStyle.COLOR.INK, (accent :: any)[part]) >= 4.5,
 				element .. ": ink on " .. part

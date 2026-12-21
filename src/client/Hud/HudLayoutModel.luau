@@ -168,9 +168,10 @@ local BASE_SIZES: { [string]: { w: number, h: number, essential: boolean } } = {
 	HitCounter = { w = 150, h = 56, essential = false },
 }
 
--- The line the desktop dock is built on, as a share of the screen's height: low enough to keep the battlefield clear,
--- high enough that the strip under it fits on the shortest desktop window (DESKTOP_MIN_HEIGHT).
-local DOCK_LINE = 0.845
+-- The line the desktop dock is built on, as a share of the screen's height: low enough to keep the battlefield
+-- clear, high enough that the strip under it (64 px, fitted on small screens) stays inside the bottom margin on every
+-- screen tests/HudLayoutModel.spec checks, down to the smallest phones, so the dock never breaks apart.
+local DOCK_LINE = 0.8
 
 local function makeWidget(
 	id: WidgetId,
@@ -236,7 +237,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 			0.96,
 			true,
 			600,
-			84
+			64
 		),
 		AwakeningMeter = makeWidget(
 			"AwakeningMeter",
@@ -337,7 +338,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 			0.8,
 			true,
 			600,
-			84
+			64
 		),
 		AwakeningMeter = makeWidget(
 			"AwakeningMeter",
@@ -433,9 +434,6 @@ end
 -- The shorter side, in pixels, from which the Tablet preset fits (the same number as Config/Device.tabletMinShortSide;
 -- tests/HudLayoutModel.spec compares them): below it the preset's pixel sizes do not fit the screen.
 HudLayoutModel.TABLET_MIN_SHORT_SIDE = 600
--- The desktop presets (a mouse and keyboard) are laid out for a window at least this tall; a phone uses a touch
--- preset, so they are not checked on phone screens.
-HudLayoutModel.DESKTOP_MIN_HEIGHT = 600
 
 -- Whether a preset fits a screen of this size. Only the Tablet one is bound to a size.
 function HudLayoutModel.presetFits(
@@ -443,12 +441,8 @@ function HudLayoutModel.presetFits(
 	viewportWidth: number,
 	viewportHeight: number
 ): boolean
-	if name == "Tablet" then
-		return math.min(viewportWidth, viewportHeight) >= HudLayoutModel.TABLET_MIN_SHORT_SIDE
-	elseif name == "Desktop" or name == "Minimalist" then
-		return viewportHeight >= HudLayoutModel.DESKTOP_MIN_HEIGHT
-	end
-	return true
+	return name ~= "Tablet"
+		or math.min(viewportWidth, viewportHeight) >= HudLayoutModel.TABLET_MIN_SHORT_SIDE
 end
 
 -- The smallest landscape screen the presets are laid out for (a phone's usable area); tests/HudLayoutModel.spec checks

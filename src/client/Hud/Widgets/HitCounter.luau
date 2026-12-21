@@ -115,10 +115,12 @@ function HitCounter.build(host: HudKit.Host): HudKit.Widget
 	tagText.Size = UDim2.fromScale(1, 1)
 	tagText.Text = "C O M B O"
 
-	-- The window: a thin slanted bar in the style's highlight over a track, draining as the gap runs out.
-	local window = HudKit.slantBar(block, BLOCK_W, WINDOW_H, "Window")
+	-- The window: a thin slanted bar in the style's highlight over a track, draining as the gap runs out. It sits on
+	-- the widget's group, not the popping block, so a pop never pushes it out of the box while the combo runs.
+	local window = HudKit.slantBar(group, BLOCK_W, WINDOW_H, "Window")
 	window.group.AnchorPoint = Vector2.new(1, 1)
 	window.group.Position = UDim2.fromScale(1, 1)
+	window.group.Visible = false
 	window.layer("Track", STYLE.BG, HudStyle.TRACK_TRANSPARENCY)
 	local drain = window.layer("Drain", STYLE.TEXT)
 
@@ -197,12 +199,14 @@ function HitCounter.build(host: HudKit.Host): HudKit.Widget
 			if drawnVisible then
 				drawnVisible = false
 				block.Visible = false
+				window.group.Visible = false
 			end
 			return
 		end
 		if not drawnVisible then
 			drawnVisible = true
 			block.Visible = true
+			window.group.Visible = true
 		end
 
 		local styleId = if character

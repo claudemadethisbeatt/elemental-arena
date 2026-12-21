@@ -349,11 +349,12 @@ D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
   - No black panels. Text with nothing behind it has a thin ink outline (`HudKit.outline`). The only surfaces are the
     ability strip's translucent wine band, bar tracks and small solid chips.
   - Warm palette: ink `#1B0912`, wine `#2A0F1F`, text `#FFF7EC`. Each element has a four-part color identity used as
-    filled gradients: Fire red `#FF2E4D`, orange `#FF7A1A`, gold `#FFC93C`, hot `#FFF1C9`; Water `#2D6BFF`,
+    filled gradients: Fire red `#FF2E4D`, orange `#FF7A1A`, gold `#FFC93C`, hot `#FFF1C9`; Water `#3878FF`,
     `#2FC6F0`, `#9CF3FF`, `#EAFBFF`. Energy is spark yellow (`#FFB01A` to `#FFE14D`); health keeps the mint fill.
   - Type: Oswald (upright) for every number, Titillium Web bold italic for events and titles, bold for labels.
-  - Desktop and Minimalist use a dock: the ability strip hangs under one line, the energy rail and the Awakening
-    gauge stand on it, and the AWAKEN control is a diamond gem at the strip's right end. These presets are laid out
-    for windows at least 600 px tall.
+  - Desktop and Minimalist use a dock: the ability strip hangs under one line (80 % of the screen's height), the
+    energy rail and the Awakening gauge stand on it, and the AWAKEN control is a diamond gem at the strip's right end,
+    as tall as the strip. The line is high enough that the dock holds together on every screen size the layout tests
+    check; a lower dock would need pixel offsets in the layout model.
   - Questions: the Water colors (only Fire was mocked), the gem duplicating the gauge's percent, letter tracking
     (Roblox has none; some labels use spaced letters), and the layout of touch tiles (not mocked).

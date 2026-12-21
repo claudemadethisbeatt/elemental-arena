@@ -63,7 +63,7 @@ local HATCH_WIDTH = 0.07
 local HATCH_TRANSPARENCY = 0.2
 -- The band's top rule, the ready underline and the cost's strike, in pixels.
 local TOP_RULE = 3
-local UNDERLINE = 2
+local UNDERLINE = AbilityTileModel.UNDERLINE
 local STRIKE = 2
 -- Names on the band: the approved mockup's size, a step above TEXT.BODY. It may belong in HudStyle.
 local NAME_TEXT = 12
@@ -424,7 +424,7 @@ local function buildSlot(
 	-- Along the plate's bottom edge, which runs from 0 to its span.
 	local underline = Instance.new("Frame")
 	underline.Name = "Ready"
-	underline.Position = UDim2.fromOffset(0, plate.height + 3)
+	underline.Position = UDim2.fromOffset(0, plate.height + AbilityTileModel.UNDERLINE_GAP)
 	underline.Size = UDim2.fromOffset(span, UNDERLINE)
 	underline.BackgroundColor3 = accent.hot
 	underline.BorderSizePixel = 0
@@ -456,8 +456,15 @@ local function buildSlot(
 			label.Position = UDim2.fromOffset(left, plate.y + plate.height / 2 + 1)
 			label.Size = UDim2.fromOffset(cell.width - left - 4, NAME_TEXT + 3)
 		else
-			label.Position = UDim2.fromOffset(0, plate.y + plate.height + 3 + UNDERLINE + 2)
-			label.Size = UDim2.fromOffset(cell.width, TEXT.BODY + 3)
+			label.Position = UDim2.fromOffset(
+				0,
+				plate.y
+					+ plate.height
+					+ AbilityTileModel.UNDERLINE_GAP
+					+ UNDERLINE
+					+ AbilityTileModel.NAME_GAP
+			)
+			label.Size = UDim2.fromOffset(cell.width, AbilityTileModel.NAME_HEIGHT)
 		end
 		label.TextScaled = true
 		label.Text = string.upper(card.name)
@@ -858,7 +865,8 @@ local function updateGem(
 		then view.meterFraction
 		elseif state == "active" then view.fractionLeft
 		else 1
-	local level = HudFeed.approach(gem.lastRise, reach, dt)
+	-- A new gem (a rebuild) starts where the meter is, so a ready gem is never drawn empty under its ink text.
+	local level = if gem.lastValue == nil then reach else HudFeed.approach(gem.lastRise, reach, dt)
 	if level ~= gem.lastRise or gem.lastValue == nil then
 		gem.lastRise = level
 		local keypoints = {}

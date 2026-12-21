@@ -3734,11 +3734,12 @@ on a bright sky and in a dark interior.
    pips (gold) read on both backgrounds. Under 30 %: a red number and a `LOW HP` chip. Burning and Soaked appear as
    colored chips only while active, with no empty row when none are.
 3. Desktop dock: the energy rail and the Awakening gauge stand directly on the ability strip, left and right, with
-   no gap or overlap at both window sizes and at the Minimalist preset.
+   no gap or overlap at both window sizes, at the Minimalist preset, and in a short window (about 1280x480).
+   The energy number shows the current value only.
 4. Ability strip: one translucent wine band with a red-to-gold top rule; three slots, each a colored slanted plate
    with an ink icon, a white keycap, the name and the cost. Cooldown: the plate pales, refills from the left, the
    seconds are big. Too little energy: red hatching on the plate and the cost struck through in red.
-5. AWAKEN gem: a diamond at the strip's right end, taller than the band. Its fill rises from the bottom tip with the
+5. AWAKEN gem: a diamond at the strip's right end, as tall as the band. Its fill rises from the bottom tip with the
    meter (half full fills the lower half). Ready: full gradient, a hot rim, `READY`. Awakened: ember colors draining
    with the seconds left.
 6. Energy rail: the value and a yellow `ENERGY` label, then a thin yellow rail with white cost marks that turn faint

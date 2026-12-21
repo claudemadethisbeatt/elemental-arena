@@ -43,9 +43,8 @@ local BAR_X = X0 + NUM_W + 6
 local PIP_Y, PIP_H, PIP_W, FINISHER_W, PIP_GAP = 56, 5, 12, 18, 4
 local CHIPS_Y, CHIPS_H, CHIP_W, LOW_W, CHIP_GAP = 64, 18, 88, 60, HudStyle.SPACE.S
 
--- The health value is the header's primary number: larger than TEXT.NUMBER (34) to fill its row. May belong in
--- HudStyle.TEXT if another widget wants it.
-local NUMBER_SIZE = 38
+-- The health value is the header's primary number.
+local NUMBER_SIZE = HudStyle.TEXT.NUMBER
 local MAX_SIZE = 16
 -- A status's seconds, in the number face, a little larger than its name.
 local SECONDS_SIZE = 12

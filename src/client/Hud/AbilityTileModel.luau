@@ -77,9 +77,8 @@ AbilityTileModel.STRIP_RATIO = 4
 AbilityTileModel.LEAN = 0.3
 -- Room a name and its cost need beside the plate.
 AbilityTileModel.NAME_MIN_ROOM = 56
--- The band starts this share of the box down (the gem rises above it), a plate fills this share of the band's height
+-- The band fills the box, so the meters standing on the dock line meet it; a plate fills this share of its height
 -- and is this many times as wide as it is tall.
-local BAND_TOP = 0.3
 local PLATE_SHARE = 0.64
 local PLATE_ASPECT = 1.5
 local STRIP_PAD = 6
@@ -100,8 +99,8 @@ function AbilityTileModel.strip(
 	then
 		return nil
 	end
-	local bandY = math.floor(height * BAND_TOP)
-	local bandHeight = height - bandY
+	local bandY = 0
+	local bandHeight = height
 	local slant = bandHeight * AbilityTileModel.LEAN
 	local gem: Rect? = if awaken
 		then { x = width - height, y = 0, width = height, height = height }
@@ -138,14 +137,25 @@ function AbilityTileModel.strip(
 	}
 end
 
--- The icon plate inside a square touch tile of `size` pixels: the tile's width, short enough to leave the ready
--- underline under it, and the name too when `named`.
+-- What a touch tile stacks under its plate: the ready underline (after a gap) and, when named, the name.
+AbilityTileModel.UNDERLINE = 2
+AbilityTileModel.UNDERLINE_GAP = 3
+AbilityTileModel.NAME_GAP = 2
+AbilityTileModel.NAME_HEIGHT = HudStyle.TEXT.BODY + 3
+
+-- The icon plate inside a square touch tile of `size` pixels: the tile's width, low enough that the keycap centered
+-- on its top edge stays inside the tile (the widget's CanvasGroup would cut it), and short enough to leave the
+-- underline, and the name too when `named`, under it.
 function AbilityTileModel.tilePlate(size: number, named: boolean): Rect
+	local top = math.ceil(HudStyle.SHAPE.KEYCAP / 2)
+	local under = AbilityTileModel.UNDERLINE_GAP
+		+ AbilityTileModel.UNDERLINE
+		+ (if named then AbilityTileModel.NAME_GAP + AbilityTileModel.NAME_HEIGHT else 0)
 	return {
 		x = 0,
-		y = math.floor(size * 0.06),
+		y = top,
 		width = size,
-		height = math.floor(size * (if named then 0.6 else 0.76)),
+		height = math.max(1, math.min(math.floor(size * 0.76), size - top - under)),
 	}
 end
 

@@ -222,7 +222,7 @@ suite["the identity chip runs deep to highlight at rest and deepens and heats wh
 		for _, glow in { 0, 1 } do
 			for index, stop in { HeaderLook.chipColors(accent, glow) } do
 				TestKit.truthy(
-					HudStyle.contrast(stop, HudStyle.COLOR.INK) >= 4,
+					HudStyle.contrast(stop, HudStyle.COLOR.INK) >= 4.5,
 					`{element} stop {index} at glow {glow} reads under ink`
 				)
 			end

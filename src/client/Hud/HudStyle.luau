@@ -59,7 +59,7 @@ HudStyle.ACCENT = table.freeze({
 	-- Tidal: deep blue to cyan to ice.
 	Water = table.freeze({
 		base = "#2FC6F0",
-		deep = "#2D6BFF",
+		deep = "#3878FF",
 		highlight = "#9CF3FF",
 		hot = "#EAFBFF",
 	}) :: Accent,
@@ -86,7 +86,7 @@ HudStyle.TEXT = table.freeze({
 	-- The biggest number of the HUD: the hit count.
 	HERO = 56,
 	-- Health.
-	NUMBER = 34,
+	NUMBER = 38,
 	-- Cooldown seconds, the energy value, the Awakening seconds.
 	DISPLAY = 22,
 	-- Style name, the Awakening title.

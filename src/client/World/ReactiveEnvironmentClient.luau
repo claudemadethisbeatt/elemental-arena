@@ -1,0 +1,146 @@
+--!strict
+--[[
+	Makes the ground, leaves, cloth, water and fire answer what fighters do. It watches every character the way
+	the server does (Shared/ImpactRules), so nobody has to be told anything: the same dash that chips a pillar on
+	the server bends the grass here.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local AmbientCulling = require("./AmbientCulling")
+local DebrisPool = require("./DebrisPool")
+local DoubleJumpController = require("./DoubleJumpController")
+local FighterSensor = require(ReplicatedStorage.Shared.World.FighterSensor)
+local FoliageSway = require("./FoliageSway")
+local FxPool = require("./FxPool")
+local GroundScars = require("./GroundScars")
+local ImpactRules = require(ReplicatedStorage.Shared.World.ImpactRules)
+local SfxController = require("../Audio/SfxController")
+local WaterFx = require("./WaterFx")
+
+local STEP = 1 / 30 -- a rate, not a delay: at most this often
+
+-- Heat of the mark each kind leaves: 0 is bare broken stone, above it the cracks glow and cool.
+local HEAT: { [string]: number } = { SkyLanding = 1, Ultimate = 1, Awaken = 1, Cast = 1, Slam = 0 }
+
+type Watch = { character: Model, memory: ImpactRules.Memory, flying: boolean }
+
+local ReactiveEnvironmentClient = {}
+
+local watched: { [Player]: Watch } = {}
+local waited = 0
+
+local function characters(): { Instance }
+	local list: { Instance } = {}
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(list, player.Character)
+		end
+	end
+	return list
+end
+
+-- The scenery's share of any shockwave.
+function ReactiveEnvironmentClient.wave(
+	at: Vector3,
+	radius: number,
+	power: number,
+	dx: number,
+	dz: number
+)
+	FoliageSway.shock(at, radius * 1.9, power, dx, dz)
+	AmbientCulling.flare(at, radius * 1.7, power)
+end
+
+local function show(impact: ImpactRules.Impact)
+	local at = Vector3.new(impact.x, impact.y, impact.z)
+	ReactiveEnvironmentClient.wave(at, impact.radius, impact.power, impact.dx, impact.dz)
+	if impact.scar <= 0 then
+		return
+	end
+	local water = WaterFx.surface(at)
+	if water then
+		WaterFx.crown(water, impact.scar * 1.4)
+		return
+	end
+	local hit = GroundScars.stamp(at, impact.scar, HEAT[impact.kind] or 0, characters())
+	if hit then
+		local color = if hit.Instance:IsA("Terrain")
+			then workspace.Terrain:GetMaterialColor(hit.Material)
+			else (hit.Instance :: BasePart).Color
+		FxPool.burst(
+			"Dust",
+			hit.Position + Vector3.new(0, 0.5, 0),
+			impact.scar * 2.4,
+			color:Lerp(Color3.new(0.8, 0.78, 0.74), 0.45)
+		)
+		if impact.scar > 6 then
+			DebrisPool.burst(
+				hit.Position + Vector3.new(0, 1, 0),
+				Vector3.new(impact.scar, 1, impact.scar),
+				6,
+				hit.Material,
+				color,
+				Vector3.zero
+			)
+		end
+		SfxController.playAtPosition(
+			"WorldGround",
+			hit.Position,
+			{ volume = math.clamp(impact.scar / 7, 0.4, 1) }
+		)
+	end
+end
+
+function ReactiveEnvironmentClient.start()
+	DoubleJumpController.start(function(at)
+		ReactiveEnvironmentClient.wave(at, 11, 0.4, 0, 0)
+	end)
+	Players.PlayerRemoving:Connect(function(player)
+		watched[player] = nil
+		WaterFx.forget(player)
+	end)
+end
+
+function ReactiveEnvironmentClient.step(dt: number)
+	waited += dt
+	if waited < STEP then
+		return
+	end
+	local passed = waited
+	waited = 0
+	local now = os.clock()
+	local bodies: { { at: Vector3, velocity: Vector3 } } = {}
+	for _, player in Players:GetPlayers() do
+		local character = player.Character
+		local snapshot = if character then FighterSensor.sense(character) else nil
+		if not (character and snapshot) then
+			watched[player] = nil
+			continue
+		end
+		local watch: Watch? = watched[player]
+		if watch == nil or watch.character ~= character then
+			watch = { character = character, memory = ImpactRules.newMemory(), flying = false }
+			watched[player] = watch :: Watch
+		end
+		for _, impact in ImpactRules.observe((watch :: Watch).memory, snapshot) do
+			show(impact)
+		end
+		local at = Vector3.new(snapshot.x, snapshot.y, snapshot.z)
+		local velocity = Vector3.new(snapshot.vx, snapshot.vy, snapshot.vz)
+		-- a launch pad throws a fighter: the server's constraint on the root says so
+		local _, root = FighterSensor.parts(character)
+		local flying = root ~= nil and root:FindFirstChild("ValleyGlide") ~= nil
+		if root and flying and not (watch :: Watch).flying then
+			DoubleJumpController.show(root, velocity, "WorldLaunch")
+		end
+		local kept = watch :: Watch
+		kept.flying = flying
+		table.insert(bodies, { at = at, velocity = velocity })
+		WaterFx.step(player, at, velocity, now)
+	end
+	FoliageSway.brush(bodies, passed)
+end
+
+return ReactiveEnvironmentClient

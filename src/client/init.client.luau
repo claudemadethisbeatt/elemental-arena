@@ -11,7 +11,9 @@ local DeviceClass = require(script.DeviceClass)
 local FeedbackController = require(script.Feedback.FeedbackController)
 local HudController = require(script.Hud.HudController)
 local Input = require(script.Input)
+local Profile = require(script.Profile)
 local Requests = require(script.Requests)
+local World = require(script.World)
 
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Contract = require(shared:WaitForChild("Net"):WaitForChild("Contract"))
@@ -55,6 +57,13 @@ end
 
 Requests.start(remotes:FindFirstChild("ActionRequest") :: RemoteEvent)
 FeedbackController.start(remotes:FindFirstChild("CombatHappened") :: RemoteEvent)
+Profile.start()
+if Features.world then
+	World.start()
+	Profile.onChanged(function(state)
+		World.setProfile(state.treasures, state.event)
+	end)
+end
 -- One HUD at a time. With the start menu, PLAY builds Hud/HudLayoutController (Developer 2's layout); without it
 -- the base HUD runs from the start.
 if not Features.startMenu then

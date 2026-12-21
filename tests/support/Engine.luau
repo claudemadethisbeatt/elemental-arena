@@ -245,6 +245,33 @@ local function implement()
 	method("Workspace", "Blockcast", function()
 		return current.wall
 	end)
+	method("Workspace", "GetPartBoundsInBox", function(self)
+		return baseParts(self)
+	end)
+	-- Terrain records what is written and checks the shape of the arrays; it holds no voxels.
+	method("Terrain", "WriteVoxelChannels", function(_, region, resolution, channels)
+		assert(resolution == 4, "voxel resolution")
+		local size = region.Size / 4
+		assert(#channels.SolidMaterial == size.X, "voxel array width")
+		assert(#channels.SolidMaterial[1] == size.Y, "voxel array height")
+		assert(#channels.SolidMaterial[1][1] == size.Z, "voxel array depth")
+		assert(#channels.LiquidOccupancy[size.X][size.Y] == size.Z, "liquid array depth")
+		current.terrain.voxels += size.X * size.Y * size.Z
+	end)
+	for _, name in { "FillBall", "FillBlock", "FillCylinder" } do
+		method("Terrain", name, function(_, at, a, b, c)
+			local fill = { kind = name, at = at, args = { a, b, c }, material = (c or b).Name }
+			assert(typeof(at) ~= "nil", "a fill needs a place")
+			table.insert(current.terrain.fills, fill)
+		end)
+	end
+	method("Terrain", "GetMaterialColor", function()
+		return roblox.Color3.new(0.4, 0.4, 0.4)
+	end)
+	method("Terrain", "SetMaterialColor", function(_, material)
+		current.terrain.painted += 1
+		assert(material.Name ~= "Air", "air has no colour")
+	end)
 end
 implement()
 
@@ -277,7 +304,7 @@ local function mirror(parent: any, dir: string, paths: { [number]: string })
 			made.Name = name
 			made.Parent = parent
 			if isModule then
-				paths[keyOf(made)] = path .. "/init"
+				paths[keyOf(made)] = path
 			end
 			mirror(made, path, paths)
 		elseif string.sub(name, -5) == ".luau" and not string.match(name, "^init") then
@@ -344,6 +371,7 @@ function Engine.new(
 		log = {} :: { string },
 		players = {} :: { Player },
 		wall = nil :: any,
+		terrain = { voxels = 0, fills = {} :: { any }, painted = 0 },
 		modules = {} :: { [string]: any },
 	}
 	current = self
@@ -662,6 +690,7 @@ function Engine.new(
 	}
 	local environment: { [string]: any } = {
 		game = serviceGame,
+		MOCK_DATA_MODEL = game,
 		workspace = workspace,
 		Instance = made,
 		Random = Random,
@@ -746,10 +775,13 @@ function Engine.new(
 				end
 				return load(assert(paths[keyOf(target)], "not a module: " .. tostring(target)))
 			end
-			cache[path] = (luau.load(
+			-- `game` is a stand-in here, and Lune's own IsDescendantOf takes only the real one
+			local source = string.gsub(
 				fs.readFile(file),
-				{ debugName = path, environment = env } :: any
-			) :: any)()
+				"IsDescendantOf%(game%)",
+				"IsDescendantOf(MOCK_DATA_MODEL)"
+			)
+			cache[path] = (luau.load(source, { debugName = path, environment = env } :: any) :: any)()
 		end
 		return cache[path]
 	end

@@ -2,6 +2,17 @@
 	"name": "elemental-arena",
 	"tree": {
 		"$className": "DataModel",
+		"Workspace": {
+			"$ignoreUnknownInstances": true,
+			"$properties": {
+				"StreamingEnabled": true,
+				"StreamingMinRadius": 192,
+				"StreamingTargetRadius": 896,
+				"StreamingIntegrityMode": "PauseOutsideLoadedArea",
+				"StreamOutBehavior": "Opportunistic",
+				"ModelStreamingBehavior": "Improved"
+			}
+		},
 		"ReplicatedStorage": {
 			"$ignoreUnknownInstances": true,
 			"Shared": {

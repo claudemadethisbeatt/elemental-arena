@@ -1,0 +1,242 @@
+--!strict
+--[[
+	The valley's server half. It makes sure there is a world (a copy baked into the place, or one built now), then runs one
+	loop, every Timings.worldStepMs, that looks at each fighter once and hands what it saw to the services: breakable
+	cover, seals, wind, shrines, chests, and the rescue of anyone who left the world.
+
+	It writes no combat attribute and no Humanoid property. A world that is switched off (Config/Features.world) changes
+	nothing in the place.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
+
+local FighterSensor = require(ReplicatedStorage.Shared.World.FighterSensor)
+local ImpactRules = require(ReplicatedStorage.Shared.World.ImpactRules)
+local Ms = require(ReplicatedStorage.Shared.Ms)
+local Timings = require(ReplicatedStorage.Shared.Config.Timings)
+local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
+local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
+
+local Builder = require(script.Builder.Main)
+local GateService = require(script.GateService)
+local PropService = require(script.PropService)
+local ShrineService = require(script.ShrineService)
+local Teleport = require(script.Parent.Teleport)
+local TravelService = require(script.TravelService)
+local TreasureService = require(script.TreasureService)
+local WindService = require(script.WindService)
+
+type Watch = { root: BasePart, memory: ImpactRules.Memory, rescuedAt: number }
+
+local World = {}
+
+local ORIGIN = Vector3.zero -- the shrine's floor is the place's own zero height
+local SPAWN = Vector3.new(0, 1, 26)
+
+local ready = false
+local started = false
+
+-- What stands in the valley's place and is not the game's own goes aside for this session: an old arena, a baseplate.
+-- Nothing is destroyed, and a saved place is never touched by a running server.
+local function clearTheGround()
+	local reach = WorldShape.EXTENT * 2
+	local found: { [Instance]: boolean } = {}
+	for _, part in
+		workspace:GetPartBoundsInBox(
+			CFrame.new(ORIGIN + Vector3.new(0, 60, 0)),
+			Vector3.new(reach, 700, reach)
+		)
+	do
+		local top: Instance = part
+		while top.Parent and top.Parent ~= workspace do
+			top = top.Parent
+		end
+		if
+			not top:IsA("Terrain")
+			and not top:IsA("SpawnLocation")
+			and top.Name ~= "TrainingDummies"
+			and top:FindFirstChildOfClass("Humanoid") == nil
+		then
+			found[top] = true
+		end
+	end
+	if next(found) == nil then
+		return
+	end
+	local aside = Instance.new("Folder")
+	aside.Name = WorldConfig.ASIDE_NAME
+	aside.Parent = ServerStorage
+	for object in found do
+		object.Parent = aside
+	end
+end
+
+local function spawnPoint(world: Instance)
+	for _, item in workspace:GetDescendants() do
+		if item:IsA("SpawnLocation") then
+			item.Enabled = false -- made for another map
+		end
+	end
+	local made = Instance.new("SpawnLocation")
+	made.Name = "ValleySpawn"
+	made.Anchored = true
+	made.Neutral = true
+	made.Duration = 0
+	made.Size = Vector3.new(14, 1, 14)
+	made.Transparency = 1
+	made.CanCollide = false
+	made.CanQuery = false
+	made.CanTouch = false
+	made.CFrame = CFrame.new(ORIGIN + SPAWN)
+	made.Parent = world
+end
+
+local function obtain(): Instance
+	local baked = workspace:FindFirstChild(WorldConfig.WORLD_NAME)
+	if baked and baked:GetAttribute("Version") == WorldConfig.VERSION then
+		return baked
+	end
+	if baked then
+		baked:Destroy()
+	end
+	clearTheGround()
+	local world, stats = Builder.build(workspace.Terrain, ORIGIN)
+	world.Parent = workspace
+	print(
+		string.format(
+			"[World] built in %.1f s: %d parts (%d trim), %d breakable, %d voxels. World/Bake saves it into the place",
+			stats.seconds,
+			stats.parts,
+			stats.trim,
+			stats.props,
+			stats.voxels
+		)
+	)
+	return world
+end
+
+-- Has this body left the world, below or over the side?
+local function isLost(at: Vector3): boolean
+	local x, z = at.X - ORIGIN.X, at.Z - ORIGIN.Z
+	return at.Y < ORIGIN.Y + WorldConfig.VOID_Y
+		or WorldShape.reach(x, z) > WorldShape.PLAY_RADIUS + WorldConfig.BEYOND
+end
+
+local function rescue(player: Player, at: Vector3)
+	local frame = ShrineService.nearest(at) or CFrame.new(ORIGIN + SPAWN)
+	local stand = Teleport.standing(frame.Position, player.Character)
+	Teleport.to(player, frame.Rotation + stand + Vector3.new(0, 3.2, 0))
+end
+
+local function run()
+	local watched: { [Player]: Watch } = {}
+	local function forget(player: Player)
+		local watch = watched[player]
+		if watch then
+			WindService.forget(watch.root)
+			watched[player] = nil
+		end
+	end
+	Players.PlayerRemoving:Connect(forget)
+
+	local step = Ms.seconds(Timings.worldStepMs)
+	local waited = 0
+	RunService.Heartbeat:Connect(function(dt)
+		waited += dt
+		if waited < step then
+			return
+		end
+		waited = 0
+		local now = os.clock()
+		local bodies: { Vector3 } = {}
+		for _, player in Players:GetPlayers() do
+			local character = player.Character
+			local snapshot = if character then FighterSensor.sense(character) else nil
+			local root: BasePart? = nil
+			if character then
+				_, root = FighterSensor.parts(character)
+			end
+			if not (character and snapshot and root) then
+				forget(player)
+				continue
+			end
+			local known = watched[player]
+			if known == nil or known.root ~= root then
+				forget(player)
+				known = { root = root, memory = ImpactRules.newMemory(), rescuedAt = 0 }
+				watched[player] = known
+			end
+			local body = root.Position
+			table.insert(bodies, body)
+			local diving = snapshot.dropState == "Diving"
+			for _, impact in ImpactRules.observe(known.memory, snapshot) do
+				if impact.damage > 0 then
+					PropService.impact(
+						Vector3.new(impact.x, impact.y, impact.z),
+						impact.radius,
+						impact.damage,
+						impact.dx,
+						impact.dz,
+						now
+					)
+				end
+			end
+			WindService.step(root, not diving and not root.Anchored, now)
+			if not diving then
+				ShrineService.visit(player, body)
+				TreasureService.visit(player, body)
+				if isLost(body) and now - known.rescuedAt > Ms.seconds(Timings.recoveryGraceMs) then
+					known.rescuedAt = now
+					task.spawn(rescue, player, body)
+				end
+			end
+		end
+		GateService.step(bodies)
+		PropService.step(now, bodies)
+	end)
+end
+
+-- Yields until the ground can be stood on. Returns at once when the world is switched off.
+function World.whenReady()
+	while started and not ready do
+		task.wait()
+	end
+end
+
+-- Builds or adopts the world and starts it. Does not yield; `whenReady` does.
+function World.start()
+	assert(not started, "World.start was already called")
+	started = true
+	TravelService.start()
+	task.spawn(function()
+		local ok, failure = xpcall(function()
+			local world = obtain()
+			spawnPoint(world)
+			PropService.start(world)
+			GateService.start(world)
+			ShrineService.start(world)
+			TreasureService.start(world)
+			WindService.start(world)
+			run()
+		end, function(reason: any)
+			return debug.traceback(tostring(reason))
+		end)
+		if not ok then
+			-- a server without its valley is still a server: fighters get the ground the place itself has
+			warn("[World] could not be made: " .. tostring(failure))
+			local aside = ServerStorage:FindFirstChild(WorldConfig.ASIDE_NAME)
+			if aside then
+				for _, object in aside:GetChildren() do
+					object.Parent = workspace
+				end
+			end
+		end
+		ready = true
+		workspace:SetAttribute("WorldReady", ok)
+	end)
+end
+
+return World

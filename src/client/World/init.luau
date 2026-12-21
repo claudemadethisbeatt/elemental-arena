@@ -1,0 +1,90 @@
+--!strict
+--[[
+	The valley's client half. One Heartbeat connection drives every module here; none of them has a loop of its own.
+	Everything it creates lives in one client-only folder inside the world, so it goes when the world goes.
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local AmbientCulling = require(script.AmbientCulling)
+local BiomeController = require(script.BiomeController)
+local DebrisPool = require(script.DebrisPool)
+local DoubleJumpController = require(script.DoubleJumpController)
+local FoliageSway = require(script.FoliageSway)
+local FxPool = require(script.FxPool)
+local GroundScars = require(script.GroundScars)
+local InteractFx = require(script.InteractFx)
+local ReactiveEnvironmentClient = require(script.ReactiveEnvironmentClient)
+local Resonance = require(script.Resonance)
+local TreasureFx = require(script.TreasureFx)
+local WeatherFx = require(script.WeatherFx)
+local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
+
+local World = {}
+
+World.BiomeController = BiomeController
+
+local waiting: { claimed: { string }, fresh: string? }? = nil
+local running = false
+
+local function begin(world: Instance)
+	running = true
+	local effects = FxPool.start(world)
+	DebrisPool.start(effects)
+	GroundScars.start(effects)
+	InteractFx.start(effects)
+	WeatherFx.start(effects)
+	TreasureFx.start()
+	FoliageSway.start()
+	AmbientCulling.start()
+	BiomeController.start(world)
+	ReactiveEnvironmentClient.start()
+	if waiting then
+		TreasureFx.setClaimed(waiting.claimed, waiting.fresh)
+		waiting = nil
+	end
+	RunService.Heartbeat:Connect(function(dt)
+		BiomeController.step(dt)
+		WeatherFx.step(dt)
+		Resonance.step(dt)
+		ReactiveEnvironmentClient.step(dt)
+		DoubleJumpController.step()
+		FoliageSway.step(dt)
+		AmbientCulling.step(dt)
+		InteractFx.step(dt)
+		TreasureFx.step(dt)
+		GroundScars.step(dt)
+		DebrisPool.step(dt)
+		FxPool.step(dt)
+	end)
+end
+
+-- What the server says this player has claimed, and what was found just now (ProfileChanged).
+function World.setProfile(treasures: { string }, event: { [string]: any }?)
+	local kind = event and event.kind
+	local fresh = if event and kind == "treasure" then event.id :: string else nil
+	if not running then
+		waiting = { claimed = treasures, fresh = nil }
+		return
+	end
+	TreasureFx.setClaimed(treasures, fresh)
+	if event and kind == "shrine" then
+		InteractFx.shrineFound(event.id)
+	end
+end
+
+-- Does not yield. A server that builds its world takes a while: nothing happens here until it is there.
+function World.start()
+	task.spawn(function()
+		while workspace:GetAttribute("WorldReady") == nil do
+			workspace:GetAttributeChangedSignal("WorldReady"):Wait()
+		end
+		local world = workspace:FindFirstChild(WorldConfig.WORLD_NAME)
+		if world then
+			begin(world)
+		end
+	end)
+end
+
+return World

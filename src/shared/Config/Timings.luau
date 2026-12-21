@@ -31,6 +31,7 @@ return table.freeze({
 	warpFadeMs = 260,
 	warpHoldMs = 320,
 	warpCooldownMs = 4000,
+	launchCooldownMs = 1200, -- between two throws of the wind pads, per fighter
 	recoveryGraceMs = 1500, -- after a rescue from the void, movement is not judged
 
 	-- Biomes (client)
@@ -41,6 +42,7 @@ return table.freeze({
 	-- Reactive props
 	propRegenMs = 25000,
 	propHealMs = 40000,
+	sealShatterMs = 4000, -- after a seal opens, when its flown-apart pieces are put away
 	debrisMs = 3500,
 	scarMs = 13000,
 	scarFadeMs = 4000,

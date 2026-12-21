@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Features = require(ReplicatedStorage.Shared.Config.Features)
 
 local Actions = require(script.Actions)
+local AirJumpService = require(script.AirJumpService)
 local Combat = require(script.Combat)
 local DropBlastService = require(script.DropBlastService)
 local Network = require(script.Network)
@@ -17,9 +18,14 @@ local RigLock = require(script.RigLock)
 local ServerGateService = require(script.ServerGateService)
 local SpawnDropService = require(script.SpawnDropService)
 local StudioDebugService = require(script.StudioDebugService)
+local World = require(script.World)
 
 Network.start()
-RigLock.start(function() end)
+if Features.world then
+	World.start()
+end
+-- nobody spawns before there is a body to spawn as and ground to stand on
+RigLock.start(World.whenReady)
 ProfileService.start()
 Combat.start()
 if Features.serverGate then
@@ -41,6 +47,7 @@ Actions.register("Ability", Combat.ability)
 Actions.register("Awaken", Combat.awaken)
 Actions.register("ChargeStart", Combat.chargeStart)
 Actions.register("ChargeEnd", Combat.chargeEnd)
+Actions.register("AirJump", AirJumpService.request)
 Actions.start()
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S2): proves the server booted without errors.

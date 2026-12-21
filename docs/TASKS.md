@@ -95,6 +95,25 @@ reasonable first choice. These gaps must be closed before T1.0 can be marked Con
 
 A second review of the draft, against the combat systems built since (T1.1 on `main`, T1.2 to T1.5 on unmerged branches), and the list of decisions both developers must make, is in [DEVELOPER2_REVIEWS.md](DEVELOPER2_REVIEWS.md) section 3 and 4.
 
+## Next plan (Proposed, D-028; nothing started)
+
+Detail, order, gates and questions: [NEXT_PLAN.md](NEXT_PLAN.md). Stage 4 (arenas) is a later roadmap phase and needs its own approval.
+
+| ID | Task | Owner | Status |
+|---|---|---|---|
+| N1 | Device model: Desktop, Tablet or Phone from facts, pure and tested | D1 | Proposed |
+| N2 | Touch input through the existing `Input` callback, no Contract change | D1 | Proposed |
+| N3 | One HUD: Developer 2's controller adapted to the server's attributes and events | D1, D2 agreement | Proposed; Q-N1 answered (Developer 2's HUD, adapted) |
+| N4 | Load-in menu, reduced, camera through `CameraFeel` | D1 | Proposed; needs Q-N2 |
+| N5 | Developer 2 pure libraries (pose, clips, theme, sound engine, VFX libraries) | D1 | Proposed |
+| N6 | Attack presentation adapters (moves, hits, awakening, camera) from events | D1 | Proposed |
+| N7 | Audit fixes the adapters need (afterimage, cutscene camera, double cast) | D1 | Proposed |
+| N8 | Reanimate: procedural backend under one animation owner, then baked tracks | D1, human publishes | Proposed |
+| N9 | Mocap fallback, only if N8 is judged not good enough | H records, D1 integrates | Proposed; needs Q-N4 |
+| N10 | Real flames: flipbook sprite sheet first, meshes later | D1 generates, H uploads | Proposed |
+| N11 | Combat feel checklist per ability | D1, the lead plays | Proposed |
+| N12 | Phone performance budgets and numbers | D1, H measures | Proposed |
+
 ## Phase 2: Combat identity, asset integration and refinement (started 2026-12-20)
 
 Branch `go/phase2-inferno-identity` (Developer 1), committed locally, not pushed, never run in Studio.

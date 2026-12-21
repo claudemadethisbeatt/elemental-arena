@@ -180,12 +180,13 @@ function LayoutEditorModel.resetWidget(
 	return HudLayoutModel.resetWidgetToPreset(state, id, devicePreset)
 end
 
+-- The values alone: the editor sets them in the number face beside their own small labels (SCALE, OPACITY).
 function LayoutEditorModel.scaleText(widget: HudLayoutModel.WidgetTransform): string
-	return string.format("SCALE  %.2fx", widget.scale)
+	return string.format("%.2fx", widget.scale)
 end
 
 function LayoutEditorModel.opacityText(widget: HudLayoutModel.WidgetTransform): string
-	return string.format("OPACITY  %d%%", math.floor(widget.opacity * 100 + 0.5))
+	return string.format("%d%%", math.floor(widget.opacity * 100 + 0.5))
 end
 
 -- What the widget is now, not what a press would do: the toggle row reads like a setting.

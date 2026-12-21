@@ -264,20 +264,12 @@ end
 
 suite["the readouts say what the widget has"] = function()
 	local state = HudLayoutModel.new("Standard")
-	TestKit.equal(LayoutEditorModel.scaleText(state.widgets.HealthHeader), "SCALE  1.00x", "scale")
-	TestKit.equal(
-		LayoutEditorModel.opacityText(state.widgets.HealthHeader),
-		"OPACITY  95%",
-		"opacity"
-	)
+	TestKit.equal(LayoutEditorModel.scaleText(state.widgets.HealthHeader), "1.00x", "scale")
+	TestKit.equal(LayoutEditorModel.opacityText(state.widgets.HealthHeader), "95%", "opacity")
 	LayoutEditorModel.stepScale(state, "HealthHeader", -1, 1920, 1080)
 	LayoutEditorModel.stepOpacity(state, "HealthHeader", -1, 1920, 1080)
-	TestKit.equal(LayoutEditorModel.scaleText(state.widgets.HealthHeader), "SCALE  0.95x", "down")
-	TestKit.equal(
-		LayoutEditorModel.opacityText(state.widgets.HealthHeader),
-		"OPACITY  90%",
-		"fainter"
-	)
+	TestKit.equal(LayoutEditorModel.scaleText(state.widgets.HealthHeader), "0.95x", "down")
+	TestKit.equal(LayoutEditorModel.opacityText(state.widgets.HealthHeader), "90%", "fainter")
 end
 
 suite["the chip covers no widget of any preset, at every size the presets are meant for"] = function()

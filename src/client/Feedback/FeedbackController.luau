@@ -25,6 +25,7 @@ local LightComboConfig = require(ReplicatedStorage.Shared.Config.LightCombo)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
+local Styles = require(ReplicatedStorage.Shared.Styles)
 
 local AnimationController = require(script.Parent.Parent.Animation.AnimationController)
 local CameraFeel = require(script.Parent.CameraFeel)
@@ -40,7 +41,8 @@ local STEAM_COLOR = Color3.fromRGB(235, 245, 250)
 local DASH_COLOR = Color3.fromRGB(230, 235, 245)
 local SMOKE_COLOR = Color3.fromRGB(150, 150, 155)
 -- The effects a character carries, by name, so stop() can remove exactly these.
-local FLASH, WIND, FLAME, AURA = "HitFlash", "CastWind", "BurnFlame", "AwakenedAura"
+local FLASH, WIND, FLAME, AURA, SOAK =
+	"HitFlash", "CastWind", "BurnFlame", "AwakenedAura", "SoakDrops"
 
 local FeedbackController = {}
 
@@ -51,6 +53,7 @@ local live = 0
 local session = 0 -- a late removal from an earlier start() must not change this start()'s count
 local burnWatchers: { [Model]: { RBXScriptConnection } } = {}
 local auraWatchers: { [Model]: { RBXScriptConnection } } = {}
+local soakWatchers: { [Model]: { RBXScriptConnection } } = {}
 
 local function remember(connection: RBXScriptConnection)
 	table.insert(connections, connection)
@@ -242,12 +245,14 @@ local function onSwing(event: Presentation.Event)
 	local character = characterOf(event.who :: number)
 	local root = character and rootPart(character)
 	local way = if root then flatUnit(root.CFrame.LookVector) else nil
-	if root == nil or way == nil then
+	if character == nil or root == nil or way == nil then
 		return
 	end
-	local stages = #LightComboConfig.stages
+	-- The fighter's own combo: the Vanguard's three strokes end on its finisher, not on the Brawler's fourth.
+	local combo = Styles.comboOf(character:GetAttribute(Presentation.styleAttribute()))
+	local stages = #combo.stages
 	local look = FeedbackLook.swing(event.stage :: number, stages)
-	local stage = LightComboConfig.stages[math.clamp(math.floor(event.stage :: number), 1, stages)]
+	local stage = combo.stages[math.clamp(math.floor(event.stage :: number), 1, stages)]
 	local color = stageColor(stage)
 	local from = root.Position + way * 1.5 + Vector3.new(0, 0.5, 0)
 	streak(from, way, color, look.length, look.width, look.seconds)
@@ -461,6 +466,7 @@ local function watchTimed(
 	watchers: { [Model]: { RBXScriptConnection } }
 )
 	local token = 0
+	local retries = 8 -- looks for a root that has not replicated yet (the attribute can arrive first)
 	local function refresh()
 		local root = rootPart(character)
 		local found = if root then root:FindFirstChild(name) else nil
@@ -483,6 +489,14 @@ local function watchTimed(
 			made.Name = name
 			made.Parent = root
 			flame = made
+		elseif root == nil and retries > 0 then
+			retries -= 1
+			local waiting = token
+			task.delay(0.3, function()
+				if token == waiting and character.Parent and watchers[character] ~= nil then
+					refresh()
+				end
+			end)
 		end
 		if flame then
 			flame.Enabled = true
@@ -495,11 +509,18 @@ local function watchTimed(
 		end)
 	end
 	local watcher = character:GetAttributeChangedSignal(attribute):Connect(refresh)
+	-- A root that replicates later than the retries look still gets the status it should show.
+	local rootLate = character.ChildAdded:Connect(function(child)
+		if child.Name == "HumanoidRootPart" then
+			refresh()
+		end
+	end)
 	local gone = character.Destroying:Once(function()
 		watcher:Disconnect()
+		rootLate:Disconnect()
 		watchers[character] = nil
 	end)
-	watchers[character] = { watcher, gone }
+	watchers[character] = { watcher, rootLate, gone }
 	refresh()
 end
 
@@ -511,6 +532,15 @@ local function buildFlame(): ParticleEmitter
 	return made
 end
 
+-- Soaked is a different shape too: drops that fall from the body, not flames that rise.
+local function buildSoak(): ParticleEmitter
+	local made = emitter(colorOf("TidalLance"), 2, 0.3, 0.4)
+	made.Rate = 18
+	made.Lifetime = NumberRange.new(0.5, 0.9)
+	made.Acceleration = Vector3.new(0, -14, 0)
+	made.SpreadAngle = Vector2.new(35, 35)
+	return made
+end
 -- Awakened is a different SHAPE from Burning, not only a different colour: embers that rise, wider and
 -- brighter, so it still reads in a crowd and for a player who cannot tell the colours apart.
 local function buildAura(): ParticleEmitter
@@ -525,6 +555,7 @@ end
 
 local function watchCharacter(character: Model)
 	watchTimed(character, Presentation.statusAttribute("Burning"), FLAME, buildFlame, burnWatchers)
+	watchTimed(character, Presentation.statusAttribute("Soaked"), SOAK, buildSoak, soakWatchers)
 	watchTimed(character, Presentation.awakeningUntilAttribute(), AURA, buildAura, auraWatchers)
 	Imbue.attach(character)
 end
@@ -539,11 +570,13 @@ function FeedbackController.start(remote: RemoteEvent)
 		if handle then
 			handle(event :: Presentation.Event)
 		end
-		Imbue.onEvent(event :: Presentation.Event)
 		AnimationController.onEvent(event :: Presentation.Event)
 		Sounds.onEvent(event :: Presentation.Event)
 		Effects.onEvent(event :: Presentation.Event)
 		CameraFeel.onEvent(event :: Presentation.Event)
+		-- Last: it builds and destroys instances, so a fault in it must not take the sound, the animation and
+		-- the camera of this event down with it.
+		Imbue.onEvent(event :: Presentation.Event)
 	end))
 	Fighters.watch(watchCharacter)
 	AnimationController.start(Fighters.characterOf)
@@ -573,6 +606,12 @@ function FeedbackController.stop()
 		end
 	end
 	table.clear(auraWatchers)
+	for _, held in soakWatchers do
+		for _, watcher in held do
+			watcher:Disconnect()
+		end
+	end
+	table.clear(soakWatchers)
 	table.clear(castDefs)
 	session += 1
 	-- What a character carries is not under the folder: remove it by name.
@@ -586,8 +625,12 @@ function FeedbackController.stop()
 			for _, child in holder:GetChildren() do
 				local ours = (child.Name == FLASH and child:IsA("Highlight"))
 					or (
-						(child.Name == WIND or child.Name == FLAME or child.Name == AURA)
-						and child:IsA("ParticleEmitter")
+						(
+							child.Name == WIND
+							or child.Name == FLAME
+							or child.Name == AURA
+							or child.Name == SOAK
+						) and child:IsA("ParticleEmitter")
 					)
 				if ours then
 					child:Destroy()

@@ -155,7 +155,7 @@ document load this project already carries.
 | Arena improvements | Medium | Low; reversible Config A or B | After measuring (section 9) |
 | New abilities for the existing style | Low until a gap is shown | Each slot is a new button, new Config, new VFX, new tests | Only to fill a gap play exposed. Rising Ember stays a possible fourth |
 | Inferno Awakening (G, empowered state; built 2026-12-20, Provisional) | Medium to high | A meter, a state, three variants, HUD and effects; a power-creep risk | After the standard kit passes the bar below (D-022 already says so) |
-| Second style (Tidal Vanguard) | High for identity | Three abilities, animation, VFX, a matchup to balance, and per-player loadouts (today the ability list is global, and `Combat.useLoadout` is a Studio command), so style selection needs a real change in `Combat` | After the bar below. It also tests whether "data over code" holds |
+| Second style (Tidal Vanguard) | High for identity | Three abilities, animation, VFX, a matchup to balance, and per-player loadouts (each fighter has a style since PHASE3_PLAN A1, and `Combat.useStyle` is a Studio command until selection exists), so style selection needs a real change in `Combat` | After the bar below. It also tests whether "data over code" holds |
 | Attribute interactions (first: Steam between Fire and Water) | High, because this is the identity | Needs two playable attributes, so it travels with the second style | With or just after the second style |
 | New modes | See section 2 | See section 2 | Per section 2 |
 

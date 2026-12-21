@@ -165,16 +165,25 @@ function Energy.spend(
 	return true
 end
 
--- A light combo hit of `stage` (1 up) landed and did damage. Stages past the table get the last entry.
+-- A light combo hit of `stage` (1 up) landed and did damage. The last stage of a combo, whatever its length, earns
+-- the last entry (the finisher's); the others earn the entries before it, the last of them for any stage past the
+-- table. A combo of three and one of four both end on the finisher's reward.
 function Energy.reward(
 	energy: Energy,
 	config: EnergyConfig.EnergyConfig,
 	stage: number,
+	final: boolean,
 	now: number
 )
 	Energy.update(energy, config, now)
 	local rewards = config.meleeRewards
-	local index = math.clamp(math.floor(if isFinite(stage) then stage else 1), 1, #rewards)
+	local index = if final
+		then #rewards
+		else math.clamp(
+			math.floor(if isFinite(stage) then stage else 1),
+			1,
+			math.max(#rewards - 1, 1)
+		)
 	energy.value = math.min(config.max, energy.value + rewards[index])
 	energy.lastCharge = nil
 end

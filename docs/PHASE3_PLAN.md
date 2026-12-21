@@ -218,8 +218,8 @@ Design detail, schema sketches and the questions: [PHASE3_COMBAT_IDENTITY.md](PH
 
 | ID | Task | Depends on | Done when |
 |---|---|---|---|
-| A1 | Style data layer: `Config/Styles`, per-fighter combo and loadout, `Entry.style`; delete the module-level loadout and the `brawler` flag ([FIGHTING_STYLES.md](FIGHTING_STYLES.md) 3.3 items 2 to 4, 6, 7) | lead approves D-026 | the Brawler's numbers and every S7 to S19 check unchanged; a Studio-only `style` command; tests for per-style validation |
-| A2 | Tidal Vanguard v0: three abilities in existing shapes, a Soaked body cue, a second `Config/Style` profile keyed by fighter | A1 | Studio duel Brawler against Vanguard; self-test checks for the three abilities |
+| A1 | Style data layer: `Config/Styles`, per-fighter combo and loadout, `Entry.style`; delete the module-level loadout and the `brawler` flag ([FIGHTING_STYLES.md](FIGHTING_STYLES.md) 3.3 items 2 to 4, 6, 7) | D-026 (confirmed) | **Built on `go/phase3-style-data`, draft PR stacked on #30.** The Brawler's numbers unchanged; Studio command `style`; `tests/Styles.spec.luau`. S22 Part A (the self-test) re-run on it: 338 of 338 passed (developer-reported 2026-12-20, same count as before A1) |
+| A2 | Tidal Vanguard v0: three abilities in existing shapes, a Soaked body cue, a second `Config/Style` profile keyed by fighter | A1 | Studio duel Brawler against Vanguard; self-test checks for the three abilities. **Part 1 built** (draft PR stacked on #34): the three abilities, combo, `tidal_vanguard` style, energy costs, no Awakening for it, per-player Studio `style`, self-test S23. **Part 2 partly built** (`go/phase3-style-look`, draft, never seen in Studio): the `CombatStyle` attribute, the client reading each fighter's own combo, element and imbuement cues, the Soaked drops; **not built:** a per-style `Config/Style` profile (sounds, effects, trails, animations) |
 | A3 | First interaction: the Vanguard's self-hit, so a Fire and Water duel can reach Steam ([AWAKENING_AND_INTERACTIONS.md](AWAKENING_AND_INTERACTIONS.md) 2.6) | A2 | the tests listed there |
 | A4 | Ability clash v0: effect against effect, melee only if the lead asks ([PHASE3_COMBAT_IDENTITY.md](PHASE3_COMBAT_IDENTITY.md) section 4) | A2, the lead's yes (question 3 there) | clash rules in pure code with Lune tests; one Studio duel |
 | A5 | Second form: the Vanguard's flow form beside Inferno Awakening; generalise `Config/Awakening` into forms only now | A2 | both forms through one meter-and-state path; S17 checks unchanged |
@@ -282,7 +282,7 @@ are pinned in `rokit.toml`; Python 3 is available. **Blender is not installed**,
 | Animations | implemented in Developer 1's runtime: combat, locomotion, directional dashes (from ids) | Developer 2's procedural clips on #31, not in the runtime, never seen by this work | none (no id) |
 | Sounds | implemented: every `Config/Style` key | none | none (no id) |
 | Mesh effects | implemented: seven effect keys | seven generated OBJ meshes, script-validated, never viewed, not imported | none (no id) |
-| Imbuement flames | implemented | procedural particles (`EA_Imbue_TEMP`) | none |
+| Imbuement flames | implemented | layered procedural particles and a light (`EA_Imbue_TEMP_*`, `Config/ImbuementLook`), engine sprites only | none |
 | Trails | implemented | procedural trail (`EA_Trail_TEMP`) | none |
 | HUD | Developer 1's minimal health and state HUD | Developer 2's full HUD on #28 and #31; the mockup | none approved |
 

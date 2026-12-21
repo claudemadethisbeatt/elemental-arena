@@ -92,7 +92,7 @@ checklist is met. Nothing should be added to it before it is played; items 5 and
 | Attribute | `Config/Elements` (`ElementId` is `"Fire" \| "Water"`; palette, identity), `element` on every ability and every status | Only elemental attributes can be expressed (3.3). |
 | Category, archetype | none | Docs only. Add nothing to code until something reads it. |
 | Abilities | `Config/Abilities.defs`, data | Three shapes: Projectile, Wave and Strike (a blow that lands at once, Phase 2.6), all a flat line along the aim. Optional `lungeStuds` and `knockbackStuds`. No self effect, ground zone, pull, teleport, summon, parry or buff. |
-| Loadout | `Config/Abilities.loadout` (the Brawler's three) and `duoLoadout` (Studio self-test only) | One list for every player, held in a module-level variable in `Server/Combat` that a Studio-only command changes. `Abilities.inSlot(slot, loadout)` already takes a loadout argument. |
+| Loadout | `Config/Styles` `loadout` per style (the Brawler's three; `duo` for the Studio self-test), built in A1 | Per fighter: `Entry.style`. `Abilities.inSlot(slot, loadout)` takes the style's list. |
 | Combat config | `Config/LightCombo`, `Config/Dash`, `Config/Block`, `Config/Combat` (max health) | All data, all global. One combo config serves every fighter. |
 | Movement | `Config/Dash`, global; a lunge reuses the dash numbers; walk speed is not configured anywhere | A style cannot yet move differently except through its abilities. |
 | Presentation | colour from `Elements.palette` by the ability's element; the Burning flame is hard-coded | No animation, sound or effect IDs. Soaked is published as an attribute but nothing in the client draws it. |
@@ -107,6 +107,7 @@ kit belongs to a style, not an attribute: remove the field and its assertions in
 attribute, and say so in that PR.
 
 ### 3.2 Hard-coded to the Brawler today
+> **Update (PHASE3_PLAN A1, built; S22 Part A re-run on it: 338 of 338, developer-reported):** items 2, 3, 4 and 6 of 3.3 are done: `Config/Styles` holds each style's `loadout` and `combo` (the Brawler's, and the self-test's `duo`); `Entry.style` is set at adoption; the module-level `loadout`, the `brawler` flag and the melee gate are gone; `LightCombo.advanceAll` takes each slot's combo; `Styles.check` validates every style. The Studio command is `CombatDebug:Invoke("style", "", id)`. The text of 3.2 is the state before A1.
 
 - `Server/Combat.luau`: module-level `loadout` and the `brawler` flag; `Combat.ability` reads that one loadout;
   `resolveHit`, `sync`, `lightAttack` and `Combat.start` use the one `LightComboConfig`; the melee gate
@@ -146,7 +147,7 @@ Server and client, Developer 1:
 6. `Server/Combat.luau`: `Entry` gets a `style`; `adopt` sets it (default Inferno Brawler); `ability`, `resolveHit`,
    `lightAttack` and `sync` read the style's loadout and combo; delete the module-level `loadout`, the `brawler` flag and
    the melee gate; `Combat.start` checks every style. Dash, block and health stay global. For a private playtest the
-   style comes from a Studio-only command like `useLoadout`; a selection request and screen wait for Q-03 and a Contract
+   style comes from a Studio-only command (`Combat.useStyle`, built in A1); a selection request and screen wait for Q-03 and a Contract
    PR.
 7. `Server/SelfTest` (`init.luau`, `InfernoChecks.luau`): the `loadout` command becomes a style command; add checks for
    the new abilities. Studio only.
@@ -178,6 +179,12 @@ to attributes or `element` becomes optional. Not before.
 - No rename of `Elements`.
 
 ## 4. Tidal Vanguard (Elemental, Water)
+> **Update (PHASE3_PLAN A2, built, S23 not run):** the data and server rules exist: `Config/Abilities` (`TidalLance`,
+> `CurrentShift`, `CrushingWave`), a three-stroke combo and the `tidal_vanguard` entry in `Config/Styles`, energy costs
+> 12, 20 and 30, no Awakening (a style with no awakened ability cannot Awaken), and a per-player Studio `style`
+> command. Presentation (a per-style profile, a style attribute, the Soaked body cue) is built in A2 part 2. Not built:
+> style choice (A6), the Vanguard's own form (A5), lateral Shift (3.3 item 9). The numbers below this note are
+> directions; the file numbers are the first guess.
 
 **Archetype.** A disciplined lancer-duelist who controls distance and angles and wins by the cleaner exchange, not the
 longer chain. Precision, mobility, battlefield control.

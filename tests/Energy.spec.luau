@@ -98,10 +98,13 @@ suite["spending: enough is taken, too little takes nothing"] = function()
 	TestKit.falsy((pcall(Energy.spend, energy, C, 0 / 0, 8)), "and so is NaN")
 end
 
-suite["costs by ability: the three Inferno abilities, Awakened forms by their base id, others free"] = function()
+suite["costs by ability: the Brawler's three and the Vanguard's three, Awakened forms by their base id, others free"] = function()
 	TestKit.equal(Energy.costOf(C, "IgnitionFist"), 15, "Fist")
 	TestKit.equal(Energy.costOf(C, "CrimsonRush"), 20, "Rush")
 	TestKit.equal(Energy.costOf(C, "InfernalRoar"), 30, "Roar")
+	TestKit.equal(Energy.costOf(C, "TidalLance"), 12, "Lance")
+	TestKit.equal(Energy.costOf(C, "CurrentShift"), 20, "Shift")
+	TestKit.equal(Energy.costOf(C, "CrushingWave"), 30, "Wave")
 	TestKit.equal(Energy.costOf(C, "EmberBurst"), 0, "unlisted is free")
 	local Abilities = require("../src/shared/Config/Abilities")
 	for id, def in Abilities.awakened do
@@ -113,20 +116,39 @@ suite["costs by ability: the three Inferno abilities, Awakened forms by their ba
 	end
 end
 
-suite["melee rewards by stage: 2, 2, 2, 4, clamped, capped at the maximum"] = function()
+suite["melee rewards by stage: 2, 2, 2, then the finisher's 4, clamped, capped at the maximum"] = function()
 	local energy = at(10, 0)
-	Energy.reward(energy, C, 1, 0)
-	Energy.reward(energy, C, 2, 0)
-	Energy.reward(energy, C, 3, 0)
-	Energy.reward(energy, C, 4, 0)
+	Energy.reward(energy, C, 1, false, 0)
+	Energy.reward(energy, C, 2, false, 0)
+	Energy.reward(energy, C, 3, false, 0)
+	Energy.reward(energy, C, 4, true, 0)
 	near(energy.value, 20, "10 + 2 + 2 + 2 + 4")
-	Energy.reward(energy, C, 99, 0)
-	near(energy.value, 24, "past the table is the last stage")
-	Energy.reward(energy, C, 0 / 0, 0)
-	near(energy.value, 26, "a broken stage is stage 1")
+	Energy.reward(energy, C, 99, true, 0)
+	near(energy.value, 24, "a final stage past the table is the finisher's")
+	Energy.reward(energy, C, 9, false, 0)
+	near(energy.value, 26, "a stage past the table that is not the last is the last ordinary one")
+	Energy.reward(energy, C, 0 / 0, false, 0)
+	near(energy.value, 28, "a broken stage is stage 1")
 	local full = at(C.max - 1, 0)
-	Energy.reward(full, C, 4, 0)
+	Energy.reward(full, C, 4, true, 0)
 	near(full.value, C.max, "capped")
+end
+suite["a combo of three ends on the finisher's reward, as one of four does"] = function()
+	local three, four = at(0, 0), at(0, 0)
+	for stage = 1, 3 do
+		Energy.reward(three, C, stage, stage == 3, 0)
+	end
+	for stage = 1, 4 do
+		Energy.reward(four, C, stage, stage == 4, 0)
+	end
+	near(three.value, 2 + 2 + 4, "the Vanguard's three strokes")
+	near(four.value, 2 + 2 + 2 + 4, "the Brawler's four")
+end
+suite["every ability that costs energy is an ability, so a typo is not a free cast"] = function()
+	local Abilities = require("../src/shared/Config/Abilities")
+	for id in C.costs do
+		TestKit.truthy(Abilities.defs[id] ~= nil, "no ability " .. id)
+	end
 end
 
 suite["a bad config is a programmer error"] = function()
@@ -194,7 +216,7 @@ suite["two blows of one late frame processed latest first: the charge ends at th
 	)
 	TestKit.falsy(Energy.stopCharging(energy, C, first + 1), "a later call corrects nothing")
 	near(energy.value, 20 + C.chargePerSecond + 1.2 * C.passivePerSecond, "it only regenerates")
-	Energy.reward(energy, C, 1, first + 1)
+	Energy.reward(energy, C, 1, false, first + 1)
 	local value = energy.value
 	Energy.stopCharging(energy, C, second)
 	near(energy.value, value, "after any other change, an old blow changes nothing")

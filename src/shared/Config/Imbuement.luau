@@ -67,11 +67,18 @@ return table.freeze({
 			"Blaze",
 			0
 		),
+		-- The Tidal Vanguard (Config/Styles): a thrown lance, a surge of the body, a wave gathered at the chest.
+		TidalLance = cue({ "RightHand", "RightForearm" }, "Blaze", 0),
+		CurrentShift = cue({ "RightHand", "LeftHand", "Root" }, "Flare", 0),
+		CrushingWave = cue({ "Chest", "RightHand", "LeftHand" }, "Blaze", 0),
 	}),
 	releases = table.freeze({
 		IgnitionFist = cue({ "RightHand" }, "Blaze", 0.3),
 		CrimsonRush = cue({ "RightHand" }, "Blaze", 0.3),
 		InfernalRoar = cue({ "Chest" }, "Blaze", 0.35),
+		TidalLance = cue({ "RightHand" }, "Blaze", 0.3),
+		CurrentShift = cue({ "RightHand" }, "Blaze", 0.3),
+		CrushingWave = cue({ "Chest" }, "Blaze", 0.35),
 	}),
 	resting = cue(BOTH_HANDS, "Smolder", 0),
 	-- The seconds of `charging` are the longest a charge lasts (Config/Energy); the end of the charge cuts it.

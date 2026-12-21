@@ -64,11 +64,18 @@ function Fighters.watch(onCharacter: (Model) -> ())
 			onCharacter(child)
 		end
 	end
+	-- One folder watch at a time: the folder is replaced whenever every dummy is cleared and one is made again.
+	local folderWatch: RBXScriptConnection? = nil
 	local function watchFolder(folder: Instance)
 		if folder.Name ~= DUMMIES or not folder:IsA("Folder") then
 			return
 		end
-		table.insert(connections, folder.ChildAdded:Connect(watchDummy))
+		if folderWatch then
+			folderWatch:Disconnect()
+		end
+		local watch = folder.ChildAdded:Connect(watchDummy)
+		folderWatch = watch
+		table.insert(connections, watch)
 		for _, child in folder:GetChildren() do
 			watchDummy(child)
 		end

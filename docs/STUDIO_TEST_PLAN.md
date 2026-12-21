@@ -568,7 +568,7 @@ Report each step's printed lines, the number of clicks you made, and any red tex
 ## S9. Light combo and hit volumes (T1.3)
 
 > The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
-> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("style", "", "duo")`
 > (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
 
 Branch `go/light-combo` (stacked on `go/input-system`, which is stacked on `go/combat-core`: a failure that
@@ -2741,7 +2741,7 @@ a second device before calling the feel final). Animation, camera and sound: non
 ## S11. Blocking (T1.5)
 
 > The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
-> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("style", "", "duo")`
 > (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
 
 Branch `go/blocking` (stacked on `go/directional-dash`, `go/light-combo`, `go/input-system`, `go/combat-core`:
@@ -3332,6 +3332,12 @@ here is automatic: report what you see. All the effects are TEMPORARY procedural
 2. **Imbuement:** four light attacks on the dummy. Each strike lights a hand briefly; the fourth lights both hands
    and forearms, brighter and longer. Ignition Fist glows on the right arm through its wind-up and flares as it
    leaves. Crimson Rush glows on both fists and low on the body. Infernal Roar gathers in the chest.
+   The flame is layered (Provisional, never seen: a small white-hot core, a body of flame that rises, a few embers,
+   and a soft light on the hands and chest). Look at it up close (first person), at about 30 studs, and on a phone:
+   does a hand read as a flame or as smoke or glitter? The numbers are one table, `Config/ImbuementLook`; write
+   what you see (too dim, too big, too smoky, too many embers) so it can be tuned in one edit. Explorer: a
+   character holds at most 18 `EA_Imbue_TEMP_*` emitters and 3 lights, and none after a respawn; at rest the hands
+   have no light; a defeated fighter's hands go fully dark.
 3. **Cancelled cast:** the dummy never attacks, so run `d:Invoke("stun", yourName, 0.5)` right after pressing 3:
    the glow goes out and a puff shows.
 4. **Awakening:** `d:Invoke("awakening", yourName, 100)`, press G. During the 0.5 s cast the chest, hands and
@@ -3380,6 +3386,11 @@ Report: anything that looked wrong, anything that felt different about movement 
 "planted" (jump 7.2/50.0 before, 0.0/0.0 while charging, 7.2/50.0 after). The only non-selftest Output error was a
 Studio line (`ContentId: rbxassetid://203785492 failed due to: Asset type does not match requested type`, source
 Studio, no project script). Part B: not run yet.
+**Part A re-run on the style data layer** (`go/phase3-style-data`, PR #34, A1; the self-test now calls the `style`
+command), developer-reported 2026-12-20: **SELFTEST PASS, 338 passed, 0 failed, 0 skipped, 0 inconclusive (338 checks
+in 61 tests)**, the same count as at `9ab91ab`; the Studio `ContentId` line above was the only non-selftest line. The
+pasted log does not show the commit or the player count; both are taken from the developer's statement that it was run
+on PR #34. Part B on A1: not run (nothing in Part B changed).
 
 One session that replaces running S18, S19, S20 and S21 separately. Build from `go/phase2-5-style-polish` (it holds
 all of Phase 2, the consolidation fixes and Phase 2.5). Report each part's result; a part not run is "not run",
@@ -3442,3 +3453,44 @@ Record numbers only from real measurements, with the date, device and player cou
 - **P2 Network:** Developer Console (F9) > Network / Stats during a fight: remote events per second.
 - **P3 Memory and instances:** Developer Console > Memory; Explorer instance counts for effects before
   and after 2 minutes of fighting (they must return to baseline).
+
+## S23. Tidal Vanguard v0 (Provisional, built 2026-12-20, never run in Studio)
+
+The second style (docs/PHASE3_PLAN.md A2, Proposed): Water, three abilities (Tidal Lance, Current Shift, Crushing
+Wave), a three-stroke light combo of longer reach whose finisher Soaks, and no Awakening. Every number is
+Provisional. Energy costs: Lance 12, Shift 20, Wave 30. Switch a player with
+`game.ServerStorage.CombatDebug:Invoke("style", name, "tidal_vanguard")` (that player only, kept across lives) or
+`("style", "", id)` for everyone and for new fighters (it also clears every player's own choice); ids are
+`inferno_brawler`, `tidal_vanguard` and the self-test's `duo`. The client draws each style since A2 part 2 (see "What a Vanguard
+looks like" below); sounds and animations are still the Brawler's or absent until assets exist. This step is a
+server-side playtest of the numbers and the rules. A style with no awakened ability
+(the Vanguard, and the self-test's duo) neither fills the Awakening meter nor can Awaken.
+
+Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S23" }, verbose = true })` (two players;
+S23-3 and S23-5 need one).
+
+| Check | What it expects |
+|---|---|
+| S23-1 Lance | Accepted; the target 4 studs ahead is at 94, Soaked, not Burning. |
+| S23-2 combo | Three light requests 0.4 s apart are all taken; the target is at 85 (4, 4, 7) and Soaked; a fourth request about 0.6 s later is refused (the finisher's recovery and the final cooldown last until about 2.25 s). |
+| S23-3 Shift | One player, 10 studs of open floor ahead: the caster is carried 4 to 8.5 studs along its facing (planned 8; about 5 to 6 is expected). The window is modelled on Crimson Rush's delivered distances, never run. |
+| S23-4 Wave | The target 4 studs ahead is shoved 5.5 to 9 studs away, is at 96 and Soaked. |
+| S23-5 Awaken | With a full meter, G is refused for a Vanguard and accepted for the same player as a Brawler. |
+| S23-6 own style | With the default set the opposite way each time: a player set to Vanguard, after a respawn, still casts a Lance (the other player is at 94, Soaked, not Burning); a player set to Brawler still casts a Fist (the other is Burning, not Soaked). |
+
+By hand (Brawler against Vanguard, 2 players, nothing is judged automatically): give each player a style with the
+command above, then duel. Does the Brawler close the gap before the Vanguard has landed two Lances? Does Crushing Wave
+read as a different tool from Infernal Roar? Is Current Shift an escape or a second dash? Write what you see: the
+numbers are for these answers to change.
+
+What a Vanguard looks like (Provisional, never seen: the server now publishes the fighter's style as the character
+attribute `CombatStyle`, and the client draws from it). Two players, one a Vanguard, one a Brawler, both visible:
+1. The Vanguard's hands smoulder blue, the Brawler's orange. Switch a player's style mid-life with the command above:
+   the resting glow changes colour by itself.
+2. A Vanguard's light combo has three strokes. The third is the long, blue finisher streak that reaches about as far
+   as the hit does (the streak used to stop short); the first two are short.
+3. A Vanguard's Lance, Current Shift and Crushing Wave each glow the hands in blue while they gather, and flare as
+   they leave.
+4. A target the Vanguard has Soaked drips blue drops for about four seconds (Soaked); a Burning one still burns.
+Explorer: the Soaked drops are a `SoakDrops` emitter under the target's root, switched off (not removed) when the
+status ends, and gone after a respawn.

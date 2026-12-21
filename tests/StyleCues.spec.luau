@@ -1,12 +1,13 @@
 --!strict
-local Abilities = require("../src/shared/Config/Abilities")
 local Animations = require("../src/shared/Config/Animations")
 local Awakening = require("../src/shared/Config/Awakening")
 local LightCombo = require("../src/shared/Config/LightCombo")
 local Presentation = require("../src/shared/Presentation")
 local Style = require("../src/shared/Config/Style")
 local StyleCues = require("../src/shared/StyleCues")
+local Styles = require("../src/shared/Config/Styles")
 local TestKit = require("./TestKit")
+local Brawler = Styles.defs.inferno_brawler
 
 local suite: TestKit.Suite = {}
 
@@ -25,7 +26,7 @@ suite["each kind of event maps to its key"] = function()
 	for stage = 1, #LightCombo.stages do
 		TestKit.equal(key(Presentation.swing(ME, stage)), "Swing" .. stage)
 	end
-	for _, id in Abilities.loadout do
+	for _, id in Brawler.loadout do
 		TestKit.equal(key(Presentation.cast(ME, id)), "Cast" .. id)
 		TestKit.equal(key(Presentation.launch(ME, id, 0, 0, 0, 1, 0, 10)), "Launch" .. id)
 	end
@@ -137,12 +138,12 @@ suite["every key in the profile is one that something plays, and every mesh sour
 	for stage = 1, #LightCombo.stages do
 		add(Presentation.swing(ME, stage))
 	end
-	local casts = table.clone(Abilities.loadout)
+	local casts = table.clone(Brawler.loadout)
 	table.insert(casts, Awakening.cast.id)
 	for _, id in casts do
 		add(Presentation.cast(ME, id))
 	end
-	for _, id in Abilities.loadout do
+	for _, id in Brawler.loadout do
 		add(Presentation.launch(ME, id, 0, 0, 0, 1, 0, 10))
 	end
 	add(Presentation.dash(ME, 1, 0))

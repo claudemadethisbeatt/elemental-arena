@@ -91,13 +91,12 @@ replace, and it decides only the boundaries.
 ## 6. Fighting-style expansion readiness (item 14)
 
 What already follows the style instead of assuming Fire: ability colours and imbuement colours come from each
-ability's `element`; the light combo's element comes from its finisher's status (Shared/Imbuement.meleeElement);
+ability's `element`; the light combo's element comes from its finisher's status (Shared/Styles.meleeElement, for the fighter's own style);
 statuses, reactions and elements are data.
 
 What still assumes one style (smallest changes when a second style is built, not before):
 
-1. One loadout and one light combo for every player (`Combat.loadout`, the `brawler` flag). Needed: a per-fighter
-   style id chosen at spawn (open question Q-03), holding its loadout and its combo's status.
+1. ~~One loadout and one light combo for every player~~ (done in PHASE3_PLAN A1: `Entry.style`, `Config/Styles`). Still open: the style is the same for every new fighter until it can be chosen (Q-03, A6).
 2. Awakening is the Inferno one (Config/Awakening, `AbilitiesConfig.awakened`). Needed: the awakened forms and the
    activation cast keyed by style.
 3. Imbuement cues (Config/Imbuement) and animations (Config/Animations) are keyed by Inferno ability ids. Needed:

@@ -168,6 +168,10 @@ local BASE_SIZES: { [string]: { w: number, h: number, essential: boolean } } = {
 	HitCounter = { w = 150, h = 56, essential = false },
 }
 
+-- The line the desktop dock is built on, as a share of the screen's height: low enough to keep the battlefield clear,
+-- high enough that the strip under it fits on the shortest desktop window (DESKTOP_MIN_HEIGHT).
+local DOCK_LINE = 0.845
+
 local function makeWidget(
 	id: WidgetId,
 	ax: number,
@@ -220,9 +224,33 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 	-- touch buttons hidden.
 	Desktop = {
 		HealthHeader = makeWidget("HealthHeader", 0, 0, 0.012, 0.025, 1.0, 0.96, true),
-		AbilityStack = makeWidget("AbilityStack", 0.5, 1, 0.50, 0.905, 1.0, 0.96, true, 362, 86),
-		AwakeningMeter = makeWidget("AwakeningMeter", 1, 0, 0.50, 0.91, 1.0, 0.96, true),
-		EnergyBar = makeWidget("EnergyBar", 0, 0, 0.50, 0.91, 1.0, 0.96, true),
+		-- The dock: one line across the screen (DOCK_LINE). The ability strip hangs under it; the energy rail (left
+		-- of center) and the Awakening gauge (right of center) stand on it, so they meet the strip at every size.
+		AbilityStack = makeWidget(
+			"AbilityStack",
+			0.5,
+			0,
+			0.50,
+			DOCK_LINE,
+			1.0,
+			0.96,
+			true,
+			600,
+			84
+		),
+		AwakeningMeter = makeWidget(
+			"AwakeningMeter",
+			0,
+			1,
+			0.50,
+			DOCK_LINE,
+			1.0,
+			0.96,
+			true,
+			300,
+			40
+		),
+		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.50, DOCK_LINE, 1.0, 0.96, true, 300, 40),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
@@ -299,9 +327,31 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 	-- Minimalist: compact, lower-opacity peripheral elements keeping maximum arena sightline open.
 	Minimalist = {
 		HealthHeader = makeWidget("HealthHeader", 0, 0, 0.012, 0.02, 0.84, 0.82, true),
-		AbilityStack = makeWidget("AbilityStack", 0.5, 1, 0.50, 0.905, 0.84, 0.8, true, 362, 86),
-		AwakeningMeter = makeWidget("AwakeningMeter", 1, 0, 0.50, 0.91, 0.84, 0.82, true),
-		EnergyBar = makeWidget("EnergyBar", 0, 0, 0.50, 0.91, 0.84, 0.82, true),
+		AbilityStack = makeWidget(
+			"AbilityStack",
+			0.5,
+			0,
+			0.50,
+			DOCK_LINE,
+			0.84,
+			0.8,
+			true,
+			600,
+			84
+		),
+		AwakeningMeter = makeWidget(
+			"AwakeningMeter",
+			0,
+			1,
+			0.50,
+			DOCK_LINE,
+			0.84,
+			0.82,
+			true,
+			300,
+			40
+		),
+		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.50, DOCK_LINE, 0.84, 0.82, true, 300, 40),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.88, 0.86, 0.82, 0.72, false),
 		Block = makeWidget("Block", 1, 1, 0.80, 0.89, 0.80, 0.72, false),
 		Dash = makeWidget("Dash", 1, 1, 0.80, 0.77, 0.80, 0.72, false),
@@ -383,6 +433,9 @@ end
 -- The shorter side, in pixels, from which the Tablet preset fits (the same number as Config/Device.tabletMinShortSide;
 -- tests/HudLayoutModel.spec compares them): below it the preset's pixel sizes do not fit the screen.
 HudLayoutModel.TABLET_MIN_SHORT_SIDE = 600
+-- The desktop presets (a mouse and keyboard) are laid out for a window at least this tall; a phone uses a touch
+-- preset, so they are not checked on phone screens.
+HudLayoutModel.DESKTOP_MIN_HEIGHT = 600
 
 -- Whether a preset fits a screen of this size. Only the Tablet one is bound to a size.
 function HudLayoutModel.presetFits(
@@ -390,8 +443,12 @@ function HudLayoutModel.presetFits(
 	viewportWidth: number,
 	viewportHeight: number
 ): boolean
-	return name ~= "Tablet"
-		or math.min(viewportWidth, viewportHeight) >= HudLayoutModel.TABLET_MIN_SHORT_SIDE
+	if name == "Tablet" then
+		return math.min(viewportWidth, viewportHeight) >= HudLayoutModel.TABLET_MIN_SHORT_SIDE
+	elseif name == "Desktop" or name == "Minimalist" then
+		return viewportHeight >= HudLayoutModel.DESKTOP_MIN_HEIGHT
+	end
+	return true
 end
 
 -- The smallest landscape screen the presets are laid out for (a phone's usable area); tests/HudLayoutModel.spec checks

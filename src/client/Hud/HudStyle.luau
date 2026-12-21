@@ -5,59 +5,89 @@
 	one table instead of every widget. Pure data with no Roblox types (hex strings and numbers), so Lune tests can
 	check it; Hud/HudKit turns it into Color3 and Font values.
 
-	The look (Proposed, agent Recommendation from the project lead's creative direction, 2026-12-21): charcoal and
-	off-white surfaces, sharp corners and slanted bars, heavy italic numbers, and one restrained accent per element.
-	Anything the player must read is off-white on charcoal; an accent marks meaning (low health, a ready Awakening,
-	an active state), never decoration.
+	The look (Proposed, D-029, from the project lead's art direction of 2026-12-21, "colorful minimalism"): no black
+	panels. Information floats on the world, held by type weight and a thin ink outline; the abilities share one
+	translucent warm surface. A style's colors fill shapes (its identity chip, the icon plates, the AWAKEN gem, the
+	hit count) rather than outline them. Three resources, three hues and three shapes: health a mint bar with a big
+	number, energy a spark-yellow rail, Awakening a gauge and gem in the style's colors. Upright condensed numbers,
+	bold italic for events, small tracked capitals for labels. Nothing is told by color alone.
 ]]
 
 export type Accent = {
-	-- The element's main color: fills, the Awaken key, an active outline.
+	-- The element's main color: icon plates, the identity chip, the AWAKEN gem.
 	base: string,
-	-- Deeper: damage, warnings, the last stretch of a timer.
+	-- Deeper, the start of the style's gradients: damage, the last stretch of a timer.
 	deep: string,
-	-- Lighter: ready and Awakened states.
+	-- Lighter, the end of the style's gradients: ready and Awakened states.
 	highlight: string,
+	-- Hottest, near white: an icon's light parts, the core of a flame, the top rule while Awakened.
+	hot: string,
 }
 
 local HudStyle = {}
 
 HudStyle.COLOR = table.freeze({
-	-- Plates and tracks.
-	BG = "#111214",
-	SURFACE = "#292B30",
-	-- Hairlines and inactive edges.
-	LINE = "#3A3D44",
+	-- Tracks and the few solid backings (the layout editor's panel): a warm near-black, never a neutral gray.
+	BG = "#1B0912",
+	-- The translucent surface under the ability strip and the hit count: wine.
+	SURFACE = "#2A0F1F",
+	-- Hairlines and dividers.
+	LINE = "#5A2E3E",
 	-- Everything the player must read.
-	TEXT = "#F3F2EB",
+	TEXT = "#FFF7EC",
 	-- Labels and secondary numbers.
-	MUTED = "#8C9097",
-	-- Text on an off-white chip (a keycap, a lit state tag).
-	INK = "#111214",
+	MUTED = "#CBBAB2",
+	-- Text on a light or colored chip (a keycap, the identity chip, a lit state tag), and the outline of text that
+	-- floats on the world.
+	INK = "#1B0912",
 	-- Low health and refusals, whatever the element.
-	DANGER = "#E3462D",
-	-- Behind a card on cooldown.
-	SHADE = "#050506",
+	DANGER = "#FF3B4E",
+	-- Over an icon plate on cooldown.
+	SHADE = "#12050C",
 })
 
 -- Accents by element (Config/Elements ids). An element without an entry uses Fire's, so a new element shows
 -- something until it gets its own.
 HudStyle.ACCENT = table.freeze({
-	Fire = table.freeze({ base = "#FF7737", deep = "#E3462D", highlight = "#FFC16A" }) :: Accent,
-	Water = table.freeze({ base = "#37C8ED", deep = "#1975D1", highlight = "#B2F0FF" }) :: Accent,
+	-- Inferno: red to orange to gold.
+	Fire = table.freeze({
+		base = "#FF7A1A",
+		deep = "#FF2E4D",
+		highlight = "#FFC93C",
+		hot = "#FFF1C9",
+	}) :: Accent,
+	-- Tidal: deep blue to cyan to ice.
+	Water = table.freeze({
+		base = "#2FC6F0",
+		deep = "#2D6BFF",
+		highlight = "#9CF3FF",
+		hot = "#EAFBFF",
+	}) :: Accent,
 })
 
--- Energy is the same resource for every style, so its bar has one color of its own, apart from both elements and
--- from health (off-white): a muted lime.
-HudStyle.ENERGY = "#A7E36B"
+-- Energy is the same resource for every style, so its rail has colors of its own, apart from every element and from
+-- health: spark yellow, deepening to amber at the rail's start.
+HudStyle.ENERGY = "#FFE14D"
+HudStyle.ENERGY_DEEP = "#FFB01A"
 
--- How see-through a plate is over the world: solid enough to read on a bright sky, light enough not to be a wall.
+-- How see-through each surface is over the world. A plate (the layout editor) is near solid; the ability strip's
+-- surface is a light wine wash that still darkens a bright sky enough for white text; a bar's track lets the world
+-- through.
 HudStyle.PLATE_TRANSPARENCY = 0.12
+HudStyle.SURFACE_TRANSPARENCY = 0.3
+HudStyle.TRACK_TRANSPARENCY = 0.45
 HudStyle.SHADE_TRANSPARENCY = 0.3
+-- Text that floats on the world (no surface behind it) has a thin INK outline at this transparency, so it reads on a
+-- bright sky as well as in a dark room.
+HudStyle.TEXT_STROKE = 0.35
 
 -- Text sizes in pixels before a widget's scale.
 HudStyle.TEXT = table.freeze({
-	-- Health numbers, cooldown seconds.
+	-- The biggest number of the HUD: the hit count.
+	HERO = 56,
+	-- Health.
+	NUMBER = 34,
+	-- Cooldown seconds, the energy value, the Awakening seconds.
 	DISPLAY = 22,
 	-- Style name, the Awakening title.
 	TITLE = 14,

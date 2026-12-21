@@ -21,6 +21,29 @@ suite["every color token is a #RRGGBB hex"] = function()
 		end
 	end
 	TestKit.truthy(string.match(HudStyle.ENERGY, HEX) ~= nil, "energy is a hex color")
+	TestKit.truthy(
+		string.match(HudStyle.ENERGY_DEEP, HEX) ~= nil,
+		"energy's deep end is a hex color"
+	)
+end
+
+suite["every element has the four parts of its color identity, and ink reads on each"] = function()
+	for element, accent in HudStyle.ACCENT do
+		for _, part in { "base", "deep", "highlight", "hot" } do
+			TestKit.truthy((accent :: any)[part] ~= nil, element .. " has " .. part)
+		end
+		-- Ink text sits on the style's colored chips and plates (the identity chip, a lit tag, the AWAKEN gem).
+		for _, part in { "base", "highlight", "hot" } do
+			TestKit.truthy(
+				HudStyle.contrast(HudStyle.COLOR.INK, (accent :: any)[part]) >= 4.5,
+				element .. ": ink on " .. part
+			)
+		end
+	end
+	TestKit.truthy(
+		HudStyle.contrast(HudStyle.COLOR.INK, HudStyle.ENERGY) >= 4.5,
+		"ink on the energy color"
+	)
 end
 
 suite["text is readable on every surface it sits on (WCAG AA, 4.5 : 1)"] = function()

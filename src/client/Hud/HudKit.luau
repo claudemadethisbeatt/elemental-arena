@@ -158,24 +158,41 @@ HudKit.STYLE = table.freeze({
 	DANGER = hex(HudStyle.COLOR.DANGER),
 	SHADE = hex(HudStyle.COLOR.SHADE),
 	ENERGY = hex(HudStyle.ENERGY),
+	ENERGY_DEEP = hex(HudStyle.ENERGY_DEEP),
 })
 
-export type AccentColors = { base: Color3, deep: Color3, highlight: Color3 }
+export type AccentColors = { base: Color3, deep: Color3, highlight: Color3, hot: Color3 }
 
 -- The accent colors of an element (Fire's for an unknown one or nil).
 function HudKit.accent(element: string?): AccentColors
 	local accent = HudStyle.accent(element)
-	return { base = hex(accent.base), deep = hex(accent.deep), highlight = hex(accent.highlight) }
+	return {
+		base = hex(accent.base),
+		deep = hex(accent.deep),
+		highlight = hex(accent.highlight),
+		hot = hex(accent.hot),
+	}
 end
 
--- One family, four voices: heavy italic for numbers, bold italic for titles, bold for labels, medium for text.
-local FAMILY = Font.fromEnum(Enum.Font.GothamBlack).Family
+-- Two families, both shipped with Roblox. Oswald (upright, condensed) for every value: health, energy, seconds,
+-- costs. Titillium Web for the rest: bold italic for events and titles (DISPLAY, TITLE: AWAKENING READY, the hit
+-- count, COMBO), bold for labels, semibold for body text.
+local NUMBER_FAMILY = Font.fromEnum(Enum.Font.Oswald).Family
+local TEXT_FAMILY = Font.fromEnum(Enum.Font.TitilliumWeb).Family
 HudKit.FACE = table.freeze({
-	DISPLAY = Font.new(FAMILY, Enum.FontWeight.Heavy, Enum.FontStyle.Italic),
-	TITLE = Font.new(FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Italic),
-	LABEL = Font.new(FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Normal),
-	BODY = Font.new(FAMILY, Enum.FontWeight.Medium, Enum.FontStyle.Normal),
+	NUMBER = Font.new(NUMBER_FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Normal),
+	DISPLAY = Font.new(TEXT_FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Italic),
+	TITLE = Font.new(TEXT_FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Italic),
+	LABEL = Font.new(TEXT_FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Normal),
+	BODY = Font.new(TEXT_FAMILY, Enum.FontWeight.SemiBold, Enum.FontStyle.Normal),
 })
+
+-- Give text that floats on the world (no surface behind it) its thin ink outline. Returns the label.
+function HudKit.outline(label: TextLabel): TextLabel
+	label.TextStrokeColor3 = HudKit.STYLE.INK
+	label.TextStrokeTransparency = HudStyle.TEXT_STROKE
+	return label
+end
 
 -- A text label with no box of its own.
 function HudKit.text(

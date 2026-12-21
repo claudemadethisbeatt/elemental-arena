@@ -332,7 +332,12 @@ suite["the Tablet preset's size limit is the device class's"] = function()
 	)
 	TestKit.truthy(HudLayoutModel.presetFits("Tablet", 1024, 600), "at the limit")
 	TestKit.falsy(HudLayoutModel.presetFits("Tablet", 1024, 599), "below it")
-	TestKit.truthy(HudLayoutModel.presetFits("Desktop", 320, 240), "the others fit anywhere")
+	TestKit.truthy(
+		HudLayoutModel.presetFits("Standard", 320, 240),
+		"the touch presets fit anywhere"
+	)
+	TestKit.truthy(HudLayoutModel.presetFits("Desktop", 1280, 600), "a desktop window at the limit")
+	TestKit.falsy(HudLayoutModel.presetFits("Minimalist", 1280, 599), "a desktop preset below it")
 end
 
 suite["a saved Custom layout keeps the box its preset gave the ability tiles, and only a known box"] = function()

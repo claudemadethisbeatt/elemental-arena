@@ -7,6 +7,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local DeviceClass = require(script.DeviceClass)
 local FeedbackController = require(script.Feedback.FeedbackController)
 local HudController = require(script.Hud.HudController)
 local Input = require(script.Input)
@@ -16,6 +17,25 @@ local shared = ReplicatedStorage:WaitForChild("Shared")
 local Contract = require(shared:WaitForChild("Net"):WaitForChild("Contract"))
 local InputConfig = require(shared:WaitForChild("Config"):WaitForChild("Input"))
 local InputMap = require(shared:WaitForChild("InputMap"))
+
+-- One line saying which device class this client is, to check against the Studio device emulator (STUDIO_TEST_PLAN).
+task.spawn(function()
+	if not game:IsLoaded() then
+		game.Loaded:Wait()
+	end
+	local class, facts = DeviceClass.current()
+	print(
+		string.format(
+			"[device] %s (touch %s, keyboard %s, mouse %s, viewport %dx%d)",
+			class,
+			tostring(facts.touch),
+			tostring(facts.keyboard),
+			tostring(facts.mouse),
+			facts.viewportWidth,
+			facts.viewportHeight
+		)
+	)
+end)
 
 local remotes = ReplicatedStorage:WaitForChild("Remotes", 30)
 if not remotes then

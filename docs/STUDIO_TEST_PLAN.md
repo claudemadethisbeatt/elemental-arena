@@ -3494,3 +3494,23 @@ attribute `CombatStyle`, and the client draws from it). Two players, one a Vangu
 4. A target the Vanguard has Soaked drips blue drops for about four seconds (Soaked); a Burning one still burns.
 Explorer: the Soaked drops are a `SoakDrops` emitter under the target's root, switched off (not removed) when the
 status ends, and gone after a respawn.
+
+## S25. Device class (N1, Provisional, never run in Studio)
+
+What this checks: the client names its device class and prints one line at start, `[device] <class> (touch .., keyboard ..,
+mouse .., viewport WxH)`. Nothing else changes yet (the HUD and touch input come in N2 and N3), so this is only the
+detection. The pure rules are covered by `tests/Device.spec.luau`; this checks that the engine's facts feed them correctly.
+
+In Studio, Test tab, Device emulator. For each device below, start Play (a client) and read the Output line:
+
+| Emulator device | Expected class |
+|---|---|
+| A phone (for example iPhone, landscape) | `Phone` |
+| A tablet (for example iPad, landscape) | `Tablet` |
+| Computer (no emulation) | `Desktop` |
+
+Also rotate the emulated phone and restart Play: still `Phone`. Report the whole line for each, not only the class.
+
+Risk to look at: Studio on a PC may keep `mouse true` (or `keyboard true`) while emulating a touch device, which the rule
+reads as Desktop. If a phone or tablet emulation prints `Desktop`, the printed facts say why and the rule needs to change
+(for example, trust the emulator's touch flag over a mouse); it is not a failure of the pure code.

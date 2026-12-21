@@ -52,6 +52,7 @@ Rules:
 | `Server/Combat` | server | One Fighter per living character: death, respawn, leave, replicated attributes | Studio S7 |
 | `Shared/Net/Sequence` | shared | Per-player sequence gate with a bounded lockout (T1.2) | `Sequence.spec` |
 | `Shared/InputMap`, `Shared/Config/Input` | shared | Physical input to semantic action to request; bindings as data (T1.2) | `InputMap.spec` |
+| `Shared/Device`, `Shared/Config/Device`, `Client/DeviceClass` | shared, client | Desktop, Tablet or Phone from touch, keyboard, mouse and viewport; the HUD preset each starts with; presentation only, never sent to the server (N1) | `Device.spec`, Studio device emulator |
 | `Shared/LightCombo`, `Shared/Config/LightCombo` | shared | One fighter's combo: which stage a request starts, the held request, when a hit lands; stage data (Temporary) | `LightCombo.spec` |
 | `Shared/Block`, `Shared/Config/Block` | shared | Blocking: its Fighter action (held, no recovery, cooldown), which hits a block stops (an arc in front of the defender), what is left of them; numbers (Temporary) | `Block.spec`, `Fighter.spec` |
 | `Shared/Dash`, `Shared/Config/Dash` | shared | The dash's rules: its Fighter action, direction, plan (distance and speed from how far the way is clear), overshoot correction; numbers (Temporary) | `Dash.spec` |

@@ -605,8 +605,10 @@ function HudLayoutModel.place(
 	return placed
 end
 
--- The screen y a `width` x `height` notice centered across the screen ends at: just over the highest widget drawn
--- under that stretch of the lower half, else on the bottom margin; never so high that the notice leaves the screen.
+-- The screen y a `width` x `height` notice centered across the screen ends at: the lowest free space above the dock
+-- (or the bottom margin), clear of every widget under that stretch; never so high that the notice leaves the screen.
+-- shortcut: with no free space at all (a crowded custom layout, some touch presets on a small phone) it stops at the top
+-- margin and covers what is there for its two seconds.
 function HudLayoutModel.noticeBottom(
 	state: LayoutState,
 	viewportWidth: unknown,
@@ -615,20 +617,42 @@ function HudLayoutModel.noticeBottom(
 	height: number
 ): number
 	local vw, vh = screenSize(viewportWidth, viewportHeight)
+	local margin = HudLayoutModel.SAFE_MARGIN_PX
 	local left, right = (vw - width) / 2, (vw + width) / 2
-	local bottom = vh - HudLayoutModel.SAFE_MARGIN_PX
+	local bottom = vh - margin
+	-- The top and bottom of every widget under the notice.
+	local spans: { { number } } = {}
 	for id, widget in state.widgets do
 		if widget.visible then
 			local placed = HudLayoutModel.place(state, id, vw, vh)
 			local ownWidth, ownHeight = placed.width * placed.scale, placed.height * placed.scale
 			local x = placed.posX * vw - placed.anchorX * ownWidth
 			local y = placed.posY * vh - placed.anchorY * ownHeight
-			if y + ownHeight > vh / 2 and x < right and x + ownWidth > left then
-				bottom = math.min(bottom, y - HudLayoutModel.SAFE_MARGIN_PX)
+			if x < right and x + ownWidth > left then
+				table.insert(spans, { y, y + ownHeight })
+				-- A column of tiles at the side is not the dock: only the meters and a hotbar row are.
+				local dock = id == "EnergyBar"
+					or id == "AwakeningMeter"
+					or (id == "AbilityStack" and isRow(widget))
+				-- A notice belongs over the dock, not in the margin under it.
+				if dock and y + ownHeight / 2 > vh / 2 then
+					bottom = math.min(bottom, y - margin)
+				end
 			end
 		end
 	end
-	return math.max(bottom, HudLayoutModel.SAFE_MARGIN_PX + height)
+	-- Up past whatever is in the way; it only ever rises, so this ends.
+	local moved = true
+	while moved do
+		moved = false
+		for _, span in spans do
+			if span[1] < bottom and span[2] > bottom - height then
+				bottom = span[1] - margin
+				moved = true
+			end
+		end
+	end
+	return math.max(bottom, margin + height)
 end
 
 -- What a layout keeps: the position clamped onto this screen, and the scale the player chose. The fit to a small screen

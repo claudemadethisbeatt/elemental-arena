@@ -510,27 +510,93 @@ suite["a customized desktop keeps health on screen and clear of the meters"] = f
 	TestKit.truthy(bottom <= meterTop + 0.01, "above the meters")
 end
 
-suite["a notice stays on screen and clear of the widgets, however they were resized"] = function()
-	local w, h = 733, 391
-	local cases = {
-		{},
-		{ HealthHeader = 1.45 },
-		{ AwakeningMeter = 0.65 },
-		{ AwakeningMeter = 1.45 },
+-- The first visible widget a `width` x `height` area ending at `bottom`, centered across the screen, runs into.
+local function inTheWay(
+	state: HudLayoutModel.LayoutState,
+	w: number,
+	h: number,
+	width: number,
+	height: number,
+	bottom: number
+): string?
+	for id, widget in state.widgets do
+		if widget.visible then
+			local placed = HudLayoutModel.place(state, id, w, h)
+			local own = placed.width * placed.scale
+			local x = placed.posX * w - placed.anchorX * own
+			local y, under = drawnEdges(state, id, w, h)
+			local across = x < (w + width) / 2 and x + own > (w - width) / 2
+			if across and y < bottom - 0.01 and under > bottom - height + 0.01 then
+				return id
+			end
+		end
+	end
+	return nil
+end
+
+-- The notice the meter asks room for (its words, 340 x 44, scaled with it): on screen, and clear of every widget
+-- wherever the screen has that much free space.
+local function assertNoticeClear(
+	state: HudLayoutModel.LayoutState,
+	w: number,
+	h: number,
+	label: string
+)
+	local scale = HudLayoutModel.place(state, "AwakeningMeter", w, h).scale
+	local width, height = 340 * scale, 44 * scale
+	local margin = HudLayoutModel.SAFE_MARGIN_PX
+	local bottom = HudLayoutModel.noticeBottom(state, w, h, width, height)
+	TestKit.truthy(bottom - height >= margin - 0.01 and bottom <= h, "on screen " .. label)
+	local hit = inTheWay(state, w, h, width, height, bottom)
+	if hit == nil then
+		return
+	end
+	for free = h - margin, margin + height, -1 do
+		TestKit.truthy(
+			inTheWay(state, w, h, width, height + 2 * margin, free + margin) ~= nil,
+			`covers {hit} with free space at {free}, {label}`
+		)
+	end
+end
+
+suite["a notice stays on screen and clear of the widgets, in every preset"] = function()
+	local presets = {
+		"Desktop",
+		"Standard",
+		"ThreeFingerClaw",
+		"FourFingerClaw",
+		"Tablet",
+		"LeftHanded",
+		"Minimalist",
 	}
-	for _, scales in cases do
+	for _, preset in presets do
+		for _, size in { { 733, 391 }, { 844, 390 }, { 1280, 720 }, { 1920, 1080 } } do
+			local state = HudLayoutModel.new(preset :: HudLayoutModel.PresetName)
+			assertNoticeClear(state, size[1], size[2], `{preset} {size[1]}`)
+		end
+	end
+	-- Where the reviewers found it on the health bar, and on the default desktop: always clear.
+	for _, case in { { "Standard", 733, 391 }, { "Desktop", 733, 391 }, { "Desktop", 1920, 1080 } } do
+		local state = HudLayoutModel.new(case[1] :: HudLayoutModel.PresetName)
+		local w, h = case[2] :: number, case[3] :: number
+		local bottom = HudLayoutModel.noticeBottom(state, w, h, 340, 44)
+		TestKit.equal(inTheWay(state, w, h, 340, 44, bottom), nil, case[1] :: string)
+	end
+end
+
+suite["a notice stays clear of widgets the player resized"] = function()
+	for _, resized in
+		{ { "HealthHeader", 1.45 }, { "AwakeningMeter", 0.65 }, { "AwakeningMeter", 1.45 } }
+	do
 		local state = HudLayoutModel.new("Desktop")
-		for id, scale in scales :: { [string]: number } do
-			HudLayoutModel.updateWidget(state, id, { scale = scale }, w, h)
-		end
-		local width, height = 340, 44
-		local bottom = HudLayoutModel.noticeBottom(state, w, h, width, height)
-		TestKit.truthy(bottom - height >= HudLayoutModel.SAFE_MARGIN_PX - 0.01, "on screen")
-		TestKit.truthy(bottom <= h, "not below it")
-		for _, id in { "HealthHeader", "EnergyBar", "AwakeningMeter", "AbilityStack" } do
-			local top = drawnEdges(state, id, w, h)
-			TestKit.truthy(bottom <= top + 0.01, "clear of " .. id)
-		end
+		HudLayoutModel.updateWidget(
+			state,
+			resized[1] :: string,
+			{ scale = resized[2] :: number },
+			733,
+			391
+		)
+		assertNoticeClear(state, 733, 391, `{resized[1]} {resized[2]}`)
 	end
 end
 

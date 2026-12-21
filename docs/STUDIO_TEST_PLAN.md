@@ -3427,7 +3427,7 @@ the automatic self-test first: S15, S17 and S18 must still pass with the new sha
 3. **Rush impact.** Press 2 with the target about 13 studs ahead. You travel, and the hit lands as you arrive, not
    after a gap. Report whether it reads as a shoulder impact or as a punch.
 4. **Roar.** Press 3 at 10 studs: the target is pushed back about 6 studs, as before.
-5. **Awakened.** Fill the meter (`ServerStorage.CombatDebug:Invoke("awakening", "<name>", 100)`), then press G. The Fist's flash is
+5. **Awakened.** Fill the meter (`game.ServerStorage.CombatDebug:Invoke("awakening", "<name>", 100)`), then press G. The Fist's flash is
    bigger and reaches 7.5 studs; it still hits through a block. The Rush impact is wider. Hook Roar reaches 28 studs
    and still pulls.
 6. **Feel notes for the project lead:** is the 0.25 s wind-up readable or slow; does the Fist feel like a blow now;

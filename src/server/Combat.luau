@@ -673,6 +673,10 @@ world = {
 		if not (entry and root) then
 			return nil
 		end
+		-- A cast's only movement is its own lunge, due to end now. End it first, so its overshoot correction
+		-- runs before the origin is read: a Strike at the end of a lunge must not land from where a late frame
+		-- carried the caster past the planned 12 studs.
+		Movement.stop(entry.character, false)
 		local origin, look = root.Position, root.CFrame.LookVector
 		if not (isFiniteVector(origin) and isFiniteVector(look)) then
 			return nil

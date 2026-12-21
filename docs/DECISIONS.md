@@ -321,3 +321,19 @@ D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
   own approval. The roadmap and the AGENTS.md phase line are not edited here.
 - Q-N1 answered by Developer 1 on 2026-12-21: Developer 2's HUD survives, adapted to the server's attributes and events
   (N3). Everything else stays Proposed until a human developer approves it, in whole or by task.
+
+### D-029 HUD design system and redesign (Proposed, an agent proposal)
+- From the project lead's creative direction of 2026-12-21 (HUD redesign only). Recorded for approval; **not** a decision.
+- One design system for the whole HUD: tokens in `Hud/HudStyle` (charcoal `#111214` and `#292B30`, off-white text
+  `#F3F2EB`, muted `#8C9097`, one accent per element: Fire `#FF7737` / `#E3462D` / `#FFC16A`, Water `#37C8ED` /
+  `#1975D1` / `#B2F0FF`), slanted bars as the signature shape, heavy italic numbers, sharp corners, no gradients or glow.
+  A style's color comes from its abilities' element (`HudFeed.element`), so a new style needs no HUD change.
+- Icons are original primitive shapes in `Hud/HudIcons` (no uploaded images, no asset ids). A human may replace one
+  with an uploaded image later.
+- Layout: health at the top left; on desktop the abilities are a hotbar row at the bottom center, on touch a 2 x 2
+  block or a column; the Awakening meter and the energy bar side by side at the bottom center; the status chips are
+  part of the health header (the `StatusPills` widget is gone).
+- Terms: the mechanic is "Awakening", the key "AWAKEN", a full meter "AWAKENING READY", the active state "AWAKENED",
+  Inferno's transformation "Inferno Awakening". Internal identifiers keep their names.
+- Questions for the project lead: the hotbar on desktop (instead of the right-hand column), the off-white health fill,
+  the 10-cell Awakening gauge, the docked editor panel, and whether to add widget locking (not built).

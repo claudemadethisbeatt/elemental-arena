@@ -60,8 +60,8 @@ the server sees the same `ActionRequest` payloads (no Contract change). Buttons 
 3, Awaken and Charge come from the layout preset; a held button (Block, Charge) sends the start and the end exactly as
 the key does, and releases on lost focus. Open question: gamepad is out unless the lead asks.
 
-**N3. One HUD.** Decide which HUD survives (recommended: Developer 2's `HudLayoutController`, adapted, because it is the
-newer and richer one). Port it as one pull request that: starts from the attributes and `CombatHappened` events the server
+**N3. One HUD.** Decided by Developer 1 on 2026-12-21 (Q-N1): Developer 2's `HudLayoutController` survives, adapted,
+because it is the newer and richer one. Port it as one pull request that: starts from the attributes and `CombatHappened` events the server
 already publishes; deletes its local cooldowns, dash, Block, meter and sends (the server decides); fixes the three
 attribute names and the clock; keeps `HudController`'s CoreGui health hiding; shows the energy bar, charge state and
 ability names from the server's data; scales by the N1 device class; and removes the old controller only once the
@@ -147,7 +147,8 @@ Not a Phase 3 item. It matches roadmap Phase 5, with Phase 4's designated-prop r
 
 ## 7. What needs a human
 
-- **Decisions (Proposed until answered):** Q-N1 which HUD survives; Q-N2 what is wrong with the menu; Q-N3 whether the
+- **Decisions (Proposed until answered):** Q-N1 which HUD survives (**answered 2026-12-21 by Developer 1: Developer 2's,
+  adapted**); Q-N2 what is wrong with the menu; Q-N3 whether the
   Developer 2 sync note may be sent (held since 2026-12-20); Q-N4 the mocap tool; Q-N5 gamepad in or out; Q-N6 which
   arenas, in what style, and when Stage 4 may start.
 - **Studio runs only a human can do:** the three device emulations, the duel check for N6, the clip review for N8, each

@@ -319,4 +319,5 @@ D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
 - Developer 1's stated direction of 2026-12-21, written down for approval; **not** a decision. Order, gates, tasks N1 to N12
   and the questions Q-N1 to Q-N6: [NEXT_PLAN.md](NEXT_PLAN.md). Stage 4 (arenas) belongs to roadmap Phase 5 and needs its
   own approval. The roadmap and the AGENTS.md phase line are not edited here.
-- Stays Proposed until a human developer approves it, in whole or by task.
+- Q-N1 answered by Developer 1 on 2026-12-21: Developer 2's HUD survives, adapted to the server's attributes and events
+  (N3). Everything else stays Proposed until a human developer approves it, in whole or by task.

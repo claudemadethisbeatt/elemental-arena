@@ -103,7 +103,7 @@ Detail, order, gates and questions: [NEXT_PLAN.md](NEXT_PLAN.md). Stage 4 (arena
 |---|---|---|---|
 | N1 | Device model: Desktop, Tablet or Phone from facts, pure and tested | D1 | Proposed |
 | N2 | Touch input through the existing `Input` callback, no Contract change | D1 | Proposed |
-| N3 | One HUD: Developer 2's controller adapted to the server's attributes and events | D1, D2 agreement | Proposed; needs Q-N1 |
+| N3 | One HUD: Developer 2's controller adapted to the server's attributes and events | D1, D2 agreement | Proposed; Q-N1 answered (Developer 2's HUD, adapted) |
 | N4 | Load-in menu, reduced, camera through `CameraFeel` | D1 | Proposed; needs Q-N2 |
 | N5 | Developer 2 pure libraries (pose, clips, theme, sound engine, VFX libraries) | D1 | Proposed |
 | N6 | Attack presentation adapters (moves, hits, awakening, camera) from events | D1 | Proposed |

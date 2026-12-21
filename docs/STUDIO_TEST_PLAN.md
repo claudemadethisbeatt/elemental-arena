@@ -3547,3 +3547,50 @@ Report what you saw, and anything that overlaps or looks cut off. Not run until 
    bottom-left on Computer, top-right in the left-handed preset, and must not overlap another widget.
 
 Report what you saw. Not run until a human reports it.
+
+### S26c. Ability stack (N3.5)
+
+1. Inferno Brawler: four cards, Ignition Fist (1), Crimson Rush (2), Infernal Roar (3) and the Awaken card (G), all
+   bright with no timer. Tidal Vanguard: exactly three cards (Tidal Lance, Current Shift, Crushing Wave), no Awaken card,
+   no empty fourth slot. Switch style and back: no leftover frames (Explorer: `Widget_AbilityStack.Content` holds only
+   the current cards).
+2. Cast an ability: the card flares, a wipe drains in step with that ability's server cooldown (not a default length),
+   the seconds count down, and it flares once when ready. A cast the server refuses (too little energy) starts no wipe.
+3. A card whose energy cost you cannot pay is dimmed; the dim lifts as energy regenerates past the cost.
+4. Awaken card: LOCKED while charging, READY only at the full meter (100), never at 75. Press G: the card counts down
+   the 20 seconds and the cards show the awakened names (Breaker Fist, Rebound Rush, Hook Roar); after it ends the names
+   return.
+5. Phone or Tablet emulation: tap each card, one cast each (no double send). Hold a finger on a card and change the
+   preset or hide the widget: nothing stays held. Die and respawn: cooldowns clear, no flash of another style.
+6. A three-card stack against each preset's anchor: no gap that looks broken, no overlap with the buttons.
+
+### S26d. Awakening meter and energy bar (N3.6, N3.7)
+
+1. Brawler on Desktop: the meter sits bottom-center with the energy bar directly under it, no overlap. The meter reads
+   0 / 100 CHARGING; the energy bar 100 / 100.
+2. Land hits: the meter eases up in steps of ten. At 90 it still reads CHARGING; at 100 it reads READY with the key and a
+   gold pulse.
+3. Press G at 100: AWAKENED, the bar full and draining over 20 s with the seconds left, crimson in the last quarter;
+   afterwards back to 0 / 100.
+4. Cast Ignition Fist (15): energy drops by 15 and the cost marks (15, 20, 30) dim below the fill; the number floors,
+   so a mark brightens exactly when the number reads that cost.
+5. Hold R: the bar turns gold with a shimmer while energy climbs; release, a hit or full energy ends it.
+6. Tidal Vanguard: the meter is gone, the energy bar stays with marks at 12, 20 and 30. No flash of the meter at spawn.
+7. Phone and Tablet presets: the pair keeps its place, text stays legible, the gold pulse is not clipped.
+
+### S26e. Touch buttons (N3.9)
+
+1. Computer: no buttons. Phone and Tablet: Light attack, Block, Dash and Charge in their preset places; Roblox's own
+   jump button stays and does not overlap them.
+2. Tap Light attack and Dash: a flash on touch, the rim goes gold while ATTACKING or DASHING, and Dash drains a cooldown
+   cover.
+3. Hold Block: BLOCKING shows and ends on lift. Hold Charge below full energy: CHARGING shows, energy rises, lift ends it.
+   Slide the finger off the button while holding: the hold must continue until the finger lifts.
+4. Two fingers on one button: lifting one keeps it held; lifting the second ends it, with no second start.
+5. Block on one finger and Dash on another: both work, lifting one does not release the other.
+6. Alt-tab with the mouse down on a button (Phone preset in the emulator), release outside, return: not stuck, and the
+   first click on the button works.
+7. Die and respawn while holding: buttons come back quiet. Both styles: cooldown covers match each style's real cooldowns.
+8. Look: the round plate clips its cover and key tag, the rim is not cut off, the hit target feels as big as the plate.
+
+Report what you saw. Not run until a human reports it.

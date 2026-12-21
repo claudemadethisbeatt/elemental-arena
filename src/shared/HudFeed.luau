@@ -12,6 +12,7 @@
 
 local AbilitiesConfig = require("./Config/Abilities")
 local AwakeningConfig = require("./Config/Awakening")
+local ElementsConfig = require("./Config/Elements")
 local Energy = require("./Energy")
 local EnergyConfig = require("./Config/Energy")
 local InputConfig = require("./Config/Input")
@@ -40,7 +41,14 @@ export type AwakeningView = {
 
 export type EnergyView = { value: number, fraction: number, charging: boolean }
 
-export type StatusView = { kind: string, secondsLeft: number }
+export type StatusView = {
+	kind: string,
+	-- The primary color (hex) of the element that causes it (Config/Statuses, Config/Elements).
+	color: string,
+	secondsLeft: number,
+	-- Time left as a fraction of one application's length, 0 to 1.
+	fraction: number,
+}
 
 export type ComboView = { total: number, lit: number }
 
@@ -151,7 +159,14 @@ function HudFeed.statuses(untilOf: (kind: string) -> unknown, serverNow: number)
 	for kind in StatusesConfig do
 		local left = HudFeed.secondsLeft(untilOf(kind), serverNow)
 		if left > 0 then
-			table.insert(on, { kind = kind, secondsLeft = left })
+			local def = StatusesConfig[kind]
+			local view: StatusView = {
+				kind = kind,
+				color = ElementsConfig[def.element].palette[1],
+				secondsLeft = left,
+				fraction = math.clamp(left / def.seconds, 0, 1),
+			}
+			table.insert(on, view)
 		end
 	end
 	table.sort(on, function(a, b)

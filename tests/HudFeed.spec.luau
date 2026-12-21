@@ -163,7 +163,14 @@ suite["statuses lists what is on, longest first, and ignores past and malformed 
 	TestKit.equal(#on, 2)
 	TestKit.equal(on[1].kind, "Soaked", "longest first")
 	TestKit.equal(on[1].secondsLeft, 5)
+	TestKit.equal(on[1].color, "#1E6FD9", "Soaked is the Water element's blue")
+	TestKit.equal(on[1].fraction, 1, "more left than one application clamps to full")
 	TestKit.equal(on[2].kind, "Burning")
+	TestKit.equal(on[2].color, "#FF6A1A", "Burning is the Fire element's orange")
+	TestKit.equal(on[2].fraction, 1, "3 s left of a 3 s status is full")
+	times.Burning = 101.5
+	TestKit.equal(HudFeed.statuses(read, 100)[2].fraction, 0.5, "1.5 s left of 3 s")
+	times.Burning = 103
 	times.Soaked = 99
 	TestKit.equal(#HudFeed.statuses(read, 100), 1, "a status that ran out is off")
 	times.Burning = NAN

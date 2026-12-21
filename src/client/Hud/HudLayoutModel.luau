@@ -40,6 +40,7 @@ export type WidgetId =
 	| "AbilityStack"
 	| "AwakeningMeter"
 	| "EnergyBar"
+	| "StatusPills"
 	| "LightAttack"
 	| "Block"
 	| "Dash"
@@ -117,6 +118,7 @@ local WIDGET_IDS: { WidgetId } = {
 	"AbilityStack",
 	"AwakeningMeter",
 	"EnergyBar",
+	"StatusPills",
 	"LightAttack",
 	"Block",
 	"Dash",
@@ -151,6 +153,7 @@ local BASE_SIZES: { [string]: { w: number, h: number, essential: boolean } } = {
 	AbilityStack = { w = 186, h = 152, essential = true },
 	AwakeningMeter = { w = 360, h = 30, essential = true },
 	EnergyBar = { w = 360, h = 18, essential = true },
+	StatusPills = { w = 150, h = 26, essential = false },
 	LightAttack = { w = 74, h = 74, essential = false },
 	Block = { w = 60, h = 60, essential = false },
 	Dash = { w = 60, h = 60, essential = false },
@@ -209,6 +212,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.988, 0.48, 1.0, 0.96, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.925, 1.02, 0.96, true),
 		EnergyBar = makeWidget("EnergyBar", 0.5, 0, 0.50, 0.93, 1.02, 0.96, true),
+		StatusPills = makeWidget("StatusPills", 0, 1, 0.015, 0.95, 1.02, 0.96, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
@@ -222,6 +226,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.985, 0.46, 1.0, 0.95, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.925, 1.0, 0.95, true),
 		EnergyBar = makeWidget("EnergyBar", 0.5, 0, 0.50, 0.93, 1.0, 0.95, true),
+		StatusPills = makeWidget("StatusPills", 0, 1, 0.015, 0.95, 1.0, 0.95, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
@@ -234,6 +239,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		AbilityStack = makeWidget("AbilityStack", 0, 0.5, 0.02, 0.44, 0.84, 0.92, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.925, 0.84, 0.94, true),
 		EnergyBar = makeWidget("EnergyBar", 0.5, 0, 0.50, 0.93, 0.84, 0.94, true),
+		StatusPills = makeWidget("StatusPills", 0, 0, 0.02, 0.03, 0.84, 0.94, true),
 		LightAttack = makeWidget("LightAttack", 1, 0, 0.95, 0.24, 0.96, 0.90, true),
 		Block = makeWidget("Block", 1, 0, 0.84, 0.26, 0.90, 0.88, true),
 		Dash = makeWidget("Dash", 1, 1, 0.83, 0.82, 0.94, 0.90, true),
@@ -246,6 +252,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		AbilityStack = makeWidget("AbilityStack", 0, 0.5, 0.02, 0.48, 0.80, 0.90, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.925, 0.82, 0.92, true),
 		EnergyBar = makeWidget("EnergyBar", 0.5, 0, 0.50, 0.93, 0.82, 0.92, true),
+		StatusPills = makeWidget("StatusPills", 0, 0, 0.02, 0.03, 0.82, 0.92, true),
 		LightAttack = makeWidget("LightAttack", 1, 0, 0.96, 0.16, 0.92, 0.88, true),
 		Block = makeWidget("Block", 0, 0, 0.04, 0.16, 0.90, 0.88, true),
 		Dash = makeWidget("Dash", 1, 1, 0.84, 0.80, 0.90, 0.88, true),
@@ -258,6 +265,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.98, 0.46, 1.04, 0.95, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.925, 1.06, 0.95, true),
 		EnergyBar = makeWidget("EnergyBar", 0.5, 0, 0.50, 0.93, 1.06, 0.95, true),
+		StatusPills = makeWidget("StatusPills", 0, 0, 0.02, 0.03, 1.06, 0.95, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.86, 0.82, 1.05, 0.90, true),
 		Block = makeWidget("Block", 1, 1, 0.77, 0.87, 1.00, 0.88, true),
 		Dash = makeWidget("Dash", 1, 1, 0.77, 0.73, 1.00, 0.88, true),
@@ -270,6 +278,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		AbilityStack = makeWidget("AbilityStack", 0, 0, 0.015, 0.17, 1.0, 0.95, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.925, 1.0, 0.95, true),
 		EnergyBar = makeWidget("EnergyBar", 0.5, 0, 0.50, 0.93, 1.0, 0.95, true),
+		StatusPills = makeWidget("StatusPills", 1, 0, 0.985, 0.03, 1.0, 0.95, true),
 		LightAttack = makeWidget("LightAttack", 0, 0, 0.02, 0.58, 0.92, 0.88, true),
 		Block = makeWidget("Block", 0, 0, 0.13, 0.58, 0.90, 0.86, true),
 		Dash = makeWidget("Dash", 0, 0, 0.02, 0.80, 0.90, 0.86, true),
@@ -282,6 +291,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.985, 0.52, 0.80, 0.78, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.925, 0.82, 0.82, true),
 		EnergyBar = makeWidget("EnergyBar", 0.5, 0, 0.50, 0.93, 0.82, 0.82, true),
+		StatusPills = makeWidget("StatusPills", 0, 1, 0.015, 0.95, 0.82, 0.82, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.88, 0.86, 0.82, 0.72, false),
 		Block = makeWidget("Block", 1, 1, 0.80, 0.89, 0.80, 0.72, false),
 		Dash = makeWidget("Dash", 1, 1, 0.80, 0.77, 0.80, 0.72, false),
@@ -294,6 +304,7 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.985, 0.46, 1.0, 0.95, true),
 		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.925, 1.0, 0.95, true),
 		EnergyBar = makeWidget("EnergyBar", 0.5, 0, 0.50, 0.93, 1.0, 0.95, true),
+		StatusPills = makeWidget("StatusPills", 0, 1, 0.015, 0.95, 1.0, 0.95, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),

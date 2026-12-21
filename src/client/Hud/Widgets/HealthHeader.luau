@@ -1,13 +1,16 @@
 --!strict
 --[[
-	The health header: the fighter's style, its combat state, and the health bar with a ghost that drains behind it.
+	The health header: the fighter's style, its combat state, the light combo's pips, and the health bar with a ghost
+	that drains behind it.
 	Everything comes from attributes the server publishes on the character (Shared/Presentation) through HudModel;
 	a missing or malformed value shows "--", never a guess. Cut from Developer 2's header: the level crest, the
 	server tier and the progression badge (nothing on this server publishes them).
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local HudFeed = require(ReplicatedStorage.Shared.HudFeed)
 local HudKit = require("../HudKit")
 local HudModel = require("../HudModel")
 local HudPolishModel = require("../HudPolishModel")
@@ -64,6 +67,54 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 	stateLabel.TextColor3 = COLOR.MUTED
 	stateLabel.TextStrokeTransparency = 1
 	stateLabel.Text = "--"
+
+	-- Combo pips, one per stage of the style's own combo (a Brawler has four, a Vanguard three): lit for the stages
+	-- already thrown, the last (the finisher) larger and gold. Made again when the style's combo length changes.
+	local pips: { { frame: Frame, scale: UIScale, stroke: UIStroke } } = {}
+	local function buildPips(total: number)
+		for _, pip in pips do
+			pip.frame:Destroy()
+		end
+		table.clear(pips)
+		for index = 1, total do
+			local finisher = index == total
+			local shard = Instance.new("Frame")
+			shard.Name = "ComboPip" .. index
+			shard.AnchorPoint = Vector2.new(0.5, 0.5)
+			shard.Position = UDim2.fromOffset(18 + (index - 1) * 22, 37)
+			shard.Size = UDim2.fromOffset(8, 8)
+			shard.Rotation = 45
+			shard.BackgroundColor3 = if finisher then COLOR.GOLD else COLOR.EMBER
+			shard.BackgroundTransparency = 1
+			shard.BorderSizePixel = 0
+			shard.Parent = card
+			local scale = Instance.new("UIScale")
+			scale.Scale = if finisher then 1.2 else 1
+			scale.Parent = shard
+			table.insert(pips, {
+				frame = shard,
+				scale = scale,
+				stroke = HudKit.stroke(shard, SHADOW, 1.5, 1),
+			})
+		end
+	end
+
+	-- The last swing of the local fighter and when it began (server time). Any other action or a break in the combo
+	-- ends it, as it does on the server (Shared/LightCombo), so the pips do not outlast it.
+	local comboStage = 0
+	local comboAt = 0
+	local localId = Players.LocalPlayer.UserId
+	host.onEvent(function(event)
+		if event.who ~= localId then
+			return
+		end
+		if event.kind == "Swing" then
+			comboStage = event.stage or 0
+			comboAt = workspace:GetServerTimeNow()
+		elseif event.kind == "Cast" or event.kind == "Dash" or event.kind == "Interrupted" then
+			comboStage = 0
+		end
+	end)
 
 	local divider = Instance.new("Frame")
 	divider.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -164,6 +215,21 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 				Styles.displayNameOf(character:GetAttribute(Presentation.styleAttribute()))
 			)
 			else "--"
+		local combo = HudFeed.combo(
+			if character then character:GetAttribute(Presentation.styleAttribute()) else nil,
+			comboStage,
+			comboAt,
+			ctx.serverNow
+		)
+		if combo.total ~= #pips then
+			buildPips(combo.total)
+		end
+		for index, pip in pips do
+			local lit = index <= combo.lit
+			pip.scale.Scale = (if index == combo.total then 1.2 else 1) * (if lit then 1 else 0.85)
+			pip.frame.BackgroundTransparency = if combo.lit == 0 then 1 elseif lit then 0 else 0.82
+			pip.stroke.Transparency = if combo.lit == 0 then 1 elseif lit then 0 else 0.6
+		end
 		local active = state.known and state.label ~= "IDLE"
 		stateLabel.Text = if state.known then state.icon .. " " .. state.label else "--"
 		stateLabel.TextColor3 = if active then COLOR.GOLD else COLOR.MUTED

@@ -3534,3 +3534,16 @@ Play a client on Computer, then on a phone and a tablet in the device emulator.
 5. Resize the Studio window or rotate the emulated phone: the header stays inside the screen.
 
 Report what you saw, and anything that overlaps or looks cut off. Not run until a human reports it.
+
+### S26b. Combo pips and status pills (N3.8)
+
+1. Combo pips sit under the style name: four for the Inferno Brawler, three for the Tidal Vanguard. Throw a light combo:
+   a pip lights per swing, the last (gold, larger) on the finisher. Stop, and they go dark when the continue window
+   (half a second after a swing) has run out, a little later after the finisher (through its recovery).
+2. Dash, or cast an ability, in the middle of a combo: the pips go dark at once.
+3. Status pills: a capsule appears while you are Burning (orange) or Soaked (blue) with the seconds left counting down
+   and a thin bar draining; it disappears when the status ends. Burning from a Brawler's flame hit on yourself in the
+   two-player check, or from the training dummy's reaction, is enough to see it. It sits top-left on Phone and Tablet,
+   bottom-left on Computer, top-right in the left-handed preset, and must not overlap another widget.
+
+Report what you saw. Not run until a human reports it.

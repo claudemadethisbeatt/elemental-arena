@@ -18,6 +18,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local ControlButtons = require("./Widgets/ControlButtons")
 local Device = require(ReplicatedStorage.Shared.Device)
 local HealthHeader = require("./Widgets/HealthHeader")
 local HudKit = require("./HudKit")
@@ -145,6 +146,7 @@ function HudLayoutController.start(
 	}
 	table.insert(widgets, HealthHeader.build(host))
 	table.insert(widgets, StatusPills.build(host))
+	table.insert(widgets, ControlButtons.build(host))
 
 	table.insert(
 		connections,

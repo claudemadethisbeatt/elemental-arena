@@ -216,6 +216,7 @@ Keep it short and current. When you change behavior, update the doc that describ
 | Developer 2 entry point and orientation | [GEMINI.md](GEMINI.md), [docs/GEMINI_HANDOFF.md](docs/GEMINI_HANDOFF.md) |
 | Developer 2 setup, work packages, workflow, contracts | [docs/DEVELOPER2_ONBOARDING.md](docs/DEVELOPER2_ONBOARDING.md), [docs/DEVELOPER2_TASKS.md](docs/DEVELOPER2_TASKS.md), [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md), [docs/INTEGRATION_CONTRACTS.md](docs/INTEGRATION_CONTRACTS.md) |
 | HUD mockup read element by element: data sources, gaps, questions (Proposed) | [docs/HUD_DESIGN_DETAIL.md](docs/HUD_DESIGN_DETAIL.md) |
+| HUD design system and redesign: tokens, shapes, icons, layout (Proposed, D-029) | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) section 12, [docs/DECISIONS.md](docs/DECISIONS.md) D-029 |
 | Phase 2 closure: PR map and integration order, animator evaluation, Phase 3 plan and asset status (Proposed) | [docs/PHASE3_PLAN.md](docs/PHASE3_PLAN.md) |
 | Phase 3 design proposals (styles, clashes, forms, movement, identity) and the Developer 2 integration brief (Proposed) | [docs/PHASE3_COMBAT_IDENTITY.md](docs/PHASE3_COMBAT_IDENTITY.md), [docs/DEVELOPER2_INTEGRATION_BRIEF.md](docs/DEVELOPER2_INTEGRATION_BRIEF.md) |
 | Paste-ready Gemini session prompt | [docs/prompts/GEMINI_START_HERE.md](docs/prompts/GEMINI_START_HERE.md) |

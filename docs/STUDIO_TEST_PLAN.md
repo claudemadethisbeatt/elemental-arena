@@ -3517,7 +3517,8 @@ reads as Desktop. If a phone or tablet emulation prints `Desktop`, the printed f
 
 ## S26. HUD (N3, Provisional, never run in Studio)
 
-The HUD arrives in steps; each step adds checks here. The pure rules (layout, the feed model, no overlap between
+The HUD arrives in steps; each step adds checks here. The redesign (S27) moved some widgets and changed every
+look: where S26 and S27 disagree on a place, a color or a text, S27 is current; S26 still says what each widget does. The pure rules (layout, the feed model, no overlap between
 widgets at four viewport sizes) are covered by Lune tests; this checks what only the engine shows.
 
 ### S26a. Health header and one health bar (N3.4)
@@ -3617,5 +3618,54 @@ Report what you saw. Not run until a human reports it.
 9. Small phones: in the emulator at 568x320 (landscape) every widget is smaller than at 733x391 and nothing overlaps.
    In portrait (320x568) the HUD is not a target; if the place allows it to rotate, the buttons are tiny. A human may set
    the place's screen orientation to landscape.
+
+Report what you saw. Not run until a human reports it.
+
+## S27. HUD redesign (D-029, Proposed, never run in Studio)
+
+The redesign changes how every widget looks and where some sit; S26 still describes what each one does. The pure
+parts (tokens and text contrast, slanted-bar geometry, tile grids, icons for every ability, the gauge cells, the
+header, tile and editor rules, no overlap at seven viewport sizes) are Lune-tested. Play a client on Computer at
+1920x1080 and 1280x720, then a phone (ThreeFingerClaw) and a tablet in the device emulator. Look on a bright sky and
+in a dark corner of the arena for every step.
+
+1. Look: charcoal plates, off-white text, sharp corners; no gradient, glow, orange border or rounded panel anywhere
+   (the touch buttons are the only round things). Slanted bars have clean slanted ends, no jagged or missing edge,
+   at every scale the layout editor allows.
+2. Health header, top left: an element tick, `INFERNO BRAWLER`, the state word on the right (an off-white chip while
+   attacking, blocking, dashing and so on), a slanted off-white health bar, `100 / 100` big with a smaller grey `/ 100`,
+   four diamond pips (the last larger). Take a hit: the bar nudges once and a red ghost holds about a third of a
+   second, then eases down. Under 30 % health the fill and number turn red. Burning and Soaked show as chips in the
+   row under the bar (diamond, name, seconds, a draining underline); the row stays empty without moving anything.
+3. Combo: M1 lights the pips in order, the fourth in pale gold; a dash, a cast or an interruption clears them.
+4. Desktop hotbar at the bottom centre: four square tiles (1, 2, 3, G keycaps), the cost top right, an original icon,
+   the name. Names fit (`INFERNAL ROAR` is the longest). Cast one: a quick off-white edge, then a shade shrinking
+   toward the top with big italic seconds over a dimmed icon. Spend energy below a cost: that tile dims and its cost
+   turns red, with no shade. Stunned or dead: every tile dims.
+5. Meters under the hotbar, meeting at the centre line: AWAKENING with `0 / 100` over ten slanted cells on the left,
+   ENERGY with its number over a lime bar with a mark per ability cost on the right (white when affordable).
+6. Fill the meter: `AWAKENING READY` in gold-orange, every cell lit, one slow breath (about 1.6 s), nothing flashing;
+   the AWAKEN tile fills with the accent, dark icon and label, and breathes once. Press G: the meter's label becomes a
+   slab `INFERNO AWAKENING` (not cut off) and a timer from `20.0s`; the cells drain; the tile reads `AWAKENED` with a
+   draining underline; ability names change to their awakened names. The last 5 s turn deep red-orange. When it ends
+   everything returns to the charging look.
+7. Hold R: the energy fill turns the accent highlight with a thin bright leading edge; release: back to lime.
+8. Tidal Vanguard: Water colours on the tick, pips, icons and the energy charge; three tiles and no AWAKEN tile; the
+   Awakening meter is hidden. Duo: two tiles. No frame of the previous style's tiles between lives.
+9. Standard preset (Computer): the tiles become an icon-only column on the right edge. Touch presets: a 2 x 2 block.
+   Switching presets while playing re-lays every widget inside its box.
+10. Phone (ThreeFingerClaw): round buttons with icons and no letters, the attack button the largest; Roblox's stick
+    and jump stay. Tap attack: the disc turns off-white with a dark icon and shrinks a little. Hold block: the ring
+    turns the accent while blocking; lift ends it, also after sliding off. Dash: the icon dims and seconds count
+    down. At full energy the charge button dims; dead, all dim. Tapping a tile casts.
+11. Layout editor: the LAYOUT chip (charcoal, orange left edge). Open it: a panel docked on the side away from the
+    selected widget, `HUD LAYOUT` and the widget's name, presets in two columns (the current one off-white), scale
+    and opacity with - / + and a bar, `SHOWN` / `HIDDEN` (Health reads `ALWAYS ON (ESSENTIAL)` and does nothing),
+    RESET WIDGET, RESET ALL and an orange DONE. The selected widget has a 2 px off-white outline and a name tag.
+    Drag Health across the middle: the panel moves to the other side and the drag keeps following. A press inside
+    the panel never drags a widget. At 568x284 the panel scrolls. No text is cut off in any button.
+12. Small phone at 568x284 and 640x324: everything is smaller and nothing overlaps; text is still readable.
+13. Performance: on a phone (or the emulator with the MicroProfiler) the HUD costs no more than before the redesign
+    at rest and in a fight; watch for CanvasGroup re-renders every frame when nothing changes.
 
 Report what you saw. Not run until a human reports it.

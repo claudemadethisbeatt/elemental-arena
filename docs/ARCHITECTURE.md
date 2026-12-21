@@ -70,7 +70,7 @@ Rules:
 | `Server/Elemental` | server | Per fighter: the cast, effects in flight, statuses, Burning ticks; it asks `Combat` (a `World`) for positions, walls and the damage path (W3) | Studio S12 |
 | `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
 | `Client/Input`, `Client/Requests` | client | Read devices; number and send requests; `Input.start` returns `Controls` so on-screen buttons share the one intent path | Studio S8 |
-| `Client/Hud/HudLayoutController`, `Hud/Widgets/*`, `Hud/HudKit`, `Hud/HudTheme`, `Hud/HudLayoutModel`, `Hud/HudController` | client | The HUD (N3): the controller places widgets from one layout (device preset) and calls each once a frame with the server's state and clock; a widget draws one thing (`HealthHeader` with the combat state and combo pips, `StatusPills`, `AbilityStack` with the Awaken card, `AwakeningMeter`, `EnergyBar`, `ControlButtons`, the touch buttons, `LayoutEditor`, the layout drawer (edits are kept in memory only)). `HudController` only hides Roblox's own health bar. Presentation only: no remote of its own, input only through `Controls` | `HudLayoutModel.spec`, `HudController.spec`, Studio S26 |
+| `Client/Hud/HudLayoutController`, `Hud/Widgets/*`, `Hud/HudKit`, `Hud/HudStyle`, `Hud/HudShapes`, `Hud/HudIcons`, `Hud/HudLayoutModel`, `Hud/HudController` | client | The HUD (N3): the controller places widgets from one layout (device preset) and calls each once a frame with the server's state and clock; a widget draws one thing (`HealthHeader` with the combat state, combo pips and status chips, `AbilityStack` with the AWAKEN tile, `AwakeningMeter`, `EnergyBar`, `ControlButtons`, the touch buttons, `LayoutEditor`, the layout panel (edits are kept in memory only)). The look is one design system (D-029, Proposed): tokens in `HudStyle`, slanted-bar and grid geometry in `HudShapes`, original icons as shape data in `HudIcons`, drawn by `HudKit`. `HudController` only hides Roblox's own health bar. Presentation only: no remote of its own, input only through `Controls` | `HudLayoutModel.spec`, `HudStyle.spec`, `HudShapes.spec`, `HudIcons.spec`, `HeaderLook.spec`, `AbilityTileModel.spec`, `LayoutEditorModel.spec`, `HudController.spec`, Studio S26, S27 |
 | `Shared/HudFeed` | shared | What the HUD shows from the published attributes: cooldown wipes, ability cards by style, Awakening, energy, statuses, combo pips, binding labels; server time throughout, bad values show the quiet state (N3) | `HudFeed.spec` |
 | `Shared/HeldActions` | shared | Which actions on-screen controls hold and who holds them: first press and last release send, a control that goes away lets go (N2) | `HeldActions.spec` |
 | `Client/Feedback/FeedbackController`, `Client/Feedback/CameraFeel`, `Shared/FeedbackLook` | client, shared | Draw what the server publishes (CombatHappened events, Combat* attributes): wind-up, swing and dash streaks, flying wave, hit flash and sparks, shove burst, Burning flame, steam burst and cloud, a small grey puff for a cancelled cast. Local parts and emitters only (no asset IDs, no sound), capped at 60, removed with the character. CameraFeel nudges only the local `Humanoid.CameraOffset` (about 0.35 studs at most, gone within 0.15 s, off when the player's `ReducedMotion` attribute is true) and never the camera's CFrame. The HUD (2D) is `Client/Hud`, Developer 2's | Studio S14, S16 |
@@ -463,6 +463,15 @@ least 733 x 391; on a smaller one every widget shrinks by the same factor (`HudL
 smallest phones held sideways keep their gaps. A portrait phone is not a target: the place's screen orientation
 (Studio-owned, StarterGui) should be landscape, which a human sets. Every state is readable
 without color alone (icons, text, shape). Layout scales for desktop, touch and gamepad.
+
+The look is one design system (D-029, Proposed). `Hud/HudStyle` holds every color, text size, spacing, shape and
+timing as plain data; a widget takes its colors and fonts only from it (through `HudKit.STYLE`, `FACE` and
+`accent`). A style's accent comes from its abilities' element (`HudFeed.element`), so a new style or element needs a
+`HudStyle.ACCENT` entry and an icon per ability in `HudIcons`, not a new widget. Roblox has no skew, so the slanted
+bars are rotated frames clipped by a CanvasGroup (`HudShapes.slab`, `HudKit.slantBar`). `HudStyle.MOTION.INTENSITY`
+scales every decorative motion and is where a reduced-motion setting would go. Future integration points, not built:
+fading the HUD during a cinematic (no cinematic hook exists yet), widget locking in the editor, saving a layout,
+uploaded icon images (an id enters Config only after a human uploads it).
 
 ## 13. Performance (design targets, not measurements)
 

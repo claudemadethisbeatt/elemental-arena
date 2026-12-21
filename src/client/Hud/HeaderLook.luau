@@ -3,8 +3,8 @@
 	What the health header draws that is a choice of the HUD, not a published value: when the bar turns to danger,
 	how the fill eases and the red ghost of lost health trails it, the fill's colors, the flash a hit leaves on the
 	lost stretch, the glint a heal sweeps along the fill, the low-health heartbeat, the small nudge a hit gives the
-	bar, how the state tag slides in, the Awakened accent, the identity chip's gradient, the status chips' fills and
-	the pop of a new combo pip. Pure (Hud/HudStyle,
+	bar, how the state tag slides in, the Awakened accent, the identity chip's gradient and its slow drift, the health
+	number counting along with the fill, the status chips' fills and the pop of a new combo pip. Pure (Hud/HudStyle,
 	Hud/HudMotion and Hud/HudModel only), so Lune tests it; Hud/Widgets/HealthHeader draws it.
 
 	Every decorative motion here is scaled by MOTION.INTENSITY and gives its resting value when it is 0, so a widget
@@ -32,6 +32,9 @@ local HEARTBEAT_PERIOD, HEARTBEAT_DEPTH, HEARTBEAT_STEP = 1, 0.22, 1 / 40
 local TAG_SLIDE = 6
 -- While Awakened the accent dims by at most this share on a slow breath, in steps so it is redrawn rarely.
 local SHIMMER_DEPTH, GLOW_STEP = 0.3, 0.05
+-- The identity chip's gradient drifts this far either way (a share of its width), once in this many seconds, in
+-- steps so it is redrawn only when it visibly moved.
+local DRIFT_DEPTH, DRIFT_PERIOD, DRIFT_STEP = 0.15, 7, 0.01
 -- A new combo pip grows by this share at the top of its pop.
 local POP_SCALE = 0.35
 -- How much darker than the fill's color its left end is (mixed toward the plate's charcoal).
@@ -84,6 +87,22 @@ function HeaderLook.ease(shown: number, target: number, dt: number): number
 	local step = if finite(dt) then math.max(0, dt) else 0
 	local nextShown = shown + (target - shown) * (1 - math.exp(-MOTION.APPROACH_RATE * step))
 	return if math.abs(target - nextShown) < 0.0005 then target else nextShown
+end
+
+-- The health number while the fill is drawn to `shown` of the way, so both move as one: `current` itself once the
+-- fill has arrived at `fraction`, the fill's share of `maximum` (rounded up) on the way, and never 0 for a living
+-- fighter. `current` and `maximum` are the whole numbers of HudModel.health.
+function HeaderLook.shownHealth(
+	shown: number,
+	fraction: number,
+	current: number,
+	maximum: number
+): number
+	if shown == fraction or not finite(shown) then
+		return current
+	end
+	-- The small subtraction keeps 0.55 * 100 from rounding up to 56.
+	return math.clamp(math.ceil(shown * maximum - 1e-6), if fraction > 0 then 1 else 0, maximum)
 end
 
 -- The fill's two colors for the share drawn: a deeper shade at its left end, HudMotion.healthColor at its right.
@@ -239,6 +258,15 @@ function HeaderLook.chipColors(accent: HudStyle.Accent, glow: number): (string, 
 	return accent.deep,
 		HudMotion.mix(accent.base, HudMotion.mix(accent.base, accent.deep, CHIP_DEEPEN), heat),
 		HudMotion.mix(accent.highlight, accent.hot, heat)
+end
+
+-- The identity chip's gradient offset at time `t`: a slow sway, 0 with no motion or a bad clock.
+function HeaderLook.chipDrift(t: number): number
+	if MOTION.INTENSITY <= 0 or not finite(t) then
+		return 0
+	end
+	local sway = math.sin(2 * math.pi * t / DRIFT_PERIOD)
+	return stepped(DRIFT_DEPTH * MOTION.INTENSITY * sway, DRIFT_STEP)
 end
 
 -- A status chip's two fills for its element's color: the time left (the color, lightened only as far as INK text on

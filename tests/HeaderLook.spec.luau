@@ -103,6 +103,32 @@ suite["the fill is the health color at its end and deeper at its start"] = funct
 	TestKit.equal(low, HudStyle.HEALTH.LOW, "low health is red")
 end
 
+suite["the health number counts with the fill, is exact at rest and never 0 while alive"] = function()
+	TestKit.equal(HeaderLook.shownHealth(0.55, 0.55, 55, 100), 55, "exact at rest")
+	TestKit.equal(HeaderLook.shownHealth(0.8, 0.55, 55, 100), 80, "on the way down")
+	TestKit.equal(HeaderLook.shownHealth(0.55, 0.9, 90, 100), 55, "on the way up, no 56")
+	TestKit.equal(HeaderLook.shownHealth(0.001, 0.004, 1, 100), 1, "a sliver reads 1")
+	TestKit.equal(HeaderLook.shownHealth(0, 0.5, 50, 100), 1, "never 0 while alive")
+	TestKit.equal(HeaderLook.shownHealth(0, 0, 0, 100), 0, "defeated and drained")
+	TestKit.equal(HeaderLook.shownHealth(0.4, 0, 0, 100), 40, "counts down to defeat")
+	TestKit.equal(HeaderLook.shownHealth(1.2, 0.5, 50, 100), 100, "never past the maximum")
+	TestKit.equal(HeaderLook.shownHealth(0 / 0, 0.5, 50, 100), 50, "a bad drawn value is exact")
+end
+
+suite["the identity chip's gradient sways slowly, a little and in steps"] = function()
+	local lowest, highest, last = 0, 0, HeaderLook.chipDrift(0)
+	for frame = 1, 600 do
+		local drift = HeaderLook.chipDrift(frame / 60)
+		lowest, highest = math.min(lowest, drift), math.max(highest, drift)
+		TestKit.truthy(math.abs(drift - last) <= 0.0101, "no jump")
+		TestKit.truthy(math.abs(drift * 100 - math.round(drift * 100)) < 1e-9, "stepped")
+		last = drift
+	end
+	TestKit.truthy(highest > 0 and lowest < 0, "both ways")
+	TestKit.truthy(highest <= 0.2 and lowest >= -0.2, "a little")
+	TestKit.equal(HeaderLook.chipDrift(0 / 0), 0, "nothing for a bad clock")
+end
+
 suite["the ghost shows after a hit but hides behind a fill that is still growing"] = function()
 	local hit = HeaderLook.stepGhost(HeaderLook.newGhost(1), 0.6, 0)
 	TestKit.equal(HeaderLook.ghostDrawn(hit, 0.9), 1, "held at the old value past the fill")

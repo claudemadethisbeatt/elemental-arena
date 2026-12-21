@@ -107,7 +107,7 @@ no textures needed (neon material, colored in code from the Fire palette). The u
 
 | Name in the world | What it is | Where | Replace with |
 |---|---|---|---|
-| `EA_Imbue_TEMP` | Procedural flame particles on the hands, forearms, chest | `src/client/Feedback/Imbue.luau` (`LOOKS`, `emitterFor`) | textured emitters or the `flame_tongue` mesh; timing and limbs stay in `Config/Imbuement.luau` |
+| `EA_Imbue_TEMP_*` | Procedural flame particles (core, body, embers) and a light on the hands, forearms, chest | `src/shared/Config/ImbuementLook.luau` (numbers, textures), `src/client/Feedback/Imbue.luau` (`flameFor`) | textured emitters or the `flame_tongue` mesh; timing and limbs stay in `Config/Imbuement.luau` |
 | `EA_Trail_TEMP` | Ribbon of flame behind a dash and a Crimson Rush | `src/client/Feedback/Effects.luau` (trail), `Config/Style.luau` `trails` | a textured trail or the `energy_trail` / `flame_trail` mesh |
 | Hands at rest (Smolder) | The faint glow always on the hands | `Config/Imbuement.luau` `resting` | final look of the hands |
 

@@ -91,7 +91,7 @@ replace, and it decides only the boundaries.
 ## 6. Fighting-style expansion readiness (item 14)
 
 What already follows the style instead of assuming Fire: ability colours and imbuement colours come from each
-ability's `element`; the light combo's element comes from its finisher's status (Shared/Imbuement.meleeElement);
+ability's `element`; the light combo's element comes from its finisher's status (Shared/Styles.meleeElement, for the fighter's own style);
 statuses, reactions and elements are data.
 
 What still assumes one style (smallest changes when a second style is built, not before):

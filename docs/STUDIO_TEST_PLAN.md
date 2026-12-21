@@ -3332,6 +3332,12 @@ here is automatic: report what you see. All the effects are TEMPORARY procedural
 2. **Imbuement:** four light attacks on the dummy. Each strike lights a hand briefly; the fourth lights both hands
    and forearms, brighter and longer. Ignition Fist glows on the right arm through its wind-up and flares as it
    leaves. Crimson Rush glows on both fists and low on the body. Infernal Roar gathers in the chest.
+   The flame is layered (Provisional, never seen: a small white-hot core, a body of flame that rises, a few embers,
+   and a soft light on the hands and chest). Look at it up close (first person), at about 30 studs, and on a phone:
+   does a hand read as a flame or as smoke or glitter? The numbers are one table, `Config/ImbuementLook`; write
+   what you see (too dim, too big, too smoky, too many embers) so it can be tuned in one edit. Explorer: a
+   character holds at most 18 `EA_Imbue_TEMP_*` emitters and 3 lights, and none after a respawn; at rest the hands
+   have no light; a defeated fighter's hands go fully dark.
 3. **Cancelled cast:** the dummy never attacks, so run `d:Invoke("stun", yourName, 0.5)` right after pressing 3:
    the glow goes out and a puff shows.
 4. **Awakening:** `d:Invoke("awakening", yourName, 100)`, press G. During the 0.5 s cast the chest, hands and

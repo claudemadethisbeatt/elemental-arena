@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+<defs>
+ <linearGradient id="fl" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#FF2E4D"/><stop offset=".55" stop-color="#FF7A1A"/><stop offset="1" stop-color="#FFC93C"/></linearGradient>
+ <linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFF1C9"/><stop offset="1" stop-color="#FFC93C"/></linearGradient>
+</defs>
+<g stroke="#1B0912" stroke-width="18" stroke-linejoin="round" stroke-linecap="round">
+ <!-- flame trail swept back from the punch -->
+ <path fill="url(#fl)" d="M300 92C236 96 196 60 190 26c-22 52-4 78 18 96-52 0-96-30-112-70-8 62 14 96 50 118-44 10-86-2-120-30 18 68 60 96 108 104-30 24-70 34-112 24 40 52 98 60 140 46-12 34-38 60-78 76 66 16 120-6 146-40l130-60 40-120-50-70z"/>
+ <path fill="#FFC93C" stroke="none" d="M262 140c-40 4-70-10-90-30 4 42 30 62 58 70-30 16-62 18-88 6 22 36 58 46 92 38-6 24-20 42-44 56 44 4 76-16 92-40z"/>
+ <!-- forearm and fist, driving up and right -->
+ <path fill="url(#sk)" d="M206 374l74-98 84 76-70 96c-20 26-54 34-80 14-26-22-30-60-8-88z"/>
+ <path fill="#FF2E4D" d="M262 254l112 102-34 40-116-100z"/>
+ <path fill="url(#sk)" d="M262 214c0-22 12-38 30-50l78-56c22-16 48-10 62 8l50 66c14 20 14 46-2 64l-62 76c-18 22-48 24-70 8l-62-52c-16-16-24-40-24-64z"/>
+ <!-- knuckles -->
+ <path fill="#FFF7EC" d="M318 146l52-38c20-14 44-10 56 6 12 18 8 40-10 52l-50 36c-18 13-42 10-54-7-12-17-12-37 6-49z"/>
+ <path fill="none" d="M356 120l42 58M330 138l44 62M392 108l40 54"/>
+ <!-- thumb curled across -->
+ <path fill="url(#sk)" d="M270 238c10-24 34-30 58-18l60 34c22 14 28 38 16 56-12 18-36 22-58 10l-58-32c-18-12-26-30-18-50z"/>
+</g>
+<g fill="#FFF1C9" stroke="#1B0912" stroke-width="10" stroke-linejoin="round">
+ <path d="M452 40l12 34 34 10-34 12-12 34-10-34-34-12 34-10z"/>
+ <path d="M478 190l8 22 22 8-22 8-8 22-8-22-22-8 22-8z"/>
+</g>
+</svg>

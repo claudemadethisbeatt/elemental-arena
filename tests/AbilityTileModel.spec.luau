@@ -7,7 +7,106 @@ local suite: TestKit.Suite = {}
 
 local NAN = 0 / 0
 
-suite["the Desktop hotbar is one row of named tiles, for three abilities and AWAKEN or three alone"] = function()
+suite["the dock's wide box is a strip: slots on the band, in order, clear of the gem"] = function()
+	local strip = AbilityTileModel.strip(3, true, 600, 84)
+	assert(strip, "600 x 84 is a strip")
+	local gem = strip.gem
+	assert(gem, "a style that awakens has its gem")
+	TestKit.equal(#strip.cells, 3)
+	TestKit.truthy(strip.named, "names fit beside the plates")
+	local slant = strip.band.height * AbilityTileModel.LEAN
+	TestKit.truthy(strip.cells[1].x >= slant, "the first slot starts inside the band's slanted end")
+	for index = 2, 3 do
+		local before = strip.cells[index - 1]
+		TestKit.truthy(
+			before.x + before.width <= strip.cells[index].x,
+			"slot " .. index .. " follows"
+		)
+	end
+	local lastCell = strip.cells[3]
+	TestKit.truthy(lastCell.x + lastCell.width <= gem.x, "the slots stop before the gem")
+	TestKit.truthy(
+		gem.x + gem.width <= 600 and gem.y >= 0 and gem.y + gem.height <= 84,
+		"gem in the box"
+	)
+	TestKit.truthy(gem.height > strip.band.height, "the gem is taller than the band")
+	TestKit.truthy(gem.y < strip.band.y, "and rises over the band's top")
+	TestKit.truthy(gem.x < strip.band.width, "the gem covers the band's right end")
+	local plate = strip.plate
+	TestKit.truthy(
+		plate.y >= 0 and plate.y + plate.height + 5 <= strip.band.height,
+		"the plate and its underline sit on the band"
+	)
+	TestKit.truthy(plate.width > plate.height, "the plate is wider than tall")
+end
+
+suite["a strip without AWAKEN runs the band the whole width; square boxes are not strips"] = function()
+	local strip = AbilityTileModel.strip(3, false, 600, 84)
+	assert(strip, "still a strip")
+	TestKit.equal(strip.gem, nil, "no gem")
+	TestKit.equal(strip.band.width, 600)
+	local lastCell = strip.cells[3]
+	TestKit.truthy(
+		lastCell.x + lastCell.width <= 600 - strip.band.height * AbilityTileModel.LEAN,
+		"inside"
+	)
+	TestKit.equal(AbilityTileModel.strip(3, true, 186, 152), nil, "the 2 x 2 block")
+	TestKit.equal(AbilityTileModel.strip(3, true, 80, 338), nil, "the column")
+	TestKit.equal(AbilityTileModel.strip(0, true, 600, 84), nil, "nothing to show")
+	TestKit.equal(AbilityTileModel.strip(3, true, NAN, 84), nil, "a bad box")
+	local crowded = AbilityTileModel.strip(8, true, 600, 84)
+	assert(crowded, "eight slots still fit")
+	TestKit.falsy(crowded.named, "but without names")
+end
+
+suite["a touch tile's plate leaves room for the underline, and the name when named"] = function()
+	for _, size in { 60, 73, 80, 90 } do
+		local plain = AbilityTileModel.tilePlate(size, false)
+		TestKit.truthy(plain.y + plain.height + 5 <= size, "underline fits at " .. size)
+		local named = AbilityTileModel.tilePlate(size, true)
+		TestKit.truthy(
+			named.y + named.height + 5 + HudStyle.TEXT.BODY <= size,
+			"the name fits at " .. size
+		)
+		TestKit.equal(plain.width, size, "the plate spans the tile")
+	end
+end
+
+suite["the gem's fill is solid up to the level with a hard step, and its keypoints are in order"] = function()
+	local function check(level: number, solidAt: number?, clearAt: number?)
+		local steps = AbilityTileModel.riseSteps(level)
+		TestKit.equal(steps[1][1], 0, "starts at time 0")
+		TestKit.equal(steps[#steps][1], 1, "ends at time 1")
+		for index = 2, #steps do
+			TestKit.truthy(steps[index][1] > steps[index - 1][1], "times strictly increase")
+		end
+		local function at(time: number): number
+			for index = 2, #steps do
+				local a, b = steps[index - 1], steps[index]
+				if time <= b[1] then
+					return a[2] + (b[2] - a[2]) * (time - a[1]) / (b[1] - a[1])
+				end
+			end
+			return steps[#steps][2]
+		end
+		if solidAt then
+			TestKit.equal(at(solidAt), 0, "solid at " .. solidAt .. " for " .. level)
+		end
+		if clearAt then
+			TestKit.equal(at(clearAt), 1, "clear at " .. clearAt .. " for " .. level)
+		end
+	end
+	check(0.4, 0.39, 0.42)
+	check(0.7, 0.69, 0.72)
+	check(0, nil, 0)
+	check(1, 1, nil)
+	check(0.0001, nil, 0.01)
+	check(0.9999, 0.99, nil)
+	check(NAN, nil, 0.5)
+	check(2, 0.5, nil)
+end
+
+suite["a wide short box of small tiles is one row, for three abilities and AWAKEN or three alone"] = function()
 	local four = AbilityTileModel.layout(4, 362, 86)
 	TestKit.equal(four.size, 86, "the row's height bounds the tile")
 	TestKit.truthy(four.named, "one row, big tiles: names show")

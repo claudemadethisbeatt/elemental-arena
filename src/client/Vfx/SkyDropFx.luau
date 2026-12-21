@@ -26,6 +26,7 @@ local SpawnDropRules = require(ReplicatedStorage.Shared.SpawnDropRules)
 
 local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
+local CharacterWatch = require("./CharacterWatch")
 local Chunks = require("./Chunks")
 local DropCamera = require("./DropCamera")
 local FxTint = require("./FxTint")
@@ -37,7 +38,7 @@ local SfxController = require("../Audio/SfxController")
 local SkyDropFx = {}
 
 local MAX_DEBRIS = 10
-local connections: { RBXScriptConnection } = {}
+local stopWatching: (() -> ())? = nil
 local watched: { [Model]: { RBXScriptConnection } } = {}
 local handled: { [Model]: number } = {} -- last SpawnDropSeq+state handled, per character
 local diveFx: { [Model]: { Instance } } = {}
@@ -539,31 +540,16 @@ local function watch(player: Player?, character: Model)
 end
 
 function SkyDropFx.start()
-	if #connections > 0 then
-		return
+	if stopWatching == nil then
+		stopWatching = CharacterWatch.start(watch)
 	end
-	local function hook(player: Player)
-		if player.Character then
-			watch(player, player.Character)
-		end
-		table.insert(
-			connections,
-			player.CharacterAdded:Connect(function(character)
-				watch(player, character)
-			end)
-		)
-	end
-	for _, player in Players:GetPlayers() do
-		hook(player)
-	end
-	table.insert(connections, Players.PlayerAdded:Connect(hook))
 end
 
 function SkyDropFx.clearAll()
-	for _, c in connections do
-		c:Disconnect()
+	if stopWatching then
+		stopWatching()
+		stopWatching = nil
 	end
-	table.clear(connections)
 	for character in watched do
 		unwatch(character)
 	end

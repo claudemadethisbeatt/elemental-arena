@@ -88,8 +88,8 @@ local function heightAboveGround(position: Vector3): (number?, Vector3?)
 	return nil, nil
 end
 
--- Studio playtests only (StudioPreviewRules): PLAY can enter at Lv 250 so the halos, aura and full
--- earthquake show without typing /lvl 250. A live server never passes IsStudio, so this never runs there.
+-- Studio playtests only (StudioPreviewRules): PLAY can enter at the level cap so the halos, aura and full
+-- earthquake show without typing /lvl 500. A live server never passes IsStudio, so this never runs there.
 local function applyStudioPreview(player: Player, character: Model?)
 	local level = StudioPreviewRules.level(
 		RunService:IsStudio(),

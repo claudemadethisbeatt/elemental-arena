@@ -5,7 +5,7 @@
 	the server decides with these rules from ITS OWN view of the drop (never from the request). PROVISIONAL tuning.
 
 	canFire   is the drop in its blast window, has this drop already blasted, is the cooldown up
-	radius    16 studs at Lv 1 growing to 26 at Lv 250; damage 10 to 30 the same way
+	RADIUS, DAMAGE   the same at every level: a level never makes a blow bigger or harder, only its looks
 	pick      who stands inside the radius, nearest first, with the direction away from the blast
 ]]
 
@@ -47,10 +47,8 @@ local DropBlastRules = {}
 
 DropBlastRules.WINDOW_SECONDS = 2.2 -- after touchdown the blast stays available this long
 DropBlastRules.COOLDOWN_SECONDS = 3
-DropBlastRules.MIN_RADIUS = 16
-DropBlastRules.MAX_RADIUS = 26
-DropBlastRules.MIN_DAMAGE = 10
-DropBlastRules.MAX_DAMAGE = 30
+DropBlastRules.RADIUS = 16
+DropBlastRules.DAMAGE = 10
 DropBlastRules.MAX_TARGETS = 8
 
 DropBlastRules.AFTERSHOCK_DELAY_SECONDS = 0.16 -- a real earthquake's second jolt, not a delayed afterthought
@@ -98,38 +96,27 @@ function DropBlastRules.canFire(
 	return true, "ok"
 end
 
-local function fraction(level: unknown): number
-	return (PlayerLevel.clamp(level) - 1) / (PlayerLevel.MAX - 1)
-end
+local DOMAIN_LEVEL = 250
+local CROWN = 1.15 -- how much bigger the look is at the level cap than at Lv 250
 
-function DropBlastRules.radius(level: unknown): number
-	return DropBlastRules.MIN_RADIUS
-		+ (DropBlastRules.MAX_RADIUS - DropBlastRules.MIN_RADIUS) * fraction(level)
-end
-
-function DropBlastRules.damage(level: unknown): number
-	return math.floor(
-		DropBlastRules.MIN_DAMAGE
-			+ (DropBlastRules.MAX_DAMAGE - DropBlastRules.MIN_DAMAGE) * fraction(level)
-			+ 0.5
-	)
-end
-
--- A value that is `atOne` at Lv 1, `atHundred` at Lv 100 and `atMax` at Lv 250, straight lines between, so
--- every impact stat grows smoothly and never shrinks as the player levels.
-local function anchored(level: number, atOne: number, atHundred: number, atMax: number): number
+-- A look that is `atOne` at Lv 1, `atHundred` at Lv 100, `atDomain` at Lv 250 and a little more at the cap, straight
+-- lines between, so every impact effect grows smoothly and never shrinks as the player levels.
+local function anchored(level: number, atOne: number, atHundred: number, atDomain: number): number
 	if level <= 100 then
 		return atOne + (atHundred - atOne) * (level - 1) / 99
+	elseif level <= DOMAIN_LEVEL then
+		return atHundred + (atDomain - atHundred) * (level - 100) / (DOMAIN_LEVEL - 100)
 	end
-	return atHundred + (atMax - atHundred) * (level - 100) / (PlayerLevel.MAX - 100)
+	local beyond = (level - DOMAIN_LEVEL) / (PlayerLevel.MAX - DOMAIN_LEVEL)
+	return atDomain * (1 + (CROWN - 1) * beyond)
 end
 
 local function whole(value: number): number
 	return math.floor(value + 0.5)
 end
 
--- Everything the landing impact needs to look and feel right for a level, from a subtle tremor at Lv 1
--- through a heavy slam at Lv 100 to a full earthquake at Lv 250. Levels are clamped to 1-250; junk is Lv 1.
+-- Everything the landing impact needs to look and feel right for a level, from a subtle tremor at Lv 1 through a
+-- heavy slam at Lv 100 to a full earthquake from Lv 250 on. Levels are clamped to 1..MAX; junk is Lv 1. Looks only.
 function DropBlastRules.impactProfile(level: unknown): ImpactProfile
 	local lv = PlayerLevel.clamp(level)
 	return {
@@ -148,9 +135,9 @@ function DropBlastRules.impactProfile(level: unknown): ImpactProfile
 		shakeRadius = anchored(lv, 25, 60, 125),
 		pillarHeight = anchored(lv, 14, 45, 120),
 		pillarWidth = anchored(lv, 2.5, 6, 12),
-		pillarSeconds = anchored(lv, 0.3, 0.6, 1.0),
+		pillarSeconds = math.min(1, anchored(lv, 0.3, 0.6, 1.0)),
 		debrisReach = anchored(lv, 0.8, 1.0, 1.5),
-		aftershock = anchored(lv, 0, 0, 1),
+		aftershock = math.min(1, anchored(lv, 0, 0, 1)),
 		aftershockDelay = DropBlastRules.AFTERSHOCK_DELAY_SECONDS,
 	}
 end

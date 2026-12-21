@@ -1,5 +1,6 @@
 --!strict
 local HudThemeModel = require("../src/client/Hud/HudThemeModel")
+local PlayerLevel = require("../src/shared/PlayerLevel")
 local TestKit = require("./TestKit")
 
 local suite: TestKit.Suite = {}
@@ -96,7 +97,8 @@ suite["the crest is amber below Lv 100, blazing orange to Lv 249, molten at 250,
 	TestKit.equal(HudThemeModel.emblem(100).name, "BLAZE")
 	TestKit.equal(HudThemeModel.emblem(249).name, "BLAZE")
 	TestKit.equal(HudThemeModel.emblem(250).name, "MOLTEN")
-	TestKit.equal(HudThemeModel.emblem(250).intensity, 1)
+	TestKit.equal(HudThemeModel.LEVEL_CAP, PlayerLevel.MAX, "the crest knows the real cap")
+	TestKit.equal(HudThemeModel.emblem(PlayerLevel.MAX).intensity, 1)
 	TestKit.truthy(HudThemeModel.emblem(1).intensity < HudThemeModel.emblem(120).intensity)
 	TestKit.truthy(HudThemeModel.emblem(120).intensity < HudThemeModel.emblem(250).intensity)
 	for _, junk in { 0 / 0, math.huge, -3, "5", false } do

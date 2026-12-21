@@ -14,10 +14,8 @@ local HudLayoutController = require(script.Parent.Parent.Hud.HudLayoutController
 local HudTheme = require(script.Parent.Parent.Hud.HudTheme)
 local IdleAura = require(script.Parent.Parent.Vfx.IdleAura)
 local InfernoAscension = require(script.Parent.Parent.Vfx.InfernoAscension)
-local InfernoMoves = require(script.Parent.Parent.Vfx.InfernoMoves)
 local Requests = require(script.Parent.Parent.Requests)
 local SfxController = require(script.Parent.Parent.Audio.SfxController)
-local ShockFx = require(script.Parent.Parent.Vfx.ShockFx)
 local SkyDropFx = require(script.Parent.Parent.Vfx.SkyDropFx)
 local StartMenuModel = require(script.Parent.StartMenuModel)
 local UltPresentation = require(script.Parent.Parent.Vfx.UltPresentation)
@@ -660,14 +658,12 @@ function StartMenuController.start(): boolean
 	end
 	-- Listen for other players' ults from the very first frame so the menu camera feels them too
 	UltPresentation.start()
-	ShockFx.start()
 	if Features.skyDrop then
 		SkyDropFx.start()
 		DropBlastFx.start()
 	end
 	IdleAura.start()
 	InfernoAscension.start()
-	InfernoMoves.start()
 
 	started = true
 	local touchOnly = isTouchDevice(player)

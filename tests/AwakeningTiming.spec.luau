@@ -1,4 +1,5 @@
 --!strict
+local AwakeningConfig = require("../src/shared/Config/Awakening")
 local TestKit = require("./TestKit")
 local UltRules = require("../src/shared/UltRules")
 
@@ -35,9 +36,9 @@ suite["a Heavy beam is released at the charge time, stands, and finishes fading 
 	)
 end
 
-suite["the beam never runs for the whole 25 s Awakening"] = function()
-	TestKit.truthy(UltRules.BEAM_STOP_SECONDS < UltRules.AWAKENED_SECONDS / 2)
-	TestKit.equal(UltRules.AWAKENED_SECONDS, 25)
+suite["the client shows the Awakening for exactly as long as the server runs it"] = function()
+	TestKit.truthy(UltRules.BEAM_STOP_SECONDS < UltRules.AWAKENED_SECONDS)
+	TestKit.equal(UltRules.AWAKENED_SECONDS, AwakeningConfig.durationSeconds)
 end
 
 suite["the Level 250 Domain sky is timed to the whole Awakening, and only Heavy opens it"] = function()
@@ -56,11 +57,6 @@ end
 suite["Light ults keep their short single-burst timing"] = function()
 	TestKit.equal(UltRules.chargeSeconds("Light"), 0.25)
 	TestKit.equal(UltRules.beamHoldSeconds("Light", "Sky"), 0.9)
-end
-
-suite["the shockwave still reaches victims only after the (longer) charge, later with distance"] = function()
-	TestKit.equal(UltRules.shockDelay("Heavy", 0), UltRules.chargeSeconds("Heavy"))
-	TestKit.truthy(UltRules.shockDelay("Heavy", 100) > UltRules.shockDelay("Heavy", 0))
 end
 
 return suite

@@ -107,8 +107,10 @@ suite["every hotkey maps to a valid command"] = function()
 		count += 1
 		TestKit.truthy(parse(text).ok, text)
 	end
-	TestKit.equal(count, 8, "six debug hotkeys plus the two emotes")
-	TestKit.equal((parse(StudioDebugModel.HOTKEYS.Three).command :: any).level, 250)
+	TestKit.equal(count, 9, "four levels, ult, domain, cooldowns and the two emotes")
+	for key, level in { One = 1, Two = 100, Three = 250, Four = 500 } do
+		TestKit.equal((parse(StudioDebugModel.HOTKEYS[key]).command :: any).level, level, key)
+	end
 end
 
 suite["/emote accepts ignite and roar in any case and rejects everything else"] = function()

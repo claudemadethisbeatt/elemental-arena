@@ -9,9 +9,9 @@
 	need a per-frame update; one shared loop turns them, for at most RING_LIMIT fighters.
 ]]
 
-local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
+local CharacterWatch = require("./CharacterWatch")
 local FxTint = require("./FxTint")
 
 local IdleAura = {}
@@ -39,7 +39,7 @@ type Aura = {
 	t0: number,
 }
 
-local connections: { RBXScriptConnection } = {}
+local stopWatching: (() -> ())? = nil
 local watched: { [Model]: { RBXScriptConnection } } = {}
 local auras: { [Model]: Aura } = {}
 local loop: RBXScriptConnection? = nil
@@ -275,31 +275,16 @@ local function watch(player: Player, character: Model)
 end
 
 function IdleAura.start()
-	if #connections > 0 then
-		return
+	if stopWatching == nil then
+		stopWatching = CharacterWatch.start(watch)
 	end
-	local function hook(player: Player)
-		if player.Character then
-			watch(player, player.Character)
-		end
-		table.insert(
-			connections,
-			player.CharacterAdded:Connect(function(character)
-				watch(player, character)
-			end)
-		)
-	end
-	for _, player in Players:GetPlayers() do
-		hook(player)
-	end
-	table.insert(connections, Players.PlayerAdded:Connect(hook))
 end
 
 function IdleAura.clearAll()
-	for _, c in connections do
-		c:Disconnect()
+	if stopWatching then
+		stopWatching()
+		stopWatching = nil
 	end
-	table.clear(connections)
 	for character in watched do
 		unwatch(character)
 	end

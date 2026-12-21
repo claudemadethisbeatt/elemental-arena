@@ -1,5 +1,6 @@
 --!strict
 local DropBlastRules = require("../src/shared/DropBlastRules")
+local PlayerLevel = require("../src/shared/PlayerLevel")
 local TestKit = require("./TestKit")
 
 local suite: TestKit.Suite = {}
@@ -44,19 +45,9 @@ suite["junk drop data never fires"] = function()
 	TestKit.falsy(fires("Landed", 1, 0 / 0, 100, nil, nil), "NaN landing time")
 end
 
-suite["radius and damage grow with level within their bounds, and clamp junk levels"] = function()
-	TestKit.equal(DropBlastRules.radius(1), DropBlastRules.MIN_RADIUS)
-	TestKit.equal(DropBlastRules.radius(250), DropBlastRules.MAX_RADIUS)
-	TestKit.truthy(DropBlastRules.radius(100) > DropBlastRules.radius(10))
-	TestKit.equal(DropBlastRules.damage(1), DropBlastRules.MIN_DAMAGE)
-	TestKit.equal(DropBlastRules.damage(250), DropBlastRules.MAX_DAMAGE)
-	TestKit.equal(DropBlastRules.radius(99999), DropBlastRules.MAX_RADIUS)
-	for _, junk in { 0 / 0, "x", -4 } do
-		TestKit.truthy(
-			DropBlastRules.radius(junk) >= DropBlastRules.MIN_RADIUS,
-			"radius " .. tostring(junk)
-		)
-	end
+suite["the blast has one radius and one damage: a level cannot change either"] = function()
+	TestKit.equal(type(DropBlastRules.RADIUS), "number")
+	TestKit.equal(type(DropBlastRules.DAMAGE), "number")
 end
 
 suite["pick returns the nearest targets inside the radius, away from the blast, capped"] = function()
@@ -166,7 +157,7 @@ end
 
 suite["every impact stat grows with level and never shrinks"] = function()
 	local previous = DropBlastRules.impactProfile(1)
-	for level = 2, 250 do
+	for level = 2, PlayerLevel.MAX do
 		local current = DropBlastRules.impactProfile(level)
 		for _, field in NUMBER_FIELDS do
 			local before, after = (previous :: any)[field], (current :: any)[field]
@@ -211,8 +202,8 @@ suite["the vertical column is a short stub at Lv 1, a real pillar at Lv 100 and 
 	TestKit.truthy(max.shakeIntensity <= 1.5, "inside the camera trauma ceiling")
 end
 
-suite["counts are whole numbers, and levels clamp to 1-250"] = function()
-	for _, level in { 1, 17, 63, 100, 133, 249, 250 } do
+suite["counts are whole numbers, and levels clamp to the cap"] = function()
+	for _, level in { 1, 17, 63, 100, 133, 249, 250, 377, 500 } do
 		local p = DropBlastRules.impactProfile(level)
 		for _, field in { "rings", "branches", "chunks", "sparks" } do
 			local v = (p :: any)[field]
@@ -226,9 +217,9 @@ suite["counts are whole numbers, and levels clamp to 1-250"] = function()
 	TestKit.equal(DropBlastRules.impactProfile(0).level, 1)
 	TestKit.equal(
 		DropBlastRules.impactProfile(9999).shakeRadius,
-		DropBlastRules.impactProfile(250).shakeRadius
+		DropBlastRules.impactProfile(PlayerLevel.MAX).shakeRadius
 	)
-	TestKit.equal(DropBlastRules.impactProfile(9999).level, 250)
+	TestKit.equal(DropBlastRules.impactProfile(9999).level, PlayerLevel.MAX)
 end
 
 suite["junk levels fall back to the Lv 1 tremor and never error"] = function()

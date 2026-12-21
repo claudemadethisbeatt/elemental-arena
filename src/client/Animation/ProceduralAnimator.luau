@@ -643,7 +643,7 @@ local SHOCK_CLIPS: { [string]: string } = {
 	WalkThrough = "ShockWalkThrough",
 }
 
--- kind comes from shared/ShockReaction.choose(): Slide / Brace / Resist / WalkThrough
+-- `kind`: Slide / Brace / Resist / WalkThrough. Feedback/GuardFx plays them for a parry and a guard break.
 function ProceduralAnimator.playShock(kind: string): boolean
 	local clipName = SHOCK_CLIPS[kind]
 	return clipName ~= nil and ProceduralAnimator.play(clipName)

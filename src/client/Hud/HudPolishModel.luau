@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Pure display math for the optional Inferno Brawler HUD polish overlay (HudPolish).
+	Pure display math for the HUD: the damage-drain bar, cooldown labels and status badges.
 	Pure module: no Roblox APIs, safe to require under Lune.
 	Keeps PR #18's HudModel.luau and HudController.luau contracts completely untouched.
 ]]
@@ -22,12 +22,6 @@ export type StatusBadge = {
 	key: string,
 	icon: string,
 	label: string,
-}
-
-export type DockPlacement = {
-	anchorY: number,
-	scaleY: number,
-	offsetY: number,
 }
 
 local DRAIN_HOLD_SECONDS = 0.28
@@ -149,17 +143,6 @@ function HudPolishModel.lowHealthPulse(elapsedSeconds: number, isLow: boolean): 
 		return 0
 	end
 	return math.clamp(0.5 + 0.5 * math.sin(elapsedSeconds * math.pi * 3.0), 0, 1)
-end
-
--- Desktop bottom-center (clusterAnchorY >= 0.5) places dock above Cluster (Y = -6).
--- Mobile touch top-left (clusterAnchorY < 0.5) flips dock below Cluster (Y = 1, +6) so 300px/320px
--- portrait viewports never clip the slots off the top edge of the screen.
-function HudPolishModel.dockPlacement(clusterAnchorY: unknown): DockPlacement
-	local ay = if isFinite(clusterAnchorY) then clusterAnchorY :: number else 1
-	if ay < 0.5 then
-		return { anchorY = 0, scaleY = 1, offsetY = 6 }
-	end
-	return { anchorY = 1, scaleY = 0, offsetY = -6 }
 end
 
 function HudPolishModel.statusBadge(statusKey: string): StatusBadge?

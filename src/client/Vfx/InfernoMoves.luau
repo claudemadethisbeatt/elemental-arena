@@ -15,8 +15,8 @@
 
 	Everything is parts, trails and emitters with no asset ids, parented to the characters or to short-lived
 	anchors, destroyed by timers. A live-effect budget skips the heaviest extras when the screen is busy.
-	The server publishes AbilitySlot/AbilitySeq on a caster's character so every client plays the same wind-up
-	(start()); only YOUR character gets the camera moves and the rush's push.
+	Vfx/MoveFeedback plays other fighters' wind-ups from the server's events; only YOUR character gets the camera
+	moves.
 ]]
 
 local Debris = game:GetService("Debris")
@@ -24,8 +24,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
-local AbilityRules = require(ReplicatedStorage.Shared.AbilityRules)
+local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
+local UltRules = require(ReplicatedStorage.Shared.UltRules)
 
 local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
@@ -43,8 +44,6 @@ local SMOKE = Color3.fromRGB(46, 20, 18)
 
 local MAX_ACTIVE = 14
 local active = 0
-local connections: { RBXScriptConnection } = {}
-local watched: { [Model]: { RBXScriptConnection } } = {}
 
 type EmitterOpts = {
 	c0: Color3,
@@ -150,12 +149,10 @@ local function isLocal(character: Model): boolean
 	return character == Players.LocalPlayer.Character
 end
 
--- Lv 250+ or awakened: the showcase version
+-- Lv 250+ or awakened: the showcase version. Looks only: the reach and damage are the server's and never change.
 function InfernoMoves.showcase(character: Model): boolean
-	return AbilityRules.isShowcase(
-		PlayerLevel.get(Players:GetPlayerFromCharacter(character)),
-		InfernoAscension.isAwakened(character)
-	)
+	return InfernoAscension.isAwakened(character)
+		or PlayerLevel.get(Players:GetPlayerFromCharacter(character)) >= UltRules.DOMAIN_LEVEL
 end
 
 -- Ribbon between two offsets on a part. `spread` is the ribbon's half width in studs.
@@ -619,8 +616,11 @@ local function infernalRoar(character: Model)
 	local showcase = InfernoMoves.showcase(character)
 	local local_ = isLocal(character)
 	track(ROAR_PREP + ROAR_SECONDS + 0.8)
-	local spec = AbilityRules.SPECS[3]
-	roarTelegraph(root, AbilityRules.reach(spec, showcase), spec.halfArcDegrees)
+	-- the ground marks show the wave the server resolves: its real length and width
+	local roar = if InfernoAscension.isAwakened(character)
+		then AbilitiesConfig.awakened.InfernalRoar
+		else AbilitiesConfig.defs.InfernalRoar
+	roarTelegraph(root, roar.rangeStuds, math.deg(math.atan2(roar.widthStuds / 2, roar.rangeStuds)))
 
 	-- gather: chest-swell embers around the cheeks and mouth, a glow building in the head
 	for _, offset in
@@ -995,65 +995,6 @@ function InfernoMoves.emote(character: Model, id: string): boolean
 		return true
 	end
 	return false
-end
-
--- Other players' casts arrive as AbilitySlot/AbilitySeq on their character (published by MeleeService)
-local function watch(player: Player, character: Model)
-	if watched[character] then
-		return
-	end
-	watched[character] = {
-		character:GetAttributeChangedSignal("AbilitySeq"):Connect(function()
-			local slot = character:GetAttribute("AbilitySlot")
-			if player ~= Players.LocalPlayer and type(slot) == "number" then
-				InfernoMoves.play(character, slot)
-			end
-		end),
-		character.AncestryChanged:Connect(function()
-			if not character:IsDescendantOf(game) then
-				local list: { RBXScriptConnection } = watched[character]
-				for _, c in list do
-					c:Disconnect()
-				end
-				watched[character] = nil
-			end
-		end),
-	}
-end
-
-function InfernoMoves.start()
-	if #connections > 0 then
-		return
-	end
-	local function hook(player: Player)
-		if player.Character then
-			watch(player, player.Character)
-		end
-		table.insert(
-			connections,
-			player.CharacterAdded:Connect(function(character)
-				watch(player, character)
-			end)
-		)
-	end
-	for _, player in Players:GetPlayers() do
-		hook(player)
-	end
-	table.insert(connections, Players.PlayerAdded:Connect(hook))
-end
-
-function InfernoMoves.clearAll()
-	for _, c in connections do
-		c:Disconnect()
-	end
-	table.clear(connections)
-	for character, list in watched do
-		for _, c in list do
-			c:Disconnect()
-		end
-		watched[character] = nil
-	end
-	active = 0
 end
 
 return InfernoMoves

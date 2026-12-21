@@ -5,11 +5,16 @@
 	input is refused, so the whole feature is inert on live servers.
 
 	Commands (case-insensitive, any extra spaces):
-	  /lvl N, /level N      set PlayerLevel and Level (clamped 1..250)
+	  /lvl N, /level N      set PlayerLevel and Level (clamped 1..500)
 	  /cd, /nocd            zero every cooldown, fill the ult charge
 	  /ult                  fire the heavy/light ult now (bypasses charge and cooldown)
-	  /domain               level 250 + reset cooldowns + fire the ult
-	  /class ID             Inferno Brawler | Tidal Duelist | Tempest Dancer | Stone Warden | Eclipse Sovereign
+	  /domain               the level cap + reset cooldowns + fire the ult
+	  /class ID             an element's look, HUD accent and (when it has one) fighting style. Inferno Brawler and Tidal
+	                        Duelist really fight as themselves; Tempest Dancer, Stone Warden, Eclipse Sovereign, Volt
+	                        Herald, Rime Warden and Dawn Templar are preview looks
+	  /xp N                 add progression XP on the server (1..1000000)
+	  /discover             discover every shrine, to try fast travel
+	  /reclaim              forget claimed XP treasures, to collect them again
 	  /clearance X          accessory clearance 0..1
 	  /servertier T         Novice | Sky | Domain: pretend this server is that tier (server logs the gate verdict)
 	  /emote ignite|roar    Fist-Ignite Smirk / Dragon Roar Flex (Inferno Brawler presentation only)
@@ -24,6 +29,9 @@ export type Command =
 	| { kind: "clearance", value: number }
 	| { kind: "servertier", tierId: string }
 	| { kind: "emote", emoteId: string }
+	| { kind: "xp", amount: number }
+	| { kind: "discover" }
+	| { kind: "reclaim" }
 
 export type Result = { ok: boolean, command: Command?, error: string? }
 
@@ -38,11 +46,12 @@ StudioDebugModel.HOTKEYS = table.freeze({
 	One = "/lvl 1",
 	Two = "/lvl 100",
 	Three = "/lvl 250",
-	Four = "/cd",
+	Four = "/lvl 500",
 	Five = "/ult",
 	Six = "/domain",
-	Seven = "/emote ignite",
-	Eight = "/emote roar",
+	Seven = "/cd",
+	Eight = "/emote ignite",
+	Nine = "/emote roar",
 })
 
 StudioDebugModel.EMOTES = table.freeze({ ignite = true, roar = true })
@@ -112,6 +121,16 @@ function StudioDebugModel.parse(
 		return { ok = true, command = { kind = "lvl", level = math.floor(n) }, error = nil }
 	elseif name == "cd" or name == "nocd" then
 		return { ok = true, command = { kind = "cd" }, error = nil }
+	elseif name == "xp" then
+		local n = tonumber(args)
+		if n == nil or not isFinite(n) or n < 1 or n > 1000000 then
+			return fail("usage: /xp <1-1000000>")
+		end
+		return { ok = true, command = { kind = "xp", amount = math.floor(n) }, error = nil }
+	elseif name == "discover" then
+		return { ok = true, command = { kind = "discover" }, error = nil }
+	elseif name == "reclaim" then
+		return { ok = true, command = { kind = "reclaim" }, error = nil }
 	elseif name == "ult" then
 		return { ok = true, command = { kind = "ult" }, error = nil }
 	elseif name == "domain" then
@@ -120,7 +139,7 @@ function StudioDebugModel.parse(
 		local id = StudioDebugModel.resolveClass(args, classes)
 		if id == nil then
 			return fail(
-				"unknown class (try: Inferno Brawler, Tidal Duelist, Tempest Dancer, Stone Warden, Eclipse Sovereign)"
+				"unknown class (try: Inferno, Tidal, Tempest, Stone, Eclipse, Volt, Rime, Dawn)"
 			)
 		end
 		return { ok = true, command = { kind = "class", classId = id }, error = nil }

@@ -16,7 +16,9 @@ suite["a level earns the highest rank it has reached, and the table is ordered"]
 	TestKit.equal(Ranks.forLevel(15).tag, "II")
 	TestKit.equal(Ranks.forLevel(100).tag, "V")
 	TestKit.equal(Ranks.forLevel(249).tag, "VI")
-	TestKit.equal(Ranks.forLevel(250).tag, "MAX")
+	TestKit.equal(Ranks.forLevel(250).tag, "VII")
+	TestKit.equal(Ranks.forLevel(499).tag, "IX")
+	TestKit.equal(Ranks.forLevel(500).tag, "MAX")
 end
 
 suite["the top rank is the maximum level, and a bad level is level 1"] = function()

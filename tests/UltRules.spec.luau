@@ -1,5 +1,4 @@
 --!strict
-local ShockReaction = require("../src/shared/ShockReaction")
 local TestKit = require("./TestKit")
 local UltRules = require("../src/shared/UltRules")
 
@@ -20,41 +19,10 @@ suite["malformed levels default safely to level 1"] = function()
 		TestKit.equal(UltRules.clampLevel(bad), 1)
 		TestKit.equal(UltRules.environmentTier(bad, "Heavy"), "Local")
 	end
-	TestKit.truthy(UltRules.cooldownSeconds("Heavy", nil) > 0, "cooldown stays positive")
-end
-
-suite["heavy ults cost far more time and charge than light ults, and both grow with level"] = function()
-	local lastCd, lastCharge = 0, 0
-	for level = 1, 250 do
-		TestKit.truthy(
-			UltRules.cooldownSeconds("Heavy", level) > UltRules.cooldownSeconds("Light", level) * 3,
-			"heavy cooldown is much longer at level " .. level
-		)
-		TestKit.truthy(
-			UltRules.chargeRequired("Heavy", level) > UltRules.chargeRequired("Light", level),
-			"heavy charge costs more at level " .. level
-		)
-		local cd = UltRules.cooldownSeconds("Heavy", level)
-		local charge = UltRules.chargeRequired("Heavy", level)
-		TestKit.truthy(
-			cd >= lastCd and charge >= lastCharge,
-			"never gets easier at level " .. level
-		)
-		lastCd, lastCharge = cd, charge
-	end
-	TestKit.equal(UltRules.gainScale("Heavy", 1), 1, "heavy level 1 matches today's meter gain")
-	TestKit.truthy(
-		UltRules.chargeRequired("Heavy", 250) >= UltRules.chargeRequired("Heavy", 1) * 3.5,
-		"level 250 heavy ult takes at least 3.5x the charge"
-	)
-	TestKit.truthy(
-		UltRules.gainScale("Light", 1) > 1,
-		"light ults charge faster than the reference"
-	)
 end
 
 suite["screen shake: light stays small at every level, heavy is bigger, distance fades it"] = function()
-	for level = 1, 250 do
+	for level = 1, 500 do
 		TestKit.truthy(
 			UltRules.shakeIntensity("Light", level) <= 0.55,
 			"light capped at level " .. level
@@ -87,34 +55,6 @@ suite["radius and duration grow with tier; light footprint stays smaller"] = fun
 	TestKit.truthy(
 		UltRules.environmentStrength("Light", "Sky") < UltRules.environmentStrength("Heavy", "Sky")
 	)
-end
-
-suite["shock reaction: low levels slide, mid levels brace, high levels push through"] = function()
-	TestKit.equal(ShockReaction.choose(1, 250, "Heavy").kind, "Slide")
-	TestKit.truthy(ShockReaction.choose(1, 250, "Heavy").pushStuds > 20, "pushed back hard")
-	TestKit.equal(ShockReaction.choose(250, 1, "Light").kind, "WalkThrough")
-	local top = ShockReaction.choose(250, 250, "Heavy")
-	TestKit.truthy(
-		top.kind == "Resist" or top.kind == "WalkThrough",
-		"a max-level target still resists a max-level heavy ult"
-	)
-	TestKit.truthy(top.forwardSpeed > 0, "and keeps moving forward")
-	TestKit.equal(ShockReaction.choose(140, 100, "Heavy").kind, "Brace")
-end
-
-suite["shock reaction never gets worse as the target levels up"] = function()
-	local rank = { Slide = 1, Brace = 2, Resist = 3, WalkThrough = 4 }
-	for _, weight in { "Light", "Heavy" } do
-		for _, caster in { 1, 100, 250 } do
-			local last = 0
-			for level = 1, 250 do
-				local r = rank[ShockReaction.choose(level, caster, weight :: any).kind]
-				TestKit.truthy(r >= last, "regressed at level " .. level)
-				last = r
-			end
-		end
-	end
-	TestKit.equal(ShockReaction.choose("x", nil, "Heavy").kind, "Slide", "bad input is level 1")
 end
 
 return suite

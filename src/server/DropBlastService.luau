@@ -7,7 +7,7 @@
 	             one blast per drop, cooldown), remote rate limit in Contract
 	  resolve    everything alive within DropBlastRules.radius of the dropper's SERVER position (players and
 	             training dummies; an Invulnerable fighter takes nothing) is hurt through Combat.areaHit, the same
-	             hit path as every other blow, scaled by the dropper's level; Combat announces each hit on
+	             hit path as every other blow, the same at every level; Combat announces each hit on
 	             CombatHappened, so the damage numbers and hit effects are the combat feedback everyone already has
 	  publish    DropBlastSeq / DropBlastRadius / DropBlastLevel on the dropper's character; DropBlastFx draws
 	             the shockwave, pillar, embers and camera kick for everyone
@@ -71,8 +71,7 @@ local function blast(player: Player)
 	last[player] = { token = seq, at = now }
 
 	local level = PlayerLevel.get(player)
-	local radius = DropBlastRules.radius(level)
-	local damage = DropBlastRules.damage(level)
+	local radius, damage = DropBlastRules.RADIUS, DropBlastRules.DAMAGE
 	local origin = root.Position
 
 	local fighters = Combat.fightersExcept(player)

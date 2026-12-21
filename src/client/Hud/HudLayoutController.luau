@@ -611,8 +611,7 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 			return false
 		end
 		local ultWeight: UltRules.Weight = localUltWeight()
-		-- Ult cooldown ignores CDR so the HUD and the server's UltState agree to the second
-		local cd = UltRules.cooldownSeconds(ultWeight, currentLevel())
+		local cd = AwakeningConfig.durationSeconds
 		slot.duration = cd
 		slot.readyAt = now + cd
 		awakeningConsumed = true
@@ -1806,7 +1805,7 @@ local function buildEditorUI(parent: ScreenGui)
 	pbLvl.Font = FONT_MONO
 	pbLvl.TextSize = 10
 	pbLvl.TextColor3 = COLOR_TEXT
-	pbLvl.Text = "LV 1 / 250"
+	pbLvl.Text = string.format("LV 1 / %d", PlayerLevel.MAX)
 	pbLvl.Parent = pBanner
 	profileLevelLabel = pbLvl
 	profileTierPill = HudTheme.tierPill(pBanner, UDim2.fromOffset(84, 22), 58)

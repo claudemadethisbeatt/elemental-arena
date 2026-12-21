@@ -10,6 +10,7 @@
 ]]
 
 local Check = require("./Check")
+local PlayerLevel = require("../PlayerLevel")
 
 export type Direction = "ClientToServer" | "ServerToClient"
 
@@ -83,8 +84,12 @@ local DEBUG_KEYS: { [string]: boolean } = table.freeze({
 	classId = true,
 	fireUlt = true,
 	serverTier = true,
+	xp = true,
+	discover = true,
+	reclaim = true,
 })
 local MAX_DEBUG_STRING = 32
+local MAX_DEBUG_XP = 1000000
 
 local function validateDebugRequest(payload: unknown): boolean
 	if not Check.hasOnlyKeys(payload, DEBUG_KEYS) then
@@ -94,7 +99,7 @@ local function validateDebugRequest(payload: unknown): boolean
 	if next(request) == nil then
 		return false
 	end
-	if request.level ~= nil and not Check.isInteger(request.level, 1, 250) then
+	if request.level ~= nil and not Check.isInteger(request.level, 1, PlayerLevel.MAX) then
 		return false
 	end
 	for _, key in { "classId", "serverTier" } do
@@ -106,10 +111,12 @@ local function validateDebugRequest(payload: unknown): boolean
 			return false
 		end
 	end
-	if request.fireUlt ~= nil and type(request.fireUlt) ~= "boolean" then
-		return false
+	for _, key in { "fireUlt", "discover", "reclaim" } do
+		if request[key] ~= nil and type(request[key]) ~= "boolean" then
+			return false
+		end
 	end
-	return true
+	return request.xp == nil or Check.isInteger(request.xp, 1, MAX_DEBUG_XP)
 end
 
 -- SkyDropRequest and DropBlastRequest carry nothing (or an empty table): the server reads everything itself

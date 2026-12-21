@@ -2,8 +2,8 @@
 --[[
 	The rank a level earns, for the nametag and the profile card: a title, a tag and two colours. Display only,
 	read from the level the SERVER publishes (Shared/PlayerLevel). There is no client experience, equipping or
-	cooldown reduction here: levels are not approved gameplay scope (docs/PHASE3_PLAN.md), so this module only names
-	a number the server already decided. Data only.
+	cooldown reduction here: a level never helps in a fight, so this module only names a number the server already
+	decided. Data only.
 ]]
 
 export type Rank = {
@@ -40,7 +40,29 @@ local RANKS: { { minLevel: number, rank: Rank } } = {
 	},
 	{
 		minLevel = 250,
-		rank = { title = "Solar Sovereign", tag = "MAX", accentHex = "#FFF4D6", bgHex = "#5A1F0B" },
+		rank = { title = "Solar Sovereign", tag = "VII", accentHex = "#FFF4D6", bgHex = "#5A1F0B" },
+	},
+	{
+		minLevel = 325,
+		rank = {
+			title = "Cataclysm Herald",
+			tag = "VIII",
+			accentHex = "#FF8A5C",
+			bgHex = "#4A120C",
+		},
+	},
+	{
+		minLevel = 400,
+		rank = { title = "Primordial Flame", tag = "IX", accentHex = "#FFD27A", bgHex = "#54140A" },
+	},
+	{
+		minLevel = 500,
+		rank = {
+			title = "Elemental Eternal",
+			tag = "MAX",
+			accentHex = "#FFFFFF",
+			bgHex = "#6A1808",
+		},
 	},
 }
 

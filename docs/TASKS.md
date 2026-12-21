@@ -60,10 +60,10 @@ Incidents, with the fix:
   stopped that server and reconnected to a server for this repository. A second `rojo serve` for
   another project on the same port will clash again. Starting this repo with
   `rojo serve --port 34880` and entering that port in the plugin avoids it (STUDIO_TEST_PLAN S1).
-- **Known harmless warning.** On Studio start and on Play: `ContentId: rbxassetid://203785492 failed
-  due to: Asset type does not match requested type`. The ID is not in this repository, and Studio's log
-  shows it 18 s after Studio starts, before any sync. Likely a default of the Baseplate template (cause
-  not confirmed). Ignore it unless it appears with a script error.
+- **Known harmless warning, cause found (2026-12-21).** `ContentId: rbxassetid://203785492 failed due to: Asset type
+  does not match requested type` is the Rojo plugin's own notification sound. The `cloud_319094400` and
+  `cloud_707865303` errors are two other installed Studio plugins. Steps:
+  [STUDIO_OUTPUT_CLEANUP.md](STUDIO_OUTPUT_CLEANUP.md).
 
 ## Phase 0 closure
 

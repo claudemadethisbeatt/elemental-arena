@@ -14,12 +14,12 @@
 ]]
 
 local Debris = game:GetService("Debris")
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
+local CharacterWatch = require("./CharacterWatch")
 local GroundFx = require("./GroundFx")
 
 -- The attribute the server publishes while a fighter is Awakened (server time): every client, the local one too,
@@ -70,7 +70,7 @@ local STRUT_ANGLES = { 24, 54, 88 } -- degrees from straight up, outward
 local STRUT_LENGTHS = { 5.8, 5.2, 4.0 }
 
 local states: { [Model]: State } = {}
-local connections: { RBXScriptConnection } = {}
+local stopWatching: (() -> ())? = nil
 local watched: { [Model]: { RBXScriptConnection } } = {}
 local loop: RBXScriptConnection? = nil
 local lastStep = os.clock()
@@ -717,31 +717,18 @@ local function watch(character: Model)
 end
 
 function InfernoAscension.start()
-	if #connections > 0 then
-		return
+	if stopWatching == nil then
+		stopWatching = CharacterWatch.start(function(_, character)
+			watch(character)
+		end)
 	end
-	local function hook(player: Player)
-		if player.Character then
-			watch(player.Character)
-		end
-		table.insert(
-			connections,
-			player.CharacterAdded:Connect(function(character)
-				watch(character)
-			end)
-		)
-	end
-	for _, player in Players:GetPlayers() do
-		hook(player)
-	end
-	table.insert(connections, Players.PlayerAdded:Connect(hook))
 end
 
 function InfernoAscension.clearAll()
-	for _, c in connections do
-		c:Disconnect()
+	if stopWatching then
+		stopWatching()
+		stopWatching = nil
 	end
-	table.clear(connections)
 	for character in watched do
 		unwatch(character)
 	end

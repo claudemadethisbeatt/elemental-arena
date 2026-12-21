@@ -135,12 +135,16 @@ function HudKit.bindControl(
 			host.controls.releaseOwner(input)
 		end
 	end
+	-- Losing focus can swallow the InputEnded (alt-tab with a finger or the mouse down), and Input lets go of every
+	-- hold then. Forget ours too, or the stale entry would swallow the next press of the same InputObject.
+	local unfocused = UserInputService.WindowFocusReleased:Connect(releaseAll)
 	return {
 		releaseAll = releaseAll,
 		destroy = function()
 			releaseAll()
 			began:Disconnect()
 			ended:Disconnect()
+			unfocused:Disconnect()
 		end,
 	}
 end

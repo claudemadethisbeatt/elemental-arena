@@ -52,6 +52,7 @@ Rules:
 | `Server/Combat` | server | One Fighter per living character: death, respawn, leave, replicated attributes | Studio S7 |
 | `Shared/Net/Sequence` | shared | Per-player sequence gate with a bounded lockout (T1.2) | `Sequence.spec` |
 | `Shared/InputMap`, `Shared/Config/Input` | shared | Physical input to semantic action to request; bindings as data (T1.2) | `InputMap.spec` |
+| `Shared/Device`, `Shared/Config/Device`, `Client/DeviceClass` | shared, client | Desktop, Tablet or Phone from touch, keyboard, mouse and viewport; the HUD preset each starts with; presentation only, never sent to the server (N1) | `Device.spec`, Studio device emulator |
 | `Shared/LightCombo`, `Shared/Config/LightCombo` | shared | One fighter's combo: which stage a request starts, the held request, when a hit lands; stage data (Temporary) | `LightCombo.spec` |
 | `Shared/Block`, `Shared/Config/Block` | shared | Blocking: its Fighter action (held, no recovery, cooldown), which hits a block stops (an arc in front of the defender), what is left of them; numbers (Temporary) | `Block.spec`, `Fighter.spec` |
 | `Shared/Dash`, `Shared/Config/Dash` | shared | The dash's rules: its Fighter action, direction, plan (distance and speed from how far the way is clear), overshoot correction; numbers (Temporary) | `Dash.spec` |
@@ -68,7 +69,8 @@ Rules:
 | `Shared/SteamField` | shared | The clouds that exist: appear, refresh, tick (ten ticks, the last on the end), end, leave with their owner, `inside` | `SteamField.spec` |
 | `Server/Elemental` | server | Per fighter: the cast, effects in flight, statuses, Burning ticks; it asks `Combat` (a `World`) for positions, walls and the damage path (W3) | Studio S12 |
 | `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
-| `Client/Input`, `Client/Requests` | client | Read devices; number and send requests | Studio S8 |
+| `Client/Input`, `Client/Requests` | client | Read devices; number and send requests; `Input.start` returns `Controls` so on-screen buttons share the one intent path | Studio S8 |
+| `Shared/HeldActions` | shared | Which actions on-screen controls hold and who holds them: first press and last release send, a control that goes away lets go (N2) | `HeldActions.spec` |
 | `Client/Feedback/FeedbackController`, `Client/Feedback/CameraFeel`, `Shared/FeedbackLook` | client, shared | Draw what the server publishes (CombatHappened events, Combat* attributes): wind-up, swing and dash streaks, flying wave, hit flash and sparks, shove burst, Burning flame, steam burst and cloud, a small grey puff for a cancelled cast. Local parts and emitters only (no asset IDs, no sound), capped at 60, removed with the character. CameraFeel nudges only the local `Humanoid.CameraOffset` (about 0.35 studs at most, gone within 0.15 s, off when the player's `ReducedMotion` attribute is true) and never the camera's CFrame. The HUD (2D) is `Client/Hud`, Developer 2's | Studio S14, S16 |
 | `Server` (init) / `Client` (init) | both | Entry points; set `ServerReady` / `ClientReady` | Studio S2-S3 |
 

@@ -49,8 +49,8 @@ that work. Arena work is last because a map needs finished combat to be judged a
 
 ## 3. Stage 1: devices, HUD, menu
 
-**N1. Device model (pure, Lune-tested).** A module in `src/shared` that turns facts (touch available, keyboard, gamepad,
-viewport size, safe-area insets) into a device class (`Desktop`, `Tablet`, `Phone`) and a layout preset name. Rules:
+**N1. Device model (pure, Lune-tested).** A module in `src/shared` that turns facts (touch available, keyboard, mouse,
+viewport size) into a device class (`Desktop`, `Tablet`, `Phone`) and a layout preset name. Rules:
 a touch laptop with a keyboard is Desktop; a tablet is told apart from a phone by the shorter viewport side; the class
 can be overridden by the player; it never reaches the server and never changes a combat result. Tests: every class,
 rotation, a missing viewport, a device that gains a keyboard mid-session.

@@ -227,7 +227,7 @@ local tests: { Fixture.Test } = {
 			local a = ctx.players[1]
 			ctx.duel()
 			local first = ctx.invoke("ability", a.Name, { slot = 1 })
-			task.wait(0.5) -- the Fist's cast and recovery are over: the fighter is Idle again
+			task.wait(0.6) -- the Fist's cast and recovery (0.45 s) are over: the fighter is Idle again
 			local on = awaken(ctx, a)
 			local second = ctx.invoke("ability", a.Name, { slot = 1 })
 			local detail = string.format(

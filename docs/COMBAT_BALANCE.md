@@ -47,15 +47,15 @@ and starts when it ends; 0.4 s cooldown after the stage 4 recovery; up to 3 targ
 | | Ignition Fist (1) | Crimson Rush (2) | Infernal Roar (3) |
 |---|---|---|---|
 | Damage | 9 | 8 | 14 |
-| Cast / recovery | 0.15 / 0.20 s | 0.22 / 0.25 s | 0.25 / 0.35 s |
+| Cast / recovery | 0.25 / 0.20 s (Phase 2.6; was 0.15) | 0.22 / 0.25 s | 0.25 / 0.35 s |
 | Cooldown (runs from cast start) | 4 s | 8 s | 11 s |
-| Reach / lane width | 8 / 5 studs | 4 after a 12-stud lunge / 4 | 24 / 9 studs |
-| Wave speed, checks | 70/s, 2 checks | 60/s, 1 check | 55/s, 3 checks |
+| Reach / lane width | 6 / 5 studs, a Strike (Phase 2.6; was an 8-stud wave) | 4.5 after a 12-stud lunge / 5, a Strike | 24 / 9 studs |
+| Wave speed, checks | none: lands at once | none: lands at once | 55/s, 3 checks |
 | Stun | 0.3 s | 0.4 s | 0.5 s |
 | Status | Burning | Burning | Burning |
 | Other | cancels a connected light's recovery, once (Provisional) | lunges along the camera aim during the cast | knockback 6 studs over 0.3 s (none if blocked or killed) |
 | Total if it lands (with 6 Burning) | 15 | 14 | 20 |
-| Press to hit, by arithmetic | 0.21 s (0 to 4 studs), 0.26 s (4 to 8) | 0.29 s | 0.40 / 0.54 / 0.69 s at 0 to 8, 8 to 16 and 16 to 24 studs (0.55 / 0.69 / 0.84 s at the old 0.40 s cast) |
+| Press to hit, by arithmetic | 0.25 s anywhere in reach | 0.22 s | 0.40 / 0.54 / 0.69 s at 0 to 8, 8 to 16 and 16 to 24 studs (0.55 / 0.69 / 0.84 s at the old 0.40 s cast) |
 | **Studio** | Fist plus Burning left 85 of 100 (S15-1) | lunge delivered 9.1, 9.6, 8.7 of 12 (S15-3); cause unconfirmed; the 8 to 11 test window is a calibration | knockback delivered 5.6 to 5.8 of 6 (S15-4) |
 
 Also configured: a lane hits fighters within width/2 + 1.5 studs (body radius) of its line and within 5 studs in height; each

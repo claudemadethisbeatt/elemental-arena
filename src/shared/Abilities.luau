@@ -64,7 +64,10 @@ local function checkDef(key: string, def: Def, config: Config)
 	local where = key .. ": "
 	assert(def.id == key, where .. "id must match its key")
 	assert(Elements[def.element] ~= nil, where .. "unknown element")
-	assert(def.shape == "Projectile" or def.shape == "Wave", where .. "unknown shape")
+	assert(
+		def.shape == "Projectile" or def.shape == "Wave" or def.shape == "Strike",
+		where .. "unknown shape"
+	)
 	assert(finite(def.castSeconds) and def.castSeconds > 0, where .. "castSeconds must be > 0")
 	assert(
 		finite(def.recoverySeconds) and def.recoverySeconds >= 0,
@@ -76,15 +79,24 @@ local function checkDef(key: string, def: Def, config: Config)
 		where .. "cooldownSeconds must cover the cast and the recovery"
 	)
 	assert(finite(def.rangeStuds) and def.rangeStuds > 0, where .. "rangeStuds must be > 0")
-	assert(
-		finite(def.speedStudsPerSecond) and def.speedStudsPerSecond > 0,
-		where .. "speedStudsPerSecond must be > 0"
-	)
+	if def.shape == "Strike" then
+		-- A blow lands at once: a speed or slices would say it travels.
+		assert(
+			def.speedStudsPerSecond == nil and def.slices == nil,
+			where .. "a Strike has no speed and no slices"
+		)
+	else
+		local speed, slices = def.speedStudsPerSecond, def.slices
+		assert(
+			speed ~= nil and finite(speed) and speed > 0,
+			where .. "speedStudsPerSecond must be > 0"
+		)
+		assert(
+			slices ~= nil and finite(slices) and slices >= 1 and slices % 1 == 0,
+			where .. "slices must be a whole number >= 1"
+		)
+	end
 	assert(finite(def.widthStuds) and def.widthStuds > 0, where .. "widthStuds must be > 0")
-	assert(
-		finite(def.slices) and def.slices >= 1 and def.slices % 1 == 0,
-		where .. "slices must be a whole number >= 1"
-	)
 	assert(finite(def.damage) and def.damage >= 0, where .. "damage must be >= 0")
 	assert(finite(def.stunSeconds) and def.stunSeconds >= 0, where .. "stunSeconds must be >= 0")
 	if def.lungeStuds ~= nil then

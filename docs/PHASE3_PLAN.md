@@ -122,11 +122,11 @@ is what the project is short of. It needs no network, no server and no asset id.
    | Action | Server cast ends, effect leaves at | Server action (cast + recovery) | Clip impact at | Clip length |
    |---|---|---|---|---|
    | Light 1 | 0.10 s | 0.55 s | 0.133 s | 0.42 s |
-   | Ignition Fist | 0.15 s | 0.35 s | 0.282 s | 0.95 s |
+   | Ignition Fist | 0.25 s | 0.45 s | 0.282 s | 0.95 s |
    | Crimson Rush | 0.22 s | 0.47 s | 0.221 s | 0.80 s |
    | Infernal Roar | 0.25 s | 0.60 s | 0.265 s | 1.00 s |
 
-   The Fist's clip would land 130 ms after the server's hit and outlast its action by 0.6 s. The fix is a playback rate
+   The Fist's clip would land 32 ms after the server's hit and outlast its action by 0.5 s. The fix is a playback rate
    that puts the clip's impact on the server's moment (section 3.3), the same idea as `fitSeconds` in
    `Shared/AnimationCues`.
 4. **It fights the existing locomotion owner.** It disables the Animate script and stops its tracks, as

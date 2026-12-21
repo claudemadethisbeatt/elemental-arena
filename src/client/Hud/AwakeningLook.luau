@@ -1,7 +1,7 @@
 --!strict
 --[[
 	What the Awakening meter does that is a choice of the HUD, not a published value: how hard its flames burn at each
-	state and meter, when the one-time ready animation and the slab's pop fire, how the flames die down after an
+	state and meter, when the one-time ready animation and the headline's pop fire, how the flames die down after an
 	Awakening, how warm the lit cells get, and each element's theme (data, so a future style brings its own look
 	without new widget code). Pure (Hud/HudStyle only), so Lune tests it; Hud/Widgets/AwakeningMeter draws it from
 	the state HudFeed.awakeningLook derives from what the server published.
@@ -25,8 +25,26 @@ export type Theme = {
 	emberRise: number,
 }
 
--- What a change of state starts: the ready sweep, the slab's pop, the flames dying down.
+-- What a change of state starts: the ready sweep, the headline's pop, the flames dying down.
 export type Events = { sweep: boolean, pop: boolean, dieDown: boolean }
+
+-- How far along the meter reads, so each step looks different in size and color, not only in its words: an empty
+-- gauge, building, close to ready, ready, Awakened, and the last stretch of an Awakening.
+export type Stage = "empty" | "building" | "near" | "ready" | "active" | "urgent"
+
+-- The meter's pixel sizes for a box `height` pixels tall: a gauge along the bottom, and above it a band that holds
+-- the small charging line (label and percent), the large ready headline, or the Awakened title and seconds.
+export type Metrics = {
+	gauge: number,
+	gaugeTop: number,
+	band: number,
+	label: number,
+	percent: number,
+	percentNear: number,
+	headline: number,
+	title: number,
+	chip: number,
+}
 
 -- The bright band of the ready sweep, as shares of the gauge, and how bright it is (0 to 1).
 export type Sweep = { from: number, to: number, strength: number }
@@ -42,7 +60,7 @@ AwakeningLook.URGENT_SPEED = 1.7
 -- The ready sweep: seconds to cross the gauge, and the band's width as a share of it.
 AwakeningLook.SWEEP = 0.35
 local SWEEP_WIDTH = 0.22
--- The slab's pop: where its scale starts, and how far past 1 it overshoots (an ease-out-back constant).
+-- The headline's pop: where its scale starts, and how far past 1 it overshoots (an ease-out-back constant).
 local POP_START = 0.5
 local POP_BACK = 2.5
 -- After an Awakening: seconds for the blaze to die down, and how much of the gauge it still burns over at the start.
@@ -58,6 +76,18 @@ local HEAT_STEP = 0.1
 local SHIMMER_PERIOD = 2.4
 local SHIMMER_AMPLITUDE = 0.12
 AwakeningLook.SHIMMER_STEP = 0.02
+-- From this share of the meter the charging line reads as close to ready: the accent and a larger percent.
+AwakeningLook.NEAR_READY = 0.75
+-- The gauge's share of the box height, and the pixels under it and between it and the text band.
+local GAUGE_SHARE = 0.26
+local GAUGE_BOTTOM = 1
+local BAND_GAP = 2
+-- Text sizes as shares of the band: small charging text, a large ready headline, a smaller Awakened title.
+local LABEL_SHARE = 0.36
+local PERCENT_SHARE = 0.52
+local PERCENT_NEAR_SHARE = 0.7
+local TITLE_SHARE = 0.64
+local CHIP_SHARE = 0.46
 
 local FIRE: Theme = table.freeze({
 	shape = "flame" :: "flame",
@@ -119,7 +149,7 @@ end
 
 -- What going from `previous` to `current` starts (nil: nothing was drawn, between lives or before the first frame).
 -- The sweep fires once, when the meter fills (charging to ready): not when a HUD first sees a meter that is already
--- full. The slab pops on that and when the Awakening starts. The flames die down when it ends.
+-- full. The headline pops on that and when the Awakening starts. The flames die down when it ends.
 function AwakeningLook.events(previous: State?, current: State?): Events
 	local sweep = previous == "charging" and current == "ready"
 	return {
@@ -140,7 +170,7 @@ function AwakeningLook.sweep(elapsed: number): Sweep?
 	return { from = head - SWEEP_WIDTH, to = head, strength = 1 - 0.5 * u }
 end
 
--- The slab's scale `elapsed` seconds into its pop (LIFE.POP long): it grows in, overshoots a little, settles on 1.
+-- The headline's scale `elapsed` seconds into its pop (LIFE.POP long): it grows in, overshoots a little, settles on 1.
 function AwakeningLook.pop(elapsed: number): number
 	if not finite(elapsed) or elapsed < 0 or elapsed >= HudStyle.LIFE.POP then
 		return 1
@@ -161,7 +191,7 @@ function AwakeningLook.afterglow(elapsed: number): (number, number)
 	return strength, strength * AFTERGLOW_REACH
 end
 
--- How warm the lit cells are (0 their plain color, 1 a full gradient from the deep accent to the highlight), in steps.
+-- How warm the lit cells are (0 the base accent into the highlight, 1 the full deep-to-highlight gradient), in steps.
 function AwakeningLook.heat(state: State, fill: number, urgent: boolean): number
 	local raw: number
 	if state == "active" then
@@ -184,6 +214,56 @@ function AwakeningLook.shimmer(t: number, heat: number): number
 	end
 	local raw = SHIMMER_AMPLITUDE * math.min(1, heat) * math.sin(2 * math.pi * t / SHIMMER_PERIOD)
 	return math.floor(raw / AwakeningLook.SHIMMER_STEP + 0.5) * AwakeningLook.SHIMMER_STEP
+end
+
+function AwakeningLook.stage(state: State, fill: number, urgent: boolean): Stage
+	if state == "active" then
+		return if urgent then "urgent" else "active"
+	elseif state == "ready" then
+		return "ready"
+	elseif not finite(fill) or fill <= 0 then
+		return "empty"
+	end
+	return if fill >= AwakeningLook.NEAR_READY then "near" else "building"
+end
+
+-- The meter as a whole percent ("70%"), or "--%" while the server has published none (`fill` nil).
+function AwakeningLook.percent(fill: number?): string
+	if fill == nil or not finite(fill) then
+		return "--%"
+	end
+	return string.format("%d%%", math.floor(math.clamp(fill, 0, 1) * 100 + 1e-6))
+end
+
+-- Small capitals spread out: one space between letters and three between words, the HUD's tracked label (Roblox
+-- text has no letter spacing).
+function AwakeningLook.tracked(text: string): string
+	local words = {}
+	for word in string.gmatch(text, "%S+") do
+		table.insert(words, table.concat(string.split(word, ""), " "))
+	end
+	return table.concat(words, "   ")
+end
+
+function AwakeningLook.metrics(height: number): Metrics
+	local h = if finite(height) then math.max(4, height) else 4
+	local function share(of: number, part: number, least: number): number
+		return math.max(least, math.floor(of * part + 0.5))
+	end
+	local gauge = share(h, GAUGE_SHARE, 3)
+	local gaugeTop = math.max(0, h - gauge - GAUGE_BOTTOM)
+	local band = math.max(1, gaugeTop - BAND_GAP)
+	return {
+		gauge = gauge,
+		gaugeTop = gaugeTop,
+		band = band,
+		label = share(band, LABEL_SHARE, 8),
+		percent = share(band, PERCENT_SHARE, 8),
+		percentNear = share(band, PERCENT_NEAR_SHARE, 9),
+		headline = band,
+		title = share(band, TITLE_SHARE, 9),
+		chip = share(band, CHIP_SHARE, 9),
+	}
 end
 
 return table.freeze(AwakeningLook)

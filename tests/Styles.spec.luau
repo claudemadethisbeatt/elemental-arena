@@ -88,6 +88,35 @@ suite["the self-test pair is Fire and Water, with the Brawler's combo and no fla
 	)
 end
 
+suite["the Tidal Vanguard has its own three Water abilities, a shorter combo of longer reach, and a Soaking finisher"] = function()
+	local vanguard = Styles.defs.tidal_vanguard
+	TestKit.equal(
+		table.concat(vanguard.loadout, ","),
+		"TidalLance,CurrentShift,CrushingWave",
+		"loadout"
+	)
+	for _, id in vanguard.loadout do
+		TestKit.equal(AbilitiesConfig.defs[id].element, "Water", id .. " is Water")
+	end
+	local stages, brawler = vanguard.combo.stages, LightComboData.stages
+	TestKit.truthy(#stages < #brawler, "fewer strokes than the Brawler's")
+	local total, brawlerTotal = 0, 0
+	for index, stage in stages do
+		total += stage.damage
+		TestKit.truthy(stage.range > brawler[index].range, "stage " .. index .. " reaches farther")
+		TestKit.equal(
+			stage.status,
+			if index == #stages then "Soaked" else nil,
+			"status of stage " .. index
+		)
+	end
+	for _, stage in brawler do
+		brawlerTotal += stage.damage
+	end
+	TestKit.truthy(total < brawlerTotal, "less damage in all than the Brawler's combo")
+	TestKit.truthy(vanguard.combo.stages[#stages].stunSeconds > 0, "the finisher stuns")
+	TestKit.equal(brawler[4].status, "Burning", "the Brawler's own combo is not touched")
+end
 suite["the shipped data is frozen, so one style cannot change another's"] = function()
 	TestKit.truthy(table.isfrozen(Styles) and table.isfrozen(Styles.defs), "styles")
 	for id, style in Styles.defs do

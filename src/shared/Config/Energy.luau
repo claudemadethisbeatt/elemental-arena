@@ -41,6 +41,9 @@ local EnergyConfig: EnergyConfig = {
 		IgnitionFist = 15,
 		CrimsonRush = 20,
 		InfernalRoar = 30,
+		TidalLance = 12,
+		CurrentShift = 20,
+		CrushingWave = 30,
 	}),
 }
 

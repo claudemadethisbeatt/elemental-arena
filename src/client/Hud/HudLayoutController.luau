@@ -272,6 +272,7 @@ function HudLayoutController.start(
 	screen.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screen.Parent = playerGui
 	gui = screen
+	HudKit.setArea(screen)
 
 	-- A class that is not one (it should not happen) gets the default preset, which hides the touch buttons.
 	local preset = if Device.isClass(class) then Device.preset(class :: Device.Class) else nil
@@ -336,6 +337,8 @@ function HudLayoutController.start(
 			end
 		end)
 	)
+	-- The safe area can change without the camera's viewport changing (the top bar, a rotation's notch).
+	table.insert(connections, screen:GetPropertyChangedSignal("AbsoluteSize"):Connect(placeAll))
 	table.insert(connections, UserInputService.InputChanged:Connect(dragMoved))
 	-- Losing focus can swallow the InputEnded of a drag: a mouse that moves on return would keep dragging.
 	table.insert(
@@ -413,6 +416,7 @@ function HudLayoutController.stop()
 	if gui then
 		gui:Destroy()
 		gui = nil
+		HudKit.setArea(nil)
 	end
 end
 

@@ -110,7 +110,9 @@ suite["the desktop dock sits on the bottom margin and its meters stand on the st
 			local _, meterBottom = edges("AwakeningMeter")
 			local where = string.format("%s %dx%d", name, vp[1], vp[2])
 			TestKit.truthy(
-				math.abs(stripBottom - (vp[2] - HudLayoutModel.SAFE_MARGIN_PX)) < 0.01,
+				math.abs(
+					stripBottom - math.min(vp[2] * 0.976, vp[2] - HudLayoutModel.SAFE_MARGIN_PX)
+				) < 0.01,
 				"strip on the margin " .. where
 			)
 			TestKit.truthy(
@@ -474,6 +476,23 @@ suite["dragging a docked meter takes it off the dock, to the bottom of the scree
 	local low = HudLayoutModel.place(state, "EnergyBar", 1920, 1080)
 	local bottom = low.posY * 1080 + (1 - low.anchorY) * low.height * low.scale
 	TestKit.truthy(math.abs(bottom - 1072) < 0.01, "on the bottom margin")
+end
+
+suite["desktop health sits bottom left, level with the hotbar, and clear of the dock when narrow"] = function()
+	local state = HudLayoutModel.new("Desktop")
+	for _, size in { { 1920, 1080 }, { 1280, 720 } } do
+		local w, h = size[1], size[2]
+		local top, bottom = drawnEdges(state, "HealthHeader", w, h)
+		local _, stripBottom = drawnEdges(state, "AbilityStack", w, h)
+		TestKit.truthy(math.abs(bottom - stripBottom) < 0.01, "level at " .. w)
+		TestKit.truthy(top > h / 2, "in the lower half")
+	end
+	for _, size in { { 1024, 600 }, { 733, 480 } } do
+		local w, h = size[1], size[2]
+		local _, bottom = drawnEdges(state, "HealthHeader", w, h)
+		local meterTop = drawnEdges(state, "EnergyBar", w, h)
+		TestKit.truthy(bottom <= meterTop + 0.01, "above the dock at " .. w)
+	end
 end
 
 return suite

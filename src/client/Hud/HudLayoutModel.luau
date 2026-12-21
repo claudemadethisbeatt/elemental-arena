@@ -57,7 +57,9 @@ export type WidgetTransform = {
 	opacity: number, -- [MIN_OPACITY, MAX_OPACITY]
 	visible: boolean,
 	essential: boolean, -- if true, cannot be hidden or pushed off-screen
-	docked: boolean?, -- stands on the ability strip while that is a row on the lower half of the screen
+	-- Keeps to the ability strip while that is a row on the lower half of the screen: the meters stand on it, and
+	-- the health display steps above it when the screen is too narrow to sit beside it.
+	docked: boolean?,
 }
 
 export type LayoutState = {
@@ -171,6 +173,9 @@ local BASE_SIZES: { [string]: { w: number, h: number, essential: boolean } } = {
 	HitCounter = { w = 200, h = 84, essential = false },
 }
 
+-- The desktop presets' bottom line, as a share of the screen: a comfortable margin above the edge.
+local DESKTOP_FLOOR = 0.976
+
 local function makeWidget(
 	id: WidgetId,
 	ax: number,
@@ -225,24 +230,48 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 	-- Desktop PC: health top-left, the abilities as a hotbar row at bottom center with the meters above it, the
 	-- touch buttons hidden.
 	Desktop = {
-		HealthHeader = makeWidget("HealthHeader", 0, 0, 0.012, 0.025, 1.0, 0.96, true),
-		-- The dock: the ability strip on the bottom margin; the energy rail (left of center) and the Awakening
-		-- gauge (right of center) stand on it.
-		AbilityStack = makeWidget("AbilityStack", 0.5, 1, 0.50, 1, 1.0, 0.96, true, 700, 72),
+		-- Bottom left, level with the hotbar: the style, the health number and bar, its statuses, as one group.
+		HealthHeader = makeWidget(
+			"HealthHeader",
+			0,
+			1,
+			0.0125,
+			DESKTOP_FLOOR,
+			1.0,
+			0.96,
+			true,
+			300,
+			96,
+			true
+		),
+		-- The dock: the ability tiles at the bottom center; the energy rail (left of center) and the Awakening gauge
+		-- (right of center) stand on them.
+		AbilityStack = makeWidget(
+			"AbilityStack",
+			0.5,
+			1,
+			0.50,
+			DESKTOP_FLOOR,
+			1.0,
+			0.96,
+			true,
+			408,
+			96
+		),
 		AwakeningMeter = makeWidget(
 			"AwakeningMeter",
 			0,
 			1,
-			0.50,
+			0.502,
 			1,
 			1.0,
 			0.96,
 			true,
-			350,
-			48,
+			200,
+			46,
 			true
 		),
-		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.50, 1, 1.0, 0.96, true, 350, 48, true),
+		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.498, 1, 1.0, 0.96, true, 200, 46, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
@@ -319,21 +348,32 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 	-- Minimalist: compact, lower-opacity peripheral elements keeping maximum arena sightline open.
 	Minimalist = {
 		HealthHeader = makeWidget("HealthHeader", 0, 0, 0.012, 0.02, 0.84, 0.82, true),
-		AbilityStack = makeWidget("AbilityStack", 0.5, 1, 0.50, 1, 0.84, 0.8, true, 700, 72),
+		AbilityStack = makeWidget(
+			"AbilityStack",
+			0.5,
+			1,
+			0.50,
+			DESKTOP_FLOOR,
+			0.84,
+			0.8,
+			true,
+			408,
+			96
+		),
 		AwakeningMeter = makeWidget(
 			"AwakeningMeter",
 			0,
 			1,
-			0.50,
+			0.502,
 			1,
 			0.84,
 			0.82,
 			true,
-			350,
-			48,
+			200,
+			46,
 			true
 		),
-		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.50, 1, 0.84, 0.82, true, 350, 48, true),
+		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.498, 1, 0.84, 0.82, true, 200, 46, true),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.88, 0.86, 0.82, 0.72, false),
 		Block = makeWidget("Block", 1, 1, 0.80, 0.89, 0.80, 0.72, false),
 		Dash = makeWidget("Dash", 1, 1, 0.80, 0.77, 0.80, 0.72, false),
@@ -510,7 +550,7 @@ local function isRow(strip: WidgetTransform): boolean
 	return strip.width >= 4 * strip.height
 end
 
--- Where `id` is drawn on this screen. A docked widget stands on the ability strip's drawn top edge, whatever size the
+-- Where `id` is drawn on this screen. A docked meter stands on the ability strip's drawn top edge, whatever size the
 -- player made the strip and however the screen was resized; with the strip moved to the upper half, or laid out as a
 -- column (another preset's), it keeps its own place.
 function HudLayoutModel.place(
@@ -528,7 +568,19 @@ function HudLayoutModel.place(
 		local height = drawn.height * drawn.scale
 		local top = drawn.posY * vh - drawn.anchorY * height
 		if top + height / 2 > vh / 2 then
-			placed.posY = (top - (1 - placed.anchorY) * placed.height * placed.scale) / vh
+			local ownWidth, ownHeight = placed.width * placed.scale, placed.height * placed.scale
+			local below = (1 - placed.anchorY) * ownHeight
+			if id ~= "HealthHeader" then
+				placed.posY = (top - below) / vh
+			else
+				local left = placed.posX * vw - placed.anchorX * ownWidth
+				local stripLeft = drawn.posX * vw - drawn.anchorX * drawn.width * drawn.scale
+				local meter = HudLayoutModel.clampToScreen(state.widgets.EnergyBar, vw, vh)
+				local dockTop = top - meter.height * meter.scale
+				if left + ownWidth > stripLeft and placed.posY * vh + below > dockTop then
+					placed.posY = (dockTop - below) / vh
+				end
+			end
 		end
 	end
 	return placed

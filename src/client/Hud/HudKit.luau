@@ -131,10 +131,21 @@ function HudKit.bindControl(
 	}
 end
 
--- The pixels the HUD's ScreenGui has: the camera's viewport less Roblox's own top bar and any other inset (the gui
--- keeps its default, inset-respecting space, so a pixel measured from the whole viewport would land below its bottom
--- edge). A placeholder before there is a camera, never zero.
+-- The HUD's ScreenGui, once it exists: its real size is the screen the widgets have.
+local area: ScreenGui? = nil
+
+function HudKit.setArea(gui: ScreenGui?)
+	area = gui
+end
+
+-- The pixels the HUD's ScreenGui has. It keeps Roblox's safe space (under the top bar, inside a notch), so its own
+-- size is the truth; before it is laid out, the camera's viewport less the inset, and a placeholder before there is a
+-- camera. Never zero.
 function HudKit.viewport(): (number, number)
+	local gui = area
+	if gui and gui.AbsoluteSize.X > 1 and gui.AbsoluteSize.Y > 1 then
+		return gui.AbsoluteSize.X, gui.AbsoluteSize.Y
+	end
 	local camera = workspace.CurrentCamera
 	if camera then
 		local topLeft, bottomRight = GuiService:GetGuiInset()

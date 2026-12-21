@@ -86,6 +86,8 @@ suite["an unknown or malformed viewport on a touch-only device is a Phone, never
 	end
 	local text = Device.classify(facts(true, false, false, "900" :: any, 900))
 	TestKit.equal(text, "Phone", "a string size")
+	TestKit.equal(Device.classify(facts(true, false, false, nil :: any, 900)), "Phone", "no width")
+	TestKit.equal(Device.classify(facts(true, false, false, 900, nil :: any)), "Phone", "no height")
 end
 
 suite["a valid override wins over every fact"] = function()
@@ -96,12 +98,20 @@ suite["a valid override wins over every fact"] = function()
 end
 
 suite["an invalid override is ignored"] = function()
-	local base = facts(true, false, false, 1024, 768)
 	local invalid: { unknown } = { "Console", "", "desktop", 5, true, {}, false }
+	-- Two different bases, so a fixed answer for a bad override cannot match both.
+	local tablet = facts(true, false, false, 1024, 768)
+	local phone = facts(true, false, false, 844, 390)
 	for _, value in invalid do
-		TestKit.equal(Device.classify(base, value), "Tablet", "override " .. tostring(value))
+		TestKit.equal(
+			Device.classify(tablet, value),
+			"Tablet",
+			"tablet, override " .. tostring(value)
+		)
+		TestKit.equal(Device.classify(phone, value), "Phone", "phone, override " .. tostring(value))
 	end
-	TestKit.equal(Device.classify(base, nil), "Tablet", "nil override")
+	TestKit.equal(Device.classify(tablet, nil), "Tablet", "nil override")
+	TestKit.equal(Device.classify(phone, nil), "Phone", "nil override")
 end
 
 suite["isClass accepts exactly the three class names"] = function()
@@ -122,6 +132,10 @@ suite["every class starts with a real HUD layout preset, and the config is froze
 		local preset = Device.preset(class :: Device.Class)
 		TestKit.truthy(HudLayoutModel.isPresetName(preset), class .. " preset " .. tostring(preset))
 	end
+	-- Each class gets its own: Desktop hides the touch buttons, so a Phone must not start with it.
+	TestKit.equal(Device.preset("Desktop"), "Desktop")
+	TestKit.equal(Device.preset("Tablet"), "Tablet")
+	TestKit.equal(Device.preset("Phone"), "Standard")
 end
 
 return suite

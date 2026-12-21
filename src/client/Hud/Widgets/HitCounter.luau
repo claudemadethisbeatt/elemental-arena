@@ -93,7 +93,7 @@ function HitCounter.build(host: HudKit.Host): HudKit.Widget
 	)
 	hits.Name = "HitsLabel"
 	hits.AnchorPoint = Vector2.new(1, 1)
-	hits.Position = UDim2.new(1, 0, 0, NUMBER_H - TAG_H - 6)
+	hits.Position = UDim2.new(1, 0, 0, NUMBER_H - TAG_H - 8)
 	hits.Size = UDim2.fromOffset(COLUMN_W, LABEL_SIZE + 4)
 	-- A TextLabel has no letter spacing, so the text carries the tracking.
 	hits.Text = "H I T S"
@@ -101,7 +101,8 @@ function HitCounter.build(host: HudKit.Host): HudKit.Widget
 	-- The COMBO chip: a slanted shape filled deep to base (base to highlight at the top tier), ink italic text.
 	local tag = HudKit.slantBar(block, COLUMN_W, TAG_H, "ComboTag")
 	tag.group.AnchorPoint = Vector2.new(1, 1)
-	tag.group.Position = UDim2.new(1, 0, 0, NUMBER_H - 2)
+	-- Its bottom stays above the window bar even at the peak of a tier pop (the block grows about its middle).
+	tag.group.Position = UDim2.new(1, 0, 0, NUMBER_H - 4)
 	tag.group.Visible = false
 	local tagFill = tag.layer("Fill", WHITE)
 	local tagBlend = HudKit.blend(tagFill.frame, WHITE, WHITE)

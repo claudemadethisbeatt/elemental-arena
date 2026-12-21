@@ -303,11 +303,19 @@ function HealthHeader.build(host: HudKit.Host): HudKit.Widget
 		local styleId = if character
 			then character:GetAttribute(Presentation.styleAttribute())
 			else nil
-		local fresh = character ~= lastCharacter or styleId ~= lastStyle
+		-- A new life starts the health feedback over; a new style keeps the same health (the server carries it).
+		local fresh = character ~= lastCharacter
+		local restyled = styleId ~= lastStyle
 		lastCharacter, lastStyle = character, styleId
-		if fresh then
-			-- The server ends the combo on a new life or style (Shared/LightCombo), so the pips do too.
+		if fresh or restyled then
+			-- The server ends the combo on a new life or style (Shared/LightCombo), so the pips do too, and a pip
+			-- still popping settles at once.
 			comboStage = 0
+			local popping = pipScales[popIndex]
+			if popping then
+				popping.Scale = 1
+			end
+			popIndex, sincePop, drawnPop = 0, math.huge, 1
 		end
 
 		-- The style's name and accent change only with the style (or a life starting or ending).

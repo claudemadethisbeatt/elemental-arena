@@ -200,10 +200,16 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 			fillLook, stripeColor, drawnGhost = nil, nil, -1
 			ghostLayer.frame.BackgroundColor3 = accent.deep
 		end
-		if character ~= lastCharacter then
-			-- A new life starts fresh even when its energy is already published: no glow or ghost from the last one.
+		local newLife = character ~= lastCharacter
+		if newLife then
+			-- A new life starts fresh even when its energy is already published: no glow, ghost or eased fill from the
+			-- last one, and its first affordability is a first look, not a mark going out of reach.
 			lastCharacter = character
 			EnergyLook.forget(track)
+			for _, tick in ticks do
+				tick.affordable = nil
+				tick.pulse = math.huge
+			end
 		end
 		EnergyLook.step(track, if look.known then look.value else nil, dt)
 		if not sameTicks(look.ticks) then
@@ -231,7 +237,7 @@ function EnergyBar.build(host: HudKit.Host): HudKit.Widget
 				end
 			end
 		end
-		shown = HudFeed.approach(shown, look.fraction, ctx.dt)
+		shown = if newLife then look.fraction else HudFeed.approach(shown, look.fraction, ctx.dt)
 		local reach = shown * made.span
 		if reach ~= drawnFill then
 			drawnFill = reach

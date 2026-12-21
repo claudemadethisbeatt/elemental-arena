@@ -3708,9 +3708,13 @@ tablet in the device emulator.
    each rises and fades in about 0.7 s. Fast hits never show more than 8 at once. None remain after the HUD stops.
 9. Layout editor and opacity: at lower widget opacity the flames, pulses and bands fade too; hidden widgets show none
    of them; the effect layers never block a tap or a drag.
-   Hide the Awakening meter during its ready sweep, then show it: no frozen band, the slab at its normal size.
+   Hide the Awakening meter in the editor during its ready sweep, then show it: no frozen band, the slab at its normal
+   size. Then the path where the meter itself disappears: during a sweep, switch to the Tidal Vanguard (no Awakening,
+   the meter goes away) and back: the same.
 10. Lives: die with an ability cooling down and low energy, then respawn. No cooldown-complete pop, no heal glint, no
-    energy glow or ghost, no combo pips from the last life.
+    energy glow, ghost or red cost pulse, no combo pips from the last life. Repeat with a direct replacement and no
+    gap between characters: in the server command bar, `game.Players:GetPlayers()[1]:LoadCharacter()` while alive and
+    mid-cooldown. Switch styles mid-combo and mid-hit: the pips clear, but a running health ghost or flash finishes.
 11. Performance: with the MicroProfiler, the HUD at rest costs about what it did before the life pass; in a fight and
     while Awakened, no frame spike from CanvasGroup re-renders. Report the phone emulator numbers.
 

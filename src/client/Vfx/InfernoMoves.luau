@@ -29,8 +29,8 @@ local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 
 local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
-local DragonForce = require("./DragonForce")
 local GroundFx = require("./GroundFx")
+local InfernoAscension = require("./InfernoAscension")
 local LightningFx = require("./LightningFx")
 
 local InfernoMoves = {}
@@ -154,7 +154,7 @@ end
 function InfernoMoves.showcase(character: Model): boolean
 	return AbilityRules.isShowcase(
 		PlayerLevel.get(Players:GetPlayerFromCharacter(character)),
-		DragonForce.isAwakened(character)
+		InfernoAscension.isAwakened(character)
 	)
 end
 
@@ -456,7 +456,7 @@ local function ignitionFist(character: Model)
 					ribbon(part, 1.5, 0.45, 0.6, ORANGE, SMOKE)
 				end
 			end
-			DragonForce.flare(character, 0.9)
+			InfernoAscension.flare(character, 0.9)
 		end
 	end)
 	if isLocal(character) then
@@ -515,7 +515,7 @@ local function crimsonRush(character: Model)
 		rampRate(jets, 160, 0.05)
 		ribbon(root, 1.8, RUSH_SECONDS + 0.12, 0.7, GOLD, CRIMSON)
 		Afterimage.trail(character, ORANGE, RUSH_SECONDS, 0.05)
-		DragonForce.dash(character, 0.9)
+		InfernoAscension.dash(character, 0.9)
 		if showcase then
 			-- Lightning-Fire: jagged golden arcs crackling through the trail
 			task.spawn(function()
@@ -763,7 +763,7 @@ end
 
 -- Basic attack: an awakened fighter's fists burn
 function InfernoMoves.swing(character: Model, stage: number)
-	if not DragonForce.isAwakened(character) then
+	if not InfernoAscension.isAwakened(character) then
 		return
 	end
 	for _, name in { "RightHand", "LeftHand" } do
@@ -788,13 +788,13 @@ function InfernoMoves.swing(character: Model, stage: number)
 		end
 	end
 	if stage >= 4 then
-		DragonForce.flare(character, 1.4)
+		InfernoAscension.flare(character, 1.4)
 	end
 end
 
 -- Dash: a directional flame trail behind the feet, heavier and with a wing flare when awakened
 function InfernoMoves.dash(character: Model)
-	local awakened = DragonForce.isAwakened(character)
+	local awakened = InfernoAscension.isAwakened(character)
 	for _, name in { "LeftFoot", "RightFoot" } do
 		local foot = limb(character, name)
 		if foot then
@@ -809,7 +809,7 @@ function InfernoMoves.dash(character: Model)
 		end
 	end
 	if awakened then
-		DragonForce.dash(character, 0.8)
+		InfernoAscension.dash(character, 0.8)
 	end
 end
 
@@ -819,7 +819,7 @@ function InfernoMoves.jump(character: Model)
 	if not root or busy() then
 		return
 	end
-	local awakened = DragonForce.isAwakened(character)
+	local awakened = InfernoAscension.isAwakened(character)
 	track(1)
 	local _, a = anchorAt(root.Position - Vector3.new(0, 2.8, 0), 1.4)
 	local ring = emitter(a, {
@@ -838,7 +838,7 @@ function InfernoMoves.jump(character: Model)
 	ring.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward
 	ring:Emit(if awakened then 36 else 20)
 	if awakened then
-		DragonForce.flare(character, 1.1)
+		InfernoAscension.flare(character, 1.1)
 	end
 end
 
@@ -931,9 +931,9 @@ local function emoteRoar(character: Model)
 		return
 	end
 	track(2.6)
-	-- the roar flex shows off the wing: make sure the Dragon Force overlay is up for the pose
-	DragonForce.activate(character, 3.2)
-	DragonForce.flare(character, 1.5)
+	-- the roar flex shows off the wing: make sure the Inferno Ascension overlay is up for the pose
+	InfernoAscension.activate(character, 3.2)
+	InfernoAscension.flare(character, 1.5)
 	task.delay(0.42, function()
 		if not root.Parent then
 			return

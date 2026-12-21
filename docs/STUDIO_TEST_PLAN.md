@@ -568,7 +568,7 @@ Report each step's printed lines, the number of clicks you made, and any red tex
 ## S9. Light combo and hit volumes (T1.3)
 
 > The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
-> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("style", "", "duo")`
 > (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
 
 Branch `go/light-combo` (stacked on `go/input-system`, which is stacked on `go/combat-core`: a failure that
@@ -2741,7 +2741,7 @@ a second device before calling the feel final). Animation, camera and sound: non
 ## S11. Blocking (T1.5)
 
 > The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
-> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("loadout", "", "duo")`
+> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("style", "", "duo")`
 > (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
 
 Branch `go/blocking` (stacked on `go/directional-dash`, `go/light-combo`, `go/input-system`, `go/combat-core`:
@@ -3212,7 +3212,7 @@ never seen by the server, so the self-test cannot check them. Report what looks 
 
 | Step | Expect |
 |---|---|
-| Player 1 presses 1 (Ignition Fist) at player 2 | A short orange glow at player 1 while casting, an orange wave leaves forward, player 2 flashes and throws sparks, then burns (a flame on them for about 3 s). Both clients see it. |
+| Player 1 presses 1 (Ignition Fist) at player 2 | A short orange glow at player 1 while casting, a flash and sparks appear in front of player 1 as the cast ends (no wave), player 2 flashes and throws sparks, then burns (a flame on them for about 3 s). Both clients see it. |
 | Player 2 holds F (block) facing player 1, player 1 presses 1 | Pale blue flash and fewer sparks on player 2. |
 | Player 1 presses 3 (Infernal Roar) at an unblocking player 2 | A heavier burst on player 2 as they are pushed. |
 | Soak player 2 (self-test Tidal Pulse), then hit them with fire | A white steam burst, then a pale cloud about 16 studs across for about 5 s that fades out when it ends. |
@@ -3328,10 +3328,16 @@ here is automatic: report what you see. All the effects are TEMPORARY procedural
 ([DEVELOPER2_PHASE2_HANDOFF.md](DEVELOPER2_PHASE2_HANDOFF.md) section 9).
 
 1. Rojo Disconnect then Connect. Play (one player). Command Bar (server): `local d = game.ServerStorage.CombatDebug;
-   local yourName = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", yourName, { distance = 6 })`.
+   local yourName = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", yourName, { distance = 4 })`.
 2. **Imbuement:** four light attacks on the dummy. Each strike lights a hand briefly; the fourth lights both hands
    and forearms, brighter and longer. Ignition Fist glows on the right arm through its wind-up and flares as it
    leaves. Crimson Rush glows on both fists and low on the body. Infernal Roar gathers in the chest.
+   The flame is layered (Provisional, never seen: a small white-hot core, a body of flame that rises, a few embers,
+   and a soft light on the hands and chest). Look at it up close (first person), at about 30 studs, and on a phone:
+   does a hand read as a flame or as smoke or glitter? The numbers are one table, `Config/ImbuementLook`; write
+   what you see (too dim, too big, too smoky, too many embers) so it can be tuned in one edit. Explorer: a
+   character holds at most 18 `EA_Imbue_TEMP_*` emitters and 3 lights, and none after a respawn; at rest the hands
+   have no light; a defeated fighter's hands go fully dark.
 3. **Cancelled cast:** the dummy never attacks, so run `d:Invoke("stun", yourName, 0.5)` right after pressing 3:
    the glow goes out and a puff shows.
 4. **Awakening:** `d:Invoke("awakening", yourName, 100)`, press G. During the 0.5 s cast the chest, hands and
@@ -3380,6 +3386,11 @@ Report: anything that looked wrong, anything that felt different about movement 
 "planted" (jump 7.2/50.0 before, 0.0/0.0 while charging, 7.2/50.0 after). The only non-selftest Output error was a
 Studio line (`ContentId: rbxassetid://203785492 failed due to: Asset type does not match requested type`, source
 Studio, no project script). Part B: not run yet.
+**Part A re-run on the style data layer** (`go/phase3-style-data`, PR #34, A1; the self-test now calls the `style`
+command), developer-reported 2026-12-20: **SELFTEST PASS, 338 passed, 0 failed, 0 skipped, 0 inconclusive (338 checks
+in 61 tests)**, the same count as at `9ab91ab`; the Studio `ContentId` line above was the only non-selftest line. The
+pasted log does not show the commit or the player count; both are taken from the developer's statement that it was run
+on PR #34. Part B on A1: not run (nothing in Part B changed).
 
 One session that replaces running S18, S19, S20 and S21 separately. Build from `go/phase2-5-style-polish` (it holds
 all of Phase 2, the consolidation fixes and Phase 2.5). Report each part's result; a part not run is "not run",
@@ -3397,7 +3408,7 @@ and power are 0 while charging and come back after). Paste the summary line and 
 `[INCONCLUSIVE]` line.
 
 **Part B, by hand (1 player, about 15 minutes).** Play. In the Server context, define the two names the steps use and spawn a dummy:
-`local d = game.ServerStorage.CombatDebug; local name = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", name, { distance = 6 })`.
+`local d = game.ServerStorage.CombatDebug; local name = game.Players:GetPlayers()[1].Name; d:Invoke("dummy", name, { distance = 4 })`.
 
 1. Rest: hands smoulder; walking, running and jumping feel exactly as before (no animation ids yet).
 2. Light combo and the three abilities on the dummy: hit feedback shows on the dummy, the imbuement brightens and
@@ -3427,7 +3438,7 @@ the automatic self-test first: S15, S17 and S18 must still pass with the new sha
 3. **Rush impact.** Press 2 with the target about 13 studs ahead. You travel, and the hit lands as you arrive, not
    after a gap. Report whether it reads as a shoulder impact or as a punch.
 4. **Roar.** Press 3 at 10 studs: the target is pushed back about 6 studs, as before.
-5. **Awakened.** Fill the meter (`game.ServerStorage.CombatDebug:Invoke("awakening", "<name>", 100)`), then press G. The Fist's flash is
+5. **Awakened.** In the Command Bar's **Server** context, fill the meter (`game.ServerStorage.CombatDebug:Invoke("awakening", "<name>", 100)`), then press G. The Fist's flash is
    bigger and reaches 7.5 studs; it still hits through a block. The Rush impact is wider. Hook Roar reaches 28 studs
    and still pulls.
 6. **Feel notes for the project lead:** is the 0.25 s wind-up readable or slow; does the Fist feel like a blow now;
@@ -3442,6 +3453,47 @@ Record numbers only from real measurements, with the date, device and player cou
 - **P2 Network:** Developer Console (F9) > Network / Stats during a fight: remote events per second.
 - **P3 Memory and instances:** Developer Console > Memory; Explorer instance counts for effects before
   and after 2 minutes of fighting (they must return to baseline).
+
+## S23. Tidal Vanguard v0 (Provisional, built 2026-12-20, never run in Studio)
+
+The second style (docs/PHASE3_PLAN.md A2, Proposed): Water, three abilities (Tidal Lance, Current Shift, Crushing
+Wave), a three-stroke light combo of longer reach whose finisher Soaks, and no Awakening. Every number is
+Provisional. Energy costs: Lance 12, Shift 20, Wave 30. Switch a player with
+`game.ServerStorage.CombatDebug:Invoke("style", name, "tidal_vanguard")` (that player only, kept across lives) or
+`("style", "", id)` for everyone and for new fighters (it also clears every player's own choice); ids are
+`inferno_brawler`, `tidal_vanguard` and the self-test's `duo`. The client draws each style since A2 part 2 (see "What a Vanguard
+looks like" below); sounds and animations are still the Brawler's or absent until assets exist. This step is a
+server-side playtest of the numbers and the rules. A style with no awakened ability
+(the Vanguard, and the self-test's duo) neither fills the Awakening meter nor can Awaken.
+
+Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S23" }, verbose = true })` (two players;
+S23-3 and S23-5 need one).
+
+| Check | What it expects |
+|---|---|
+| S23-1 Lance | Accepted; the target 4 studs ahead is at 94, Soaked, not Burning. |
+| S23-2 combo | Three light requests 0.4 s apart are all taken; the target is at 85 (4, 4, 7) and Soaked; a fourth request about 0.6 s later is refused (the finisher's recovery and the final cooldown last until about 2.25 s). |
+| S23-3 Shift | One player, 10 studs of open floor ahead: the caster is carried 4 to 8.5 studs along its facing (planned 8; about 5 to 6 is expected). The window is modelled on Crimson Rush's delivered distances, never run. |
+| S23-4 Wave | The target 4 studs ahead is shoved 5.5 to 9 studs away, is at 96 and Soaked. |
+| S23-5 Awaken | With a full meter, G is refused for a Vanguard and accepted for the same player as a Brawler. |
+| S23-6 own style | With the default set the opposite way each time: a player set to Vanguard, after a respawn, still casts a Lance (the other player is at 94, Soaked, not Burning); a player set to Brawler still casts a Fist (the other is Burning, not Soaked). |
+
+By hand (Brawler against Vanguard, 2 players, nothing is judged automatically): give each player a style with the
+command above, then duel. Does the Brawler close the gap before the Vanguard has landed two Lances? Does Crushing Wave
+read as a different tool from Infernal Roar? Is Current Shift an escape or a second dash? Write what you see: the
+numbers are for these answers to change.
+
+What a Vanguard looks like (Provisional, never seen: the server now publishes the fighter's style as the character
+attribute `CombatStyle`, and the client draws from it). Two players, one a Vanguard, one a Brawler, both visible:
+1. The Vanguard's hands smoulder blue, the Brawler's orange. Switch a player's style mid-life with the command above:
+   the resting glow changes colour by itself.
+2. A Vanguard's light combo has three strokes. The third is the long, blue finisher streak that reaches about as far
+   as the hit does (the streak used to stop short); the first two are short.
+3. A Vanguard's Lance, Current Shift and Crushing Wave each glow the hands in blue while they gather, and flare as
+   they leave.
+4. A target the Vanguard has Soaked drips blue drops for about four seconds (Soaked); a Burning one still burns.
+Explorer: the Soaked drops are a `SoakDrops` emitter under the target's root, switched off (not removed) when the
+status ends, and gone after a respawn.
 
 ## Melee, shockwave and sky-drop (needs a human in Studio)
 
@@ -3466,7 +3518,7 @@ Not verified by automated tests: replication, physics, animation and VFX.
   (`ElementalGroundFx`, `ElementalAfterimages`).
 - **P1 Aura rings:** `/lvl 250`, look at your character from every side: two slim translucent orbital rings, nothing crossing the head or torso.
 - **P2 Kit:** Ignition Fist (no projectile; eruption only when it connects), Crimson Rush (shoulder rush), Infernal Roar (cone telegraph, torrent, victims brace), M4 spiral + pillar. Repeat at `/lvl 250`.
-- **P3 Awakening:** press G at Lv 250 with a second player nearby: 9 s cutscene, 900-stud beam until 10 s, red sky for the full 25 s with golden lightning, Dragon Force overlay on you (and visible to the other client), camera restored afterwards. Die mid-cutscene: the camera must still come back.
+- **P3 Awakening:** press G at Lv 250 with a second player nearby: 9 s cutscene, 900-stud beam until 10 s, red sky for the full 25 s with golden lightning, Inferno Ascension overlay on you (and visible to the other client), camera restored afterwards. Die mid-cutscene: the camera must still come back.
 - **P4 Emotes:** `/emote ignite`, `/emote roar`.
 - **Changed by this work:** `ActionRequest` with action `LightAttack` or `Ability` is now handled, so S6's expected
   `Unhandled` count no longer includes it (other actions are still dropped as unhandled).
@@ -3474,7 +3526,7 @@ Not verified by automated tests: replication, physics, animation and VFX.
 ### HUD vibe pass (manual, Studio)
 - Header card shows a NOVICE / SKY / DOMAIN badge that follows `/servertier`; the profile drawer shows the same badge.
 - Swinging M1 lights the combo pips under the title (fades after about a second, gold on the fourth hit).
-- `/ult` or G at Lv 250: both panels pulse gold, the meter title reads DRAGON FORCE, and its sliver drains over 25 s (turns crimson in the last 5 s).
+- `/ult` or G at Lv 250: both panels pulse gold, the meter title reads INFERNO ASCENSION, and its sliver drains over 25 s (turns crimson in the last 5 s).
 - Casting an ability flashes its slot border gold for a quarter second; slot names never clip ("Inferno Awakening" fits).
 - Shrink the Studio window: the profile drawer scales down and stays on screen. Respawn five times: no duplicate HUD, no console errors.
 - `/lvl`, `/cd`, `/ult`, `/domain`, `/class`, `/clearance`, `/servertier`, `/emote` all still work with the HUD open.
@@ -3482,13 +3534,13 @@ Not verified by automated tests: replication, physics, animation and VFX.
 ### HUD bold pass (manual, Studio; supersedes the combo-pip and glow lines above)
 - Health card: crest glows amber at Lv 1-99, blazing orange at 100-249, molten gold-and-crimson at 250 (use `/lvl`), brighter and faster-pulsing as the level rises. The HP bar is thick with a glossy stripe and diagonal hazard texture; taking a hit leaves a white-gold-crimson ghost that drains away.
 - Combo shards: each M1 ignites one diamond with a pop; the fourth is larger and gold; they fade out after about a second.
-- Awakening meter: fire gradient fill; the border pulses gold at 75%+ when ready; while Awakened the banner reads "AWAKENED // DRAGON FORCE" over a pulsing gold tint, flipping to flashing crimson in the last 5 s.
+- Awakening meter: fire gradient fill; the border pulses gold at 75%+ when ready; while Awakened the banner reads "AWAKENED // INFERNO ASCENSION" over a pulsing gold tint, flipping to flashing crimson in the last 5 s.
 - Ability cards: heavy borders, askew keycaps, a full-card cooldown wipe with a big countdown, a key bounce and golden flare on cast and when the cooldown ends. "Inferno Awakening" is fully readable; no card text clips at any layout preset.
 - Damage numbers: heavy dark outline, a pop on appear, gold-orange on finishers, crimson on kills.
 - Check against both grass and the crimson Domain sky; edges and numbers stay readable.
 
 ### Start menu and drop-in blast (manual, Studio)
-- Menu: full-screen dark edges, a pulsing crimson glow along the bottom, drifting embers and a slow gold scan line; the title lockup reads ELEMENTAL / ARENA with the INFERNO // DRAGON FORCE tag. No flat card.
+- Menu: full-screen dark edges, a pulsing crimson glow along the bottom, drifting embers and a slow gold scan line; the title lockup reads ELEMENTAL / ARENA with the INFERNO // INFERNO ASCENSION tag. No flat card.
 - DESKTOP and MOBILE plates: the picked one glows gold and says SELECTED, both grow on hover and squash on press; on a touch-only device (emulate a phone) Desktop shows NO KEYBOARD and cannot be picked. `LocalPlayer:GetAttribute("InputMode")` follows the pick.
 - PLAY: squashes on press, double-clicking it launches once. After it the menu, its tweens and its glow are gone, the camera is the normal gameplay camera and the HUD and sky-drop begin. No stuck FOV or camera.
 - Drop-in blast: during the dive or within about two seconds of landing, click (desktop) or tap (mobile): one shockwave ring pair, ground crack, ember burst and a camera kick, once per drop. Clicking again is ignored. Clicking a HUD button does not blast. With a dummy or second player within ~16 studs of the landing: they take damage and get the Brace/Slide foot-plant. Click outside the window: nothing. Respawn: a new drop allows a new blast.
@@ -3513,7 +3565,7 @@ Not verified by automated tests: replication, physics, animation and VFX.
 ### Consolidation polish: sound, remote presentation, HUD card (manual, Studio, never run)
 - Sound cut-outs: with a reported id bound, trigger the Awakening roar, then spam light attacks and abilities for 10 s. The roar plays to its end and stays at its own volume once the impact's duck (about a quarter second) is over. In Output there is no `[SfxController] ... did not load` for any of the 12 reported pools; if one appears, that id is private, moderated or not audio.
 - Sky-drop: the wind (`DiveWind`) starts with the dive and fades out when you land, or die, or reset mid-dive; the landing plays `SkyDropImpact` (a different one of the reported sounds on some drops) once at the touchdown, and the fight around it only dips for a quarter second.
-- Two players: you see the other player's ability wind-ups, swing fists (while Awakened), dash trail, Awakening burst and charge wisp, and hear their ability wind-up (once, not twice). Their Awakening puts the Dragon Force on them (wing, scarf, eyes) for the whole Awakening, and it ends with it.
+- Two players: you see the other player's ability wind-ups, swing fists (while Awakened), dash trail, Awakening burst and charge wisp, and hear their ability wind-up (once, not twice). Their Awakening puts the Inferno Ascension on them (wing, scarf, eyes) for the whole Awakening, and it ends with it.
 - One press, one request: with the start menu's HUD up, press M1, Q, 1, 2, 3 and G once each. Add a temporary `print` in the `ActionRequest` handler of `src/server/Actions.luau` (and remove it): it shows one request per press, not two. F (block) and R (charge) still work.
 - Status pill (bottom right) shows `BURNING 3.2s` while burned and `SOAKED` while soaked, and hides when neither is on. The Awakening bar and card show the Awakening time left (server time).
 - Ability card, G slot (Inferno Awakening, HEAVY ULT, the ring on the right): desktop and a phone-sized window. The title sits clear of the gold crown bar and its three diamonds; the title, the HEAVY ULT tag and the status pill do not overlap; `LOCKED`, `READY`, `ACTIVE` and a countdown (`1:25`, `12.3s`) stay inside the pill whatever the HUD scale, edit mode included. The three ability cards above it are unchanged.

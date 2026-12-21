@@ -15,8 +15,6 @@ type Def = AbilitiesConfig.AbilityDef
 
 export type Config = {
 	defs: { [string]: Def },
-	loadout: { string },
-	duoLoadout: { string },
 	awakened: { [string]: Def },
 	knockbackSeconds: number,
 	statuses: { [string]: Statuses.StatusDef },
@@ -120,7 +118,8 @@ local function checkDef(key: string, def: Def, config: Config)
 	end
 end
 
-local function checkLoadout(config: Config, name: string, list: { string })
+-- `list` is a style's abilities in slot order (Config/Styles): known, distinct, no gaps, and within the slots.
+function Abilities.checkLoadout(config: Config, name: string, list: { string })
 	assert(#list >= 1, name .. " needs at least one ability")
 	assert(#list <= config.maxSlot, name .. " is longer than the number of slots")
 	local entries = 0
@@ -152,11 +151,8 @@ function Abilities.check(config: Config)
 		"bodyRadiusStuds must be >= 0"
 	)
 	assert(finite(config.heightStuds) and config.heightStuds > 0, "heightStuds must be > 0")
-	checkLoadout(config, "loadout", config.loadout)
-	checkLoadout(config, "duoLoadout", config.duoLoadout)
 	for key, def in config.awakened do
 		checkDef(key, def, config)
-		assert(table.find(config.loadout, key) ~= nil, key .. ": awakened, but not in the loadout")
 	end
 	for key, status in config.statuses do
 		assert(Elements[status.element] ~= nil, key .. ": unknown element")
@@ -190,9 +186,9 @@ function Abilities.spec(def: Def): Fighter.ActionSpec
 	}
 end
 
--- The ability in a slot of `loadout` (the shipped one if none is given), or nil.
-function Abilities.inSlot(slot: number, loadout: { string }?): Def?
-	local id = (loadout or AbilitiesConfig.loadout)[slot]
+-- The ability in a slot of `loadout` (a style's, Config/Styles), or nil.
+function Abilities.inSlot(slot: number, loadout: { string }): Def?
+	local id = loadout[slot]
 	return if id then AbilitiesConfig.defs[id] else nil
 end
 

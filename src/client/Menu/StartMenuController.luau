@@ -8,12 +8,12 @@ local UserInputService = game:GetService("UserInputService")
 local CameraFeel = require(script.Parent.Parent.Feedback.CameraFeel)
 local Features = require(ReplicatedStorage.Shared.Config.Features)
 
-local DragonForce = require(script.Parent.Parent.Vfx.DragonForce)
 local DropBlastController = require(script.Parent.Parent.Hud.DropBlastController)
 local DropBlastFx = require(script.Parent.Parent.Vfx.DropBlastFx)
 local HudLayoutController = require(script.Parent.Parent.Hud.HudLayoutController)
 local HudTheme = require(script.Parent.Parent.Hud.HudTheme)
 local IdleAura = require(script.Parent.Parent.Vfx.IdleAura)
+local InfernoAscension = require(script.Parent.Parent.Vfx.InfernoAscension)
 local InfernoMoves = require(script.Parent.Parent.Vfx.InfernoMoves)
 local Requests = require(script.Parent.Parent.Requests)
 local SfxController = require(script.Parent.Parent.Audio.SfxController)
@@ -416,7 +416,7 @@ local function buildTitle(parent: Instance)
 	tagStroke.Parent = tag
 	label(
 		tag,
-		"INFERNO  //  DRAGON FORCE",
+		"INFERNO  //  INFERNO ASCENSION",
 		Enum.Font.GothamBlack,
 		11,
 		GOLD,
@@ -666,7 +666,7 @@ function StartMenuController.start(): boolean
 		DropBlastFx.start()
 	end
 	IdleAura.start()
-	DragonForce.start()
+	InfernoAscension.start()
 	InfernoMoves.start()
 
 	started = true

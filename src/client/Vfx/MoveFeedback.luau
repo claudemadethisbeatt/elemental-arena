@@ -13,8 +13,8 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Abilities = require(ReplicatedStorage.Shared.Config.Abilities)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
+local Styles = require(ReplicatedStorage.Shared.Config.Styles)
 
 local Afterimage = require("./Afterimage")
 local FxTint = require("./FxTint")
@@ -62,7 +62,8 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 		end
 		InfernoMoves.swing(character, stage)
 	elseif kind == "Cast" then
-		local slot = table.find(Abilities.loadout, event.ability :: string)
+		-- The moves are the Inferno Brawler's: another style's ability plays none of them.
+		local slot = table.find(Styles.defs.inferno_brawler.loadout, event.ability :: string)
 		if slot then
 			InfernoMoves.play(character, slot)
 		end

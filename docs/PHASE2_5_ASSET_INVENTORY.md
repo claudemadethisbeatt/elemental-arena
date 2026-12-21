@@ -65,7 +65,7 @@ the profile defines it (none do yet).
 | Key | Moment | From | Volume | Length / loop |
 |---|---|---|---|---|
 | `Swing1`..`Swing4` | Light attack swing 1 to 4 (4 is the finisher, heavier) | hand | 0.5 to 0.7 | short, one-shot |
-| `CastIgnitionFist` | Wind-up of Ignition Fist | right hand | 0.6 | about 0.15 s |
+| `CastIgnitionFist` | Wind-up of Ignition Fist | right hand | 0.6 | about 0.25 s |
 | `CastCrimsonRush` | Wind-up of Crimson Rush | root | 0.6 | about 0.22 s |
 | `CastInfernalRoar` | Wind-up of Infernal Roar (gathering) | chest | 0.7 | about 0.25 s |
 | `CastAwaken` | Awakening activation wind-up | chest | 0.8 | about 0.5 s |
@@ -107,7 +107,7 @@ no textures needed (neon material, colored in code from the Fire palette). The u
 
 | Name in the world | What it is | Where | Replace with |
 |---|---|---|---|
-| `EA_Imbue_TEMP` | Procedural flame particles on the hands, forearms, chest | `src/client/Feedback/Imbue.luau` (`LOOKS`, `emitterFor`) | textured emitters or the `flame_tongue` mesh; timing and limbs stay in `Config/Imbuement.luau` |
+| `EA_Imbue_TEMP_*` | Procedural flame particles (core, body, embers) and a light on the hands, forearms, chest | `src/shared/Config/ImbuementLook.luau` (numbers, textures), `src/client/Feedback/Imbue.luau` (`flameFor`) | textured emitters or the `flame_tongue` mesh; timing and limbs stay in `Config/Imbuement.luau` |
 | `EA_Trail_TEMP` | Ribbon of flame behind a dash and a Crimson Rush | `src/client/Feedback/Effects.luau` (trail), `Config/Style.luau` `trails` | a textured trail or the `energy_trail` / `flame_trail` mesh |
 | Hands at rest (Smolder) | The faint glow always on the hands | `Config/Imbuement.luau` `resting` | final look of the hands |
 

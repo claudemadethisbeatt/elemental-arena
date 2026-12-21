@@ -12,8 +12,8 @@ them.
 Two facts shape everything below.
 
 1. In the shipped loadout every player is an Inferno Brawler. Nobody has a Water ability, so Soaked is never applied
-   and **no reaction can happen in normal play**. Steam is built and tested, but only the Studio self-test's duo
-   loadout (`Combat.useLoadout("duo")`) reaches it. The signature mechanic is dormant until a second style exists.
+   and **no reaction can happen in normal play**. Steam is built and tested, but only Studio reaches it: the self-test's duo
+   style (`Combat.useStyle("duo")`, `Config/Styles`), or the `style` command making one player a Vanguard. The signature mechanic is dormant until a second style exists.
 2. Burning is a status on the victim with no owner: `Status.Set` is `kind -> end moment`. There is no kill credit or
    score anywhere in `src`.
 
@@ -134,7 +134,7 @@ version, B is it; if the lead wants the most skill expression, A.
 | Self-test | S17-1 to S17-8 |
 
 Differences from 1.5: the active flag is in `Combat`'s table, not `Elemental.State`, so defeat clears it explicitly;
-Rebound Rush is the **data-only fallback** (the final punch has more range and width, 6 and 6 instead of 4 and 4; no
+Rebound Rush is the **data-only fallback** (the final punch has more range and width, 6 and 7 instead of 4.5 and 5; no
 second lunge); the Awaken request needs no new rate limit (it shares `ActionRequest`'s). Not built: the last-3-seconds
 flicker beyond what the client can compute from `CombatAwakeningUntil`, any HUD meter, sound, animation.
 
@@ -159,7 +159,7 @@ Interactions between power systems should be what makes the game recognisable, s
 
 | Question | Where it is recorded | Status and view |
 |---|---|---|
-| Steam cannot happen in normal play | D-022, `Config/Abilities` (`duoLoadout`) | A second style is required. See 2.6. |
+| Steam cannot happen in normal play | D-022, `Config/Styles` (`duo`) | A second style is required. See 2.6. |
 | 1v1 priming: with one element each and victim-only priming, nobody can ever trigger Steam | `ABILITY_ARCHITECTURE` sections 4 and 7 (row 12), Developer 2 spec section 11 | **Unresolved.** The leading candidate is B, a mid-air clash. For a close-range Brawler it is a weak fit: its waves reach 8, 4 and 24 studs, so they would rarely meet a Water bolt. Duel reachability should not depend on projectiles meeting. |
 | What Steam does (Q-01): 5 s, 8-stud radius, 2 per 0.5 s, 20% slow | `Config/Reactions`, M6 | Accepted by Developer 1 as Provisional; Developer 2 has not confirmed (PR #19 open). Nobody has seen it in play. |
 | The creator is scalded too (row 7) | `Combat.tickCloud` hurts everyone inside | Provisional. It matters more for a melee fighter: a Brawler is inside the radius by definition. |

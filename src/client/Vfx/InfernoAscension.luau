@@ -1,11 +1,11 @@
 --!strict
 --[[
-	Dragon Force: the procedural rig overlay of an awakened Inferno Brawler. While active, on every client:
+	Inferno Ascension: the procedural rig overlay of an awakened Inferno Brawler. While active, on every client:
 	  - half-scaled crimson left arm and leg: dark armour sleeves, layered scale plates with glowing edges
 	    and a claw silhouette on the hand and foot
 	  - a left-cheek scale mark and glowing crimson eyes with soft sparks
 	  - ONE tattered, blazing dragon wing on the left shoulder: three struts and ragged membranes that
-	    breathe in idle and flare wide on a dash, a jump or a MeleeHit4 (DragonForce.flare)
+	    breathe in idle and flare wide on a dash, a jump or a MeleeHit4 (InfernoAscension.flare)
 	  - a blazing scarf: an ember ribbon trailing from the neck while sprinting or dashing
 	Everything is parts, welds, trails and emitters (no assets), built from the character's own limbs, so it
 	follows every animation. It ends when the time is up, the server's CombatAwakeningUntil (server clock) passes,
@@ -23,10 +23,10 @@ local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local GroundFx = require("./GroundFx")
 
 -- The attribute the server publishes while a fighter is Awakened (server time): every client, the local one too,
--- puts the Dragon Force on a fighter from it, so nobody has to be told twice.
+-- puts the Inferno Ascension on a fighter from it, so nobody has to be told twice.
 local AWAKENED_UNTIL = Presentation.awakeningUntilAttribute()
 
-local DragonForce = {}
+local InfernoAscension = {}
 
 type Wing = {
 	struts: { Part },
@@ -568,16 +568,16 @@ local function step()
 	end
 end
 
-function DragonForce.isActive(character: Model): boolean
+function InfernoAscension.isActive(character: Model): boolean
 	return states[character] ~= nil
 end
 
 -- Awakened = the overlay is on. Used by the ability visuals ("showcase" flair) and the block cue.
-function DragonForce.isAwakened(character: Model): boolean
+function InfernoAscension.isAwakened(character: Model): boolean
 	return states[character] ~= nil
 end
 
-function DragonForce.activate(character: Model, seconds: number)
+function InfernoAscension.activate(character: Model, seconds: number)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	if not humanoid or humanoid.Health <= 0 then
 		return
@@ -608,7 +608,7 @@ function DragonForce.activate(character: Model, seconds: number)
 		nextRippleAt = os.clock() + 1.8,
 		nextStepEmberAt = 0,
 	}
-	state.folder.Name = "DragonForce"
+	state.folder.Name = "InfernoAscension"
 	state.folder.Parent = character
 	states[character] = state
 
@@ -659,12 +659,12 @@ function DragonForce.activate(character: Model, seconds: number)
 	end)
 end
 
-function DragonForce.deactivate(character: Model)
+function InfernoAscension.deactivate(character: Model)
 	remove(character)
 end
 
 -- Wing flare (dash, jump, MeleeHit4, roar); `strength` 0.5 small .. 1.5 huge
-function DragonForce.flare(character: Model, strength: number)
+function InfernoAscension.flare(character: Model, strength: number)
 	local state = states[character]
 	if state then
 		state.flare = math.clamp(math.max(state.flare, strength), 0, 1.5)
@@ -672,11 +672,11 @@ function DragonForce.flare(character: Model, strength: number)
 end
 
 -- A dash keeps the scarf trailing a little after the speed drops
-function DragonForce.dash(character: Model, seconds: number)
+function InfernoAscension.dash(character: Model, seconds: number)
 	local state = states[character]
 	if state then
 		state.dashUntil = os.clock() + seconds
-		DragonForce.flare(character, 1.2)
+		InfernoAscension.flare(character, 1.2)
 	end
 end
 
@@ -696,7 +696,7 @@ local function sync(character: Model)
 	if type(until_) == "number" then
 		local remaining = until_ - workspace:GetServerTimeNow()
 		if remaining > 0.5 then
-			DragonForce.activate(character, remaining)
+			InfernoAscension.activate(character, remaining)
 		end
 	end
 end
@@ -716,7 +716,7 @@ local function watch(character: Model)
 	sync(character)
 end
 
-function DragonForce.start()
+function InfernoAscension.start()
 	if #connections > 0 then
 		return
 	end
@@ -737,7 +737,7 @@ function DragonForce.start()
 	table.insert(connections, Players.PlayerAdded:Connect(hook))
 end
 
-function DragonForce.clearAll()
+function InfernoAscension.clearAll()
 	for _, c in connections do
 		c:Disconnect()
 	end
@@ -750,4 +750,4 @@ function DragonForce.clearAll()
 	end
 end
 
-return DragonForce
+return InfernoAscension

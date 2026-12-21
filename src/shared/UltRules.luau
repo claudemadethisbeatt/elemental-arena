@@ -36,7 +36,7 @@ UltRules.SKY_LEVEL = SKY_LEVEL
 UltRules.DOMAIN_LEVEL = DOMAIN_LEVEL
 
 -- How long the Inferno Awakening transformation lasts, counted from the cast: the HUD timer, every
--- client's Dragon Force overlay and the Level 250 crimson Domain sky all run for exactly this long.
+-- client's Inferno Ascension overlay and the Level 250 crimson Domain sky all run for exactly this long.
 UltRules.AWAKENED_SECONDS = 25
 -- Heavy ult choreography (seconds from the cast): the cutscene ends one second BEFORE the beam stops, so the
 -- player has their camera back while the last second of the beam still roars into the sky.

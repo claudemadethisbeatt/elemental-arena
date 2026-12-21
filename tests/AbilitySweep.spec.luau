@@ -52,6 +52,19 @@ suite["a Strike is one check of its whole reach, at once; nothing to reach gives
 		0
 	)
 	TestKit.equal(ids(reached), "1,2", "both in reach, the one past it not")
+	local function strikePick(targets: { any }, hit: { [number]: boolean }?): string
+		return ids(
+			AbilitySweep.pick("Strike", ORIGIN, FORWARD, strike[1], BODY, targets, hit or {}, 0)
+		)
+	end
+	TestKit.equal(strikePick({ at(1, 0, 3) }), "", "behind the caster")
+	TestKit.equal(strikePick({ at(1, 0, -6) }), "1", "exactly at the reach")
+	TestKit.equal(strikePick({ at(1, 0, -6.1) }), "", "just past the reach")
+	TestKit.equal(
+		strikePick({ at(1, 0, -2), at(2, 0, -3) }, { [1] = true }),
+		"2",
+		"one already hit is skipped"
+	)
 end
 
 suite["plan cuts the range into equal slices, each checked when its far end arrives"] = function()

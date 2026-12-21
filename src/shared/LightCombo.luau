@@ -324,9 +324,10 @@ type Landed = { slot: Slot, event: Event }
 -- lands earlier (a kill, a stun) cancels what the other fighter had pending for later, because
 -- `resolve` may damage, stun or kill any slot and call `interrupt` for it. Fighters are not
 -- advanced one after the other, which would let a later hit land before an earlier one.
+-- `configOf` is each slot's own combo (its fighter's style), so fighters may have different combos.
 function LightCombo.advanceAll(
 	slots: { Slot },
-	config: Config,
+	configOf: (slot: Slot) -> Config,
 	now: number,
 	resolve: (slot: Slot, event: Event) -> ()
 )
@@ -347,7 +348,7 @@ function LightCombo.advanceAll(
 		end
 		local landed: { Landed } = {}
 		for _, slot in slots do
-			for _, event in LightCombo.advance(slot.fighter, slot.combo, config, step) do
+			for _, event in LightCombo.advance(slot.fighter, slot.combo, configOf(slot), step) do
 				table.insert(landed, { slot = slot, event = event })
 			end
 		end

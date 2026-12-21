@@ -4,7 +4,7 @@
 	  0.0-1.4  a low-angle swoop in on the crouched one-fist ground slam, head down
 	  1.4-3.4  a slow orbit round the fighter while the crimson/gold energy condenses (the ult's charge
 	           stage, UltRules.chargeSeconds("Heavy"), the camera ends in front of the face)
-	  3.4      the beam releases: the head snaps up and Dragon Force ignites
+	  3.4      the beam releases: the head snaps up and Inferno Ascension ignites
 	  3.4-7.4  a sweeping hero pull-back and tilt-up while the beam roars; FOV spike, shake
 	  7.4-9.0  the camera blends back into the normal gameplay camera
 	The cutscene ends one second BEFORE the beam stops (UltRules.BEAM_STOP_SECONDS = 10 s), so the last second
@@ -25,7 +25,7 @@ local UltRules = require(ReplicatedStorage.Shared.UltRules)
 local CameraFeel = require("../Feedback/CameraFeel")
 local ClipFamilies = require("../Animation/ClipFamilies")
 local ClipLibrary = require("../Animation/ClipLibrary")
-local DragonForce = require("./DragonForce")
+local InfernoAscension = require("./InfernoAscension")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 
 local AwakeningCutscene = {}
@@ -169,9 +169,9 @@ function AwakeningCutscene.play(character: Model): boolean
 			end
 			if not snapped and t >= AwakeningCutscene.RELEASE then
 				snapped = true
-				-- Dragon Force lights as the beam releases and ends with the Awakening (cast + AWAKENED_SECONDS),
+				-- Inferno Ascension lights as the beam releases and ends with the Awakening (cast + AWAKENED_SECONDS),
 				-- the same moment the crimson sky starts to dissolve
-				DragonForce.activate(
+				InfernoAscension.activate(
 					character,
 					UltRules.AWAKENED_SECONDS - AwakeningCutscene.RELEASE
 				)

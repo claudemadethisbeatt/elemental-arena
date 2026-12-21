@@ -31,7 +31,6 @@ local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local AwakeningCutscene = require("../Vfx/AwakeningCutscene")
 local CameraFx = require("../Vfx/CameraFx")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
-local DragonForce = require("../Vfx/DragonForce")
 local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
 local FxTint = require("../Vfx/FxTint")
 local HudLayoutModel = require("./HudLayoutModel")
@@ -39,6 +38,7 @@ local HudModel = require("./HudModel")
 local HudPolishModel = require("./HudPolishModel")
 local HudTheme = require("./HudTheme")
 local HudThemeModel = require("./HudThemeModel")
+local InfernoAscension = require("../Vfx/InfernoAscension")
 local InfernoMoves = require("../Vfx/InfernoMoves")
 local InfernoVfx = require("../Vfx/InfernoVfx")
 local InputBufferModel = require("./InputBufferModel")
@@ -610,10 +610,10 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 		slot.readyAt = now + cd
 		awakeningConsumed = true
 		localAwakeningMeter = 0
-		-- ~2 s cutscene: the slam pose, the swoop, Dragon Force lighting up as the beam releases
+		-- ~2 s cutscene: the slam pose, the swoop, Inferno Ascension lighting up as the beam releases
 		if not AwakeningCutscene.play(char) then
 			ProceduralAnimator.play("AwakeningSlam")
-			DragonForce.activate(char, UltRules.AWAKENED_SECONDS)
+			InfernoAscension.activate(char, UltRules.AWAKENED_SECONDS)
 		end
 		HudLayoutController.setAwakeningActive(true, AWAKENING_PREVIEW_DURATION)
 		SfxController.play("AwakeningActivate", root)
@@ -1475,7 +1475,7 @@ local function buildAbilityStack(parent: Instance)
 	end
 end
 
--- Wide bottom Awakening gauge: roaring fire fill, a banner tint that lights while Awakened, a Dragon Force timer.
+-- Wide bottom Awakening gauge: roaring fire fill, a banner tint that lights while Awakened, a Inferno Ascension timer.
 local function buildAwakeningMeter(parent: Instance)
 	local _, cg = registerWidget(parent, "AwakeningMeter")
 	local card, panelStroke = HudTheme.panel(cg, { name = "AwakeningCard" })
@@ -1568,7 +1568,7 @@ local function buildAwakeningMeter(parent: Instance)
 	fillGloss.Parent = fill
 	awakeningFill = fill
 
-	-- Dragon Force timer: a thin sliver that drains over the 25 s Awakening (empty otherwise)
+	-- Inferno Ascension timer: a thin sliver that drains over the 25 s Awakening (empty otherwise)
 	local timerTrack = Instance.new("Frame")
 	timerTrack.Name = "AwakenedTimer"
 	timerTrack.Position = UDim2.fromOffset(32, 24)
@@ -2359,7 +2359,9 @@ local function updateFrame(dt: number)
 		end
 	end
 	if awakeningTitleLabel then
-		awakeningTitleLabel.Text = if isAwakened then "AWAKENED // DRAGON FORCE" else "Awakening"
+		awakeningTitleLabel.Text = if isAwakened
+			then "AWAKENED // INFERNO ASCENSION"
+			else "Awakening"
 		awakeningTitleLabel.TextColor3 = if isAwakened and awakened.urgent
 			then COLOR_TEXT
 			else COLOR_GOLD

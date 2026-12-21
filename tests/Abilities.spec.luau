@@ -7,15 +7,16 @@ local DashRules = require("../src/shared/Dash")
 local Fighter = require("../src/shared/Fighter")
 local ReactionRules = require("../src/shared/ReactionRules")
 local Statuses = require("../src/shared/Config/Statuses")
+local Styles = require("../src/shared/Config/Styles")
 local TestKit = require("./TestKit")
 
 local suite: TestKit.Suite = {}
+local brawler = Styles.defs.inferno_brawler.loadout
+local duo = Styles.defs.duo.loadout
 
 local function shipped(): Abilities.Config
 	return {
 		defs = table.clone(AbilitiesConfig.defs),
-		loadout = table.clone(AbilitiesConfig.loadout),
-		duoLoadout = table.clone(AbilitiesConfig.duoLoadout),
 		awakened = table.clone(AbilitiesConfig.awakened),
 		knockbackSeconds = AbilitiesConfig.knockbackSeconds,
 		statuses = table.clone(Statuses),
@@ -41,17 +42,16 @@ suite["every definition's id matches its key and it fits a slot"] = function()
 	for key, def in AbilitiesConfig.defs do
 		TestKit.equal(def.id, key, "id")
 	end
-	TestKit.truthy(#AbilitiesConfig.loadout <= Contract.MAX_SLOT, "more abilities than slots")
 end
 
 suite["the shipped slots are the Inferno Brawler's three; the self-test pair is Fire and Water"] = function()
-	local first, second, third = Abilities.inSlot(1), Abilities.inSlot(2), Abilities.inSlot(3)
+	local first, second, third =
+		Abilities.inSlot(1, brawler), Abilities.inSlot(2, brawler), Abilities.inSlot(3, brawler)
 	TestKit.equal(first and first.id, "IgnitionFist", "slot 1")
 	TestKit.equal(second and second.id, "CrimsonRush", "slot 2")
 	TestKit.equal(third and third.id, "InfernalRoar", "slot 3")
-	TestKit.equal(Abilities.inSlot(4), nil, "no slot 4")
-	TestKit.equal(Abilities.inSlot(0), nil, "no slot 0")
-	local duo = AbilitiesConfig.duoLoadout
+	TestKit.equal(Abilities.inSlot(4, brawler), nil, "no slot 4")
+	TestKit.equal(Abilities.inSlot(0, brawler), nil, "no slot 0")
 	local ember, tidal = Abilities.inSlot(1, duo), Abilities.inSlot(2, duo)
 	TestKit.equal(ember and ember.id, "EmberBurst", "duo slot 1")
 	TestKit.equal(tidal and tidal.id, "TidalPulse", "duo slot 2")
@@ -59,9 +59,13 @@ suite["the shipped slots are the Inferno Brawler's three; the self-test pair is 
 	TestKit.equal(Abilities.inSlot(3, duo), nil, "the pair has no slot 3")
 end
 
-suite["only Crimson Rush lunges, and its lunge is a valid dash as long as its cast"] = function()
+suite["only Crimson Rush and Current Shift lunge, and a lunge is a valid dash as long as its cast"] = function()
 	for id, def in AbilitiesConfig.defs do
-		TestKit.equal(def.lungeStuds ~= nil, id == "CrimsonRush", id .. " lunge")
+		TestKit.equal(
+			def.lungeStuds ~= nil,
+			id == "CrimsonRush" or id == "CurrentShift",
+			id .. " lunge"
+		)
 	end
 	local rush = AbilitiesConfig.defs.CrimsonRush
 	local lunge = Abilities.lunge(rush, DashConfig)
@@ -74,12 +78,27 @@ suite["only Crimson Rush lunges, and its lunge is a valid dash as long as its ca
 		"the dash's other numbers stay"
 	)
 	DashRules.check(lunge)
+	local shift = AbilitiesConfig.defs.CurrentShift
+	local shifted = Abilities.lunge(shift, DashConfig)
+	TestKit.equal(shifted.distanceStuds, 8, "the shift is shorter than the rush")
+	TestKit.equal(shifted.durationSeconds, shift.castSeconds, "the shift lasts its cast")
+	DashRules.check(shifted)
 end
 
-suite["only Infernal Roar knocks back, and its push is a valid dash as long as the knockback"] = function()
+suite["only Infernal Roar and Crushing Wave knock back, and a push is a valid dash as long as the knockback"] = function()
 	for id, def in AbilitiesConfig.defs do
-		TestKit.equal(def.knockbackStuds ~= nil, id == "InfernalRoar", id .. " knockback")
+		TestKit.equal(
+			def.knockbackStuds ~= nil,
+			id == "InfernalRoar" or id == "CrushingWave",
+			id .. " knockback"
+		)
+		TestKit.truthy(
+			def.knockbackStuds == nil or def.stunSeconds > 0,
+			id .. ": a shove needs a stunned victim"
+		)
 	end
+	local wave = AbilitiesConfig.defs.CrushingWave
+	DashRules.check(Abilities.knockback(wave, DashConfig, AbilitiesConfig.knockbackSeconds))
 	local roar = AbilitiesConfig.defs.InfernalRoar
 	local push = Abilities.knockback(roar, DashConfig, AbilitiesConfig.knockbackSeconds)
 	TestKit.equal(push.distanceStuds, roar.knockbackStuds, "distance")
@@ -101,9 +120,9 @@ suite["only Ignition Fist may cut a recovery, so no other slot can chain out of 
 			id .. " cancels a recovery"
 		)
 	end
-	TestKit.equal(Abilities.inSlot(1, AbilitiesConfig.loadout).cancelsRecovery, true, "slot 1")
-	TestKit.equal(Abilities.inSlot(2, AbilitiesConfig.loadout).cancelsRecovery, nil, "slot 2")
-	TestKit.equal(Abilities.inSlot(3, AbilitiesConfig.loadout).cancelsRecovery, nil, "slot 3")
+	TestKit.equal(Abilities.inSlot(1, brawler).cancelsRecovery, true, "slot 1")
+	TestKit.equal(Abilities.inSlot(2, brawler).cancelsRecovery, nil, "slot 2")
+	TestKit.equal(Abilities.inSlot(3, brawler).cancelsRecovery, nil, "slot 3")
 end
 
 suite["casting costs the Fighter the cast, then the recovery, with a cooldown per ability"] = function()
@@ -183,6 +202,11 @@ suite["Phase 2.6: the Fist and the Rush's impact are blows that land at once; th
 	TestKit.equal(defs.IgnitionFist.cancelsRecovery, true, "the Fist still extends a combo")
 	-- The Awakened forms exaggerate the same blow: a wider, longer eruption, impact and torrent.
 	local awake = AbilitiesConfig.awakened
+	local count = 0
+	for _ in awake do
+		count += 1
+	end
+	TestKit.equal(count, 3, "every Inferno move has an Awakened form")
 	for id, def in awake do
 		TestKit.equal(def.shape, defs[id].shape, id .. " keeps its shape")
 		TestKit.truthy(def.widthStuds > defs[id].widthStuds, id .. " is wider")
@@ -196,37 +220,22 @@ suite["a cooldown exactly covering cast and recovery is allowed, an ability may 
 	Abilities.check(with("EmberBurst", "status", nil))
 end
 
-suite["the loadout must name known, distinct abilities that fit the slots"] = function()
-	local function loadout(list: { string }): Abilities.Config
-		local config = shipped()
-		config.loadout = list
-		return config
+suite["a loadout must name known, distinct abilities that fit the slots"] = function()
+	local config = shipped()
+	local function accepts(list: { string }): boolean
+		return (pcall(Abilities.checkLoadout, config, "test", list))
 	end
-	TestKit.falsy((pcall(Abilities.check, loadout({}))), "empty")
-	TestKit.falsy((pcall(Abilities.check, loadout({ "EmberBurst", "Nope" }))), "unknown")
+	TestKit.truthy(accepts({ "IgnitionFist", "CrimsonRush", "InfernalRoar" }), "a good loadout")
+	TestKit.falsy(accepts({}), "empty")
+	TestKit.falsy(accepts({ "EmberBurst", "Nope" }), "unknown")
+	TestKit.falsy(accepts({ [0] = "EmberBurst", [1] = "TidalPulse" }), "slot 0 is unreachable")
+	TestKit.falsy(accepts({ [1] = "EmberBurst", [3] = "TidalPulse" }), "a gap in the slots")
+	TestKit.falsy(accepts({ "EmberBurst", "EmberBurst" }), "twice")
 	TestKit.falsy(
-		(pcall(Abilities.check, loadout({ [0] = "EmberBurst", [1] = "TidalPulse" }))),
-		"slot 0 is unreachable"
-	)
-	TestKit.falsy(
-		(pcall(Abilities.check, loadout({ [1] = "EmberBurst", [3] = "TidalPulse" }))),
-		"a gap in the slots"
-	)
-	TestKit.falsy((pcall(Abilities.check, loadout({ "EmberBurst", "EmberBurst" }))), "twice")
-	TestKit.falsy(
-		(
-			pcall(
-				Abilities.check,
-				loadout({ "EmberBurst", "TidalPulse", "IgnitionFist", "CrimsonRush" })
-			)
-		),
+		accepts({ "EmberBurst", "TidalPulse", "IgnitionFist", "CrimsonRush" }),
 		"past the slots"
 	)
-	local duo = shipped()
-	duo.duoLoadout = { "EmberBurst", "Nope" }
-	TestKit.falsy((pcall(Abilities.check, duo)), "the self-test pair is checked too")
 end
-
 suite["status data: positive duration, damage over time as a pair"] = function()
 	local function status(def: any): Abilities.Config
 		local config = shipped()
@@ -261,17 +270,14 @@ end
 suite["every awakened ability replaces a loadout ability under the same id, so they share a cooldown"] = function()
 	for id, def in AbilitiesConfig.awakened do
 		TestKit.equal(def.id, id, "id")
-		TestKit.truthy(
-			table.find(AbilitiesConfig.loadout, id) ~= nil,
-			id .. " is not in the loadout"
-		)
+		TestKit.truthy(table.find(brawler, id) ~= nil, id .. " is not in the loadout")
 		TestKit.equal(
 			Abilities.spec(def).cooldownKey,
 			Abilities.spec(AbilitiesConfig.defs[id]).cooldownKey
 		)
 	end
-	TestKit.equal(#AbilitiesConfig.loadout, 3, "three slots")
-	for _, id in AbilitiesConfig.loadout do
+	TestKit.equal(#brawler, 3, "three slots")
+	for _, id in brawler do
 		TestKit.truthy(AbilitiesConfig.awakened[id] ~= nil, id .. " has no awakened form")
 	end
 end
@@ -296,12 +302,7 @@ suite["the awakened forms change what the design says they change, and cost a lo
 	)
 end
 
-suite["an awakened ability that is not a loadout ability, or has bad numbers, is refused"] = function()
-	local config = shipped()
-	config.awakened = table.clone(config.awakened)
-	local stray: any = table.clone(AbilitiesConfig.defs.EmberBurst)
-	config.awakened.EmberBurst = stray
-	TestKit.falsy((pcall(Abilities.check, config)), "EmberBurst is not in the loadout")
+suite["an awakened ability with bad numbers is refused"] = function()
 	TestKit.falsy(
 		(pcall(Abilities.check, with("IgnitionFist", "castSeconds", 0))),
 		"base still checked"

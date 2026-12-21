@@ -33,7 +33,7 @@ end
 
 -- The shipped loadout, and every player's meter empty again when the test ends.
 local function prepare(ctx: Fixture.Context)
-	ctx.invoke("loadout", "", "default")
+	ctx.invoke("style", "", "inferno_brawler")
 	for _, player in ctx.players do
 		ctx.invoke("awakening", player.Name, 0)
 	end
@@ -41,7 +41,7 @@ local function prepare(ctx: Fixture.Context)
 		for _, player in ctx.players do
 			ctx.invoke("awakening", player.Name, 0)
 		end
-		ctx.invoke("loadout", "", "duo")
+		ctx.invoke("style", "", "duo")
 	end)
 end
 
@@ -227,7 +227,7 @@ local tests: { Fixture.Test } = {
 			local a = ctx.players[1]
 			ctx.duel()
 			local first = ctx.invoke("ability", a.Name, { slot = 1 })
-			task.wait(0.5) -- the Fist's cast and recovery are over: the fighter is Idle again
+			task.wait(0.6) -- the Fist's cast and recovery (0.45 s) are over: the fighter is Idle again
 			local on = awaken(ctx, a)
 			local second = ctx.invoke("ability", a.Name, { slot = 1 })
 			local detail = string.format(
@@ -299,16 +299,32 @@ local tests: { Fixture.Test } = {
 			local on = awaken(ctx, a)
 			local before = ((ctx.root(cb).Position - ctx.root(ca).Position) * Vector3.new(1, 0, 1)).Magnitude
 			local accepted = ctx.invoke("ability", a.Name, { slot = 3 })
-			task.wait(1.5)
+			-- Which half of the pull went wrong, when it does: the server never drove the target (no stun, no
+			-- constraint) or it drove a target that did not move (the target's own client simulates it).
+			local stunned, driven, owner = false, false, "none seen"
+			local watchUntil = os.clock() + 1.5
+			while os.clock() < watchUntil do
+				local root = ctx.root(cb)
+				stunned = stunned or cb:GetAttribute("CombatState") == "Stunned"
+				if root:FindFirstChild("DashVelocity") and not driven then
+					driven = true
+					local ok, who = pcall(root.GetNetworkOwner, root)
+					owner = if not ok then "unknown" elseif who then who.Name else "server"
+				end
+				task.wait()
+			end
 			local after = ((ctx.root(cb).Position - ctx.root(ca).Position) * Vector3.new(1, 0, 1)).Magnitude
 			local detail = string.format(
-				"Awakened %s, Hook Roar accepted %s; distance to the caster %.1f before, %.1f after (expected closer by over 0.5 stud, and not through the caster: over 0.5 stud away); target health %.1f, state %s",
+				"Awakened %s, Hook Roar accepted %s; distance to the caster %.1f before, %.1f after (expected closer by over 0.5 stud, and not through the caster: over 0.5 stud away); target health %.1f, state %s; stunned seen %s, pull constraint seen %s, owner while pulled %s",
 				tostring(on),
 				tostring(accepted),
 				before,
 				after,
 				healthOf(cb),
-				tostring(cb:GetAttribute("CombatState"))
+				tostring(cb:GetAttribute("CombatState")),
+				tostring(stunned),
+				tostring(driven),
+				owner
 			)
 			if not on or accepted ~= true then
 				ctx.inconclusive("pull", detail)

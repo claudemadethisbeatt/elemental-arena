@@ -248,7 +248,7 @@ local function cast(player: Player, forced: boolean): boolean
 	local origin = root.Position - Vector3.new(0, 2.9, 0)
 	startDomain(player, character, origin, plan)
 	if classId == "InfernoBrawler" or classId == nil then
-		-- Dragon Force overlays on every client (server clock, so observers agree on when it ends)
+		-- Inferno Ascension overlays on every client (server clock, so observers agree on when it ends)
 		character:SetAttribute(
 			"AwakenedUntil",
 			workspace:GetServerTimeNow() + UltRules.AWAKENED_SECONDS

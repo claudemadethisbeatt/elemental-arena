@@ -85,7 +85,7 @@ until each was moved to what `Combat` publishes:
 
 | Listener | Was waiting for | Now |
 |---|---|---|
-| `Vfx/DragonForce` (wing, scarf, eyes, aura on every Awakened fighter) | `AwakenedUntil` | `CombatAwakeningUntil` (`Presentation.awakeningUntilAttribute`) |
+| `Vfx/InfernoAscension` (wing, scarf, eyes, aura on every Awakened fighter) | `AwakenedUntil` | `CombatAwakeningUntil` (`Presentation.awakeningUntilAttribute`) |
 | `Vfx/InfernoMoves` (other fighters' ability wind-ups) | `AbilitySeq`, `AbilitySlot` | `CombatHappened` `Cast` through `Vfx/MoveFeedback` (new) |
 | other fighters' swing, dash, Awakening burst, charge wisp | the same attributes | `CombatHappened` through `Vfx/MoveFeedback` |
 | `Hud/HudLayoutController` Awakening state and status pill | `AwakeningActive`, `AwakeningEndsAt`, `BurningRemaining`, `StatusEffect` | `CombatAwakeningUntil` and `CombatStatus<kind>Until` (server time) |

@@ -315,3 +315,9 @@ D-024 One presentation runtime layer owned by Developer 1 (Phase 2)
   character beside the track-based runtime, driven by the server's cues and fitted to the server's timing, and (b) the
   source for tracks baked to `KeyframeSequence`s and uploaded by a human, which is how other players see an animation.
   Reasons and the exact gaps: [PHASE3_PLAN.md](PHASE3_PLAN.md) section 3. Complements D-024.
+### D-028 Next plan: device-aware HUD, Developer 2 sync, reanimation, flames, feel, then arenas (Proposed, an agent proposal)
+- Developer 1's stated direction of 2026-12-21, written down for approval; **not** a decision. Order, gates, tasks N1 to N12
+  and the questions Q-N1 to Q-N6: [NEXT_PLAN.md](NEXT_PLAN.md). Stage 4 (arenas) belongs to roadmap Phase 5 and needs its
+  own approval. The roadmap and the AGENTS.md phase line are not edited here.
+- Q-N1 answered by Developer 1 on 2026-12-21: Developer 2's HUD survives, adapted to the server's attributes and events
+  (N3). Everything else stays Proposed until a human developer approves it, in whole or by task.

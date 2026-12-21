@@ -1,6 +1,6 @@
 --!strict
 --[[
-	The abilities, as data: the Inferno Brawler's three (loadout) and the Fire and Water pair (duoLoadout). EVERY NUMBER IS PROVISIONAL (docs/T1_0_DECISION_SHEET.md, Developer
+	The abilities, as data. Which of them a fighter has, in which slot, is Config/Styles. EVERY NUMBER IS PROVISIONAL (docs/T1_0_DECISION_SHEET.md, Developer
 	2's revision 2 on dev2/steam-design): nobody has played them and playtests set the real ones.
 	Adding an ability changes this file and nothing else; Shared/Abilities.check rejects a bad edit.
 
@@ -14,9 +14,6 @@
 	shape "Strike": a blow, not something sent: everyone within rangeStuds ahead and widthStuds across is hit at
 	once, the moment the cast ends (Phase 2.6: the flames erupt on contact). It has no speed and no slices.
 
-	loadout is the abilities in slot order, the same for every player until a fighter can be chosen (Q-03):
-	the Inferno Brawler's three (decision D-022). duoLoadout is the earlier Fire and Water pair, kept only so
-	the Studio self-test can still reach Steam, which needs a Water ability (the harness switches to it).
 ]]
 
 local Elements = require("./Elements")
@@ -57,8 +54,6 @@ export type AbilityDef = {
 
 export type AbilitiesConfig = {
 	defs: { [string]: AbilityDef },
-	loadout: { string },
-	duoLoadout: { string },
 	-- What a slot's ability becomes while the fighter is Awakened (Config/Awakening), by the id it replaces. Each
 	-- has that same id, so it shares the cooldown: activating costs no free casts.
 	awakened: { [string]: AbilityDef },
@@ -124,6 +119,64 @@ local defs: { [string]: AbilityDef } = {
 		stunSeconds = 0.5,
 		status = "Burning",
 		knockbackStuds = 6, -- moderate: enough to separate, short enough to follow up
+	},
+	-- The Tidal Vanguard (docs/FIGHTING_STYLES.md section 4, PHASE3_PLAN A2, Proposed): a disciplined lancer who wins
+	-- the exchange from range. Working names; nobody has played these either.
+	-- A narrow, fast, long poke that Soaks: little damage, a short cooldown, and easy to sidestep once read.
+	TidalLance = {
+		id = "TidalLance",
+		displayName = "Tidal Lance",
+		element = "Water",
+		shape = "Projectile",
+		castSeconds = 0.2,
+		recoverySeconds = 0.2,
+		cooldownSeconds = 4.5,
+		rangeStuds = 36,
+		speedStudsPerSecond = 100,
+		widthStuds = 2, -- 1 radius: narrow
+		slices = 2,
+		damage = 6,
+		stunSeconds = 0,
+		status = "Soaked",
+	},
+	-- A short lunge that ends in a small hit: a reposition and an escape, not a second dash. The recovery is long
+	-- on purpose (the Brawler's punish), and a fighter in the lunge's path stops it.
+	CurrentShift = {
+		id = "CurrentShift",
+		displayName = "Current Shift",
+		element = "Water",
+		shape = "Wave",
+		castSeconds = 0.2,
+		recoverySeconds = 0.4,
+		cooldownSeconds = 9,
+		rangeStuds = 3,
+		speedStudsPerSecond = 50,
+		widthStuds = 4,
+		slices = 1,
+		damage = 4,
+		stunSeconds = 0.2,
+		status = "Soaked",
+		lungeStuds = 8,
+	},
+	-- A wide wave with a long, readable cast, little damage and a big shove: a reset on the Vanguard's terms. The
+	-- shove needs a stun above zero. It must not feel like Infernal Roar in blue (a quick follow-up with a heavy
+	-- stun): if play says it does, redesign this one.
+	CrushingWave = {
+		id = "CrushingWave",
+		displayName = "Crushing Wave",
+		element = "Water",
+		shape = "Wave",
+		castSeconds = 0.5,
+		recoverySeconds = 0.4,
+		cooldownSeconds = 12,
+		rangeStuds = 14,
+		speedStudsPerSecond = 45,
+		widthStuds = 10,
+		slices = 2,
+		damage = 4,
+		stunSeconds = 0.4,
+		status = "Soaked",
+		knockbackStuds = 8,
 	},
 	EmberBurst = {
 		id = "EmberBurst",
@@ -198,13 +251,8 @@ local awakened = {
 	}),
 }
 
-local loadout = table.freeze({ "IgnitionFist", "CrimsonRush", "InfernalRoar" })
-local duoLoadout = table.freeze({ "EmberBurst", "TidalPulse" })
-
 return table.freeze({
 	defs = table.freeze(defs),
-	loadout = loadout,
-	duoLoadout = duoLoadout,
 	awakened = table.freeze(awakened),
 	knockbackSeconds = 0.3,
 	bodyRadiusStuds = 1.5,

@@ -46,6 +46,7 @@ function AbilitySweep.strike(rangeStuds: number): { Slice }
 	end
 	return { { fromStuds = 0, toStuds = rangeStuds, afterSeconds = 0 } }
 end
+
 -- Who `slice` reaches, in order along the path. `origin` and `direction` (a unit vector, flat) are where it
 -- was launched. `hit` holds those it reached already (a Wave reaches each fighter once); `ignore` is the
 -- launcher. A Projectile returns at most the nearest.

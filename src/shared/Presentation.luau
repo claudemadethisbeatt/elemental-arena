@@ -116,6 +116,11 @@ function Presentation.blockReadyAttribute(): string
 	return "CombatBlockReadyAt"
 end
 
+-- The id of the fighter's style (Config/Styles): what a client needs to draw its combo and its colors.
+function Presentation.styleAttribute(): string
+	return "CombatStyle"
+end
+
 function Presentation.awakeningUntilAttribute(): string
 	return "CombatAwakeningUntil"
 end

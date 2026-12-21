@@ -95,6 +95,25 @@ reasonable first choice. These gaps must be closed before T1.0 can be marked Con
 
 A second review of the draft, against the combat systems built since (T1.1 on `main`, T1.2 to T1.5 on unmerged branches), and the list of decisions both developers must make, is in [DEVELOPER2_REVIEWS.md](DEVELOPER2_REVIEWS.md) section 3 and 4.
 
+## Next plan (Proposed, D-028; nothing started)
+
+Detail, order, gates and questions: [NEXT_PLAN.md](NEXT_PLAN.md). Stage 4 (arenas) is a later roadmap phase and needs its own approval.
+
+| ID | Task | Owner | Status |
+|---|---|---|---|
+| N1 | Device model: Desktop, Tablet or Phone from facts, pure and tested | D1 | Proposed |
+| N2 | Touch input through the existing `Input` callback, no Contract change | D1 | Proposed |
+| N3 | One HUD: Developer 2's controller adapted to the server's attributes and events | D1, D2 agreement | Proposed; Q-N1 answered (Developer 2's HUD, adapted) |
+| N4 | Load-in menu, reduced, camera through `CameraFeel` | D1 | Proposed; needs Q-N2 |
+| N5 | Developer 2 pure libraries (pose, clips, theme, sound engine, VFX libraries) | D1 | Proposed |
+| N6 | Attack presentation adapters (moves, hits, awakening, camera) from events | D1 | Proposed |
+| N7 | Audit fixes the adapters need (afterimage, cutscene camera, double cast) | D1 | Proposed |
+| N8 | Reanimate: procedural backend under one animation owner, then baked tracks | D1, human publishes | Proposed |
+| N9 | Mocap fallback, only if N8 is judged not good enough | H records, D1 integrates | Proposed; needs Q-N4 |
+| N10 | Real flames: flipbook sprite sheet first, meshes later | D1 generates, H uploads | Proposed |
+| N11 | Combat feel checklist per ability | D1, the lead plays | Proposed |
+| N12 | Phone performance budgets and numbers | D1, H measures | Proposed |
+
 ## Phase 2: Combat identity, asset integration and refinement (started 2026-12-20)
 
 Branch `go/phase2-inferno-identity` (Developer 1), committed locally, not pushed, never run in Studio.
@@ -114,6 +133,8 @@ Branch `go/phase2-inferno-identity` (Developer 1), committed locally, not pushed
 | T2.11 | Phase 2 consolidation: review fixes (charge release resend, jump off while charging, dummy lifecycle, Awaken refusal publish, locomotion timers), S22 consolidated session, Phase 3 plan (PHASE3_PLAN.md) | D1 | built; S22 Part A passed (338/338, developer-reported 2026-12-20, at `9ab91ab`); Part B not run |
 | T2.13 | Phase 2.6: Inferno Brawler redesign. Fist and Rush impact as instant Strikes, Awakened forms exaggerate the kit (PHASE2_6_INFERNO_REDESIGN.md, S24) | D1 rules, D2 choreography and art | built; S24 not run |
 | T2.12 | Phase 2 closure: client boundary test (`ClientBoundaries.spec`), animator evaluation, Developer 2 integration brief, Phase 3 plan and design proposals (D-026, D-027 Proposed) | D1 | built; nothing merged; Phase 3 scope confirmed (D-026: tracks A and B); waiting on the other answers (PHASE3_PLAN section 8) and S22 Part B |
+| T3.1 | Phase 3 A1: style data layer (`Config/Styles`, `Shared/Styles`, per-fighter combo and loadout, `Entry.style`, Studio `style` command; PHASE3_PLAN section 7) | D1 | built on `go/phase3-style-data`, draft PR #34 stacked on #30; S22 Part A re-run on it: 338/338 (developer-reported 2026-12-20) |
+| T3.2 | Phase 3 A2 part 1: Tidal Vanguard v0 (three abilities, combo, `tidal_vanguard` style, energy costs, no Awakening for it, per-player Studio `style`; self-test S23) | D1 | built on `go/phase3-tidal-vanguard`, draft PR stacked on #34; S23 not run; presentation: `CombatStyle` attribute, per-style combo and colors, Vanguard imbuement cues and the Soaked cue built on `go/phase3-style-look` (never seen in Studio); per-style sounds, effects and animations not built |
 
 ## Phase 1: Vertical slice (implementation sequence, not started)
 

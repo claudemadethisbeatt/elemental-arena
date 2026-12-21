@@ -187,7 +187,7 @@ respawn drops by itself (kill switch: `workspace` attribute `SkyDropEnabled = fa
 
 Names and the 4-slot layout are unchanged: Ignition Fist, Crimson Rush, Infernal Roar, Inferno Awakening.
 "Showcase" mode = Lv 250+ or awakened (`AbilityRules.isShowcase`). All presentation is in
-`client/Vfx/InfernoMoves`, `DragonForce`, `AwakeningCutscene`, `LightningFx`; the rules are in
+`client/Vfx/InfernoMoves`, `InfernoAscension`, `AwakeningCutscene`, `LightningFx`; the rules are in
 `shared/AbilityRules`, resolved by `server/MeleeService` (same pipeline as the M1-M4 combo).
 
 | Move | Presentation | Server |
@@ -203,13 +203,13 @@ wind-up.
 
 ### Inferno Awakening
 - **Cutscene** (`AwakeningCutscene`, local player, 2.0 s): 0-0.7 s low swoop round the crouched one-fist
-  ground slam (`AwakeningSlam` clip, head down); at 0.7 s the beam releases (UltPresentation), Dragon Force
+  ground slam (`AwakeningSlam` clip, head down); at 0.7 s the beam releases (UltPresentation), Inferno Ascension
   lights, the head snaps up; 0.7-1.5 s the camera drops back and rises with a FOV spike and shake; 1.5-2.0 s
   it blends into the normal camera. One cleanup restores camera type, subject, FOV and walk speed on death,
   character loss, any error, or after a hard 2.6 s limit.
 - **Beam:** 900 studs at Lv 250+ (Domain tier), with golden-yellow lightning columns crackling up it for as
   long as it burns; ground fissure at the release; the crimson Domain sky is the existing DomainEnvironment.
-- **Dragon Force overlay** (`DragonForce`, every client, `UltRules.AWAKENED_SECONDS` = 15): half-scaled
+- **Inferno Ascension overlay** (`InfernoAscension`, every client, `UltRules.AWAKENED_SECONDS` = 15): half-scaled
   crimson left arm and leg (armour sleeve, layered scale plates with glowing edges, claws), left-cheek scale
   mark, glowing crimson eyes with sparks, one tattered wing (three struts, three ragged membranes, flames at
   the tips) that breathes and flares on dash / jump / MeleeHit4, and a scarf ember trail while sprinting or
@@ -234,5 +234,5 @@ never covered.
 ### Awakening timeline (supersedes the 2 s cutscene and 15 s numbers above)
 Seconds from the cast (`UltRules`): charge/release 3.4 (`chargeSeconds("Heavy")`), cutscene 9.0
 (`CUTSCENE_SECONDS`), beam stops 10.0 (`BEAM_STOP_SECONDS`, fade 0.5 s), Awakening and Domain sky 25
-(`AWAKENED_SECONDS`) plus the sky's 5 s dissolve. Dragon Force ignites at 3.4 and ends at 25. The server's shockwave
+(`AWAKENED_SECONDS`) plus the sky's 5 s dissolve. Inferno Ascension ignites at 3.4 and ends at 25. The server's shockwave
 is delayed by the same 3.4 s, so victims brace when the beam releases.

@@ -6,7 +6,9 @@ local Awakening = require("../src/shared/Config/Awakening")
 local DashConfig = require("../src/shared/Config/Dash")
 local LightCombo = require("../src/shared/Config/LightCombo")
 local Presentation = require("../src/shared/Presentation")
+local Styles = require("../src/shared/Config/Styles")
 local TestKit = require("./TestKit")
+local Brawler = Styles.defs.inferno_brawler
 
 local suite: TestKit.Suite = {}
 
@@ -47,7 +49,7 @@ suite["every animation entry is well formed and no id is invented"] = function()
 end
 
 suite["a cast plays its ability stretched to its cast and recovery, and fades other moves"] = function()
-	for _, id in Abilities.loadout do
+	for _, id in Brawler.loadout do
 		local cue = AnimationCues.forEvent(Presentation.cast(ME, id), false)
 		assert(cue, id .. " has a cue")
 		local def = Abilities.defs[id]

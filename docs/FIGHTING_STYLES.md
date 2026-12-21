@@ -59,7 +59,7 @@ Read from the code and D-022. "Met" means on paper; nobody has played it.
 | 5 | **Not met** | Nothing in the data makes the Brawler fragile: same health, block and dash as any future style. The real gaps are structural (cooldowns of 4, 8 and 11 s, nothing past 24 studs, recovery after a whiff) and only matter against a ranged opponent, who does not exist yet. |
 | 6 | Met | Rush in, light combo, Ignition Fist to extend, Roar to separate or finish. |
 | 7 | **Not met** | No style-specific defence. Roar separates only when it hits an unblocked target. A glass cannon may be the right trade, but it is untested and probably the first thing a playtest judges. |
-| 8 | Met, with a caveat | Three clear jobs. All three are the same shape (Wave) with the same status, so the roles differ by range, cast time, lunge and knockback, not by mechanic. Acceptable for the first style; a second style that differs only this way would be shallow. |
+| 8 | Met, with a caveat | Three clear jobs. Roar is a Wave; Fist and Rush are Strikes. All three share one status, so the roles differ by range, cast time, lunge and knockback, not by mechanic. Acceptable for the first style; a second style that differs only this way would be shallow. |
 | 9 | **Not met** | Placeholder parts and emitters in `Client/Feedback/FeedbackController`; no animation, sound or uploaded asset. |
 | 10 | Met | One button gives a four-hit combo that ends in Burning. |
 | 11 | Open | Candidates: Ignition Fist timing, the recovery cut of D-021, spending the 8 s Rush well, reading Roar's cast. Selective recovery canceling is only Proposed in D-022. |
@@ -73,7 +73,7 @@ Counterplay by the numbers:
 |---|---|---|
 | Light hits 1 to 3 | spacing, block, dash away | Startup (0.10 to 0.12 s) is too short to react to by sight; the counter is spacing or holding block. |
 | Finisher | spacing, dash, punish its 0.60 s recovery | Block cuts the damage but not Burning, so block alone is a partial answer. |
-| Ignition Fist | spacing (8 studs), block | Short cast, short reach. |
+| Ignition Fist | spacing (6 studs), block | Short cast, short reach. |
 | Crimson Rush | spacing beyond the lunge, block, punish 0.25 s recovery and the 8 s cooldown | The lunge is the cast, so the defender must act on the wind-up cue, not on seeing the lunge. |
 | Infernal Roar | sidestep or dash across the lane, block (stops the push), punish 0.35 s recovery | Readable 0.40 s cast, 9 studs wide. |
 
@@ -92,7 +92,7 @@ checklist is met. Nothing should be added to it before it is played; items 5 and
 | Attribute | `Config/Elements` (`ElementId` is `"Fire" \| "Water"`; palette, identity), `element` on every ability and every status | Only elemental attributes can be expressed (3.3). |
 | Category, archetype | none | Docs only. Add nothing to code until something reads it. |
 | Abilities | `Config/Abilities.defs`, data | Three shapes: Projectile, Wave and Strike (a blow that lands at once, Phase 2.6), all a flat line along the aim. Optional `lungeStuds` and `knockbackStuds`. No self effect, ground zone, pull, teleport, summon, parry or buff. |
-| Loadout | `Config/Abilities.loadout` (the Brawler's three) and `duoLoadout` (Studio self-test only) | One list for every player, held in a module-level variable in `Server/Combat` that a Studio-only command changes. `Abilities.inSlot(slot, loadout)` already takes a loadout argument. |
+| Loadout | `Config/Styles` `loadout` per style (the Brawler's three; `duo` for the Studio self-test), built in A1 | Per fighter: `Entry.style`. `Abilities.inSlot(slot, loadout)` takes the style's list. |
 | Combat config | `Config/LightCombo`, `Config/Dash`, `Config/Block`, `Config/Combat` (max health) | All data, all global. One combo config serves every fighter. |
 | Movement | `Config/Dash`, global; a lunge reuses the dash numbers; walk speed is not configured anywhere | A style cannot yet move differently except through its abilities. |
 | Presentation | colour from `Elements.palette` by the ability's element; the Burning flame is hard-coded | No animation, sound or effect IDs. Soaked is published as an attribute but nothing in the client draws it. |
@@ -107,6 +107,7 @@ kit belongs to a style, not an attribute: remove the field and its assertions in
 attribute, and say so in that PR.
 
 ### 3.2 Hard-coded to the Brawler today
+> **Update (PHASE3_PLAN A1, built; S22 Part A re-run on it: 338 of 338, developer-reported):** items 2, 3, 4 and 6 of 3.3 are done: `Config/Styles` holds each style's `loadout` and `combo` (the Brawler's, and the self-test's `duo`); `Entry.style` is set at adoption; the module-level `loadout`, the `brawler` flag and the melee gate are gone; `LightCombo.advanceAll` takes each slot's combo; `Styles.check` validates every style. The Studio command is `CombatDebug:Invoke("style", "", id)`. The text of 3.2 is the state before A1.
 
 - `Server/Combat.luau`: module-level `loadout` and the `brawler` flag; `Combat.ability` reads that one loadout;
   `resolveHit`, `sync`, `lightAttack` and `Combat.start` use the one `LightComboConfig`; the melee gate
@@ -146,7 +147,7 @@ Server and client, Developer 1:
 6. `Server/Combat.luau`: `Entry` gets a `style`; `adopt` sets it (default Inferno Brawler); `ability`, `resolveHit`,
    `lightAttack` and `sync` read the style's loadout and combo; delete the module-level `loadout`, the `brawler` flag and
    the melee gate; `Combat.start` checks every style. Dash, block and health stay global. For a private playtest the
-   style comes from a Studio-only command like `useLoadout`; a selection request and screen wait for Q-03 and a Contract
+   style comes from a Studio-only command (`Combat.useStyle`, built in A1); a selection request and screen wait for Q-03 and a Contract
    PR.
 7. `Server/SelfTest` (`init.luau`, `InfernoChecks.luau`): the `loadout` command becomes a style command; add checks for
    the new abilities. Studio only.
@@ -178,6 +179,12 @@ to attributes or `element` becomes optional. Not before.
 - No rename of `Elements`.
 
 ## 4. Tidal Vanguard (Elemental, Water)
+> **Update (PHASE3_PLAN A2, built, S23 not run):** the data and server rules exist: `Config/Abilities` (`TidalLance`,
+> `CurrentShift`, `CrushingWave`), a three-stroke combo and the `tidal_vanguard` entry in `Config/Styles`, energy costs
+> 12, 20 and 30, no Awakening (a style with no awakened ability cannot Awaken), and a per-player Studio `style`
+> command. Presentation (a per-style profile, a style attribute, the Soaked body cue) is built in A2 part 2. Not built:
+> style choice (A6), the Vanguard's own form (A5), lateral Shift (3.3 item 9). The numbers below this note are
+> directions; the file numbers are the first guess.
 
 **Archetype.** A disciplined lancer-duelist who controls distance and angles and wins by the cleaner exchange, not the
 longer chain. Precision, mobility, battlefield control.
@@ -186,7 +193,7 @@ longer chain. Precision, mobility, battlefield control.
 
 | | Inferno Brawler | Tidal Vanguard |
 |---|---|---|
-| Fights at | inside about 8 studs | roughly 10 to 25 studs: outside the Brawler's reach, inside its own |
+| Fights at | inside about 6 studs | roughly 10 to 25 studs: outside the Brawler's reach, inside its own |
 | Wins by | committing and chaining: lunge, combo, extend, finish | winning exchanges: poke, reposition, punish recoveries |
 | Tempo | burst, then separate | steady; each ability is one clean hit, not a chain |
 | Status role | Burning: persistence after the hit | Soaked: a mark that sets up reactions, little damage of its own |

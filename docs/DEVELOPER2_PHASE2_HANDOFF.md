@@ -70,10 +70,13 @@ event, from `src/shared/Config/Imbuement.luau`; `Feedback/Imbue` draws it.
 | Awakening runs out | a 0.4 s Flare, then dark | |
 | Defeat | everything goes dark at once | |
 
-**TEMPORARY:** every flame is a procedural ParticleEmitter named `EA_Imbue_TEMP` (no texture, no asset). Replace
-the `LOOKS` table and `emitterFor` in `Feedback/Imbue.luau` with your emitters, textures or meshes; keep the limbs
-and timing in Config/Imbuement. Colours come from the element's palette, so a Water style glows blue with no code
-change.
+**TEMPORARY:** each lit limb is three procedural ParticleEmitters named `EA_Imbue_TEMP_core`, `_body` and `_embers`
+(a white-hot core, a body of flame, rising embers) and, on the hands and chest, a PointLight named `EA_Imbue_TEMP`.
+They use the engine's own particle sprites (`rbxasset://textures/particles/`), no uploaded asset. Every number is in
+`Config/ImbuementLook.luau` (one table per strength, tuned there only); replace its `texture` fields with ids you
+uploaded and reported, or replace `flameFor` in `Feedback/Imbue.luau` with your own emitters or meshes. Keep the limbs
+and timing in Config/Imbuement. Colours come from `tints` per element (a Water fighter glows blue with no code
+change), and the fighter's style (the `CombatStyle` attribute) decides which element its hands carry at rest.
 
 ## 5. Awakening presentation
 
@@ -130,7 +133,7 @@ built, because it needs a contract change you should agree to first.
 
 | Temporary | File | Replace with |
 |---|---|---|
-| `EA_Imbue_TEMP` hand and limb flames | `src/client/Feedback/Imbue.luau` | your imbuement emitters or meshes |
+| `EA_Imbue_TEMP_*` hand and limb flames | `src/client/Feedback/Imbue.luau`, `src/shared/Config/ImbuementLook.luau` | your imbuement emitters, textures or meshes |
 | Swing streaks, sparks, wind-up, waves, hit flash, clouds, `BurnFlame`, `AwakenedAura` | `src/client/Feedback/FeedbackController.luau` | your VFX per event |
 | Placeholder `Charging` label `[^] CHARGING` | `src/client/Hud/HudModel.luau` | your HUD state |
 | Default R15 body of the training dummy | `src/server/TrainingDummy.luau` | fine as is (Studio only) |

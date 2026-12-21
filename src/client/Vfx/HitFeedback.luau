@@ -21,10 +21,10 @@ local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local ActionAnimator = require("../Animation/ActionAnimator")
 local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
-local DragonForce = require("./DragonForce")
 local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
 local HudThemeModel = require("../Hud/HudThemeModel")
+local InfernoAscension = require("./InfernoAscension")
 local InfernoMoves = require("./InfernoMoves")
 local InfernoVfx = require("./InfernoVfx")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
@@ -187,7 +187,7 @@ local function playHit(
 			InfernoMoves.contactEruption(targetRoot.Position, showcase, true)
 		elseif ability == nil and finisher then
 			InfernoMoves.meleeFinisher(targetRoot.Position, showcase) -- MeleeHit4 spiral + spark pillar
-			DragonForce.flare(attacker, 1.4)
+			InfernoAscension.flare(attacker, 1.4)
 		end
 	end
 
@@ -213,7 +213,7 @@ local function playHit(
 			local blocking = ProceduralAnimator.isPlaying("Block")
 			if not blocking then
 				ProceduralAnimator.play(if finisher then "HitHeavy" else "HitLight")
-			elseif DragonForce.isAwakened(target) then
+			elseif InfernoAscension.isAwakened(target) then
 				InfernoMoves.absorbPulse(target) -- "eat the fire": a golden/crimson flame-absorb pulse
 			end
 			CameraFx.shake(0.2 * weight, 0.2)

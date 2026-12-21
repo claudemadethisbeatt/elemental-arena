@@ -1,0 +1,198 @@
+--!strict
+--[[
+	Lightweight client SFX controller reading SfxConfig and pure SfxEngine.
+	Features:
+	- Clean no-op when a SoundId is nil or empty ("[MISSING]") so gameplay/testing never warns.
+	- Same-frame cue deduplication (0.04 s) so Anim + VFX hooks firing FireCast together play once.
+	- Per-play pitch and volume jitter, priority-based ducking, and hard 16-voice cap eviction.
+	- Leak-proof voice teardown on Ended, Stopped, AND AncestryChanged (e.g. parent BasePart destroyed).
+	- 3D world-point playback via playAtPosition() using a self-cleaning Terrain Attachment so
+	  short-lived VFX destruction never chops off audio tails.
+	- Presentation-only: zero remotes, zero gameplay state.
+]]
+
+local SoundService = game:GetService("SoundService")
+
+local SfxEngine = require("./SfxEngine")
+
+type LiveVoice = {
+	id: number,
+	sound: Sound,
+	ownedHost: Instance?, -- optional Terrain Attachment destroyed with the voice
+	connections: { RBXScriptConnection },
+}
+
+local SfxController = {}
+
+local rng = Random.new()
+local engine = SfxEngine.new()
+local liveVoices: { [number]: LiveVoice } = {}
+local soundFolder: Folder? = nil
+
+local function getSoundFolder(): Folder
+	local existing = soundFolder
+	if existing and existing.Parent then
+		return existing
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "CombatSfxVoices"
+	folder.Parent = SoundService
+	soundFolder = folder
+	return folder
+end
+
+local function destroyLiveVoice(voiceId: number)
+	local live = liveVoices[voiceId]
+	if not live then
+		SfxEngine.release(engine, voiceId)
+		return
+	end
+	liveVoices[voiceId] = nil
+	SfxEngine.release(engine, voiceId)
+	for _, conn in live.connections do
+		conn:Disconnect()
+	end
+	table.clear(live.connections)
+	if live.sound.Parent then
+		live.sound:Destroy()
+	end
+	if live.ownedHost and live.ownedHost.Parent then
+		live.ownedHost:Destroy()
+	end
+end
+
+local function pruneDeadVoices()
+	local deadIds: { number } = {}
+	for id, live in liveVoices do
+		if not live.sound:IsDescendantOf(game) then
+			table.insert(deadIds, id)
+		end
+	end
+	for _, id in deadIds do
+		destroyLiveVoice(id)
+	end
+end
+
+local function syncLiveVolumes()
+	for _, record in engine.voices do
+		local live = liveVoices[record.id]
+		if live and live.sound.Parent then
+			live.sound.Volume = record.effectiveVolume
+		end
+	end
+end
+
+local function startSound(key: string, hostParent: Instance?, ownedHost: Instance?): boolean
+	pruneDeadVoices()
+
+	local result =
+		SfxEngine.acquire(engine, key, os.clock(), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1))
+	if result.evictedVoiceId ~= nil then
+		destroyLiveVoice(result.evictedVoiceId)
+	end
+	if not result.accepted or not result.voice then
+		if ownedHost and ownedHost.Parent then
+			ownedHost:Destroy()
+		end
+		return false
+	end
+
+	local record = result.voice
+	local sound = Instance.new("Sound")
+	sound.Name = key
+	sound.SoundId = result.soundId
+	sound.PlaybackSpeed = record.pitch
+	sound.Volume = record.effectiveVolume
+	if result.maxDistance and hostParent then
+		sound.RollOffMode = Enum.RollOffMode.InverseTapered
+		sound.RollOffMinDistance = 10
+		sound.RollOffMaxDistance = result.maxDistance
+	end
+	sound.Parent = hostParent or getSoundFolder()
+
+	local connections: { RBXScriptConnection } = {}
+	local voiceId = record.id
+	table.insert(
+		connections,
+		sound.Ended:Connect(function()
+			destroyLiveVoice(voiceId)
+		end)
+	)
+	table.insert(
+		connections,
+		sound.Stopped:Connect(function()
+			destroyLiveVoice(voiceId)
+		end)
+	)
+	table.insert(
+		connections,
+		sound.AncestryChanged:Connect(function()
+			if not sound:IsDescendantOf(game) then
+				destroyLiveVoice(voiceId)
+			end
+		end)
+	)
+
+	liveVoices[voiceId] = {
+		id = voiceId,
+		sound = sound,
+		ownedHost = ownedHost,
+		connections = connections,
+	}
+
+	syncLiveVolumes()
+	sound:Play()
+	return true
+end
+
+-- Play a configured SFX key. Optional parent attaches 3D audio to a BasePart/Attachment.
+-- Returns true if a sound was started, false if skipped (unknown key, [MISSING] ID, or deduped).
+function SfxController.play(key: string, parent: Instance?): boolean
+	return startSound(key, parent, nil)
+end
+
+-- Play a 3D positional SFX at a world Vector3 using a self-cleaning Terrain Attachment, so
+-- destroying a short-lived VFX projectile/eruption never chops off the sound tail.
+function SfxController.playAtPosition(key: string, worldPosition: Vector3): boolean
+	local terrain = workspace.Terrain
+	if not terrain then
+		return startSound(key, nil, nil)
+	end
+	-- Avoid creating an Attachment if the SoundId is currently [MISSING] ("")
+	if SfxEngine.resolveSoundId(engine, key) == "" then
+		return false
+	end
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "SfxPoint_" .. key
+	attachment.WorldPosition = worldPosition
+	attachment.Parent = terrain
+	return startSound(key, attachment, attachment)
+end
+
+function SfxController.getActiveVoiceCount(): number
+	pruneDeadVoices()
+	return #engine.voices
+end
+
+-- Bulk-bind { [sfxKey]: "rbxassetid://..." | "" } overrides at runtime.
+function SfxController.applyManifest(manifest: { [string]: unknown }): (number, { string })
+	return SfxEngine.applyManifest(engine, manifest)
+end
+
+-- Stop and destroy all active SFX voices, owned attachments, and ducking state.
+function SfxController.stop()
+	local ids: { number } = {}
+	for id in liveVoices do
+		table.insert(ids, id)
+	end
+	for _, id in ids do
+		destroyLiveVoice(id)
+	end
+	SfxEngine.reset(engine)
+	if soundFolder then
+		soundFolder:Destroy()
+		soundFolder = nil
+	end
+end
+
+return SfxController

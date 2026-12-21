@@ -55,8 +55,10 @@ function Input.start(
 	assert(not started, "Input.start was already called")
 	started = true
 
-	-- on-screen control holds, apart from `held` (physical input objects): the same action can be held by both
-	local screenHeld = HeldActions.new()
+	-- Who holds each action, physical inputs and on-screen controls together: Block held on F and on a button is
+	-- released when the last of them lets go, not when the first does. A press is always reported (as ever); only
+	-- a release waits for the last holder.
+	local holds = HeldActions.new()
 
 	-- physical input object -> the semantic action its press reported
 	local held: { [InputObject]: string } = {}
@@ -74,6 +76,7 @@ function Input.start(
 			return
 		end
 		held[input] = action
+		HeldActions.press(holds, action, input)
 		onIntent(action, "press")
 	end)
 
@@ -83,37 +86,32 @@ function Input.start(
 			return
 		end
 		held[input] = nil
-		onIntent(action, "release")
+		if HeldActions.release(holds, action, input) then
+			onIntent(action, "release")
+		end
 	end)
 
 	-- Losing focus can swallow the release (alt-tab with a button down): release everything held.
 	UserInputService.WindowFocusReleased:Connect(function()
-		local released: { string } = {}
-		for input, action in held do
-			table.insert(released, action)
-			held[input] = nil
-		end
-		for _, action in released do
-			onIntent(action, "release")
-		end
-		for _, action in HeldActions.releaseAll(screenHeld) do
+		table.clear(held)
+		for _, action in HeldActions.releaseAll(holds) do
 			onIntent(action, "release")
 		end
 	end)
 
 	return {
 		press = function(action, owner)
-			if HeldActions.press(screenHeld, action, owner) then
+			if HeldActions.press(holds, action, owner) then
 				onIntent(action, "press")
 			end
 		end,
 		release = function(action, owner)
-			if HeldActions.release(screenHeld, action, owner) then
+			if HeldActions.release(holds, action, owner) then
 				onIntent(action, "release")
 			end
 		end,
 		releaseOwner = function(owner)
-			for _, action in HeldActions.releaseOwner(screenHeld, owner) do
+			for _, action in HeldActions.releaseOwner(holds, owner) do
 				onIntent(action, "release")
 			end
 		end,

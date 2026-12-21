@@ -54,6 +54,9 @@ suite["releasing an owner ends exactly what no one else holds"] = function()
 	TestKit.equal(ended[1], "Block", "Block ended, Charge is still held by the other")
 	TestKit.truthy(HeldActions.isHeld(state, "Charge"), "Charge held")
 	TestKit.equal(#HeldActions.releaseOwner(state, "button"), 0, "a second call ends nothing")
+	-- The departing owner is gone from the shared action too: the other's release ends it.
+	TestKit.truthy(HeldActions.release(state, "Charge", "other"), "the other lets go last")
+	TestKit.falsy(HeldActions.isHeld(state, "Charge"), "Charge is not stuck")
 	TestKit.equal(#HeldActions.releaseOwner(state, "nobody"), 0, "an owner holding nothing")
 end
 
@@ -72,6 +75,27 @@ suite["release all returns each held action once and clears the state"] = functi
 	TestKit.falsy(HeldActions.release(state, "Block", "a"), "late release")
 	-- And a fresh press starts again.
 	TestKit.truthy(HeldActions.press(state, "Block", "a"), "press after release all")
+end
+
+suite["a key and a button holding one action release it only when both let go"] = function()
+	local state = HeldActions.new()
+	local key = {} -- stands for an InputObject
+	local button = {}
+	-- The key's press is reported by the caller whatever this says; the button's is swallowed.
+	HeldActions.press(state, "Block", key)
+	TestKit.falsy(HeldActions.press(state, "Block", button), "the button joins a block already up")
+	TestKit.falsy(HeldActions.release(state, "Block", key), "the key lets go first: still held")
+	TestKit.truthy(HeldActions.isHeld(state, "Block"), "the button holds it")
+	TestKit.truthy(HeldActions.release(state, "Block", button), "the button lets go last")
+	-- And the other way round.
+	HeldActions.press(state, "Block", button)
+	HeldActions.press(state, "Block", key)
+	TestKit.falsy(HeldActions.release(state, "Block", button), "the button first")
+	TestKit.truthy(HeldActions.release(state, "Block", key), "the key last")
+	-- Losing focus with both held releases the action once.
+	HeldActions.press(state, "Block", key)
+	HeldActions.press(state, "Block", button)
+	TestKit.equal(#HeldActions.releaseAll(state), 1, "one release for two holders")
 end
 
 suite["a button object can be an owner"] = function()

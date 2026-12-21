@@ -1,243 +1,223 @@
 --!strict
-
 local HudLayoutModel = require("../src/client/Hud/HudLayoutModel")
 local TestKit = require("./TestKit")
 
 local suite: TestKit.Suite = {}
 
-suite["all 8 presets exist, contain every widget, and stay inside desktop/mobile/tablet bounds"] = function()
-	local expectedPresets = {
-		"Desktop",
-		"Standard",
-		"ThreeFingerClaw",
-		"FourFingerClaw",
-		"Tablet",
-		"LeftHanded",
-		"Minimalist",
-		"Custom",
+type Box = { name: string, left: number, right: number, top: number, bottom: number }
+
+local function box(name: string, w: any, vw: number, vh: number, hudScale: number): Box
+	local c = HudLayoutModel.clampToScreen(w, vw, vh, hudScale)
+	local pixels = HudLayoutModel.pixelScale(c, vw, vh, hudScale)
+	local left = c.posX * vw - c.anchorX * c.width * pixels
+	local top = c.posY * vh - c.anchorY * c.height * pixels
+	return {
+		name = name,
+		left = left,
+		right = left + c.width * pixels,
+		top = top,
+		bottom = top + c.height * pixels,
 	}
+end
+
+local function overlap(a: Box, b: Box): boolean
+	return a.left < b.right - 0.5
+		and b.left < a.right - 0.5
+		and a.top < b.bottom - 0.5
+		and b.top < a.bottom - 0.5
+end
+
+suite["every preset has every widget, whole and on the screen, at every size and HUD scale"] = function()
 	TestKit.equal(#HudLayoutModel.PRESET_ORDER, 8)
-	for _, name in expectedPresets do
+	for _, name in HudLayoutModel.PRESET_ORDER do
 		TestKit.truthy(HudLayoutModel.isPresetName(name), "missing preset " .. name)
-		local state = HudLayoutModel.new(name :: HudLayoutModel.PresetName)
+		local state = HudLayoutModel.new(name)
 		TestKit.equal(state.preset, name)
 		for _, id in HudLayoutModel.WIDGET_IDS do
 			local w = state.widgets[id]
 			TestKit.truthy(w ~= nil, name .. " missing widget " .. id)
-			TestKit.truthy(
-				w.scale >= HudLayoutModel.MIN_SCALE and w.scale <= HudLayoutModel.MAX_SCALE,
-				name .. "." .. id .. " scale bounds"
-			)
-			TestKit.truthy(
-				w.opacity >= HudLayoutModel.MIN_VISIBLE_OPACITY
-					and w.opacity <= HudLayoutModel.MAX_OPACITY,
-				name .. "." .. id .. " opacity bounds"
-			)
-			-- Verify clamping keeps every widget strictly inside 1920x1080, 1024x768, and 733x391
-			for _, vp in { { 1920, 1080 }, { 1024, 768 }, { 733, 391 } } do
-				local c = HudLayoutModel.clampToScreen(w, vp[1], vp[2])
-				local left = c.posX * vp[1] - c.anchorX * c.width * c.scale
-				local right = left + c.width * c.scale
-				local top = c.posY * vp[2] - c.anchorY * c.height * c.scale
-				local bottom = top + c.height * c.scale
-				local m = HudLayoutModel.SAFE_MARGIN_PX
-				TestKit.truthy(left >= m - 1e-4, name .. "." .. id .. " clipped left")
-				TestKit.truthy(right <= vp[1] - m + 1e-4, name .. "." .. id .. " clipped right")
-				TestKit.truthy(top >= m - 1e-4, name .. "." .. id .. " clipped top")
-				TestKit.truthy(bottom <= vp[2] - m + 1e-4, name .. "." .. id .. " clipped bottom")
+			for _, vp in
+				{ { 1920, 1080 }, { 1280, 720 }, { 1024, 768 }, { 812, 375 }, { 667, 375 } }
+			do
+				for _, hudScale in { 0.8, 1, 1.2 } do
+					local b = box(id, w, vp[1], vp[2], hudScale)
+					local m = HudLayoutModel.SAFE_MARGIN_PX
+					TestKit.truthy(
+						b.left >= m - 1e-3
+							and b.right <= vp[1] - m + 1e-3
+							and b.top >= m - 1e-3
+							and b.bottom <= vp[2] - m + 1e-3,
+						string.format("%s.%s leaves %dx%d", name, id, vp[1], vp[2])
+					)
+				end
 			end
 		end
 	end
 end
 
-suite["clampToScreen prevents off-screen dragging and enforces scale/opacity/visibility bounds"] = function()
+suite["nothing shown covers anything else, nor Roblox's own thumbstick corner and jump button"] = function()
+	local screens: { [string]: { { number } } } = {
+		Desktop = { { 1920, 1080 }, { 1280, 720 }, { 1024, 768 } },
+		Minimalist = { { 1920, 1080 }, { 1280, 720 } },
+		Custom = { { 1920, 1080 } },
+		Standard = { { 812, 375 }, { 932, 430 }, { 736, 414 } },
+		ThreeFingerClaw = { { 812, 375 }, { 932, 430 }, { 736, 414 } },
+		FourFingerClaw = { { 812, 375 }, { 932, 430 } },
+		LeftHanded = { { 812, 375 }, { 932, 430 }, { 736, 414 } },
+		Tablet = { { 1024, 768 }, { 1180, 820 }, { 1366, 1024 } },
+	}
+	local found = {}
+	for name, sizes in screens do
+		local state = HudLayoutModel.new(name :: any)
+		for _, vp in sizes do
+			local boxes: { Box } = {}
+			for _, id in HudLayoutModel.WIDGET_IDS do
+				if state.widgets[id].visible then
+					table.insert(boxes, box(id, state.widgets[id], vp[1], vp[2], 1))
+				end
+			end
+			if
+				name ~= "Desktop"
+				and name ~= "Minimalist"
+				and name ~= "Custom"
+				and name ~= "LeftHanded"
+			then
+				-- Roblox's jump button: 70 px on a small screen, 120 on a large one, in the corner
+				local small = math.min(vp[1], vp[2]) <= 500
+				local size = if small then 70 else 120
+				local inset = if small then { 95, 90 } else { 170, 210 }
+				table.insert(boxes, {
+					name = "Roblox jump",
+					left = vp[1] - inset[1],
+					right = vp[1] - inset[1] + size,
+					top = vp[2] - inset[2],
+					bottom = vp[2] - inset[2] + size,
+				})
+				table.insert(boxes, {
+					name = "thumbstick",
+					left = 0,
+					right = vp[1] * 0.24,
+					top = vp[2] * 0.52,
+					bottom = vp[2],
+				})
+			end
+			for i = 1, #boxes do
+				for j = i + 1, #boxes do
+					if overlap(boxes[i], boxes[j]) then
+						table.insert(
+							found,
+							string.format(
+								"%s %dx%d: %s and %s",
+								name,
+								vp[1],
+								vp[2],
+								boxes[i].name,
+								boxes[j].name
+							)
+						)
+					end
+				end
+			end
+		end
+	end
+	table.sort(found)
+	TestKit.equal(#found, 0, "\n      " .. table.concat(found, "\n      "))
+end
+
+suite["a finger can hit every touch button, on the smallest phone at the smallest HUD scale"] = function()
+	local state = HudLayoutModel.new("Standard")
+	for _, id in { "LightAttack", "Block", "Dash", "Sprint" } do
+		local b = box(id, state.widgets[id], 667, 375, 0.8)
+		TestKit.truthy(b.right - b.left >= 36, id .. " is " .. (b.right - b.left) .. " px wide")
+	end
+end
+
+suite["the desk's health stands bottom left, and touch buttons are hidden there"] = function()
+	local desk = HudLayoutModel.new("Desktop")
+	local health = box("HealthHeader", desk.widgets.HealthHeader, 1920, 1080, 1)
+	TestKit.truthy(health.left < 60 and health.bottom > 1020, "bottom left")
+	for _, id in { "LightAttack", "Block", "Dash", "Sprint", "Charge", "Jump" } do
+		TestKit.falsy(desk.widgets[id].visible, id)
+	end
+	TestKit.equal(HudLayoutModel.presetFor("Phone"), "Standard")
+	TestKit.equal(HudLayoutModel.presetFor("Tablet"), "Tablet")
+	TestKit.equal(HudLayoutModel.presetFor("Desktop"), "Desktop")
+end
+
+suite["dragging, scaling and hiding stay in bounds, whatever is asked"] = function()
 	local state = HudLayoutModel.new("Standard")
 	local nan = 0 / 0
-
-	-- Attempt to drag HealthHeader far off-screen, shrink below MIN_SCALE, drop opacity, and hide it
-	local ok = HudLayoutModel.updateWidget(state, "HealthHeader", {
-		posX = 5.0,
-		posY = -3.0,
-		scale = 0.10,
-		opacity = 0.0,
+	TestKit.truthy(HudLayoutModel.updateWidget(state, "HealthHeader", {
+		posX = 5,
+		posY = -3,
+		scale = 0.1,
+		opacity = 0.05,
 		visible = false,
-	}, 1280, 720)
-	TestKit.truthy(ok, "updateWidget succeeded")
-	TestKit.equal(state.preset, "Custom")
-
+	}, 1920, 1080))
 	local w = state.widgets.HealthHeader
+	TestKit.equal(state.preset, "Custom", "a change makes it the player's own")
 	TestKit.equal(w.scale, HudLayoutModel.MIN_SCALE)
 	TestKit.equal(w.opacity, HudLayoutModel.MIN_VISIBLE_OPACITY)
-	TestKit.truthy(w.visible, "essential widget cannot be hidden")
-	TestKit.truthy(w.posX <= 1.0 and w.posY >= 0.0, "clamped inside viewport")
-
-	-- Oversized scale and NaN inputs clamp cleanly
-	HudLayoutModel.updateWidget(state, "AwakeningMeter", {
-		posX = nan,
-		posY = math.huge,
-		scale = 9.0,
-		opacity = 4.0,
-	}, 1920, 1080)
-	local m = state.widgets.AwakeningMeter
-	TestKit.equal(m.scale, HudLayoutModel.MAX_SCALE)
-	TestKit.equal(m.opacity, HudLayoutModel.MAX_OPACITY)
-	TestKit.truthy(m.posX == m.posX and m.posY == m.posY, "NaN/inf clamped to finite values")
-	TestKit.falsy(HudLayoutModel.updateWidget(state, "UnknownWidget", {}, 1920, 1080), "unknown")
-end
-
-suite["resetWidgetToPreset and resetAll restore exact preset values"] = function()
-	local original = HudLayoutModel.new("Standard")
-	local origHeaderX = original.widgets.HealthHeader.posX
-	local origHeaderScale = original.widgets.HealthHeader.scale
-
-	HudLayoutModel.updateWidget(original, "HealthHeader", { posX = 0.25, scale = 1.35 }, 1920, 1080)
-	TestKit.equal(original.preset, "Custom")
+	TestKit.truthy(w.visible, "what is essential cannot be hidden")
+	TestKit.truthy(w.posX < 1 and w.posY > 0, "back on the screen")
+	HudLayoutModel.updateWidget(state, "Dash", { visible = false }, 1920, 1080)
+	TestKit.falsy(state.widgets.Dash.visible, "a button can be hidden")
+	HudLayoutModel.updateWidget(state, "Dash", { posX = nan, scale = nan, opacity = nan }, nan, -1)
+	local dash = state.widgets.Dash
 	TestKit.truthy(
-		HudLayoutModel.resetWidgetToPreset(original, "HealthHeader", "Standard"),
-		"reset single widget"
+		dash.posX == dash.posX and dash.scale == dash.scale and dash.opacity == dash.opacity,
+		"no NaN stays"
 	)
-	TestKit.equal(original.widgets.HealthHeader.posX, origHeaderX)
-	TestKit.equal(original.widgets.HealthHeader.scale, origHeaderScale)
-	TestKit.falsy(
-		HudLayoutModel.resetWidgetToPreset(original, "NoSuchWidget", "Standard"),
-		"bad id"
+	TestKit.falsy(HudLayoutModel.updateWidget(state, "NoSuchWidget", {}, 1920, 1080), "unknown")
+	TestKit.truthy(HudLayoutModel.resetWidgetToPreset(state, "HealthHeader", "Standard"))
+	TestKit.equal(
+		state.widgets.HealthHeader.posX,
+		HudLayoutModel.new("Standard").widgets.HealthHeader.posX,
+		"put back"
 	)
-
-	-- Non-essential touch buttons can be hidden/restored while core telemetry stays locked on
-	local desktop = HudLayoutModel.new("Desktop")
-	TestKit.falsy(desktop.widgets.LightAttack.visible, "Desktop hides touch LightAttack by default")
-	TestKit.falsy(desktop.widgets.Block.visible, "Desktop hides touch Block by default")
-	TestKit.falsy(desktop.widgets.Dash.visible, "Desktop hides touch Dash by default")
-	TestKit.falsy(desktop.widgets.Jump.visible, "Desktop hides touch Jump by default")
-	TestKit.truthy(desktop.widgets.HealthHeader.visible, "HealthHeader stays visible on Desktop")
-	TestKit.truthy(desktop.widgets.AbilityStack.visible, "AbilityStack stays visible on Desktop")
-	TestKit.truthy(
-		desktop.widgets.AwakeningMeter.visible,
-		"AwakeningMeter stays visible on Desktop"
-	)
-
-	for _, id in { "HealthHeader", "AbilityStack", "AwakeningMeter" } do
-		local coreState = HudLayoutModel.new("Standard")
-		HudLayoutModel.updateWidget(coreState, id, { visible = false }, 1920, 1080)
-		TestKit.truthy(coreState.widgets[id].visible, id .. " essential widget cannot be hidden")
-	end
-
-	for _, id in { "LightAttack", "Block", "Dash", "Jump" } do
-		local touchState = HudLayoutModel.new("ThreeFingerClaw")
-		TestKit.truthy(touchState.widgets[id].visible, id .. " visible on ThreeFingerClaw")
-		HudLayoutModel.updateWidget(touchState, id, { visible = false }, 1920, 1080)
-		TestKit.falsy(touchState.widgets[id].visible, id .. " non-essential can be hidden")
-		HudLayoutModel.updateWidget(touchState, id, { visible = true }, 1920, 1080)
-		TestKit.truthy(touchState.widgets[id].visible, id .. " non-essential can be shown")
-		HudLayoutModel.updateWidget(touchState, id, { visible = false }, 1920, 1080)
-		HudLayoutModel.resetWidgetToPreset(touchState, id, "ThreeFingerClaw")
-		TestKit.truthy(
-			touchState.widgets[id].visible,
-			id .. " resetWidgetToPreset restores visibility"
-		)
-	end
-
-	local tablet = HudLayoutModel.resetAll(original, "Tablet")
-	TestKit.equal(tablet.preset, "Tablet")
-	TestKit.equal(tablet.widgets.HealthHeader.scale, 1.08)
 end
 
-suite["keybind sanitization, overrides, reset, and serialization round-trip safely"] = function()
-	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("  e "), "E")
-	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("space"), "SPACE")
-	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("m1"), "M1")
-	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel(""), nil)
-	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("   "), nil)
-	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("TOOLONG"), nil)
-	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel("F!"), nil)
-	TestKit.equal(HudLayoutModel.sanitizeKeybindLabel(123), nil)
-
-	local state = HudLayoutModel.new("Desktop")
-	TestKit.equal(state.keybinds.LightAttack, "M1")
-	TestKit.equal(state.keybinds.Block, "F")
-	TestKit.equal(state.keybinds.Dash, "Q")
-	TestKit.equal(state.keybinds.Jump, "SPACE")
-	TestKit.equal(state.keybinds.Ability1, "1")
-	TestKit.equal(state.keybinds.Ability2, "2")
-	TestKit.equal(state.keybinds.Ability3, "3")
-	TestKit.equal(state.keybinds.Awakening, "G")
-
-	TestKit.truthy(HudLayoutModel.setKeybind(state, "Block", "r"), "valid rebind")
-	TestKit.equal(state.keybinds.Block, "R")
-	TestKit.falsy(HudLayoutModel.setKeybind(state, "Block", "BAD!"), "punctuation rejected")
-	TestKit.equal(state.keybinds.Block, "R")
-	TestKit.falsy(HudLayoutModel.setKeybind(state, "Block", "ABCDEFG"), "overlong rejected")
-	TestKit.falsy(HudLayoutModel.setKeybind(state, "UnknownAction", "X"), "unknown action rejected")
-
-	local payload = HudLayoutModel.serialize(state)
-	TestKit.equal(payload.kb.Block, "R")
-
-	local restored, valid = HudLayoutModel.deserialize(payload, 1920, 1080)
-	TestKit.truthy(valid, "deserialize valid with custom keybinds")
-	TestKit.equal(restored.preset, "Desktop")
-	TestKit.equal(restored.keybinds.Block, "R")
-	TestKit.equal(restored.keybinds.Dash, "Q")
-
-	-- Malformed keybind entries fall back to defaults safely
-	payload.kb.Dash = "!!!"
-	payload.kb.Ability1 = "TOOLONG123"
-	local restoredBadKb, validBadKb = HudLayoutModel.deserialize(payload, 1920, 1080)
-	TestKit.truthy(validBadKb, "payload remains valid with bad kb entries ignored")
-	TestKit.equal(restoredBadKb.keybinds.Dash, "Q")
-	TestKit.equal(restoredBadKb.keybinds.Ability1, "1")
-	TestKit.equal(restoredBadKb.keybinds.Block, "R")
-
-	-- Presets preserve custom keybinds; resetKeybinds and resetAll restore defaults
-	local switched = HudLayoutModel.applyPreset(state, "Standard")
-	TestKit.equal(switched.keybinds.Block, "R")
-	HudLayoutModel.resetKeybinds(switched)
-	TestKit.equal(switched.keybinds.Block, "F")
-	local fullyReset = HudLayoutModel.resetAll(state, "Desktop")
-	TestKit.equal(fullyReset.keybinds.Block, "F")
-end
-
-suite["round-trip serialize and deserialize preserve custom state and reject malformed payloads"] = function()
+suite["a layout survives saving, and junk falls back whole"] = function()
 	local state = HudLayoutModel.new("LeftHanded")
 	HudLayoutModel.updateWidget(
 		state,
 		"AbilityStack",
-		{ posX = 0.12, posY = 0.55, scale = 1.15, opacity = 0.80 },
+		{ posX = 0.3, posY = 0.55, scale = 1.15, opacity = 0.8 },
 		1920,
 		1080
 	)
-
-	local payload = HudLayoutModel.serialize(state)
-	TestKit.equal(payload.version, HudLayoutModel.SCHEMA_VERSION)
-	TestKit.equal(payload.preset, "Custom")
-
-	local restored, valid = HudLayoutModel.deserialize(payload, 1920, 1080)
-	TestKit.truthy(valid, "round-trip deserialize must report valid")
+	local restored, whole = HudLayoutModel.deserialize(HudLayoutModel.serialize(state), 1920, 1080)
+	TestKit.truthy(whole, "whole")
 	TestKit.equal(restored.preset, "Custom")
-	TestKit.truthy(
-		math.abs(restored.widgets.AbilityStack.posX - state.widgets.AbilityStack.posX) < 1e-6,
-		"posX preserved"
-	)
-	TestKit.truthy(
-		math.abs(restored.widgets.AbilityStack.posY - state.widgets.AbilityStack.posY) < 1e-6,
-		"posY preserved"
-	)
-	TestKit.equal(restored.widgets.AbilityStack.scale, 1.15)
-	TestKit.equal(restored.widgets.AbilityStack.opacity, 0.80)
-
-	-- Malformed payloads safely fall back to Standard with valid = false
+	for _, field in { "posX", "posY", "scale", "opacity" } do
+		TestKit.truthy(
+			math.abs(
+				(restored.widgets.AbilityStack :: any)[field]
+					- (state.widgets.AbilityStack :: any)[field]
+			) < 1e-6,
+			field
+		)
+	end
 	for _, bad in
 		{
 			nil,
 			"garbage",
 			{ version = 999, preset = "Standard", widgets = {} },
-			{ version = 1, preset = "Invalid", widgets = {} },
-			{ version = 1, preset = "Standard" },
-		}
+			{ version = 1, preset = "Standard", widgets = {} },
+			{ version = 2, preset = "Invalid", widgets = {} },
+			{ version = 2, preset = "Standard" },
+		} :: { any }
 	do
-		local fb, ok = HudLayoutModel.deserialize(bad, 1920, 1080)
-		TestKit.falsy(ok, "malformed payload must report invalid")
-		TestKit.equal(fb.preset, "Standard")
+		local fell, ok = HudLayoutModel.deserialize(bad, 1920, 1080, "Desktop")
+		TestKit.falsy(ok, "junk is reported")
+		TestKit.equal(fell.preset, "Desktop", "and replaced by the fallback")
 	end
+	local partial = HudLayoutModel.serialize(state) :: any
+	partial.widgets.Dash = { px = "x", s = 1e9 }
+	partial.widgets.Block = nil
+	local mended, ok = HudLayoutModel.deserialize(partial, 1920, 1080)
+	TestKit.falsy(ok, "a missing widget is reported")
+	TestKit.equal(mended.widgets.Dash.scale, HudLayoutModel.MAX_SCALE, "and a wild number clamped")
 end
 
 return suite

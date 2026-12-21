@@ -5,8 +5,8 @@
 	start() registers nothing, so the request is dropped as Unhandled by Network.
 
 	It sets presentation inputs (level, class, the Awakening presentation, the Studio server tier), progression, and
-	the fighting style of a class that has one. It never touches health, cooldowns, energy, stamina or the Awakening
-	meter: those stay Combat's.
+	the fighting style of a class that has one. Cooldowns, energy, stamina and the Awakening meter are Combat's: /cd asks
+	it to refill them.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -36,6 +36,9 @@ local function onRequest(player: Player, payload: any)
 	end
 	if payload.discover == true then
 		ProfileService.debugDiscoverAll(player)
+	end
+	if payload.refill == true then
+		Combat.debugRefill(player)
 	end
 	if payload.reclaim == true then
 		ProfileService.debugReclaim(player)

@@ -16,7 +16,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local AnimationCues = require(ReplicatedStorage.Shared.AnimationCues)
@@ -46,17 +45,6 @@ local player = Players.LocalPlayer
 local find: ((id: number) -> Model?)? = nil
 local rigs: { [Model]: Rig } = {}
 local connections: { RBXScriptConnection } = {}
-local noted: { [string]: true } = {}
-
-local function note(key: string)
-	if noted[key] then
-		return
-	end
-	noted[key] = true
-	if RunService:IsStudio() then
-		print(string.format("[Animation] %s has no id yet, so nothing plays", key))
-	end
-end
 
 local function trackFor(rig: Rig, key: string): AnimationTrack?
 	local loaded = rig.tracks[key]
@@ -79,9 +67,6 @@ end
 
 local function apply(rig: Rig, cue: AnimationCues.Cue)
 	local play = if cue.play then AnimationCues.playable(cue.play, Animations.moves) else nil
-	if cue.play and play == nil then
-		note(cue.play)
-	end
 	for _, key in cue.stop or {} :: { string } do
 		local resolved = AnimationCues.playable(key, Animations.moves)
 		if resolved == nil or resolved == play then

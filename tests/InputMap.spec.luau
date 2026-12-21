@@ -35,7 +35,10 @@ suite["every shipped semantic action sends a real Contract action"] = function()
 				TestKit.truthy(Contract.ACTIONS[request], action .. " sends unknown " .. request)
 			end
 		end
-		TestKit.truthy(sent > 0, action .. " sends nothing")
+		TestKit.truthy(
+			sent > 0 ~= map.isUi(action),
+			action .. " sends something, or is the client's own"
+		)
 		TestKit.truthy(table.isfrozen(requests), action .. " requests")
 	end
 	TestKit.equal(map.requestFor("LightAttack", "press"), "LightAttack")

@@ -18,6 +18,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Clarity = require(script.Parent.Parent.Settings.Clarity)
 local FeedbackLook = require(ReplicatedStorage.Shared.FeedbackLook)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
@@ -64,6 +65,7 @@ local function frame(seconds: number)
 end
 
 local function bump(size: number)
+	size *= Clarity.shake
 	if not (size > 0) then
 		return
 	end

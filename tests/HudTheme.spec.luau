@@ -5,16 +5,6 @@ local TestKit = require("./TestKit")
 
 local suite: TestKit.Suite = {}
 
-suite["server tier badges: NOVICE, SKY and DOMAIN in any case and spacing; junk shows no badge"] = function()
-	TestKit.equal((HudThemeModel.tierBadge("Novice") :: any).label, "NOVICE")
-	TestKit.equal((HudThemeModel.tierBadge("sky") :: any).label, "SKY")
-	TestKit.equal((HudThemeModel.tierBadge("  DOMAIN ") :: any).label, "DOMAIN")
-	for _, junk in { "", "Heaven", 5, true } do
-		TestKit.equal(HudThemeModel.tierBadge(junk), nil, tostring(junk))
-	end
-	TestKit.equal(HudThemeModel.tierBadge(nil), nil)
-end
-
 suite["the awakened view counts down over the full Awakening and goes urgent in the last seconds"] = function()
 	local full = HudThemeModel.awakenedView(25, 25, 0)
 	TestKit.equal(full.fraction, 1)

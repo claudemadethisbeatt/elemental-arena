@@ -33,6 +33,7 @@ local CameraFx = require("./CameraFx")
 local GroundFx = require("./GroundFx")
 local InfernoAscension = require("./InfernoAscension")
 local LightningFx = require("./LightningFx")
+local OwnerLook = require("./OwnerLook")
 
 local InfernoMoves = {}
 
@@ -44,6 +45,20 @@ local SMOKE = Color3.fromRGB(46, 20, 18)
 
 local MAX_ACTIVE = 14
 local active = 0
+
+-- Whose move is being drawn right now: its colours and opacity. Every public function sets it; what it schedules for
+-- later (`later`, and loops that wait) carries it along, since another fighter's move may have begun meanwhile.
+local look: OwnerLook.Look = OwnerLook.PLAIN
+
+local function later(seconds: number, work: () -> ())
+	local mine = look
+	task.delay(seconds, function()
+		local before = look
+		look = mine
+		work()
+		look = before
+	end)
+end
 
 type EmitterOpts = {
 	c0: Color3,
@@ -63,7 +78,7 @@ type EmitterOpts = {
 
 local function emitter(parent: Instance, o: EmitterOpts): ParticleEmitter
 	local e = Instance.new("ParticleEmitter")
-	e.Color = ColorSequence.new(o.c0, o.c1)
+	e.Color = ColorSequence.new(look.tint(o.c0), look.tint(o.c1))
 	e.Rate = o.rate
 	e.Lifetime = NumberRange.new(o.life0, o.life1)
 	e.Speed = NumberRange.new(o.speed0, o.speed1)
@@ -73,7 +88,7 @@ local function emitter(parent: Instance, o: EmitterOpts): ParticleEmitter
 		NumberSequenceKeypoint.new(1, o.size1),
 	})
 	e.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, o.alpha or 0.15),
+		NumberSequenceKeypoint.new(0, OwnerLook.fade(look, o.alpha or 0.15)),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	e.LightEmission = 0.9
@@ -141,8 +156,8 @@ local function track(seconds: number)
 end
 
 local function flatLook(root: BasePart): Vector3
-	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
-	return if look.Magnitude < 0.01 then Vector3.new(0, 0, -1) else look.Unit
+	local ahead = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	return if ahead.Magnitude < 0.01 then Vector3.new(0, 0, -1) else ahead.Unit
 end
 
 local function isLocal(character: Model): boolean
@@ -168,13 +183,15 @@ local function ribbon(
 	local a1 = attach(part, CFrame.new(0, -spread, 0), life + lifetime)
 	local t = Instance.new("Trail")
 	t.Attachment0, t.Attachment1 = a0, a1
-	t.Color = ColorSequence.new(c0, c1)
+	t.Color = ColorSequence.new(look.tint(c0), look.tint(c1))
 	t.LightEmission = 1
 	t.Lifetime = lifetime
 	t.WidthScale =
 		NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 0) })
-	t.Transparency =
-		NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	t.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, OwnerLook.fade(look, 0.1)),
+		NumberSequenceKeypoint.new(1, 1),
+	})
 	t.Parent = part
 	Debris:AddItem(t, life + lifetime)
 	task.delay(life, function()
@@ -191,7 +208,14 @@ end
 
 -- Radial flame eruption at a contact point: a flat ring of flames, a sphere of embers, a flash.
 -- Showcase adds a larger golden rim.
-function InfernoMoves.contactEruption(position: Vector3, showcase: boolean, big: boolean?)
+-- `owner` is whoever struck: the fire is theirs.
+function InfernoMoves.contactEruption(
+	position: Vector3,
+	showcase: boolean,
+	big: boolean?,
+	owner: Model?
+)
+	look = OwnerLook.of(owner)
 	if busy() then
 		return
 	end
@@ -228,7 +252,7 @@ function InfernoMoves.contactEruption(position: Vector3, showcase: boolean, big:
 	})
 	sphere:Emit(math.floor(40 * scale))
 	local flash = Instance.new("PointLight")
-	flash.Color = ORANGE
+	flash.Color = look.tint(ORANGE)
 	flash.Range = 14 * scale
 	flash.Brightness = 4
 	flash.Shadows = false
@@ -257,7 +281,8 @@ function InfernoMoves.contactEruption(position: Vector3, showcase: boolean, big:
 end
 
 -- MeleeHit4 finisher: a spiral of embers winding up out of the contact point and a short rising spark pillar
-function InfernoMoves.meleeFinisher(position: Vector3, showcase: boolean)
+function InfernoMoves.meleeFinisher(position: Vector3, showcase: boolean, owner: Model?)
+	look = OwnerLook.of(owner)
 	if busy() then
 		return
 	end
@@ -275,7 +300,7 @@ function InfernoMoves.meleeFinisher(position: Vector3, showcase: boolean)
 			true, false, false, false, false
 		p.Shape = Enum.PartType.Ball
 		p.Material = Enum.Material.Neon
-		p.Color = if i % 3 == 0 then GOLD elseif i % 3 == 1 then ORANGE else CRIMSON
+		p.Color = look.tint(if i % 3 == 0 then GOLD elseif i % 3 == 1 then ORANGE else CRIMSON)
 		p.Size = Vector3.one * (0.3 + (i % 3) * 0.1)
 		p.Parent = folder
 		embers[i] = p
@@ -286,7 +311,7 @@ function InfernoMoves.meleeFinisher(position: Vector3, showcase: boolean)
 		true, false, false, false, false
 	pillar.Shape = Enum.PartType.Cylinder
 	pillar.Material = Enum.Material.Neon
-	pillar.Color = GOLD
+	pillar.Color = look.tint(GOLD)
 	pillar.Transparency = 0.5
 	pillar.Size = Vector3.new(11, 1.5, 1.5)
 	pillar.CFrame = CFrame.new(position + Vector3.new(0, 5.5, 0))
@@ -315,6 +340,7 @@ function InfernoMoves.meleeFinisher(position: Vector3, showcase: boolean)
 	stopAfter(sparks, 0.35)
 
 	local start = os.clock()
+	local mine = look
 	task.spawn(function()
 		while folder.Parent do
 			local t = (os.clock() - start) / 0.7
@@ -332,16 +358,18 @@ function InfernoMoves.meleeFinisher(position: Vector3, showcase: boolean)
 				p.Transparency = t * t
 			end
 			task.wait()
+			look = mine
 		end
 		folder:Destroy()
 	end)
 	if showcase then
-		GroundFx.crack(position, 1, ORANGE)
+		GroundFx.crack(position, 1, look.tint(ORANGE))
 	end
 end
 
 -- "Eat the fire": an awakened fighter blocking a hit pulls flame inward and glows
 function InfernoMoves.absorbPulse(character: Model)
+	look = OwnerLook.of(character)
 	local root = limb(character, "HumanoidRootPart")
 	if not root or busy() then
 		return
@@ -369,7 +397,7 @@ function InfernoMoves.absorbPulse(character: Model)
 	})
 	inward:Emit(46)
 	local glow = Instance.new("PointLight")
-	glow.Color = GOLD
+	glow.Color = look.tint(GOLD)
 	glow.Range = 12
 	glow.Brightness = 3
 	glow.Shadows = false
@@ -414,14 +442,14 @@ local function ignitionFist(character: Model)
 	local hand = arm[3]
 	if hand then
 		local glow = Instance.new("PointLight")
-		glow.Color = ORANGE
+		glow.Color = look.tint(ORANGE)
 		glow.Range = 10
 		glow.Brightness = 0
 		glow.Shadows = false
 		glow.Parent = hand
 		TweenService:Create(glow, TweenInfo.new(0.28), { Brightness = 3.5 }):Play()
 		Debris:AddItem(glow, 0.75)
-		task.delay(0.3, function()
+		later(0.3, function()
 			if glow.Parent then
 				TweenService:Create(glow, TweenInfo.new(0.4), { Brightness = 0 }):Play()
 				-- the fist lands: a tight flare at the hand (the eruption itself waits for confirmed contact)
@@ -442,7 +470,7 @@ local function ignitionFist(character: Model)
 		end)
 	end
 	-- follow-through: an ember streak off the fist; the showcase also arcs off both arms and shoulders
-	task.delay(0.26, function()
+	later(0.26, function()
 		if hand then
 			ribbon(hand, if showcase then 0.9 else 0.45, 0.4, 0.45, GOLD, CRIMSON)
 		end
@@ -457,7 +485,7 @@ local function ignitionFist(character: Model)
 		end
 	end)
 	if isLocal(character) then
-		task.delay(0.3, function()
+		later(0.3, function()
 			CameraFx.strikePunch(3, "R", 1.5)
 		end)
 	end
@@ -501,7 +529,7 @@ local function crimsonRush(character: Model)
 		CameraFx.setFovBias(-3)
 	end
 
-	task.delay(RUSH_PREP, function()
+	later(RUSH_PREP, function()
 		if not root.Parent or humanoid.Health <= 0 then
 			return
 		end
@@ -511,10 +539,11 @@ local function crimsonRush(character: Model)
 		end
 		rampRate(jets, 160, 0.05)
 		ribbon(root, 1.8, RUSH_SECONDS + 0.12, 0.7, GOLD, CRIMSON)
-		Afterimage.trail(character, ORANGE, RUSH_SECONDS, 0.05)
+		Afterimage.trail(character, look.tint(ORANGE), RUSH_SECONDS, 0.05)
 		InfernoAscension.dash(character, 0.9)
 		if showcase then
 			-- Lightning-Fire: jagged golden arcs crackling through the trail
+			local mine = look
 			task.spawn(function()
 				local until_ = os.clock() + RUSH_SECONDS + 0.1
 				while os.clock() < until_ and root.Parent do
@@ -534,13 +563,14 @@ local function crimsonRush(character: Model)
 						0.16
 					)
 					task.wait(0.045)
+					look = mine
 				end
 			end)
 		end
 	end)
 
 	-- shoulder-first impact: a concentrated burst at the lead shoulder, back to idle
-	task.delay(RUSH_PREP + RUSH_SECONDS, function()
+	later(RUSH_PREP + RUSH_SECONDS, function()
 		stopAfter(jets, 0)
 		if not root.Parent then
 			return
@@ -588,7 +618,7 @@ local function roarTelegraph(root: BasePart, reach: number, halfArc: number)
 		line.Anchored, line.CanCollide, line.CanQuery, line.CanTouch, line.CastShadow =
 			true, false, false, false, false
 		line.Material = Enum.Material.Neon
-		line.Color = ORANGE
+		line.Color = look.tint(ORANGE)
 		line.Transparency = 0.35
 		line.Size = Vector3.new(0.18, 0.05, reach)
 		line.CFrame = CFrame.lookAt(
@@ -644,7 +674,7 @@ local function infernalRoar(character: Model)
 		stopAfter(e, ROAR_PREP + 0.05)
 	end
 	local glow = Instance.new("PointLight")
-	glow.Color = ORANGE
+	glow.Color = look.tint(ORANGE)
 	glow.Range = 12
 	glow.Brightness = 0
 	glow.Shadows = false
@@ -655,7 +685,7 @@ local function infernalRoar(character: Model)
 		CameraFx.setFovBias(-8) -- the camera creeps in over the shoulder as the breath is drawn
 	end
 
-	task.delay(ROAR_PREP, function()
+	later(ROAR_PREP, function()
 		if not head.Parent then
 			return
 		end
@@ -722,6 +752,7 @@ local function infernalRoar(character: Model)
 				alpha = 0,
 			})
 			table.insert(all, sparks)
+			local mine = look
 			task.spawn(function()
 				local until_ = os.clock() + ROAR_SECONDS
 				while os.clock() < until_ and head.Parent do
@@ -739,6 +770,7 @@ local function infernalRoar(character: Model)
 						0.16
 					)
 					task.wait(0.09)
+					look = mine
 				end
 			end)
 		end
@@ -752,7 +784,7 @@ local function infernalRoar(character: Model)
 			CameraFx.shake(0.9, 0.55)
 		end
 		if showcase then
-			GroundFx.crack(root.Position + flatLook(root) * 6, 0.9, GOLD)
+			GroundFx.crack(root.Position + flatLook(root) * 6, 0.9, look.tint(GOLD))
 		end
 	end)
 end
@@ -763,6 +795,7 @@ end
 
 -- Basic attack: an awakened fighter's fists burn
 function InfernoMoves.swing(character: Model, stage: number)
+	look = OwnerLook.of(character)
 	if not InfernoAscension.isAwakened(character) then
 		return
 	end
@@ -794,6 +827,7 @@ end
 
 -- Dash: a directional flame trail behind the feet, heavier and with a wing flare when awakened
 function InfernoMoves.dash(character: Model)
+	look = OwnerLook.of(character)
 	local awakened = InfernoAscension.isAwakened(character)
 	for _, name in { "LeftFoot", "RightFoot" } do
 		local foot = limb(character, name)
@@ -815,6 +849,7 @@ end
 
 -- Jump: a ring of flame at the feet
 function InfernoMoves.jump(character: Model)
+	look = OwnerLook.of(character)
 	local root = limb(character, "HumanoidRootPart")
 	if not root or busy() then
 		return
@@ -849,7 +884,7 @@ local function emoteIgnite(character: Model)
 	end
 	track(2.2)
 	-- after the arms spread, both fists smack together in front of the chest at ~0.38 s
-	task.delay(0.38, function()
+	later(0.38, function()
 		if not root.Parent then
 			return
 		end
@@ -934,7 +969,7 @@ local function emoteRoar(character: Model)
 	-- the roar flex shows off the wing: make sure the Inferno Ascension overlay is up for the pose
 	InfernoAscension.activate(character, 3.2)
 	InfernoAscension.flare(character, 1.5)
-	task.delay(0.42, function()
+	later(0.42, function()
 		if not root.Parent then
 			return
 		end
@@ -960,11 +995,13 @@ local function emoteRoar(character: Model)
 			CameraFx.shake(0.5, 0.4)
 		end
 	end)
+	local mine = look
 	task.spawn(function()
 		local until_ = os.clock() + 1.6
 		while os.clock() < until_ and root.Parent do
 			LightningFx.aroundCharacter(character, 2)
 			task.wait(0.22)
+			look = mine
 		end
 	end)
 end
@@ -977,6 +1014,7 @@ local PLAYERS: { [number]: (Model) -> () } = { ignitionFist, crimsonRush, infern
 
 -- Wind-up and release of ability `slot` (1-3) on `character`. Local presentation only.
 function InfernoMoves.play(character: Model, slot: number)
+	look = OwnerLook.of(character)
 	local fn = PLAYERS[slot]
 	if fn and character.Parent then
 		fn(character)
@@ -989,6 +1027,7 @@ local emotes: { [string]: (Model) -> () } = { ignite = emoteIgnite, roar = emote
 InfernoMoves.EMOTE_CLIPS = table.freeze({ ignite = "EmoteIgnite", roar = "EmoteRoar" })
 
 function InfernoMoves.emote(character: Model, id: string): boolean
+	look = OwnerLook.of(character)
 	local fn = emotes[id]
 	if fn and character.Parent then
 		fn(character)

@@ -13,6 +13,7 @@
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local HeldActions = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("HeldActions"))
@@ -29,6 +30,19 @@ export type Controls = {
 local Input = {}
 
 local started = false
+
+-- While set, the next key or mouse button goes here instead of to the game (the settings panel's "press a key"). It
+-- returns true when it is satisfied and lets go.
+local capture: ((device: string, code: string) -> boolean)? = nil
+
+function Input.capture(handler: ((device: string, code: string) -> boolean)?)
+	capture = handler
+end
+
+-- Right Shift with a number is the Studio console's (Dev/StudioDebug): it must not also cast an ability.
+local function isDebugChord(): boolean
+	return RunService:IsStudio() and UserInputService:IsKeyDown(Enum.KeyCode.RightShift)
+end
 
 -- Device and code strings as Shared/Config/Input names them, or nil for input the game ignores.
 local function describe(input: InputObject): (string?, string?)
@@ -64,11 +78,15 @@ function Input.start(
 	local held: { [InputObject]: string } = {}
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if gameProcessed then
+		local device, code = describe(input)
+		local listener = capture
+		if listener and device and code then
+			if listener(device, code) then
+				capture = nil
+			end
 			return
 		end
-		local device, code = describe(input)
-		if device == nil or code == nil then
+		if gameProcessed or device == nil or code == nil or isDebugChord() then
 			return
 		end
 		local action = resolve(device, code)

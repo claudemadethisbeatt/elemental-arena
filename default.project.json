@@ -27,6 +27,9 @@
 		},
 		"StarterPlayer": {
 			"$ignoreUnknownInstances": true,
+			"$properties": {
+				"EnableMouseLockOption": false
+			},
 			"StarterPlayerScripts": {
 				"$ignoreUnknownInstances": true,
 				"Client": {

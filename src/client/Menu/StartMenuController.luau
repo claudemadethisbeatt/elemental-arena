@@ -10,7 +10,6 @@ local Features = require(ReplicatedStorage.Shared.Config.Features)
 
 local DropBlastController = require(script.Parent.Parent.Hud.DropBlastController)
 local DropBlastFx = require(script.Parent.Parent.Vfx.DropBlastFx)
-local HudLayoutController = require(script.Parent.Parent.Hud.HudLayoutController)
 local HudTheme = require(script.Parent.Parent.Hud.HudTheme)
 local IdleAura = require(script.Parent.Parent.Vfx.IdleAura)
 local InfernoAscension = require(script.Parent.Parent.Vfx.InfernoAscension)
@@ -647,7 +646,8 @@ local function buildPlayButton(parent: Instance, position: UDim2): TextButton
 	return play
 end
 
-function StartMenuController.start(): boolean
+-- `onPlay` is called once, when PLAY is pressed and the menu is gone, with whether the player chose touch controls.
+function StartMenuController.start(onPlay: (touch: boolean) -> ()): boolean
 	if started then
 		return true
 	end
@@ -798,19 +798,13 @@ function StartMenuController.start(): boolean
 		if Features.skyDrop and not Requests.fire("SkyDropRequest") then
 			warn("[StartMenu] SkyDropRequest remote not found; no sky-drop will start")
 		end
-		HudLayoutController.start()
+		local touch = mode ~= "Desktop" or touchOnly
+		onPlay(touch)
 		if Features.skyDrop then
 			DropBlastController.start()
 		end
-		if mode == "Desktop" and not touchOnly then
-			HudLayoutController.applyPreset("Desktop")
-			HudLayoutController.setTouchControlsEnabled(false)
-			HudLayoutController.setEditMode(false)
+		if not touch then
 			showDesktopControlsStrip(playerGui)
-		else
-			HudLayoutController.applyPreset("Standard")
-			HudLayoutController.setTouchControlsEnabled(true)
-			HudLayoutController.setEditMode(false)
 		end
 	end))
 

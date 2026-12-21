@@ -21,6 +21,10 @@ export type InputMap = {
 	requestFor: (action: string, phase: Phase) -> string?,
 	-- The ability slot to send with an Ability request, or nil for every other action.
 	slotFor: (action: string) -> number?,
+	-- Whether the client handles this action itself.
+	isUi: (action: string) -> boolean,
+	-- The keyboard or mouse input bound to an action, for a key plate; nil if it has none.
+	inputFor: (action: string) -> InputConfig.Binding?,
 }
 
 local DEVICES: { [string]: boolean } =
@@ -33,11 +37,53 @@ local MOUSE_CODES: { [string]: boolean } =
 
 local InputMap = {}
 
+-- The bindings with a player's own on top. `keybinds` maps an action to "Device:Code" (Shared/SettingsRules has cleaned
+-- it): that input replaces the action's keyboard and mouse bindings, its gamepad ones stay. An action whose default
+-- input somebody else has been given keeps none, rather than two actions sharing one.
+function InputMap.rebound(
+	config: InputConfig.InputConfig,
+	keybinds: { [string]: string }
+): InputConfig.InputConfig
+	local taken: { [string]: string } = {}
+	for action, input in keybinds do
+		if config.actions[action] then
+			taken[input] = action
+		end
+	end
+	local bindings: { [string]: { InputConfig.Binding } } = {}
+	for action, defaults in config.bindings do
+		local own = keybinds[action]
+		local kept: { InputConfig.Binding } = {}
+		if own then
+			local device, code = string.match(own, "^(%a+):(%w+)$")
+			table.insert(kept, { device = device :: any, code = code :: string })
+		end
+		for _, binding in defaults do
+			local key = binding.device .. ":" .. binding.code
+			local replaced = own ~= nil and binding.device ~= "Gamepad"
+			if not replaced and (taken[key] == nil or taken[key] == action) then
+				table.insert(kept, binding)
+			end
+		end
+		bindings[action] = kept
+	end
+	return {
+		bindings = bindings,
+		actions = config.actions,
+		slots = config.slots,
+		labels = config.labels,
+	}
+end
+
 -- Errors on a bad configuration (a programmer error), never on a player's input.
 function InputMap.new(config: InputConfig.InputConfig): InputMap
 	for action, requests in config.actions do
-		local sends = 0
-		for phase, request in requests :: { [string]: string } do
+		local sends = if requests.ui then 1 else 0
+		for phase, request in requests :: { [string]: any } do
+			if phase == "ui" then
+				assert(request == true, action .. ": ui is true or absent")
+				continue
+			end
 			assert(phase == "press" or phase == "release", action .. ": unknown phase " .. phase)
 			assert(Contract.ACTIONS[request], action .. ": not a Contract action: " .. request)
 			sends += 1
@@ -90,14 +136,37 @@ function InputMap.new(config: InputConfig.InputConfig): InputMap
 
 	local function requestFor(action: string, phase: Phase): string?
 		local requests = config.actions[action]
-		return if requests then requests[phase] else nil
+		return if requests then (requests :: any)[phase] else nil
 	end
 
 	local function slotFor(action: string): number?
 		return config.slots[action]
 	end
 
-	return { resolve = resolve, requestFor = requestFor, slotFor = slotFor }
+	local function isUi(action: string): boolean
+		local requests = config.actions[action]
+		return requests ~= nil and requests.ui == true
+	end
+
+	local function inputFor(action: string): InputConfig.Binding?
+		local bindings: { InputConfig.Binding }? = config.bindings[action]
+		if bindings then
+			for _, binding in bindings do
+				if binding.device ~= "Gamepad" then
+					return binding
+				end
+			end
+		end
+		return nil
+	end
+
+	return {
+		resolve = resolve,
+		requestFor = requestFor,
+		slotFor = slotFor,
+		isUi = isUi,
+		inputFor = inputFor,
+	}
 end
 
 return table.freeze(InputMap)

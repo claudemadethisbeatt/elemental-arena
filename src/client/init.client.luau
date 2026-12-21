@@ -1,18 +1,35 @@
 --!strict
--- Client entry point: the only LocalScript. Waits for the server's remotes, then wires input to requests:
--- physical input (Input) -> semantic action (Shared/InputMap) -> numbered request (Requests).
--- Combat feedback (Feedback/) draws what the server publishes; the health and state HUD is Hud/ (Developer 2).
--- The camera and the ability slots are added in Phase 1 (docs/DEVELOPMENT_ROADMAP.md).
+--[[
+	Client entry point: the only LocalScript. It waits for the server's remotes, then starts each part once, in order:
+
+	  physical input (Input) -> semantic action (Shared/InputMap, with the player's own bindings) -> CombatActions, which
+	  sends the request (Requests) and plays the move at once, or a menu (Hud).
+
+	What the server publishes comes back as attributes and CombatHappened events and is drawn by Feedback/, Vfx/, the HUD
+	and LocalFighter. The profile (Profile) brings the saved settings; Settings/SettingsStore hands them out.
+]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
+local Beds = require(script.Audio.Beds)
+local Clarity = require(script.Settings.Clarity)
+local CombatActions = require(script.CombatActions)
 local DeviceClass = require(script.DeviceClass)
 local FeedbackController = require(script.Feedback.FeedbackController)
-local HudController = require(script.Hud.HudController)
+local Footsteps = require(script.Audio.Footsteps)
+local Graphics = require(script.World.Graphics)
+local Hud = require(script.Hud.Hud)
 local Input = require(script.Input)
+local LocalFighter = require(script.LocalFighter)
+local Mixer = require(script.Audio.Mixer)
+local NametagController = require(script.Hud.NametagController)
 local Profile = require(script.Profile)
 local Requests = require(script.Requests)
+local SettingsStore = require(script.Settings.SettingsStore)
+local SlotModel = require(script.Hud.SlotModel)
+local TargetOutline = require(script.Feedback.TargetOutline)
 local World = require(script.World)
 
 local shared = ReplicatedStorage:WaitForChild("Shared")
@@ -56,112 +73,89 @@ for name in Contract.remotes do
 end
 
 Requests.start(remotes:FindFirstChild("ActionRequest") :: RemoteEvent)
+Mixer.start()
+Graphics.start()
 FeedbackController.start(remotes:FindFirstChild("CombatHappened") :: RemoteEvent)
+LocalFighter.start()
+CombatActions.start()
+TargetOutline.start()
+Footsteps.start()
+
+-- Bindings: the shipped ones with the player's on top, rebuilt whenever they change.
+local map = InputMap.new(InputConfig)
+local function keyOf(action: string): string
+	local binding = map.inputFor(action)
+	return SlotModel.keyName(if binding then binding.code else nil)
+end
+
+-- Every setting, given to whoever acts on it. Runs at start and after each change.
+SettingsStore.onChanged(function(values, changed)
+	Mixer.setSliders({
+		master = values.master,
+		sfx = values.sfx,
+		ui = values.ui,
+		ambience = values.ambience,
+		music = values.music,
+	})
+	Graphics.setPreset(values.graphics)
+	Graphics.setGuard(values.autoGuard)
+	Clarity.shake = values.screenShake / 100
+	Clarity.hitstop = values.hitstop
+	Clarity.damageNumbers = values.damageNumbers
+	Clarity.enemyVfx = values.enemyVfx / 100
+	Clarity.outline = values.outline
+	Clarity.reducedMotion = values.reducedMotion
+	Players.LocalPlayer:SetAttribute("ReducedMotion", values.reducedMotion)
+	NametagController.setAllHidden(not values.nametags)
+	if changed == nil or changed == "keybinds" then
+		map = InputMap.new(InputMap.rebound(InputConfig, SettingsStore.keybinds()))
+		Hud.refreshKeys()
+	end
+end)
+SettingsStore.start()
 Profile.start()
+
 if Features.world then
 	World.start()
-	Profile.onChanged(function(state)
-		World.setProfile(state.treasures, state.event)
-	end)
-end
--- One HUD at a time. With the start menu, PLAY builds Hud/HudLayoutController (Developer 2's layout); without it
--- the base HUD runs from the start.
-if not Features.startMenu then
-	HudController.start()
-end
-local map = InputMap.new(InputConfig)
-
--- The direction the player is moving in (camera-relative input already applied), for a dash. nil when
--- they are standing still: the server then dashes the way the character faces.
-local function moveAim(): Vector3?
-	local character = Players.LocalPlayer.Character
-	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
-	if humanoid and humanoid.MoveDirection.Magnitude > 0.1 then
-		return humanoid.MoveDirection.Unit
-	end
-	return nil
-end
-
--- Where the camera looks, level with the ground, for an ability. nil when it looks straight up or down.
-local function lookAim(): Vector3?
-	local camera = workspace.CurrentCamera
-	if camera then
-		local look = camera.CFrame.LookVector
-		local flat = Vector3.new(look.X, 0, look.Z)
-		if flat.Magnitude > 0.1 then
-			return flat.Unit
-		end
-	end
-	return nil
-end
-
--- A release the server never took (dropped by the rate limit under a burst of presses) would keep a charge planted
--- until the bar fills, or a block raised. While the character still shows the held state after a release, send the
--- release again a few times, unless the same action was pressed again meanwhile. A late extra release is refused by
--- the server and changes nothing.
-local RELEASE_RETRY_SECONDS = 0.4
-local RELEASE_RETRIES = 3
-local HELD: { [string]: { start: string, state: string } } = {
-	ChargeEnd = { start = "ChargeStart", state = "Charging" },
-	BlockEnd = { start = "BlockStart", state = "Blocking" },
-}
-local heldInput: { [string]: number } = { ChargeEnd = 0, BlockEnd = 0 } -- bumped by every press and release
-
-local function retryRelease(release: string)
-	heldInput[release] += 1
-	local mine = heldInput[release]
-	local state = HELD[release].state
-	task.spawn(function()
-		for _ = 1, RELEASE_RETRIES do
-			task.wait(RELEASE_RETRY_SECONDS)
-			if heldInput[release] ~= mine then
-				return
-			end
-			-- The state can lag the release by more than one wait: keep looking through the window, send on a match.
-			local character = Players.LocalPlayer.Character
-			if character and character:GetAttribute("CombatState") == state then
-				Requests.send(release)
-			end
-		end
+	Beds.start()
+	Profile.onChanged(function(state, first)
+		World.setProfile(state.treasures, if first then nil else state.event)
 	end)
 end
 
--- The requests the start menu's HUD (Hud/HudLayoutController, on the same keys) sends itself, with its own
--- prediction. Sending them here too would ask the server twice for one press. Block and Charge are not the
--- HUD's, so they still come from here.
-local HUD_SENDS: { [string]: boolean } =
-	{ LightAttack = true, Dash = true, Ability = true, Awaken = true }
-
--- The one place an intent becomes a request: physical input and on-screen controls both end here.
+-- The one place an intent becomes a move or a menu: keys, mouse and on-screen buttons all end here.
 local function onIntent(action: string, phase: "press" | "release")
-	local request = map.requestFor(action, phase)
-	if request and not (Features.startMenu and HUD_SENDS[request]) then
-		local aim = if request == "Dash"
-			then moveAim()
-			elseif request == "Ability" then lookAim()
-			else nil
-		Requests.send(request, aim, if request == "Ability" then map.slotFor(action) else nil)
-		if HELD[request] then
-			retryRelease(request)
-		else
-			for release, held in HELD do
-				if held.start == request then
-					heldInput[release] += 1
-				end
-			end
+	if map.isUi(action) then
+		if phase == "press" then
+			Hud.menu(action)
 		end
+	elseif phase == "release" then
+		CombatActions.release(action)
+	elseif not Hud.isEditing() then
+		CombatActions.press(action)
 	end
 end
+local controls = Input.start(function(device, code)
+	return map.resolve(device, code)
+end, onIntent)
 
--- shortcut: the HUD takes these controls later in this branch (one input owner for keys and touch).
-local _controls = Input.start(map.resolve, onIntent)
+local function play(touch: boolean)
+	Hud.start({ touch = touch, controls = controls, keyOf = keyOf })
+end
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S3).
 Players.LocalPlayer:SetAttribute("ClientReady", true)
 print("[Client] ready")
 
+if RunService:IsStudio() then
+	-- one line for every asset slot that still waits, instead of one per key
+	print("[Assets] " .. require(script.Config.AssetReport))
+end
+
 if Features.startMenu then
-	require(script.Menu.StartMenuController).start()
+	require(script.Menu.StartMenuController).start(play)
+else
+	play((DeviceClass.current()) ~= "Desktop")
 end
 
 -- Studio-only chat commands and hotkeys (no-op on live servers; see Dev/StudioDebug.luau)

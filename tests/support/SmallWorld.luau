@@ -59,7 +59,9 @@ function SmallWorld.engine(options: any?): any
 		end,
 		clear = function() end,
 	})
-	engine.server("Network").start()
+	if not (options and options.raw) then
+		engine.server("Network").start()
+	end
 	-- a module first loaded inside a mock thread would suspend that thread, so load them here
 	for _, name in { "Kit", "Interactives", "Props", "Architecture", "Flora" } do
 		engine.server("World/Builder/" .. name)

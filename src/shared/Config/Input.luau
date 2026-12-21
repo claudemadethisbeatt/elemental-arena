@@ -15,13 +15,16 @@
 export type Binding = { device: "Keyboard" | "Mouse" | "Gamepad", code: string }
 
 -- The ActionRequest action a semantic action sends on each phase of the physical input.
-export type Requests = { press: string?, release: string? }
+-- `ui` marks one the client keeps to itself (a menu): it sends nothing and can be rebound like the rest.
+export type Requests = { press: string?, release: string?, ui: boolean? }
 
 export type InputConfig = {
 	bindings: { [string]: { Binding } },
 	actions: { [string]: Requests },
 	-- The slot an action that sends an Ability names: its place in the player's ability list.
 	slots: { [string]: number },
+	-- What the settings panel calls each action, in the order it lists them.
+	labels: { { action: string, label: string } },
 }
 
 local InputConfig: InputConfig = {
@@ -45,6 +48,19 @@ local InputConfig: InputConfig = {
 		Charge = table.freeze({
 			table.freeze({ device = "Keyboard", code = "R" } :: Binding),
 		}),
+		-- Hold to sprint. Roblox's own shift lock is switched off in default.project.json, so the key is free.
+		Sprint = table.freeze({
+			table.freeze({ device = "Keyboard", code = "LeftShift" } :: Binding),
+		}),
+		Travel = table.freeze({
+			table.freeze({ device = "Keyboard", code = "M" } :: Binding),
+		}),
+		Settings = table.freeze({
+			table.freeze({ device = "Keyboard", code = "O" } :: Binding),
+		}),
+		Photo = table.freeze({
+			table.freeze({ device = "Keyboard", code = "P" } :: Binding),
+		}),
 		-- The number row, Provisional (decision sheet row 4).
 		Ability1 = table.freeze({
 			table.freeze({ device = "Keyboard", code = "One" } :: Binding),
@@ -62,11 +78,29 @@ local InputConfig: InputConfig = {
 		Block = table.freeze({ press = "BlockStart", release = "BlockEnd" } :: Requests),
 		Awaken = table.freeze({ press = "Awaken" } :: Requests),
 		Charge = table.freeze({ press = "ChargeStart", release = "ChargeEnd" } :: Requests),
+		Sprint = table.freeze({ press = "SprintStart", release = "SprintEnd" } :: Requests),
+		Travel = table.freeze({ ui = true } :: Requests),
+		Settings = table.freeze({ ui = true } :: Requests),
+		Photo = table.freeze({ ui = true } :: Requests),
 		Ability1 = table.freeze({ press = "Ability" } :: Requests),
 		Ability2 = table.freeze({ press = "Ability" } :: Requests),
 		Ability3 = table.freeze({ press = "Ability" } :: Requests),
 	}),
 	slots = table.freeze({ Ability1 = 1, Ability2 = 2, Ability3 = 3 }),
+	labels = table.freeze({
+		{ action = "LightAttack", label = "Light attack" },
+		{ action = "Block", label = "Block / parry" },
+		{ action = "Dash", label = "Dash" },
+		{ action = "Sprint", label = "Sprint" },
+		{ action = "Ability1", label = "Ability 1" },
+		{ action = "Ability2", label = "Ability 2" },
+		{ action = "Ability3", label = "Ability 3" },
+		{ action = "Awaken", label = "Awakening" },
+		{ action = "Charge", label = "Charge energy" },
+		{ action = "Travel", label = "Shrines and travel" },
+		{ action = "Settings", label = "Settings" },
+		{ action = "Photo", label = "Photo mode" },
+	}),
 }
 
 return table.freeze(InputConfig)

@@ -1,0 +1,338 @@
+--!strict
+--[[
+	The one HUD. It builds the widgets into frames the layout model places, runs them from a single frame loop, and owns
+	the menus beside them (settings, shrines, photo mode, the layout editor). It draws what the server publishes and
+	what CombatActions says; it decides nothing.
+
+	Built once, when the player presses PLAY, and kept for the whole session: nothing in it belongs to a body, since every
+	widget reads the character afresh each frame, so a respawn or a reset adds and leaves nothing.
+]]
+
+local GuiService = game:GetService("GuiService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+
+local AbilityBar = require("./Widgets/AbilityBar")
+local AwakeningMeter = require("./Widgets/AwakeningMeter")
+local Banner = require("./Widgets/Banner")
+local CombatActions = require("../CombatActions")
+local Compass = require("./Widgets/Compass")
+local DeviceClass = require("../DeviceClass")
+local Features = require(ReplicatedStorage.Shared.Config.Features)
+local HudKit = require("./HudKit")
+local HudLayoutModel = require("./HudLayoutModel")
+local Input = require("../Input")
+local LayoutEditor = require("./LayoutEditor")
+local NametagController = require("./NametagController")
+local Palette = require("./Palette")
+local Panel = require("./Panel")
+local PhotoMode = require("./PhotoMode")
+local Profile = require("../Profile")
+local SettingsPanel = require("../Settings/SettingsPanel")
+local SettingsStore = require("../Settings/SettingsStore")
+local SfxController = require("../Audio/SfxController")
+local Telemetry = require("./Widgets/Telemetry")
+local TouchControls = require("./TouchControls")
+local TravelPanel = require("./TravelPanel")
+local Vitals = require("./Widgets/Vitals")
+local World = require("../World")
+
+export type Options = {
+	touch: boolean, -- the player chose touch controls (or has nothing else)
+	controls: Input.Controls,
+	keyOf: (action: string) -> string,
+}
+
+local Hud = {}
+
+local started = false
+local frames: { [string]: GuiObject } = {}
+local scales: { [string]: UIScale } = {}
+local layout: HudLayoutModel.LayoutState = HudLayoutModel.new("Desktop")
+local startingPreset: HudLayoutModel.PresetName = "Desktop"
+local settingsPanel: Panel.Panel? = nil
+local travel: TravelPanel.Travel? = nil
+local banner: Banner.Banner? = nil
+local abilityBar: AbilityBar.AbilityBar? = nil
+local meter: AwakeningMeter.Meter? = nil
+local keyOf: ((action: string) -> string)? = nil
+local menuScreen: ScreenGui? = nil
+
+local function viewport(): Vector2
+	local camera = workspace.CurrentCamera
+	local size = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+	local top = GuiService:GetGuiInset()
+	return Vector2.new(math.max(1, size.X), math.max(1, size.Y - top.Y))
+end
+
+local function hudScale(): number
+	return SettingsStore.get("hudScale") / 100
+end
+
+local function apply()
+	local size = viewport()
+	for id, frame in frames do
+		local w = HudLayoutModel.clampToScreen(layout.widgets[id], size.X, size.Y, hudScale())
+		frame.AnchorPoint = Vector2.new(w.anchorX, w.anchorY)
+		frame.Position = UDim2.fromScale(w.posX, w.posY)
+		frame.Size = UDim2.fromOffset(w.width, w.height)
+		scales[id].Scale = HudLayoutModel.pixelScale(w, size.X, size.Y, hudScale());
+		(frame :: CanvasGroup).GroupTransparency = 1 - w.opacity
+		-- in the editor a hidden widget is still there to be shown again
+		frame.Visible = w.visible or LayoutEditor.isOpen()
+	end
+end
+
+-- The frame of a widget, and the content frame inside it, below the room it keeps for what stands on top.
+local function holder(screen: ScreenGui, id: string): Frame
+	local group = Instance.new("CanvasGroup")
+	group.Name = id
+	group.BackgroundTransparency = 1
+	group.Parent = screen
+	frames[id] = group
+	scales[id] = HudKit.scale(group)
+	local lift = HudLayoutModel.lift(id)
+	return HudKit.frame(group, "Content", UDim2.fromOffset(0, lift), UDim2.new(1, 0, 1, -lift))
+end
+
+local function announce(state: Profile.State, first: boolean)
+	local event = state.event
+	local show = banner
+	if first or not event or not show then
+		return
+	end
+	if event.kind == "shrine" then
+		show.show({
+			title = event.title or "",
+			line = string.format("Shrine found   +%d XP", event.amount or 0),
+			color = Palette.GOLD,
+			cue = "UiDiscover",
+		})
+	elseif event.kind == "treasure" then
+		show.show({
+			title = event.title or "",
+			line = string.format("+%d XP", event.amount or 0),
+			color = Palette.EMBER,
+		})
+	end
+	if (event.levels or 0) > 0 then
+		show.show({
+			title = "LEVEL " .. state.level,
+			line = "Titles and looks only: every level fights the same",
+			color = Palette.GOLD,
+			cue = "UiConfirm",
+		})
+	end
+end
+
+local function openPhoto()
+	local screen = menuScreen
+	if not screen then
+		return
+	end
+	if PhotoMode.isOpen() then
+		PhotoMode.close()
+		return
+	end
+	Panel.closeAll()
+	local reason = PhotoMode.blocked()
+	if reason ~= nil or PhotoMode.open(screen) == false then
+		SfxController.play("UiDenied")
+		if banner and reason then
+			banner.show({ title = reason, color = Palette.CRIMSON, holdMs = 900 })
+		end
+	end
+end
+
+-- A menu key was pressed (Config/Input's `ui` actions).
+function Hud.menu(action: string)
+	if not started or LayoutEditor.isOpen() then
+		return
+	end
+	if action == "Photo" then
+		openPhoto()
+	elseif PhotoMode.isOpen() then
+		return
+	elseif action == "Settings" and settingsPanel then
+		settingsPanel.toggle()
+	elseif action == "Travel" and travel then
+		travel.panel.toggle()
+	end
+end
+
+function Hud.isEditing(): boolean
+	return LayoutEditor.isOpen()
+end
+
+-- Read bindings again, after one changed.
+function Hud.refreshKeys()
+	local names = keyOf
+	if names and abilityBar and meter then
+		abilityBar.setKeys(names)
+		meter.setKey(names("Awaken"))
+	end
+end
+
+local function resetLayout()
+	layout = HudLayoutModel.new(startingPreset)
+	SettingsStore.setLayout({})
+	apply()
+end
+
+function Hud.start(options: Options): boolean
+	if started then
+		return true
+	end
+	local player = Players.LocalPlayer
+	local playerGui = player:FindFirstChildOfClass("PlayerGui")
+	if not playerGui then
+		return false
+	end
+	started = true
+	keyOf = options.keyOf
+	local class = DeviceClass.current()
+	startingPreset = if options.touch
+		then HudLayoutModel.presetFor(if class == "Desktop" then "Phone" else class)
+		else "Desktop"
+	local size = viewport()
+	layout = (HudLayoutModel.deserialize(SettingsStore.layout(), size.X, size.Y, startingPreset))
+
+	local screen = HudKit.screen(playerGui, "ElementalHud", 5, true)
+	local menus = HudKit.screen(playerGui, "ElementalMenus", 20, true)
+	menuScreen = menus
+
+	local steps: { (dt: number) -> () } = {}
+	table.insert(steps, Vitals.build(holder(screen, "HealthHeader")).step)
+	local bar = AbilityBar.build(holder(screen, "AbilityStack"))
+	abilityBar = bar
+	table.insert(steps, bar.step)
+	local built = AwakeningMeter.build(holder(screen, "AwakeningMeter"))
+	meter = built
+	table.insert(steps, built.step)
+	if options.touch then
+		for _, id in TouchControls.IDS do
+			TouchControls.build(holder(screen, id), id, options.controls)
+		end
+	end
+
+	local compassFrame =
+		HudKit.frame(screen, "Compass", UDim2.new(0.5, 0, 0, 6), UDim2.new(0.34, 0, 0, 46))
+	compassFrame.AnchorPoint = Vector2.new(0.5, 0)
+	local telemetryFrame =
+		HudKit.frame(screen, "Telemetry", UDim2.new(1, -14, 0, 6), UDim2.fromOffset(240, 16))
+	telemetryFrame.AnchorPoint = Vector2.new(1, 0)
+	table.insert(steps, Telemetry.build(telemetryFrame).step)
+	local bannerFrame =
+		HudKit.frame(screen, "BannerPlace", UDim2.new(0.5, 0, 0, 74), UDim2.fromOffset(460, 66))
+	bannerFrame.AnchorPoint = Vector2.new(0.5, 0)
+	local notices = Banner.build(bannerFrame)
+	banner = notices
+
+	local curtainScreen = HudKit.screen(playerGui, "ElementalCurtain", 90, false)
+	local curtain = HudKit.frame(
+		curtainScreen,
+		"Curtain",
+		UDim2.new(),
+		UDim2.fromScale(1, 1),
+		Color3.new(0, 0, 0),
+		1
+	)
+
+	if Features.world then
+		table.insert(steps, Compass.build(compassFrame).step)
+		local shrines = TravelPanel.build(menus, curtain)
+		travel = shrines
+		table.insert(steps, shrines.step)
+		World.BiomeController.onEnter(function(name, title)
+			if name ~= "Vista" and name ~= "Valley" then
+				notices.show({ title = string.upper(title), color = Palette.EMBER })
+			end
+		end)
+	end
+	local settings = SettingsPanel.build(menus, {
+		keyOf = options.keyOf,
+		touch = options.touch,
+		resetLayout = resetLayout,
+		editLayout = function()
+			CombatActions.releaseAll()
+			LayoutEditor.open({
+				screen = menus,
+				frames = frames,
+				state = function()
+					return layout
+				end,
+				setState = function(state)
+					layout = state
+				end,
+				viewport = viewport,
+				hudScale = hudScale,
+				apply = apply,
+				done = function()
+					SettingsStore.setLayout(HudLayoutModel.serialize(layout) :: any)
+					apply()
+				end,
+			})
+			apply()
+		end,
+	})
+	settingsPanel = settings
+
+	if options.touch then
+		-- no keys to open the menus with
+		for i, entry in { { "Settings", "MENU" }, { "Travel", "SHRINES" } } do
+			if entry[1] == "Travel" and not Features.world then
+				continue
+			end
+			local open = HudKit.button(
+				screen,
+				entry[1] .. "Open",
+				entry[2],
+				UDim2.new(1, -14 - i * 82, 0, 26),
+				UDim2.fromOffset(76, 30),
+				function()
+					Hud.menu(entry[1])
+				end
+			)
+			open.TextSize = 11
+		end
+	end
+
+	PhotoMode.start(function(open)
+		screen.Enabled = not open
+		if open then
+			CombatActions.releaseAll()
+		end
+	end)
+	RunService.RenderStepped:Connect(function(dt)
+		for _, step in steps do
+			step(dt)
+		end
+	end)
+	local camera = workspace.CurrentCamera
+	local function fit()
+		apply()
+		local now = viewport()
+		settings.fit(now)
+		if travel then
+			travel.panel.fit(now)
+		end
+	end
+	if camera then
+		camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+	end
+	UserInputService.WindowFocusReleased:Connect(CombatActions.releaseAll)
+	SettingsStore.onChanged(function(values)
+		telemetryFrame.Visible = values.telemetry
+		compassFrame.Visible = values.compass
+		apply()
+	end)
+	Profile.onChanged(announce)
+	NametagController.start()
+	Hud.refreshKeys()
+	fit()
+	return true
+end
+
+return Hud

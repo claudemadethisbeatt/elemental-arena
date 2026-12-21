@@ -8,10 +8,7 @@
 	  panel     heavy plate: crimson-to-ember diagonal gradient fill, a 2.5 px beveled outer stroke, an inner gold
 	            rim, a top highlight and bottom shadow, corner slash flares and a chevron cluster
 	  keycap    chunky key plate with a dark 2 px outline, set a little askew by the caller
-	  chip      the small top-left utility buttons
-	  emblem    the level crest: a glowing diamond with the level number
-	  tierPill  the NOVICE / SKY / DOMAIN server badge
-]]
+	]]
 
 local HudTheme = {}
 
@@ -183,126 +180,6 @@ function HudTheme.keycap(parent: Instance, text: string, size: number): TextLabe
 	bevel.Parent = k
 	stroke(k, Color3.fromHex("#1A0608"), 2, 0)
 	return k
-end
-
--- Small utility button (LAYOUT / PROFILE / TAGS / DUMMY)
-function HudTheme.chip(button: TextButton, accent: Color3?)
-	button.BackgroundColor3 = Color3.new(1, 1, 1)
-	button.BackgroundTransparency = 0.08
-	button.TextColor3 = accent or HudTheme.TEXT
-	button.Font = Enum.Font.GothamBlack
-	button.AutoButtonColor = false
-	button.BorderSizePixel = 0
-	local fill = Instance.new("UIGradient")
-	fill.Color = ColorSequence.new(HudTheme.PLATE_TOP, HudTheme.PLATE_BOTTOM)
-	fill.Rotation = 90
-	fill.Parent = button
-	corner(button, 4)
-	local edge = stroke(button, HudTheme.EDGE, 1.5, 0.15)
-	local tick = frame(
-		button,
-		"AccentTick",
-		UDim2.new(0, 0, 1, -3),
-		UDim2.new(1, 0, 0, 3),
-		accent or HudTheme.EMBER,
-		0.1
-	)
-	tick.ZIndex = button.ZIndex + 1
-	button.MouseEnter:Connect(function()
-		button.BackgroundTransparency = 0
-		edge.Color = HudTheme.GOLD
-		edge.Transparency = 0
-	end)
-	button.MouseLeave:Connect(function()
-		button.BackgroundTransparency = 0.08
-		edge.Color = HudTheme.EDGE
-		edge.Transparency = 0.15
-	end)
-end
-
-export type Emblem = { root: Frame, core: Frame, rim: UIStroke, halo: UIStroke, glyph: TextLabel }
-
--- The level crest: a diamond with a halo diamond behind it and the level number on top. The caller recolours
--- core / rim / halo from HudThemeModel.emblem and pulses halo.Transparency.
-function HudTheme.emblem(parent: Instance, position: UDim2, size: number): Emblem
-	local root =
-		frame(parent, "Crest", position, UDim2.fromOffset(size, size), Color3.new(1, 1, 1), 1)
-	local haloDiamond = frame(
-		root,
-		"Halo",
-		UDim2.fromScale(0.5, 0.5),
-		UDim2.fromOffset(size * 0.78, size * 0.78),
-		Color3.new(1, 1, 1),
-		1
-	)
-	haloDiamond.AnchorPoint = Vector2.new(0.5, 0.5)
-	haloDiamond.Rotation = 45
-	corner(haloDiamond, 4)
-	local halo = stroke(haloDiamond, HudTheme.GOLD, 2, 0.4)
-
-	local core = frame(
-		root,
-		"Core",
-		UDim2.fromScale(0.5, 0.5),
-		UDim2.fromOffset(size * 0.6, size * 0.6),
-		HudTheme.GOLD,
-		0
-	)
-	core.AnchorPoint = Vector2.new(0.5, 0.5)
-	core.Rotation = 45
-	corner(core, 4)
-	local shade = Instance.new("UIGradient")
-	shade.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromHex("#8A6A6A"))
-	shade.Rotation = 90
-	shade.Parent = core
-	local rim = stroke(core, HudTheme.EMBER, 2, 0)
-
-	local glyph = Instance.new("TextLabel")
-	glyph.Name = "Level"
-	glyph.AnchorPoint = Vector2.new(0.5, 0.5)
-	glyph.Position = UDim2.fromScale(0.5, 0.5)
-	glyph.Size = UDim2.fromOffset(size, size * 0.5)
-	glyph.BackgroundTransparency = 1
-	glyph.Font = Enum.Font.GothamBlack
-	glyph.TextSize = 11
-	glyph.TextColor3 = HudTheme.INK
-	glyph.Text = "1"
-	glyph.ZIndex = 3
-	glyph.Parent = root
-	return { root = root, core = core, rim = rim, halo = halo, glyph = glyph }
-end
-
-export type TierPill = { frame: Frame, label: TextLabel, stroke: UIStroke }
-
--- Empty until set: call setTierPill with a HudThemeModel.TierBadge (or nil to hide it)
-function HudTheme.tierPill(parent: Instance, position: UDim2, width: number): TierPill
-	local pill =
-		frame(parent, "ServerTierBadge", position, UDim2.fromOffset(width, 14), HudTheme.INK, 0)
-	pill.Visible = false
-	corner(pill, 3)
-	local outline = stroke(pill, HudTheme.GOLD, 1.5, 0)
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
-	label.TextSize = 9
-	label.Text = ""
-	label.Parent = pill
-	return { frame = pill, label = label, stroke = outline }
-end
-
-function HudTheme.setTierPill(
-	pill: TierPill,
-	badge: { label: string, hex: string, glowHex: string }?
-)
-	if not badge then
-		pill.frame.Visible = false
-		return
-	end
-	pill.frame.Visible = true
-	pill.label.Text = badge.label
-	pill.label.TextColor3 = Color3.fromHex(badge.hex)
-	pill.stroke.Color = Color3.fromHex(badge.glowHex)
 end
 
 return HudTheme

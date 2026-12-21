@@ -1,0 +1,422 @@
+--!strict
+--[[
+	The settings sheet, drawn from Config/Settings: a page per group, one for the key bindings and one for the HUD's
+	arrangement. Every change takes effect at once and saves itself (Settings/SettingsStore). "Reset to defaults" asks
+	for a second press, because it takes the bindings and the layout with it.
+]]
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local HudKit = require("../Hud/HudKit")
+local Input = require("../Input")
+local InputConfig = require(ReplicatedStorage.Shared.Config.Input)
+local Ms = require(ReplicatedStorage.Shared.Ms)
+local Palette = require("../Hud/Palette")
+local Panel = require("../Hud/Panel")
+local Profile = require("../Profile")
+local Settings = require(ReplicatedStorage.Shared.Config.Settings)
+local SettingsStore = require("./SettingsStore")
+local SfxController = require("../Audio/SfxController")
+local SlotModel = require("../Hud/SlotModel")
+local Timings = require(ReplicatedStorage.Shared.Config.Timings)
+
+export type Options = {
+	-- what an action is bound to now, as its key plate shows it
+	keyOf: (action: string) -> string,
+	editLayout: () -> (),
+	resetLayout: () -> (),
+	touch: boolean,
+}
+
+local SettingsPanel = {}
+
+local SIZE = Vector2.new(680, 470)
+local ROW = 42
+local CONFIRM_MS = 3000
+
+local function page(body: Frame, name: string): ScrollingFrame
+	local made = Instance.new("ScrollingFrame")
+	made.Name = name
+	made.Position = UDim2.fromOffset(150, 0)
+	made.Size = UDim2.new(1, -150, 1, -40)
+	made.BackgroundTransparency = 1
+	made.BorderSizePixel = 0
+	made.ScrollBarThickness = 3
+	made.ScrollBarImageColor3 = Palette.EMBER
+	made.CanvasSize = UDim2.new()
+	made.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	made.Visible = false
+	made.Parent = body
+	local list = Instance.new("UIListLayout")
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Padding = UDim.new(0, 4)
+	list.Parent = made
+	return made
+end
+
+local function row(parent: Instance, order: number, title: string, hint: string?): Frame
+	local made =
+		HudKit.frame(parent, title, UDim2.new(), UDim2.new(1, -10, 0, ROW), Palette.INK, 0.55)
+	made.LayoutOrder = order
+	HudKit.corner(made, 4)
+	HudKit.label(
+		made,
+		"Title",
+		title,
+		14,
+		Palette.TEXT,
+		UDim2.fromOffset(12, if hint then 4 else 0),
+		UDim2.new(0.5, 0, if hint then 0 else 1, if hint then 20 else 0)
+	)
+	if hint then
+		HudKit.label(
+			made,
+			"Hint",
+			hint,
+			11,
+			Palette.FAINT,
+			UDim2.fromOffset(12, 22),
+			UDim2.new(0.6, 0, 0, 14)
+		)
+	end
+	return made
+end
+
+-- Each control returns how to show a value it is given.
+local function slider(parent: Frame, field: Settings.Field): (any) -> ()
+	local min, max, step = field.min :: number, field.max :: number, field.step :: number
+	local track = Instance.new("TextButton")
+	track.Name = "Track"
+	track.AutoButtonColor = false
+	track.Text = ""
+	track.AnchorPoint = Vector2.new(1, 0.5)
+	track.Position = UDim2.new(1, -62, 0.5, 0)
+	track.Size = UDim2.fromOffset(190, 26) -- tall enough for a thumb; the line inside is thin
+	track.BackgroundTransparency = 1
+	track.Parent = parent
+	local line =
+		HudKit.frame(track, "Line", UDim2.fromScale(0, 0.5), UDim2.new(1, 0, 0, 4), Palette.ASH, 0)
+	line.AnchorPoint = Vector2.new(0, 0.5)
+	HudKit.corner(line, 2)
+	local fill =
+		HudKit.frame(line, "Fill", UDim2.new(), UDim2.fromScale(0, 1), Color3.new(1, 1, 1), 0)
+	HudKit.corner(fill, 2)
+	HudKit.gradient(fill, Palette.FLAME, Palette.GOLD, 0)
+	local knob = HudKit.frame(
+		line,
+		"Knob",
+		UDim2.fromScale(0, 0.5),
+		UDim2.fromOffset(10, 10),
+		Palette.TEXT,
+		0
+	)
+	knob.AnchorPoint = Vector2.new(0.5, 0.5)
+	knob.Rotation = 45
+	local value = HudKit.label(
+		parent,
+		"Value",
+		"",
+		14,
+		Palette.GOLD,
+		UDim2.new(1, -54, 0, 0),
+		UDim2.new(0, 44, 1, 0),
+		Enum.TextXAlignment.Right,
+		HudKit.STRONG
+	)
+	local dragging = false
+	local function take(x: number)
+		local share =
+			math.clamp((x - line.AbsolutePosition.X) / math.max(1, line.AbsoluteSize.X), 0, 1)
+		SettingsStore.set(field.key, min + math.round(share * (max - min) / step) * step)
+	end
+	track.InputBegan:Connect(function(input)
+		if
+			input.UserInputType == Enum.UserInputType.MouseButton1
+			or input.UserInputType == Enum.UserInputType.Touch
+		then
+			dragging = true
+			take(input.Position.X)
+		end
+	end)
+	local moved = UserInputService.InputChanged:Connect(function(input)
+		if
+			dragging
+			and (
+				input.UserInputType == Enum.UserInputType.MouseMovement
+				or input.UserInputType == Enum.UserInputType.Touch
+			)
+		then
+			take(input.Position.X)
+		end
+	end)
+	local ended = UserInputService.InputEnded:Connect(function(input)
+		if
+			dragging
+			and (
+				input.UserInputType == Enum.UserInputType.MouseButton1
+				or input.UserInputType == Enum.UserInputType.Touch
+			)
+		then
+			dragging = false
+			SfxController.play("UiClick")
+		end
+	end)
+	track.Destroying:Once(function()
+		moved:Disconnect()
+		ended:Disconnect()
+	end)
+	return function(now)
+		local share = (now - min) / (max - min)
+		fill.Size = UDim2.fromScale(share, 1)
+		knob.Position = UDim2.fromScale(share, 0.5)
+		value.Text = string.format("%d%s", now, field.unit or "")
+	end
+end
+
+local function toggle(parent: Frame, field: Settings.Field): (any) -> ()
+	local button
+	button = HudKit.button(
+		parent,
+		"Toggle",
+		"",
+		UDim2.new(1, -78, 0.5, -13),
+		UDim2.fromOffset(68, 26),
+		function()
+			SfxController.play("UiClick")
+			SettingsStore.set(field.key, not SettingsStore.get(field.key))
+		end
+	)
+	return function(now)
+		button.Text = if now then "ON" else "OFF"
+		button.TextColor3 = if now then Palette.GOLD else Palette.FAINT
+	end
+end
+
+local function choice(parent: Frame, field: Settings.Field): (any) -> ()
+	local options = field.options :: { string }
+	local text = HudKit.label(
+		parent,
+		"Choice",
+		"",
+		14,
+		Palette.GOLD,
+		UDim2.new(1, -204, 0, 0),
+		UDim2.new(0, 160, 1, 0),
+		Enum.TextXAlignment.Center,
+		HudKit.STRONG
+	)
+	local lastAt = -math.huge
+	local function move(by: number)
+		if os.clock() - lastAt < Ms.seconds(Timings.buttonDebounceMs) then
+			return
+		end
+		lastAt = os.clock()
+		local at = table.find(options, SettingsStore.get(field.key)) or 1
+		SfxController.play("UiClick")
+		SettingsStore.set(field.key, options[(at - 1 + by) % #options + 1])
+	end
+	HudKit.button(
+		parent,
+		"Less",
+		"<",
+		UDim2.new(1, -236, 0.5, -13),
+		UDim2.fromOffset(28, 26),
+		function()
+			move(-1)
+		end
+	)
+	HudKit.button(
+		parent,
+		"More",
+		">",
+		UDim2.new(1, -40, 0.5, -13),
+		UDim2.fromOffset(28, 26),
+		function()
+			move(1)
+		end
+	)
+	return function(now)
+		text.Text = now
+	end
+end
+
+function SettingsPanel.build(screen: ScreenGui, options: Options): Panel.Panel
+	local panel = Panel.build(screen, "Settings", "SETTINGS", SIZE, function(open)
+		if not open then
+			Input.capture(nil)
+		end
+	end)
+	local body = panel.body
+	local pages: { [string]: ScrollingFrame } = {}
+	local tabs: { [string]: TextButton } = {}
+	local names = table.clone(Settings.groups) :: { string }
+	if not options.touch then
+		table.insert(names, "Controls")
+	end
+	table.insert(names, "Layout")
+
+	local function show(name: string)
+		Input.capture(nil)
+		for other, sheet in pages do
+			sheet.Visible = other == name
+			tabs[other].TextColor3 = if other == name then Palette.GOLD else Palette.MUTED
+		end
+	end
+	for i, name in names do
+		pages[name] = page(body, name)
+		tabs[name] = HudKit.button(
+			body,
+			name .. "Tab",
+			string.upper(name),
+			UDim2.fromOffset(0, (i - 1) * 38),
+			UDim2.fromOffset(134, 32),
+			function()
+				SfxController.play("UiClick")
+				show(name)
+			end
+		)
+	end
+
+	local shows: { [string]: (any) -> () } = {}
+	for i, field in Settings.fields do
+		local line = row(pages[field.group], i, field.label, field.hint)
+		shows[field.key] = if field.kind == "number"
+			then slider(line, field)
+			elseif field.kind == "toggle" then toggle(line, field)
+			else choice(line, field)
+	end
+
+	-- bindings
+	local keyButtons: { [string]: TextButton } = {}
+	local waitingFor: string? = nil
+	local function showKeys()
+		for action, button in keyButtons do
+			button.Text = if waitingFor == action then "PRESS A KEY" else options.keyOf(action)
+			button.TextColor3 = if waitingFor == action then Palette.GOLD else Palette.TEXT
+		end
+	end
+	if pages.Controls then
+		for i, entry in InputConfig.labels do
+			local line = row(pages.Controls, i, entry.label, nil)
+			keyButtons[entry.action] = HudKit.button(
+				line,
+				"Key",
+				"",
+				UDim2.new(1, -148, 0.5, -13),
+				UDim2.fromOffset(138, 26),
+				function()
+					SfxController.play("UiClick")
+					if waitingFor == entry.action then
+						waitingFor = nil
+						Input.capture(nil)
+						showKeys()
+						return
+					end
+					waitingFor = entry.action
+					showKeys()
+					Input.capture(function(device, code)
+						if code == "Backspace" then
+							SettingsStore.bind(entry.action, nil)
+						elseif not SettingsStore.bind(entry.action, device .. ":" .. code) then
+							SfxController.play("UiDenied")
+							return false -- that one belongs to moving or to Roblox: keep listening
+						end
+						waitingFor = nil
+						SfxController.play("UiConfirm")
+						showKeys()
+						return true
+					end)
+				end
+			)
+		end
+		local hint =
+			row(pages.Controls, 99, "Backspace while waiting gives an action its own key back", nil)
+		hint.BackgroundTransparency = 1
+	end
+
+	-- layout
+	local edit = row(pages.Layout, 1, "Move the HUD", "Drag widgets, scale and fade them")
+	HudKit.button(
+		edit,
+		"Edit",
+		"EDIT",
+		UDim2.new(1, -98, 0.5, -13),
+		UDim2.fromOffset(88, 26),
+		function()
+			panel.close()
+			options.editLayout()
+		end
+	)
+	local back = row(pages.Layout, 2, "Put the HUD back", "The arrangement this device starts with")
+	HudKit.button(
+		back,
+		"Back",
+		"RESET",
+		UDim2.new(1, -98, 0.5, -13),
+		UDim2.fromOffset(88, 26),
+		function()
+			SfxController.play("UiConfirm")
+			options.resetLayout()
+		end
+	)
+
+	-- the foot: whether it is saved, and the way back to how it shipped
+	local note = HudKit.label(
+		body,
+		"Saved",
+		"",
+		12,
+		Palette.FAINT,
+		UDim2.new(0, 0, 1, -28),
+		UDim2.new(1, -190, 0, 28)
+	)
+	local reset
+	local armedUntil = 0
+	reset = HudKit.button(
+		body,
+		"Reset",
+		"RESET TO DEFAULTS",
+		UDim2.new(1, -176, 1, -30),
+		UDim2.fromOffset(176, 30),
+		function()
+			local now = os.clock()
+			if now > armedUntil then
+				armedUntil = now + Ms.seconds(CONFIRM_MS)
+				reset.Text = "PRESS AGAIN"
+				reset.TextColor3 = Palette.GOLD
+				task.delay(Ms.seconds(CONFIRM_MS), function()
+					if os.clock() >= armedUntil and reset.Parent then
+						reset.Text = "RESET TO DEFAULTS"
+						reset.TextColor3 = Palette.TEXT
+					end
+				end)
+				return
+			end
+			armedUntil = 0
+			reset.Text = "RESET TO DEFAULTS"
+			reset.TextColor3 = Palette.TEXT
+			SettingsStore.reset()
+			options.resetLayout()
+			SfxController.play("UiConfirm")
+		end
+	)
+	Profile.onChanged(function(state)
+		note.Text = if state.saved
+			then "Changes save themselves"
+			else "This server cannot save: changes last until you leave"
+	end)
+
+	SettingsStore.onChanged(function(values)
+		for key, put in shows do
+			put(values[key])
+		end
+		showKeys()
+	end)
+	show(names[1])
+	return panel
+end
+
+SettingsPanel.keyName = SlotModel.keyName
+
+return SettingsPanel

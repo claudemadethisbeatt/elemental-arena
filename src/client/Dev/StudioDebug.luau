@@ -10,7 +10,7 @@
 	         6 = /domain, 7 = /cd, 8 = /emote ignite, 9 = /emote roar
 	One "[StudioDebug]" line per command, nothing per frame.
 
-	Each command changes your client (attributes, HUD) AND tells the server through StudioDebugRequest
+	Each command changes your client (attributes) AND tells the server through StudioDebugRequest
 	(handled only in Studio, see Server/StudioDebugService), so the server's copy of your level and class match and
 	/ult and /domain are seen by the other clients.
 ]]
@@ -25,8 +25,8 @@ local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local ServerTiers = require(ReplicatedStorage.Shared.Config.ServerTiers)
 
-local HudLayoutController = require("../Hud/HudLayoutController")
 local InfernoMoves = require("../Vfx/InfernoMoves")
+local LocalFighter = require("../LocalFighter")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local Requests = require("../Requests")
 local StudioDebugModel = require("./StudioDebugModel")
@@ -67,7 +67,6 @@ end
 local function execute(command: StudioDebugModel.Command)
 	if command.kind == "lvl" then
 		local level = setLevel(command.level)
-		HudLayoutController.debugRefresh()
 		tellServer({ level = level })
 		say(
 			if level == command.level
@@ -79,25 +78,22 @@ local function execute(command: StudioDebugModel.Command)
 				)
 		)
 	elseif command.kind == "cd" then
-		local ok = HudLayoutController.debugResetCooldowns()
-		tellServer({ level = PlayerLevel.get(Players.LocalPlayer) })
-		say(if ok then "cooldowns zeroed, ult charge 100%" else "HUD is not running yet")
+		tellServer({ refill = true })
+		say("asked the server to clear your cooldowns and fill energy, stamina and the Awakening")
 	elseif command.kind == "ult" then
-		local ok = HudLayoutController.debugForceUlt()
+		local ok = LocalFighter.debugAwaken()
 		tellServer({ level = PlayerLevel.get(Players.LocalPlayer), fireUlt = true })
 		say(
 			if ok
 				then ("ult fired at level %d (server told)"):format(
 					PlayerLevel.get(Players.LocalPlayer)
 				)
-				else "ult not fired (no living character or HUD not running)"
+				else "ult not fired (no living character)"
 		)
 	elseif command.kind == "domain" then
 		setLevel(PlayerLevel.MAX)
-		HudLayoutController.debugResetCooldowns()
-		HudLayoutController.debugRefresh()
-		local ok = HudLayoutController.debugForceUlt()
-		tellServer({ level = PlayerLevel.MAX, fireUlt = true })
+		local ok = LocalFighter.debugAwaken()
+		tellServer({ level = PlayerLevel.MAX, fireUlt = true, refill = true })
 		say(
 			if ok
 				then "level cap, cooldowns reset, ult fired (Heavy classes open the crimson Domain)"
@@ -106,7 +102,6 @@ local function execute(command: StudioDebugModel.Command)
 	elseif command.kind == "class" then
 		setOnPlayerAndCharacter("ClassId", command.classId)
 		ProceduralAnimator.setClass(command.classId)
-		HudLayoutController.debugRefresh()
 		tellServer({ classId = command.classId })
 		local class = Classes[command.classId]
 		say(

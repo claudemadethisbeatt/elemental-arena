@@ -21,6 +21,7 @@
 
 local TweenService = game:GetService("TweenService")
 
+local OwnerLook = require("./OwnerLook")
 local SfxController = require("../Audio/SfxController")
 local VfxBudget = require("./VfxBudget")
 local VfxConfig = require("./VfxConfig")
@@ -31,6 +32,7 @@ type LiveEffect = {
 	container: Model,
 	threads: { thread },
 	tweens: { Tween },
+	look: OwnerLook.Look, -- the owner's colours and opacity
 }
 
 local InfernoVfx = {}
@@ -132,8 +134,8 @@ local function makeFxPart(
 	part.CanTouch = false
 	part.CastShadow = false
 	part.Material = material or Enum.Material.Neon
-	part.Color = color
-	part.Transparency = transparency
+	part.Color = entry.look.tint(color)
+	part.Transparency = OwnerLook.fade(entry.look, transparency)
 	part.Size = size
 	part.CFrame = cframe
 	if shape then
@@ -141,6 +143,14 @@ local function makeFxPart(
 	end
 	part.Parent = entry.container
 	return part
+end
+
+-- The look of the effect a part belongs to, for what is hung on that part.
+local looks: { [Instance]: OwnerLook.Look } = setmetatable({}, { __mode = "k" }) :: any
+
+local function lookOf(part: Instance): OwnerLook.Look
+	local container = part:FindFirstAncestorOfClass("Model")
+	return (if container then looks[container] else nil) or OwnerLook.PLAIN
 end
 
 local function attachSparks(
@@ -157,10 +167,14 @@ local function attachSparks(
 	if sparkTex ~= "" then
 		emitter.Texture = sparkTex
 	end
-	emitter.Color = ColorSequence.new(colorStart or COLOR_WHITE_HOT, colorEnd or COLOR_CORE)
+	local look = lookOf(parent)
+	emitter.Color = ColorSequence.new(
+		look.tint(colorStart or COLOR_WHITE_HOT),
+		look.tint(colorEnd or COLOR_CORE)
+	)
 	emitter.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.1),
-		NumberSequenceKeypoint.new(0.6, 0.4),
+		NumberSequenceKeypoint.new(0, OwnerLook.fade(look, 0.1)),
+		NumberSequenceKeypoint.new(0.6, OwnerLook.fade(look, 0.4)),
 		NumberSequenceKeypoint.new(1, 1),
 	})
 	emitter.Size = NumberSequence.new({
@@ -227,7 +241,9 @@ local function registerEffect(
 		container = container,
 		threads = {},
 		tweens = {},
+		look = OwnerLook.of(owner),
 	}
+	looks[container] = entry.look
 	liveEffects[slot.id] = entry
 
 	local effectId = slot.id
@@ -247,9 +263,10 @@ local function addBoundedLight(
 	color: Color3?
 ): PointLight
 	local light = Instance.new("PointLight")
-	light.Color = color or COLOR_CORE
+	local look = lookOf(parent)
+	light.Color = look.tint(color or COLOR_CORE)
 	light.Range = range
-	light.Brightness = brightness
+	light.Brightness = brightness * look.opacity
 	light.Shadows = false
 	light.Parent = parent
 	return light
@@ -261,6 +278,9 @@ local function trackTween(
 	info: TweenInfo,
 	goal: { [string]: any }
 ): Tween
+	if typeof(goal.Color) == "Color3" then
+		goal.Color = entry.look.tint(goal.Color)
+	end
 	local tween = TweenService:Create(instance, info, goal)
 	table.insert(entry.tweens, tween)
 	tween:Play()

@@ -21,6 +21,7 @@ local TweenService = game:GetService("TweenService")
 
 local Ms = require(ReplicatedStorage.Shared.Ms)
 
+local Mixer = require("./Mixer")
 local SfxConfig = require("./SfxConfig")
 local SfxEngine = require("./SfxEngine")
 
@@ -180,6 +181,7 @@ local function startSound(
 	sound.SoundId = soundId
 	sound.PlaybackSpeed = record.pitch
 	sound.Volume = record.effectiveVolume
+	sound.SoundGroup = Mixer.group(SfxConfig.BUS_OF[SfxConfig.SOUNDS[key].category])
 	if result.maxDistance and hostParent then
 		sound.RollOffMode = Enum.RollOffMode.InverseTapered
 		sound.RollOffMinDistance = 10
@@ -281,6 +283,12 @@ function SfxController.stopCue(key: string, fadeSeconds: number?)
 	for _, id in ids do
 		fadeOut(id, fade)
 	end
+end
+
+-- What a cue would play now, for a bed that loops it: its id ("" for none) and the pitch and volume its pool shapes.
+function SfxController.resolve(key: string): (string, number, number)
+	local id, pool = SfxEngine.resolveSoundId(engine, key)
+	return id, if pool then pool.pitchScale else 1, if pool then pool.volumeScale else 1
 end
 
 function SfxController.getActiveVoiceCount(): number

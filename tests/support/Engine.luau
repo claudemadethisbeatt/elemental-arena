@@ -29,6 +29,7 @@ Engine.roblox = roblox
 local clock = 100
 local queue: { { at: number, thread: thread, args: { any } } } = {}
 local watching: { any } = {}
+local cancelled: { [thread]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local signals: { [string]: any } = {}
 local ids = 0
 local current: any = nil
@@ -44,8 +45,8 @@ local function resume(thread: thread, ...)
 	end
 end
 
-local function signal(): any
-	local made = { handlers = {} :: { any }, waiting = {} :: { thread } }
+local function signal(owner: any?): any
+	local made = { handlers = {} :: { any }, waiting = {} :: { thread }, owner = owner }
 	function made.Connect(_, handler)
 		local connection = { Connected = true }
 		local entry = { handler = handler }
@@ -98,16 +99,44 @@ end
 
 function Engine.signalOf(instance: any, name: string): any
 	local key = keyOf(instance) .. name
-	signals[key] = signals[key] or signal()
+	signals[key] = signals[key] or signal(instance)
 	return signals[key]
 end
 local signalOf = Engine.signalOf
 
+-- Where the live handlers were written, and how many of each: what a leak check prints when it finds one.
+function Engine.connectionSources(): { [string]: number }
+	local out: { [string]: number } = {}
+	local function add(made: any)
+		if made.owner and not pcall(made.owner.GetAttribute, made.owner, "MockId") then
+			return
+		end
+		for _, entry in made.handlers do
+			local source, line = debug.info(entry.handler, "sl")
+			local key = tostring(source) .. ":" .. tostring(line)
+			out[key] = (out[key] or 0) + 1
+		end
+	end
+	for _, made in signals do
+		add(made)
+	end
+	for _, watch in watching do
+		add(watch.signal)
+	end
+	current.eachExtra(add)
+	return out
+end
+
 -- How many handlers are connected anywhere: a leak check compares two of these.
 function Engine.connectionCount(): number
 	local count = 0
-	for _, made in signals do
-		count += #made.handlers
+	for key, made in signals do
+		-- destroying an instance disconnects what listened to it
+		if made.owner and not pcall(made.owner.GetAttribute, made.owner, "MockId") then
+			signals[key] = nil
+		else
+			count += #made.handlers
+		end
 	end
 	for _, watch in watching do
 		count += #watch.signal.handlers
@@ -133,6 +162,18 @@ local function baseParts(root: any): { any }
 end
 Engine.baseParts = baseParts
 
+-- What a remote does to a table: the other side never shares it.
+local function copy(value: any): any
+	if type(value) ~= "table" then
+		return value
+	end
+	local out = {}
+	for key, item in value do
+		out[key] = copy(item)
+	end
+	return out
+end
+
 local EVENTS: { [string]: { string } } = {
 	Instance = { "ChildAdded", "ChildRemoved", "AncestryChanged", "Destroying", "DescendantAdded" },
 	Humanoid = { "Died", "StateChanged", "Running" },
@@ -143,6 +184,8 @@ local EVENTS: { [string]: { string } } = {
 	RemoteEvent = { "OnServerEvent", "OnClientEvent" },
 	Sound = { "Ended", "Stopped" },
 	Animator = { "AnimationPlayed" },
+	NumberValue = { "Changed" },
+	TextChatCommand = { "Triggered" },
 }
 
 local function implement()
@@ -170,12 +213,21 @@ local function implement()
 	end)
 	method("RemoteEvent", "FireAllClients", function(self, payload)
 		table.insert(current.sent, { remote = self.Name, payload = payload })
+		if current.wired then
+			signalOf(self, "OnClientEvent"):Fire(copy(payload))
+		end
 	end)
 	method("RemoteEvent", "FireClient", function(self, player, payload)
 		table.insert(current.sent, { remote = self.Name, to = player, payload = payload })
+		if current.wired == player then
+			signalOf(self, "OnClientEvent"):Fire(copy(payload))
+		end
 	end)
 	method("RemoteEvent", "FireServer", function(self, payload)
 		table.insert(current.requests, { remote = self.Name, payload = payload })
+		if current.wired then
+			signalOf(self, "OnServerEvent"):Fire(current.wired, copy(payload))
+		end
 	end)
 	method("BindableEvent", "Fire", function(self, ...)
 		signalOf(self, "Event"):Fire(...)
@@ -188,6 +240,14 @@ local function implement()
 	method("ParticleEmitter", "Emit", function() end)
 	method("Sound", "Play", function(self)
 		self.IsPlaying = true
+		if self.Looped ~= true then
+			current.task.delay(1.5, function()
+				if pcall(self.GetAttribute, self, "MockId") and self.IsPlaying then
+					self.IsPlaying = false
+					signalOf(self, "Ended"):Fire()
+				end
+			end)
+		end
 		table.insert(current.played, self.Name)
 	end)
 	method("Sound", "Stop", function(self)
@@ -241,6 +301,30 @@ local function implement()
 	-- A ray meets the ground and nothing else.
 	method("Workspace", "Raycast", function(_, from, direction, params)
 		return current.raycast(from, direction, params)
+	end)
+	method("Animator", "GetPlayingAnimationTracks", function()
+		return {}
+	end)
+	method("Humanoid", "GetPlayingAnimationTracks", function()
+		return {}
+	end)
+	method("Humanoid", "ChangeState", function() end)
+	method("Player", "Move", function() end)
+	for _, member in { "AbsolutePosition", "AbsoluteSize" } do
+		property("GuiObject", member, function()
+			return if member == "AbsoluteSize"
+				then roblox.Vector2.new(200, 40)
+				else roblox.Vector2.new(0, 0)
+		end)
+	end
+	local callbacks: { [number]: any } = {}
+	property("BindableFunction", "OnInvoke", function(self)
+		return callbacks[keyOf(self)]
+	end, function(self, value)
+		callbacks[keyOf(self)] = value
+	end)
+	method("BindableFunction", "Invoke", function(self, ...)
+		return callbacks[keyOf(self)](...)
 	end)
 	method("Workspace", "Blockcast", function()
 		return current.wall
@@ -331,8 +415,16 @@ end
 local DEFAULTS: { { any } } = {
 	{ "BasePart", "LocalTransparencyModifier", 0 },
 	{ "BasePart", "Transparency", 0 },
+	{ "BasePart", "Position", Vector3.zero }, -- does not follow a CFrame set later: see BulkMoveTo and PivotTo
+	{ "BasePart", "CFrame", CFrame.new() },
+	{ "BasePart", "Size", Vector3.new(4, 1, 2) },
+	{ "BasePart", "Color", roblox.Color3.new(0.6, 0.6, 0.6) },
+	{ "BasePart", "Material", roblox.Enum.Material.Plastic },
+	{ "Attachment", "WorldPosition", Vector3.zero },
+	{ "Attachment", "WorldCFrame", CFrame.new() },
 	{ "BasePart", "CanCollide", true },
 	{ "Sound", "IsPlaying", false },
+	{ "Sound", "Looped", false },
 	{ "Sound", "IsLoaded", true },
 	{ "GuiObject", "Visible", true },
 }
@@ -341,9 +433,11 @@ export type Player = any
 export type Running = any
 
 -- `options.ground(x, z)` is the height of the floor (0 when absent).
-function Engine.new(
-	options: { ground: ((x: number, z: number) -> number)?, studio: boolean? }?
-): Running
+function Engine.new(options: {
+	ground: ((x: number, z: number) -> number)?,
+	studio: boolean?,
+	raw: boolean?,
+}?): Running
 	local opts: any = options or {}
 	clock = 100
 	queue, watching, signals = {}, {}, {}
@@ -352,6 +446,7 @@ function Engine.new(
 	workspace.Gravity = 196.2
 	workspace.StreamingEnabled = true
 	workspace.GlobalWind = Vector3.zero
+	game:GetService("TextChatService").ChatVersion = roblox.Enum.ChatVersion.TextChatService
 	local terrain = Instance.new("Terrain")
 	terrain.Name = "Terrain"
 	terrain.Parent = workspace
@@ -369,6 +464,8 @@ function Engine.new(
 		requests = {} :: { any },
 		played = {} :: { string },
 		log = {} :: { string },
+		warnings = {} :: { string },
+		wired = nil :: any, -- the player whose client runs here too; its remotes then really connect
 		players = {} :: { Player },
 		wall = nil :: any,
 		terrain = { voxels = 0, fills = {} :: { any }, painted = 0 },
@@ -409,6 +506,19 @@ function Engine.new(
 	local playerSignals = { PlayerAdded = signal(), PlayerRemoving = signal() }
 	local heartbeat, renderStepped, preSimulation = signal(), signal(), signal()
 	self.heartbeat, self.renderStepped = heartbeat, renderStepped
+	function self.eachExtra(visit: (any) -> ())
+		for _, made in { heartbeat, renderStepped, preSimulation } do
+			visit(made)
+		end
+		for _, made in playerSignals do
+			visit(made)
+		end
+		for _, player in self.players do
+			for _, made in player.signals do
+				visit(made)
+			end
+		end
+	end
 	function self.extraConnections(): number
 		local count = #heartbeat.handlers + #renderStepped.handlers + #preSimulation.handlers
 		for _, made in playerSignals do
@@ -463,16 +573,6 @@ function Engine.new(
 	local stores: { [string]: { [string]: any } } = {}
 	self.stores = stores
 	self.storeFails = 0 -- the next this many calls error
-	local function copy(value: any): any
-		if type(value) ~= "table" then
-			return value
-		end
-		local out = {}
-		for key, item in value do
-			out[key] = copy(item)
-		end
-		return out
-	end
 	local function storeCall()
 		if self.storeFails > 0 then
 			self.storeFails -= 1
@@ -517,6 +617,9 @@ function Engine.new(
 		end,
 		GetLastInputType = function()
 			return roblox.Enum.UserInputType.Keyboard
+		end,
+		IsMouseButtonPressed = function()
+			return false
 		end,
 		GetMouseDelta = function()
 			return roblox.Vector2.new(0, 0)
@@ -611,7 +714,11 @@ function Engine.new(
 				self.modules["action " .. name] = nil
 			end,
 		},
-		TextChatService = Instance.new("Folder"),
+		GuiService = {
+			GetGuiInset = function()
+				return roblox.Vector2.new(0, 36), roblox.Vector2.new(0, 0)
+			end,
+		},
 	}
 	self.services = fakes
 	local serviceGame = {
@@ -658,6 +765,7 @@ function Engine.new(
 			return clock - from
 		end,
 		cancel = function(thread: thread)
+			cancelled[thread] = true -- also when it is due in this very frame
 			for index = #queue, 1, -1 do
 				if queue[index].thread == thread then
 					table.remove(queue, index)
@@ -696,7 +804,10 @@ function Engine.new(
 		Random = Random,
 		Enum = roblox.Enum,
 		print = record,
-		warn = record,
+		warn = function(...)
+			record(...)
+			table.insert(self.warnings, self.log[#self.log])
+		end,
 		task = self.task,
 		os = {
 			clock = function()
@@ -786,6 +897,52 @@ function Engine.new(
 		return cache[path]
 	end
 	self.load = load
+	-- Run an entry point, as the engine runs a Script.
+	local function run(path: string, script: any)
+		local env = table.clone(environment)
+		env.script = script
+		env.require = function(target: any): any
+			return load(assert(paths[keyOf(target)], "not a module: " .. tostring(target)))
+		end
+		local chunk =
+			luau.load(fs.readFile(path), { debugName = path, environment = env } :: any) :: any
+		self.task.spawn(chunk)
+	end
+	-- Every module is loaded first, outside any mock thread: one loaded inside would suspend it.
+	local function preload(under: string)
+		for path in instances do
+			if
+				string.sub(path, 1, #under + 1) == under .. "/"
+				and not string.find(path, "/SelfTest", 1, true)
+			then
+				load(path)
+			end
+		end
+	end
+	function self.startServer()
+		preload("src/shared")
+		preload("src/server")
+		run("src/server/init.server.luau", server)
+	end
+	function self.startClient()
+		preload("src/client")
+		local early = table.clone(self.sent)
+		run("src/client/init.client.luau", client)
+		-- the engine keeps what was fired before anybody listened, and hands it over now
+		local remotes = game:GetService("ReplicatedStorage"):FindFirstChild("Remotes")
+		for _, item in early do
+			if item.to == nil or item.to == self.wired then
+				local remote = remotes and remotes:FindFirstChild(item.remote)
+				if remote then
+					signalOf(remote, "OnClientEvent"):Fire(copy(item.payload))
+				end
+			end
+		end
+	end
+	function self.wire(player: any)
+		self.wired = player
+	end
+
 	-- Put a stand-in where a module would load.
 	function self.replace(path: string, value: any)
 		cache[path] = value
@@ -853,6 +1010,14 @@ function Engine.new(
 		return character, humanoid
 	end
 
+	-- Destroy a body as the engine does: it leaves the world first, and says so.
+	function self.destroyBody(character: any)
+		character.Parent = nil
+		signalOf(character, "AncestryChanged"):Fire()
+		signalOf(character, "Destroying"):Fire()
+		character:Destroy()
+	end
+
 	local nextId = 0
 	-- A player enters. With `at` they have a body at once; without, the game's own spawning gives them one.
 	function self.join(name: string, at: any?): Player
@@ -902,7 +1067,7 @@ function Engine.new(
 		function player.spawn(where: any, template: any?)
 			if player.Character then
 				player.CharacterRemoving:Fire(player.Character)
-				player.Character:Destroy()
+				self.destroyBody(player.Character)
 			end
 			local character, humanoid
 			if template then
@@ -957,7 +1122,8 @@ function Engine.new(
 		player.Parent = nil
 		playerSignals.PlayerRemoving:Fire(player)
 		if player.Character then
-			player.Character:Destroy()
+			self.destroyBody(player.Character)
+			player.Character = nil
 		end
 	end
 
@@ -1003,16 +1169,21 @@ function Engine.new(
 				return a.at < b.at
 			end)
 			for _, entry in due :: { any } do
-				if coroutine.status(entry.thread) == "suspended" then
+				if
+					coroutine.status(entry.thread) == "suspended" and not cancelled[entry.thread]
+				then
 					resume(entry.thread, table.unpack(entry.args))
 				end
 			end
 			preSimulation:Fire(dt)
 			heartbeat:Fire(dt)
 			renderStepped:Fire(dt)
-			for _, watch in table.clone(watching) do
-				local now = watch.instance:GetAttribute(watch.name)
-				if now ~= watch.last then
+			for index = #watching, 1, -1 do
+				local watch = watching[index]
+				local alive, now = pcall(watch.instance.GetAttribute, watch.instance, watch.name)
+				if not alive then
+					table.remove(watching, index) -- destroying an instance disconnects its signals
+				elseif now ~= watch.last then
 					watch.last = now
 					watch.signal:Fire()
 				end

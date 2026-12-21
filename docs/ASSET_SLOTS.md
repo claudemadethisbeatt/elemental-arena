@@ -1,0 +1,160 @@
+# Asset slots
+
+Every animation, sound and effect that waits for an uploaded asset, what plays in its place, and where its id goes.
+Generated from the configs by `lune run slots`; do not edit it by hand (`tests/AssetSlots.spec` compares them).
+
+An id is written `rbxassetid://<number>` and goes in only after a human uploaded the asset and reported its number
+(AGENTS.md, Assets). `uploaded` has its own asset, `stand-in` borrows another cue's reported sound, `covered` is drawn
+or heard through something else, `silent` has nothing.
+
+## Animations
+
+| Slot | Status | Now | Where the id goes |
+|---|---|---|---|
+| Awaken | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Awaken.id` |
+| AwakenedIdle | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.AwakenedIdle.id` |
+| AwakenedRun | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.AwakenedRun.id` |
+| AwakenedWalk | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.AwakenedWalk.id` |
+| Block | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Block.id` |
+| BreakerFist | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.BreakerFist.id` |
+| Charge | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Charge.id` |
+| CombatIdle | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.CombatIdle.id` |
+| CrimsonRush | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.CrimsonRush.id` |
+| Dash | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Dash.id` |
+| DashBack | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.DashBack.id` |
+| DashForward | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.DashForward.id` |
+| DashLeft | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.DashLeft.id` |
+| DashRight | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.DashRight.id` |
+| Defeat | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Defeat.id` |
+| Fall | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Fall.id` |
+| HitHeavy | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.HitHeavy.id` |
+| HitLight | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.HitLight.id` |
+| HookRoar | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.HookRoar.id` |
+| Idle | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Idle.id` |
+| IgnitionFist | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.IgnitionFist.id` |
+| InfernalRoar | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.InfernalRoar.id` |
+| Jump | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Jump.id` |
+| Land | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Land.id` |
+| Light1 | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Light1.id` |
+| Light2 | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Light2.id` |
+| Light3 | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Light3.id` |
+| Light4 | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Light4.id` |
+| ReboundRush | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.ReboundRush.id` |
+| Run | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Run.id` |
+| Walk | covered | procedural pose (Animation/ProceduralAnimator) | `src/shared/Config/Animations.luau, moves.Walk.id` |
+| Block | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.Block` |
+| DirectionalDash | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.DirectionalDash` |
+| Fire1EmberBurst | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.Fire1EmberBurst` |
+| Fire2BrawlerRush | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.Fire2BrawlerRush` |
+| Fire3FlameUpper | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.Fire3FlameUpper` |
+| HitReactHeavy | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.HitReactHeavy` |
+| HitReactLight | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.HitReactLight` |
+| HitReactStun | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.HitReactStun` |
+| MeleeHit1 | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.MeleeHit1` |
+| MeleeHit2 | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.MeleeHit2` |
+| MeleeHit3 | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.MeleeHit3` |
+| MeleeHit4 | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.MeleeHit4` |
+| Backward | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, DASH_DIRECTIONAL.Backward` |
+| Forward | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, DASH_DIRECTIONAL.Forward` |
+| Left | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, DASH_DIRECTIONAL.Left` |
+| Right | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, DASH_DIRECTIONAL.Right` |
+
+## Sounds
+
+| Slot | Status | Now | Where the id goes |
+|---|---|---|---|
+| AmbienceCavern | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AmbienceCavern` |
+| AmbienceWind | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AmbienceWind` |
+| AwakeningActivate | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.AwakeningActivate` |
+| AwakeningExpire | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AwakeningExpire` |
+| BlockClang | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.BlockClang` |
+| BlockParry | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.BlockParry` |
+| DashBurst | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DashBurst` |
+| DiveWind | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.DiveWind` |
+| EvolvedFireCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedFireCast` |
+| EvolvedFireImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedFireImpact` |
+| EvolvedRoarCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedRoarCast` |
+| EvolvedRoarImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedRoarImpact` |
+| EvolvedRushCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedRushCast` |
+| FireBreath | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.FireBreath` |
+| FireCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.FireCast` |
+| FireImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.FireImpact` |
+| Footstep | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.Footstep` |
+| GuardBreak | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.GuardBreak` |
+| GuardRaise | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.GuardRaise` |
+| HaloHum | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.HaloHum` |
+| HitConfirm | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HitConfirm` |
+| HitConfirmHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HitConfirmHeavy` |
+| ImpactBass | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ImpactBass` |
+| JumpBurst | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.JumpBurst` |
+| LowHealthCue | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LowHealthCue` |
+| MeleeWhoosh1 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh1` |
+| MeleeWhoosh2 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh2` |
+| MeleeWhoosh3 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh3` |
+| MeleeWhoosh4 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh4` |
+| MusicCombat | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.MusicCombat` |
+| MusicExplore | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.MusicExplore` |
+| ShockBrace | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.ShockBrace` |
+| SkyDropImpact | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.SkyDropImpact` |
+| SprintStep | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.SprintStep` |
+| StaggerHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerHeavy` |
+| StaggerLight | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerLight` |
+| SteamHiss | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.SteamHiss` |
+| UiClick | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiClick` |
+| UiConfirm | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiConfirm` |
+| UiDenied | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiDenied` |
+| UiDiscover | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiDiscover` |
+| UiHover | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiHover` |
+| UiToggle | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiToggle` |
+| UltRumble | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.UltRumble` |
+| WorldAirJump | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldAirJump` |
+| WorldBigSplash | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldBigSplash` |
+| WorldCrack | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldCrack` |
+| WorldFlare | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldFlare` |
+| WorldGround | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldGround` |
+| WorldKnock | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldKnock` |
+| WorldLaunch | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldLaunch` |
+| WorldReform | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldReform` |
+| WorldSeal | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldSeal` |
+| WorldShatter | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldShatter` |
+| WorldShrine | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldShrine` |
+| WorldSplash | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldSplash` |
+| WorldTreasure | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldTreasure` |
+| Style Awaken | covered | AwakeningActivate | `src/shared/Config/Style.luau, sounds.Awaken.id` |
+| Style AwakenExpire | covered | cue AwakeningExpire | `src/shared/Config/Style.luau, sounds.AwakenExpire.id` |
+| Style CastAwaken | covered | cue ShockBrace | `src/shared/Config/Style.luau, sounds.CastAwaken.id` |
+| Style CastCrimsonRush | covered | cue FireCast | `src/shared/Config/Style.luau, sounds.CastCrimsonRush.id` |
+| Style CastIgnitionFist | covered | cue FireCast | `src/shared/Config/Style.luau, sounds.CastIgnitionFist.id` |
+| Style CastInfernalRoar | covered | cue FireCast | `src/shared/Config/Style.luau, sounds.CastInfernalRoar.id` |
+| Style ChargeFull | covered | cue WorldFlare | `src/shared/Config/Style.luau, sounds.ChargeFull.id` |
+| Style ChargeLoop | silent | nothing | `src/shared/Config/Style.luau, sounds.ChargeLoop.id` |
+| Style ChargeStart | covered | cue FireCast | `src/shared/Config/Style.luau, sounds.ChargeStart.id` |
+| Style Dash | covered | DashBurst | `src/shared/Config/Style.luau, sounds.Dash.id` |
+| Style Fizzle | covered | cue UiDenied | `src/shared/Config/Style.luau, sounds.Fizzle.id` |
+| Style HitBlocked | covered | BlockClang, BlockParry or GuardBreak (Feedback/GuardFx) | `src/shared/Config/Style.luau, sounds.HitBlocked.id` |
+| Style HitHeavy | covered | HitConfirmHeavy | `src/shared/Config/Style.luau, sounds.HitHeavy.id` |
+| Style HitLight | covered | HitConfirm | `src/shared/Config/Style.luau, sounds.HitLight.id` |
+| Style LaunchCrimsonRush | covered | cue DashBurst | `src/shared/Config/Style.luau, sounds.LaunchCrimsonRush.id` |
+| Style LaunchIgnitionFist | covered | cue FireImpact | `src/shared/Config/Style.luau, sounds.LaunchIgnitionFist.id` |
+| Style LaunchInfernalRoar | covered | cue FireBreath | `src/shared/Config/Style.luau, sounds.LaunchInfernalRoar.id` |
+| Style Swing1 | covered | MeleeWhoosh1 | `src/shared/Config/Style.luau, sounds.Swing1.id` |
+| Style Swing2 | covered | MeleeWhoosh2 | `src/shared/Config/Style.luau, sounds.Swing2.id` |
+| Style Swing3 | covered | MeleeWhoosh3 | `src/shared/Config/Style.luau, sounds.Swing3.id` |
+| Style Swing4 | covered | MeleeWhoosh4 | `src/shared/Config/Style.luau, sounds.Swing4.id` |
+
+## Effects
+
+| Slot | Status | Now | Where the id goes |
+|---|---|---|---|
+| Style Awaken | covered | the Awakening burst (Vfx/InfernoVfx) | `src/shared/Config/Style.luau, effects.Awaken.id` |
+| Style AwakenExpire | covered | the ascension fading (Vfx/InfernoAscension) | `src/shared/Config/Style.luau, effects.AwakenExpire.id` |
+| Style ChargeFull | covered | charge wisps (Vfx/InfernoVfx) | `src/shared/Config/Style.luau, effects.ChargeFull.id` |
+| Style ChargeLoop | covered | charge wisps (Vfx/InfernoVfx) | `src/shared/Config/Style.luau, effects.ChargeLoop.id` |
+| Style HitHeavy | covered | the impact kick (Vfx/InfernoVfx) | `src/shared/Config/Style.luau, effects.HitHeavy.id` |
+| Style LaunchIgnitionFist | covered | flames round the arm and the eruption on contact (Vfx/InfernoMoves) | `src/shared/Config/Style.luau, effects.LaunchIgnitionFist.id` |
+| Style LaunchInfernalRoar | covered | the flame torrent (Vfx/InfernoMoves) | `src/shared/Config/Style.luau, effects.LaunchInfernalRoar.id` |
+| arcMeshId | covered | plain parts and the engine's own particle textures | `src/client/Config/AssetManifest.luau, VFX.arcMeshId` |
+| flameRibbonTextureId | covered | plain parts and the engine's own particle textures | `src/client/Config/AssetManifest.luau, VFX.flameRibbonTextureId` |
+| ringMeshId | covered | plain parts and the engine's own particle textures | `src/client/Config/AssetManifest.luau, VFX.ringMeshId` |
+| smokeTextureId | covered | plain parts and the engine's own particle textures | `src/client/Config/AssetManifest.luau, VFX.smokeTextureId` |
+| sparkTextureId | covered | plain parts and the engine's own particle textures | `src/client/Config/AssetManifest.luau, VFX.sparkTextureId` |

@@ -1741,6 +1741,33 @@ function Combat.sprintEnd(player: Player): boolean
 	return true
 end
 
+-- Studio only (/cd): every cooldown over, energy, stamina and the Awakening meter full.
+function Combat.debugRefill(player: Player)
+	local entry = entries[player]
+	if not RunService:IsStudio() or not entry then
+		return
+	end
+	local now = os.clock()
+	sync(now)
+	table.clear(entry.slot.fighter.cooldownEnds)
+	for slot = 1, Contract.MAX_SLOT do
+		write(entry, Presentation.readyAttribute(slot), nil)
+	end
+	write(entry, Presentation.dashReadyAttribute(), nil)
+	write(entry, Presentation.blockReadyAttribute(), nil)
+	Energy.update(entry.energy, EnergyConfig, now)
+	entry.energy.value = EnergyConfig.max
+	entry.energyVersion += 1
+	local fresh = Stamina.new(StaminaConfig, now)
+	fresh.version = entry.stamina.version + 1
+	entry.stamina = fresh
+	local meter = awakeningOf(player.UserId)
+	if meter and not Awakening.isActive(meter, now) then
+		meter.meter = AwakeningConfig.meterMax
+	end
+	settle()
+end
+
 function Combat.start()
 	assert(not started, "Combat.start was already called")
 	started = true

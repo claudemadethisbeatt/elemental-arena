@@ -329,7 +329,7 @@ suite["every VfxConfig silhouette obeys part/light budgets and maps to valid Sfx
 	TestKit.equal(count, 15)
 end
 
-suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, cooldown clamp, and portrait scaling"] = function()
+suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, and portrait scaling"] = function()
 	local nan = 0 / 0
 
 	-- Overheal (>1) clamps to 1; rapid multi-hit holds initial peak before draining; 0 HP drains to 0
@@ -350,19 +350,6 @@ suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, cooldown cl
 	TestKit.truthy(isFinite(s.shownFraction), "NaN must not poison DrainState")
 	s = HudPolishModel.stepDrain(s, 1.0, 0.016)
 	TestKit.equal(s.shownFraction, 1.0)
-
-	-- Cooldown clamps and glint expiry
-	TestKit.equal(HudPolishModel.cooldownView(12.0, 6.0, nil).fraction, 1.0)
-	TestKit.equal(HudPolishModel.cooldownView(-1.0, 0, nil).fraction, 0.0)
-	TestKit.equal(HudPolishModel.cooldownLabel(1.5), "1.5s")
-	TestKit.equal(HudPolishModel.cooldownLabel(42.2), "43s")
-	TestKit.equal(HudPolishModel.cooldownLabel(110), "1:50", "heavy ult cooldowns read as M:SS")
-	TestKit.equal(HudPolishModel.cooldownLabel(0 / 0), "0.0s")
-	TestKit.truthy(HudPolishModel.cooldownView(0, 6.0, 0.2).glint, "glint active within 0.35s")
-	TestKit.falsy(HudPolishModel.cooldownView(0, 6.0, 0.5).glint, "glint expires after 0.35s")
-	TestKit.equal(HudPolishModel.lowHealthPulse(nan, true), 0)
-	TestKit.truthy(HudPolishModel.statusBadge("Burning") ~= nil, "Burning badge present")
-	TestKit.equal(HudPolishModel.statusBadge("Unknown"), nil)
 
 	-- Responsive viewport scaling & adaptive dock placement for 300px/320px portrait & 720/1080/1440
 	local s300 = HudModel.scale(300, 800)

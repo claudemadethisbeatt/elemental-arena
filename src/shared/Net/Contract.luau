@@ -95,6 +95,7 @@ local DEBUG_KEYS: { [string]: boolean } = table.freeze({
 	xp = true,
 	discover = true,
 	reclaim = true,
+	refill = true,
 })
 local MAX_DEBUG_STRING = 32
 local MAX_DEBUG_XP = 1000000
@@ -119,7 +120,7 @@ local function validateDebugRequest(payload: unknown): boolean
 			return false
 		end
 	end
-	for _, key in { "fireUlt", "discover", "reclaim" } do
+	for _, key in { "fireUlt", "discover", "reclaim", "refill" } do
 		if request[key] ~= nil and type(request[key]) ~= "boolean" then
 			return false
 		end

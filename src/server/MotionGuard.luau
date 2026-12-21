@@ -101,7 +101,18 @@ local function check(body: Body, now: number)
 	end
 end
 
+-- A body that is going is no longer watched, whatever takes it away.
+local function follow(player: Player)
+	player.CharacterRemoving:Connect(function()
+		bodies[player] = nil
+	end)
+end
+
 function MotionGuard.start()
+	Players.PlayerAdded:Connect(follow)
+	for _, player in Players:GetPlayers() do
+		follow(player)
+	end
 	Players.PlayerRemoving:Connect(function(player)
 		bodies[player] = nil
 	end)

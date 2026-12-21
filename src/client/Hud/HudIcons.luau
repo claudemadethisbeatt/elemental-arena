@@ -1,9 +1,9 @@
 --!strict
 --[[
 	Original icons for the abilities and the touch controls, as data: each is a few primitive shapes in a unit box,
-	which Hud/HudKit draws with frames (no uploaded images, so no asset ids). A style added later needs an entry here,
-	not new drawing code; an ability without one gets the fallback mark. A human may replace any icon with an uploaded
-	image later (then Config would carry its id, once uploaded and reported).
+	which Hud/HudKit draws with frames. A style added later needs an entry here, not new drawing code; an ability
+	without one gets the fallback mark. An icon with an uploaded illustration (Config/HudImages) is drawn by `build`
+	instead.
 
 	Shapes: `bar` a filled rectangle, `diamond` a filled square turned 45 degrees, `frame` the outline of a diamond,
 	`ring` the outline of a circle. `x`, `y` are the center and `w`, `h` the size, as shares of the icon's box;
@@ -145,11 +145,15 @@ local ICONS: { [string]: Icon } = {
 		diamond(0.12, 0.2, 0.1),
 		diamond(0.88, 0.8, 0.1),
 	}),
-	-- Awakening: a diamond inside a diamond, a flame tip rising from it.
+	-- Awakening: a flame, its body with a tip leaning right and a tongue each side, a hot core inside.
 	Awaken = join({
-		{ kind = "frame", x = 0.5, y = 0.56, w = 0.6, h = 0.6, tone = "accent" },
-		diamond(0.5, 0.56, 0.26, "text"),
-		diamond(0.5, 0.16, 0.14),
+		diamond(0.5, 0.66, 0.56, "text"),
+		diamond(0.5, 0.42, 0.4, "text"),
+		diamond(0.55, 0.22, 0.24, "text"),
+		diamond(0.26, 0.48, 0.24, "text"),
+		diamond(0.74, 0.42, 0.18, "text"),
+		diamond(0.5, 0.7, 0.3),
+		diamond(0.5, 0.54, 0.16),
 	}),
 	-- Touch controls: one silhouette and one hot part each, so they read on a plain disc or a colored plate.
 	-- A slash: the stroke and its hot arrowhead.
@@ -184,6 +188,26 @@ end
 
 function HudIcons.has(id: string): boolean
 	return ICONS[id] ~= nil
+end
+
+-- An illustration (an id from Config/HudImages) `size` pixels square, for a caller of HudKit.icon and shaped like its
+-- view. The art keeps its own colors, so `paint` only fades it.
+function HudIcons.build(parent: Instance, image: string, size: number)
+	local box = Instance.new("Frame")
+	box.Name = "Icon"
+	box.Size = UDim2.fromOffset(size, size)
+	box.BackgroundTransparency = 1
+	local art = Instance.new("ImageLabel")
+	art.Size = UDim2.fromScale(1, 1)
+	art.BackgroundTransparency = 1
+	art.ScaleType = Enum.ScaleType.Fit
+	art.Image = image
+	art.Parent = box
+	box.Parent = parent
+	local function paint(_accent: Color3, fade: number, _base: Color3?)
+		art.ImageTransparency = fade
+	end
+	return { frame = box, paint = paint }
 end
 
 return table.freeze(HudIcons)

@@ -37,11 +37,87 @@ suite["the dock's wide box is a strip: slots on the band, in order, clear of the
 		plate.y >= 0 and plate.y + plate.height + 5 <= strip.band.height,
 		"the plate and its underline sit on the band"
 	)
+	-- The strip's keycap sits 2 pixels above the plate's top-left corner.
+	TestKit.truthy(plate.y >= 2, "the keycap stays in the box")
 	TestKit.truthy(
-		plate.y >= HudStyle.SHAPE.KEYCAP / 2,
-		"the keycap on the plate's top edge stays in the box"
+		plate.width - plate.height * AbilityTileModel.LEAN >= plate.height - 1,
+		"a square icon fits the plate"
 	)
-	TestKit.truthy(plate.width > plate.height, "the plate is wider than tall")
+end
+
+suite["on the dock's 700 x 72 strip the plates are large and a name keeps room for its longest word"] = function()
+	local strip = AbilityTileModel.strip(3, true, 700, 72)
+	assert(strip, "the dock is a strip")
+	local plate = strip.plate
+	TestKit.truthy(strip.named)
+	TestKit.truthy(plate.height >= 60, "the icon gets most of the band")
+	local room = strip.cells[1].width - plate.x - plate.width - AbilityTileModel.COST_GAP - 2
+	-- "INFERNAL" and "CRUSHING", bold at TEXT.NAME, are under 100 pixels.
+	TestKit.truthy(room >= 100, "room for a word at full size: " .. room)
+	TestKit.truthy(HudStyle.TEXT.NAME >= AbilityTileModel.NAME_MIN_TEXT)
+	TestKit.truthy(AbilityTileModel.NAME_MIN_TEXT >= 14)
+	-- The icon's punch at its peak stays inside the box, which clips it.
+	local half = plate.height * 0.94 * (1 + AbilityTileModel.PUNCH_LIFT) / 2
+	local middle = plate.y + plate.height / 2
+	TestKit.truthy(middle - half >= 0 and middle + half <= 72, "the punch is not cut")
+end
+
+suite["a cast punches the icon past rest and it settles"] = function()
+	local slow = HudStyle.MOTION.SLOW
+	local low, high = 1, 1
+	for i = 0, 100 do
+		local s = AbilityTileModel.punch(slow * i / 100)
+		low, high = math.min(low, s), math.max(high, s)
+	end
+	local peak = 1 + AbilityTileModel.PUNCH_LIFT * HudStyle.MOTION.INTENSITY
+	TestKit.truthy(math.abs(high - peak) < 1e-3, "up to the lift")
+	TestKit.truthy(low < 1 and low > 0.96, "a slight dip as it settles")
+	TestKit.equal(AbilityTileModel.punch(slow), 1, "at rest after")
+	for _, bad in { -0.01, NAN, math.huge } do
+		TestKit.equal(AbilityTileModel.punch(bad), 1)
+	end
+end
+
+suite["a sweep crosses the whole plate, from off one end to off the other, and fades"] = function()
+	local from, to, strength = AbilityTileModel.sweep(0, 0.35, 0.4)
+	TestKit.truthy(math.abs(from + 0.4) < 1e-9 and math.abs(to) < 1e-9, "starts off the left")
+	TestKit.truthy(strength > 0)
+	local middle, _, middleStrength = AbilityTileModel.sweep(0.175, 0.35, 0.4)
+	TestKit.truthy(middle > from and middleStrength < strength, "moves and fades")
+	local last = AbilityTileModel.sweep(0.349, 0.35, 0.4)
+	TestKit.truthy(last > 0.99, "leaves off the right")
+	for _, at in { 0.35, -0.01, NAN } do
+		local _, _, gone = AbilityTileModel.sweep(at, 0.35, 0.4)
+		TestKit.equal(gone, 0)
+	end
+end
+
+suite["a cast's embers fly out from the icon, stay near the plate and are gone after MOTION.SLOW"] = function()
+	local slow = HudStyle.MOTION.SLOW
+	for index = 1, 7 do
+		local x0, y0 = AbilityTileModel.spark(index, 7, 0)
+		local x1, y1, size, alpha = AbilityTileModel.spark(index, 7, slow / 2)
+		TestKit.truthy(math.sqrt(x1 * x1 + y1 * y1) > math.sqrt(x0 * x0 + y0 * y0) - 0.2, "outward")
+		TestKit.truthy(size > 0 and alpha > 0 and alpha < 1)
+		for i = 0, 20 do
+			local x, y = AbilityTileModel.spark(index, 7, slow * i / 20)
+			TestKit.truthy(math.abs(x) <= 1 and math.abs(y) <= 1.2, "near")
+		end
+		local _, _, _, over = AbilityTileModel.spark(index, 7, slow)
+		TestKit.equal(over, 0, "gone")
+	end
+	local _, _, _, bad = AbilityTileModel.spark(1, 0, 0)
+	TestKit.equal(bad, 0, "no pool, no embers")
+end
+
+suite["the resting shine passes once in a while and parks off the rule between"] = function()
+	local period, pass = AbilityTileModel.SHINE_PERIOD, AbilityTileModel.SHINE_PASS
+	TestKit.truthy(math.abs(AbilityTileModel.shine(0) + AbilityTileModel.FLOW_BAND) < 1e-9)
+	TestKit.truthy(AbilityTileModel.shine(pass / 2) < 1, "on its way")
+	TestKit.equal(AbilityTileModel.shine(pass), 1, "parked")
+	TestKit.equal(AbilityTileModel.shine(period * 0.99), 1, "still parked")
+	TestKit.truthy(math.abs(AbilityTileModel.shine(period) - AbilityTileModel.shine(0)) < 1e-9)
+	TestKit.equal(AbilityTileModel.shine(NAN), 1)
 end
 
 suite["a strip without AWAKEN runs the band the whole width; square boxes are not strips"] = function()
@@ -206,18 +282,9 @@ suite["seconds read with one decimal under ten, whole above"] = function()
 	TestKit.equal(AbilityTileModel.secondsText(121), "13", "12.1 s left reads 13")
 end
 
-suite["the meter percent never reads 100% early and survives bad input"] = function()
-	TestKit.equal(AbilityTileModel.percent(0.6), "60%")
-	TestKit.equal(AbilityTileModel.percent(0.999), "99%")
-	TestKit.equal(AbilityTileModel.percent(1), "100%")
-	TestKit.equal(AbilityTileModel.percent(0), "0%")
-	TestKit.equal(AbilityTileModel.percent(2), "100%", "clamped")
-	TestKit.equal(AbilityTileModel.percent(NAN), "0%")
-end
-
-suite["the AWAKEN tile says AWAKENED only while Awakened"] = function()
+suite["the gem's one word: AWAKEN, READY, then AWAKENED, never a number"] = function()
 	TestKit.equal(AbilityTileModel.awakenLabel("charging"), "AWAKEN")
-	TestKit.equal(AbilityTileModel.awakenLabel("ready"), "AWAKEN")
+	TestKit.equal(AbilityTileModel.awakenLabel("ready"), "READY")
 	TestKit.equal(AbilityTileModel.awakenLabel("active"), "AWAKENED")
 end
 

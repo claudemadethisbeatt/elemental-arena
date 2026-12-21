@@ -7,25 +7,30 @@
 	column) gets the same pieces without the band: each slot a colored tile, the gem a tile of its own.
 
 	A slot is an icon plate (a parallelogram filled with the style's gradient, the icon in ink and hot), its keycap at
-	the plate's top-left, its name and energy cost, and a hot underline while it is ready. The slots draw what the
+	the plate's top-left, its name and energy cost, and a hot underline while it is ready. An ability with an uploaded
+	illustration (Config/HudImages) keeps the art's colors: its plate is a dark ember, the style's gradient is only its
+	top rim and its underline, and the underline grows back as the cooldown runs. The slots draw what the
 	server published (Shared/Presentation) and do nothing else: a cooldown refills the plate from `CombatAbility<n>
 	ReadyAt` against the server's clock, the unaffordable hatching is a hint from the energy the server last published
 	(the server decides whether a cast happens), and a touch or a click presses the same action the key does, through
 	the controls every press shares (HudKit.bindControl). No state is told by color alone: a cooldown shows its seconds,
-	an unaffordable cost is struck through and its plate hatched, the gem says its percent, READY or its seconds.
+	an unaffordable cost is struck through and its plate hatched, the gem says AWAKEN, READY or AWAKENED. The gem
+	shows no percent and no seconds (the Awakening gauge does): its flame grows and brightens with the meter.
 
 	The slots belong to the style: when `CombatStyle` changes they are rebuilt (the old ones and their bindings go
 	first), so a Vanguard shows its own slots and no empty one. A new box (a preset change) rebuilds them too.
 
 	The slots answer what happens to them (the shapes of every motion are in Hud/AbilityTileModel): a cast of the local
-	fighter presses its plate down, flashes it and sends a diamond out of it; a cooldown's fill slides, and its end
-	flashes and pops the plate once and lights its keycap; a dim (spent, unaffordable, stunned, dead) fades in and out;
-	a cost the fighter just lost shakes once; Awakening turns the band ember, heats the top rule, crossfades the names
-	and runs a bright band along the rule. At rest nothing moves and a frame writes nothing. The pulse diamonds and the
-	flowing band sit in an overlay beside the widget's CanvasGroup, so their motion does not re-render the slots.
+	fighter presses its plate down, punches its icon, sweeps a flash across the plate, sends a diamond and a few embers
+	out of it and flares its name; a cooldown's fill slides, and its end pops the plate once, shines across it and
+	lights its keycap; a dim (spent, unaffordable, stunned, dead) fades in and out; a cost the fighter just lost shakes
+	once; Awakening turns the band ember, heats the top rule, crossfades the names and runs a bright band along the
+	rule. At rest only the strip's top rule shines now and then, and a ready gem turns its gradient and flickers. The
+	pulse diamonds, embers and the rule's shine sit in an overlay beside the widget's CanvasGroup, so their motion does
+	not re-render the slots.
 
-	shortcut: the AWAKEN gem shows the meter, READY or the time left, never a cooldown: the server publishes none (only
-	the meter and `CombatAwakeningUntil`), so there is nothing to count down until it does.
+	shortcut: the AWAKEN gem shows the meter's fill, READY or AWAKENED, never a cooldown: the server publishes none
+	(only the meter and `CombatAwakeningUntil`).
 ]]
 
 local Players = game:GetService("Players")
@@ -34,6 +39,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AbilityCards = require(ReplicatedStorage.Shared.AbilityCards)
 local AbilityTileModel = require("../AbilityTileModel")
 local HudFeed = require(ReplicatedStorage.Shared.HudFeed)
+local HudIcons = require("../HudIcons")
+local HudImages = require(ReplicatedStorage.Shared.Config.HudImages)
 local HudKit = require("../HudKit")
 local HudMotion = require("../HudMotion")
 local HudShapes = require("../HudShapes")
@@ -65,9 +72,13 @@ local HATCH_TRANSPARENCY = 0.2
 local TOP_RULE = 3
 local UNDERLINE = AbilityTileModel.UNDERLINE
 local STRIKE = 2
--- Names on the band: the approved mockup's size, a step above TEXT.BODY. It may belong in HudStyle.
-local NAME_TEXT = 12
+-- The energy cost's size: well under a name's (TEXT.NAME). It may belong in HudStyle.
 local COST_TEXT = 12
+-- The icon's share of its plate's height, on the strip and on a touch tile.
+local STRIP_ICON = 0.94
+local TILE_ICON = 0.86
+-- How far an illustrated icon's plate moves from the style's deep color toward ink: a deep ember under warm art.
+local EMBER_PLATE = 0.55
 -- How far the band's wine moves toward the style's deep and base colors while Awakened: ember, still dark enough for
 -- white names.
 local EMBER_MIX = 0.5
@@ -82,9 +93,36 @@ local RIM_SHARE = 0.62
 local BREATH_DEPTH = 0.35
 -- How dim the Awakened gem's rim is at the low of its slow breath (it rises to solid).
 local GLOW_DEPTH = 0.55
--- The flash across a plate at its peak: a cast, and a finished cooldown.
+-- The flash over a whole plate at its peak: a cast, and a finished cooldown.
 local CAST_PEAK = 0.5
-local FLASH_PEAK = 0.55
+local FLASH_PEAK = 0.3
+-- The stripe that sweeps across a plate (its width as a share of the plate, its peak): a cast's, and the smaller one
+-- of a finished cooldown.
+local CAST_BAND = 0.45
+local CAST_SHINE = 0.85
+local DONE_BAND = 0.22
+local DONE_SHINE = 0.65
+-- A cast's embers: how many a slot keeps, their side in pixels, and how far they reach (a share of the plate's
+-- height).
+local SPARKS = 7
+local SPARK_SIZE = 7
+local SPARK_REACH = 0.75
+-- How much a name grows as it flares.
+local FLARE_GROW = 0.06
+-- How strong the resting shine on the strip's top rule is (1 while Awakened).
+local REST_SHINE = 0.6
+-- The AWAKEN gem's flame: its side and the height of its middle (shares of the gem's box), its size when the meter is
+-- empty, how much it flickers when ready, and how far an image of it fades when empty.
+local EMBLEM = 0.48
+local EMBLEM_AT = 0.36
+local EMBLEM_MIN = 0.65
+local FLICKER = 0.08
+local EMBLEM_DIM = 0.45
+-- The gem's word: READY is read first. It may belong in HudStyle.
+local READY_TEXT = 14
+-- The ready gem's gradient turns once in this many seconds, written in steps of this many degrees.
+local TURN_PERIOD = 8
+local TURN_STEP = 3
 
 local STYLE_ATTRIBUTE = Presentation.styleAttribute()
 local METER = Presentation.awakeningMeterAttribute()
@@ -93,8 +131,8 @@ local ENERGY = Presentation.energyAttribute()
 local ENERGY_AT = Presentation.energyAtAttribute()
 local CHARGE_GAIN_AT = Presentation.chargeGainAtAttribute()
 
--- A bright band sliding along a rule while Awakened, in the overlay.
-type Flow = { clip: Frame, band: Frame, last: number }
+-- A bright band sliding along a rule, in the overlay: while Awakened, and at rest too when `rests` (the strip's rule).
+type Flow = { clip: Frame, band: Frame, rests: boolean, last: number }
 
 type Slot = {
 	card: HudFeed.Card,
@@ -108,12 +146,21 @@ type Slot = {
 	fill: HudKit.SlantLayer,
 	hatch: { Frame },
 	flash: Frame,
+	sweep: HudKit.SlantLayer,
+	-- An illustrated icon: a dark plate, the style's gradient on its top rim and underline only.
+	image: boolean,
+	rim: Frame?,
 	icon: HudKit.IconView,
+	iconScale: UIScale,
+	-- Outside the widget's CanvasGroup, over the plate: the cast's embers.
+	sparks: { Frame },
+	sparking: boolean,
 	seconds: TextLabel,
 	underline: Frame,
 	keycap: Frame,
 	keyText: TextLabel,
 	name: TextLabel?,
+	nameScale: UIScale,
 	cost: Frame,
 	costAt: UDim2,
 	costText: TextLabel,
@@ -147,6 +194,9 @@ type Slot = {
 	lastScale: number,
 	lastPulse: number,
 	lastFlash: number,
+	lastPunch: number,
+	lastSweep: number,
+	lastFlare: number,
 	lastKeyLit: boolean,
 	lastShake: number,
 }
@@ -156,18 +206,21 @@ type Gem = {
 	fill: Frame,
 	rise: UIGradient,
 	rim: UIStroke,
-	value: TextLabel,
+	-- The flame: an illustration, or shapes (painted as it grows), and the scale of both it and its ink outline.
+	flame: HudKit.IconView,
+	image: boolean,
+	grow: UIScale,
 	caption: TextLabel,
-	-- The value's size for the percent, and for READY and the seconds.
-	small: number,
-	big: number,
 	binding: HudKit.Binding,
 	-- Server time the gem became ready.
 	readySince: number,
 	outIn: number,
 	lastState: string?,
+	-- -1 until the first frame.
 	lastRise: number,
-	lastValue: string?,
+	lastGrown: number,
+	lastScale: number,
+	lastTurn: number,
 	lastOut: number,
 	lastBreath: number,
 	lastGlow: number,
@@ -275,7 +328,14 @@ local function outlined(
 	return HudKit.outline(HudKit.text(parent, face, size, color, alignX))
 end
 
-local function newFlow(fx: Instance, x: number, y: number, width: number, height: number): Flow
+local function newFlow(
+	fx: Instance,
+	x: number,
+	y: number,
+	width: number,
+	height: number,
+	rests: boolean
+): Flow
 	local clip = layer(fx, "RuleFlow", 2)
 	clip.Position = UDim2.fromOffset(x, y)
 	clip.Size = UDim2.fromOffset(width, height)
@@ -285,24 +345,39 @@ local function newFlow(fx: Instance, x: number, y: number, width: number, height
 	streak.Size = UDim2.fromScale(AbilityTileModel.FLOW_BAND, 1)
 	streak.BackgroundTransparency = 0
 	streak.BackgroundColor3 = STYLE.TEXT
-	HudKit.blend(streak, STYLE.TEXT, HudKit.color(HudStyle.FLAME_CORE))
-	return { clip = clip, band = streak, last = -1 }
+	local tint = HudKit.blend(streak, STYLE.TEXT, HudKit.color(HudStyle.FLAME_CORE))
+	-- Soft ends.
+	tint.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.5, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	return { clip = clip, band = streak, rests = rests, last = -1 }
 end
 
--- The band runs only while the awakened look is in; `veil` is the widget's group transparency (the layout's
--- opacity), which the overlay outside the group must follow.
+-- The band runs while the awakened look is in; a resting rule also gets a slow pass now and then. `veil` is the
+-- widget's group transparency (the layout's opacity), which the overlay outside the group must follow.
 local function drawFlow(flow: Flow, awake: number, veil: number, serverNow: number)
-	local shown = awake * (1 - veil)
-	local left = if shown > 0 then AbilityTileModel.flow(serverNow) else -1
+	local strength = if flow.rests then REST_SHINE + (1 - REST_SHINE) * awake else awake
+	local shown = strength * (1 - veil)
+	local left = -1
+	if shown > 0 then
+		local at = if awake > 0
+			then AbilityTileModel.flow(serverNow)
+			else AbilityTileModel.shine(serverNow)
+		if at < 1 then
+			left = math.round(at * 256) / 256
+		end
+	end
 	if left == flow.last then
 		return
 	end
-	local wasOn = flow.last ~= -1
-	flow.last = left
-	if (shown > 0) ~= wasOn then
-		flow.clip.Visible = shown > 0
+	local on = left ~= -1
+	if on ~= (flow.last ~= -1) then
+		flow.clip.Visible = on
 	end
-	if shown > 0 then
+	flow.last = left
+	if on then
 		flow.band.Position = UDim2.fromScale(left, 0)
 		flow.band.BackgroundTransparency = 1 - shown
 	end
@@ -389,6 +464,7 @@ local function buildSlot(
 	local pop = Instance.new("UIScale")
 	pop.Parent = box
 
+	local image = HudImages.images[card.id]
 	local shape = slanted(box, plate.width, plate.height, "Plate")
 	shape.group.ZIndex = 1
 	local span = shape.span
@@ -397,7 +473,13 @@ local function buildSlot(
 	wash.frame.Visible = false
 	local fill = shape.layer("Fill", STYLE.TEXT)
 	local sheen = HudKit.blend(fill.frame, accent.deep, accent.highlight, 225)
-	sheen.Color = styleColors(accent)
+	-- Warm art would be lost on the style's gradient: an illustrated plate is a dark ember.
+	sheen.Color = if image
+		then ColorSequence.new(STYLE.SURFACE, accent.deep:Lerp(STYLE.INK, EMBER_PLATE))
+		else styleColors(accent)
+	if image then
+		wash.frame.BackgroundColor3 = STYLE.INK
+	end
 	local hatch: { Frame } = {}
 	local stripe = span * HATCH_WIDTH
 	for index = 1, HATCH do
@@ -408,12 +490,26 @@ local function buildSlot(
 	end
 	local flash = shape.layer("Flash", STYLE.TEXT, 1)
 	flash.frame.Visible = false
+	local sweep = shape.layer("Sweep", STYLE.TEXT, 1)
+	sweep.frame.Visible = false
+	local soft = Instance.new("UIGradient")
+	soft.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.6, 0),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	soft.Parent = sweep.frame
 
-	local icon = HudKit.icon(box, card.id, math.floor(plate.height * 0.82))
+	local iconSize = math.floor(plate.height * (if onStrip then STRIP_ICON else TILE_ICON))
+	local icon: HudKit.IconView = if image
+		then HudIcons.build(box, image, iconSize)
+		else HudKit.icon(box, card.id, iconSize)
 	icon.frame.AnchorPoint = Vector2.new(0.5, 0.5)
 	icon.frame.Position = UDim2.fromScale(0.5, 0.5)
 	icon.frame.ZIndex = 2
 	icon.paint(accent.hot, 0, STYLE.INK)
+	local iconScale = Instance.new("UIScale")
+	iconScale.Parent = icon.frame
 
 	local seconds = outlined(box, FACE.NUMBER, TEXT.DISPLAY, STYLE.TEXT, Enum.TextXAlignment.Center)
 	seconds.Name = "Seconds"
@@ -432,47 +528,76 @@ local function buildSlot(
 	underline.ZIndex = 2
 	underline.Parent = box
 
+	local rim: Frame? = nil
+	if image then
+		underline.BackgroundColor3 = STYLE.TEXT
+		HudKit.blend(underline, accent.base, accent.highlight)
+		local top = Instance.new("Frame")
+		top.Name = "Rim"
+		top.Position = UDim2.fromOffset(plate.height * LEAN, 0)
+		top.Size = UDim2.fromOffset(span, UNDERLINE)
+		top.BackgroundColor3 = STYLE.TEXT
+		top.BorderSizePixel = 0
+		top.ZIndex = 2
+		top.Parent = box
+		HudKit.blend(top, accent.base, accent.highlight)
+		rim = top
+	end
+
 	-- On the plate's top-left corner.
 	local keycap = HudKit.keycap(box, HudFeed.bindingLabel("Ability" .. card.slot) or "--")
-	keycap.AnchorPoint = Vector2.new(0.5, 0.5)
-	keycap.Position = UDim2.fromOffset(plate.height * LEAN, 0)
+	if onStrip then
+		-- The strip's plate reaches near the box's top, so the cap sits inside the corner, mostly left of the slant and
+		-- clear of the icon.
+		keycap.Position = UDim2.fromOffset(0, -2)
+	else
+		keycap.AnchorPoint = Vector2.new(0.5, 0.5)
+		keycap.Position = UDim2.fromOffset(plate.height * LEAN, 0)
+	end
 	keycap.ZIndex = 4
 	local keyText = keycap:FindFirstChildOfClass("TextLabel") :: TextLabel
 	keyText.ZIndex = 4
 
+	-- Right of the plate on the strip: the name above, its cost on the plate's bottom line.
+	local beside = plate.x + plate.width + AbilityTileModel.COST_GAP
+	local costTop = plate.y + plate.height - (COST_TEXT + 3)
 	local name: TextLabel? = nil
+	local nameScale = Instance.new("UIScale")
 	if named then
 		local label = outlined(
 			frame,
-			FACE.LABEL,
-			NAME_TEXT,
+			FACE.DISPLAY,
+			TEXT.NAME,
 			STYLE.TEXT,
 			if onStrip then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
 		)
 		label.Name = "Name"
 		if onStrip then
-			local left = plate.x + plate.width + 6
-			label.AnchorPoint = Vector2.new(0, 1)
-			label.Position = UDim2.fromOffset(left, plate.y + plate.height / 2 + 1)
-			label.Size = UDim2.fromOffset(cell.width - left - 4, NAME_TEXT + 3)
+			-- Anchored at its middle left, so a flare grows it away from the plate. Two lines of a two-word name fit.
+			local top = plate.y - 2
+			label.AnchorPoint = Vector2.new(0, 0.5)
+			label.Position = UDim2.fromOffset(beside, (top + costTop) / 2)
+			label.Size = UDim2.fromOffset(cell.width - beside - 2, costTop - top)
+			label.TextYAlignment = Enum.TextYAlignment.Bottom
 		else
-			label.Position = UDim2.fromOffset(
-				0,
-				plate.y
-					+ plate.height
-					+ AbilityTileModel.UNDERLINE_GAP
-					+ UNDERLINE
-					+ AbilityTileModel.NAME_GAP
-			)
+			local top = plate.y
+				+ plate.height
+				+ AbilityTileModel.UNDERLINE_GAP
+				+ UNDERLINE
+				+ AbilityTileModel.NAME_GAP
+			label.AnchorPoint = Vector2.new(0.5, 0.5)
+			label.Position =
+				UDim2.fromOffset(cell.width / 2, top + AbilityTileModel.NAME_HEIGHT / 2)
 			label.Size = UDim2.fromOffset(cell.width, AbilityTileModel.NAME_HEIGHT)
 		end
 		label.TextScaled = true
 		label.Text = string.upper(card.name)
 		label.ZIndex = 4
 		local fit = Instance.new("UITextSizeConstraint")
-		fit.MaxTextSize = if onStrip then NAME_TEXT else TEXT.BODY
-		fit.MinTextSize = TEXT.LABEL - 1
+		fit.MaxTextSize = if onStrip then TEXT.NAME else AbilityTileModel.NAME_MIN_TEXT
+		fit.MinTextSize = AbilityTileModel.NAME_MIN_TEXT
 		fit.Parent = label
+		nameScale.Parent = label
 		name = label
 	end
 
@@ -485,10 +610,7 @@ local function buildSlot(
 	local costAt: UDim2
 	if onStrip then
 		cost.BackgroundTransparency = 1
-		costAt = UDim2.fromOffset(
-			plate.x + plate.width + AbilityTileModel.COST_GAP,
-			plate.y + plate.height / 2 + 3
-		)
+		costAt = UDim2.fromOffset(beside, costTop)
 	else
 		-- A small solid chip at the plate's top-right corner, readable on the colored plate.
 		cost.BackgroundColor3 = STYLE.INK
@@ -531,6 +653,15 @@ local function buildSlot(
 	ring.Rotation = 45
 	ring.Visible = false
 	local pulseStroke = HudKit.stroke(ring, accent.highlight, 2, 0)
+	local sparks: { Frame } = {}
+	if LIVE then
+		local tones = { accent.hot, accent.highlight, accent.base }
+		for index = 1, SPARKS do
+			local ember = HudKit.diamond(overlay, SPARK_SIZE, tones[index % #tones + 1], "Ember")
+			ember.Visible = false
+			table.insert(sparks, ember)
+		end
+	end
 
 	local tapButton = Instance.new("TextButton")
 	tapButton.Name = "TapButton"
@@ -553,12 +684,19 @@ local function buildSlot(
 		fill = fill,
 		hatch = hatch,
 		flash = flash.frame,
+		sweep = sweep,
+		image = image ~= nil,
+		rim = rim,
 		icon = icon,
+		iconScale = iconScale,
+		sparks = sparks,
+		sparking = false,
 		seconds = seconds,
 		underline = underline,
 		keycap = keycap,
 		keyText = keyText,
 		name = name,
+		nameScale = nameScale,
 		cost = cost,
 		costAt = costAt,
 		costText = costText,
@@ -586,13 +724,16 @@ local function buildSlot(
 		lastScale = 1,
 		lastPulse = 0,
 		lastFlash = 0,
+		lastPunch = 1,
+		lastSweep = 0,
+		lastFlare = 0,
 		lastKeyLit = false,
 		lastShake = 0,
 	}
 end
 
--- The AWAKEN gem in the square `rect`: a wine diamond whose fill rises with the meter, a rim, the value and a caption
--- in it, and its keycap under it.
+-- The AWAKEN gem in the square `rect`: a wine diamond whose fill rises with the meter, a rim, a flame and one word in
+-- it, and its keycap under it.
 local function buildGem(
 	parent: Instance,
 	host: HudKit.Host,
@@ -629,22 +770,37 @@ local function buildGem(
 	rimFrame.ZIndex = 3
 	local rim = HudKit.stroke(rimFrame, STYLE.TEXT, 2, 0.1)
 
-	local small = math.floor(bound * 0.18)
-	local big = math.floor(bound * 0.25)
-	local value = outlined(group, FACE.NUMBER, small, STYLE.TEXT, Enum.TextXAlignment.Center)
-	value.Name = "Value"
-	value.AnchorPoint = Vector2.new(0.5, 0.5)
-	value.Position = UDim2.fromScale(0.5, 0.45)
-	value.Size = UDim2.fromOffset(bound * 0.7, big + 2)
-	value.ZIndex = 4
-	local caption =
-		outlined(group, FACE.LABEL, TEXT.LABEL - 1, STYLE.TEXT, Enum.TextXAlignment.Center)
+	local size = math.floor(bound * EMBLEM)
+	local emblem = layer(group, "Emblem", 4)
+	emblem.AnchorPoint = Vector2.new(0.5, 0.5)
+	emblem.Position = UDim2.fromScale(0.5, EMBLEM_AT)
+	emblem.Size = UDim2.fromOffset(size, size)
+	local grow = Instance.new("UIScale")
+	grow.Parent = emblem
+	local function centered(view: HudKit.IconView, zIndex: number): HudKit.IconView
+		view.frame.AnchorPoint = Vector2.new(0.5, 0.5)
+		view.frame.Position = UDim2.fromScale(0.5, 0.5)
+		view.frame.ZIndex = zIndex
+		return view
+	end
+	local image = HudImages.images.Awaken
+	local flame: HudKit.IconView
+	if image then
+		flame = centered(HudIcons.build(emblem, image, size), 2)
+	else
+		-- An ink copy behind, so the flame reads on the lit fill as well as on the wine.
+		local halo = centered(HudKit.icon(emblem, "Awaken", size + 4), 1)
+		halo.paint(STYLE.INK, 0, STYLE.INK)
+		flame = centered(HudKit.icon(emblem, "Awaken", size), 2)
+	end
+
+	local caption = outlined(group, FACE.LABEL, TEXT.LABEL, STYLE.TEXT, Enum.TextXAlignment.Center)
 	caption.Name = "Caption"
 	caption.AnchorPoint = Vector2.new(0.5, 0.5)
-	caption.Position = UDim2.fromScale(0.5, 0.62)
-	caption.Size = UDim2.fromOffset(bound * 0.6, TEXT.LABEL + 2)
+	caption.Position = UDim2.fromScale(0.5, 0.66)
+	caption.Size = UDim2.fromOffset(bound * 0.8, READY_TEXT + 2)
 	caption.Text = AbilityTileModel.AWAKEN_LABEL
-	caption.ZIndex = 4
+	caption.ZIndex = 5
 
 	-- Under the gem, over its bottom tip, outside the group so it is not clipped.
 	local keycap = HudKit.keycap(parent, HudFeed.bindingLabel("Awaken") or "--")
@@ -669,24 +825,26 @@ local function buildGem(
 		fill = fill,
 		rise = rise,
 		rim = rim,
-		value = value,
+		flame = flame,
+		image = image ~= nil,
+		grow = grow,
 		caption = caption,
-		small = small,
-		big = big,
 		binding = HudKit.bindControl(tapButton, "Awaken", host),
 		readySince = -math.huge,
 		outIn = 0,
 		lastState = nil,
-		lastRise = 0,
-		lastValue = nil,
+		lastRise = -1,
+		lastGrown = -1,
+		lastScale = -1,
+		lastTurn = 0,
 		lastOut = -1,
 		lastBreath = -1,
 		lastGlow = -1,
 	}
 end
 
--- The plate's press-and-pop scale, the cast pulse, the flash and keycap, and the cost shake: each moves only inside its
--- short window.
+-- The plate's press-and-pop scale, the icon's punch, the cast pulse and embers, the flash, sweep and keycap, and the
+-- cost shake: each moves only inside its short window.
 local function drawFeedback(
 	slot: Slot,
 	accent: HudKit.AccentColors,
@@ -699,7 +857,47 @@ local function drawFeedback(
 		slot.pop.Scale = scale
 	end
 
-	local spread, strength = AbilityTileModel.ring(serverNow - slot.flashAt)
+	local sinceCast = serverNow - slot.flashAt
+	local punch = AbilityTileModel.punch(sinceCast)
+	if punch ~= slot.lastPunch then
+		slot.lastPunch = punch
+		slot.iconScale.Scale = punch
+	end
+
+	local from, to, shine = AbilityTileModel.sweep(sinceCast, MOTION.SLOW, CAST_BAND)
+	local peak = CAST_SHINE
+	if shine == 0 then
+		from, to, shine = AbilityTileModel.sweep(serverNow - slot.doneAt, MOTION.SLOW, DONE_BAND)
+		peak = DONE_SHINE
+	end
+	shine *= peak
+	if shine ~= slot.lastSweep then
+		slot.lastSweep = shine
+		if shine > 0 then
+			slot.sweep.set(from, to)
+			slot.sweep.frame.BackgroundTransparency = 1 - shine
+		else
+			slot.sweep.frame.Visible = false
+		end
+	end
+
+	local sparking = sinceCast >= 0 and sinceCast < MOTION.SLOW
+	if sparking or slot.sparking then
+		slot.sparking = sparking
+		local reach = slot.size * SPARK_REACH
+		for index, ember in slot.sparks do
+			local dx, dy, size, alpha = AbilityTileModel.spark(index, #slot.sparks, sinceCast)
+			alpha *= 1 - veil
+			ember.Visible = alpha > 0
+			if alpha > 0 then
+				ember.Position = UDim2.new(0.5, dx * reach, 0.5, dy * reach)
+				ember.Size = UDim2.fromOffset(SPARK_SIZE * size, SPARK_SIZE * size)
+				ember.BackgroundTransparency = 1 - alpha
+			end
+		end
+	end
+
+	local spread, strength = AbilityTileModel.ring(sinceCast)
 	local shown = strength * (1 - veil)
 	if shown ~= slot.lastPulse then
 		slot.lastPulse = shown
@@ -757,8 +955,12 @@ local function updateSlot(
 	local cooling = shade > 0
 	if shade ~= slot.lastShade or poor ~= slot.lastPoor then
 		slot.fill.setPixels(0, slot.span * (if poor and not cooling then 0 else 1 - shade))
-		slot.fill.frame.BackgroundTransparency = if cooling then COOL_FILL else 0
+		slot.fill.frame.BackgroundTransparency = if cooling and not slot.image then COOL_FILL else 0
 		slot.wash.Visible = cooling or poor
+		if slot.image then
+			-- The dark plate's cooldown reads on its underline: it grows back in the style's colors.
+			slot.underline.Size = UDim2.fromOffset(slot.span * (1 - shade), UNDERLINE)
+		end
 	end
 	slot.lastShade = shade
 	local tenths = if cooldown.ready then 0 else AbilityTileModel.tenths(cooldown.remaining)
@@ -787,7 +989,7 @@ local function updateSlot(
 			line.Visible = poor
 		end
 	end
-	local lit = cooldown.ready and not poor
+	local lit = (cooldown.ready and not poor) or (slot.image and cooling)
 	if lit ~= slot.lastLit then
 		slot.lastLit = lit
 		slot.underline.Visible = lit
@@ -811,21 +1013,40 @@ local function updateSlot(
 		slot.costMark.BackgroundTransparency = out
 		fadeText(slot.costText, out)
 		fadeText(slot.seconds, out)
+		if slot.rim then
+			slot.rim.BackgroundTransparency = out
+		end
 	end
 	local name = slot.name
-	if name and (outChanged or awake ~= slot.lastAwake or cooling ~= slot.lastCooling) then
+	-- In twentieths: the name is written a few times over a flare, not every frame.
+	local flare = math.round(
+		HudMotion.pulse(serverNow - slot.flashAt, MOTION.SLOW) * MOTION.INTENSITY * 20
+	) / 20
+	if
+		name
+		and (
+			outChanged
+			or awake ~= slot.lastAwake
+			or cooling ~= slot.lastCooling
+			or flare ~= slot.lastFlare
+		)
+	then
 		local awakenedName = card.awakenedName
 		local showsNew, visible = AbilityTileModel.crossfade(awake)
 		name.Text = string.upper(if showsNew and awakenedName then awakenedName else card.name)
-		name.TextColor3 = if cooling
+		local color = if cooling
 			then STYLE.MUTED
 			elseif showsNew then accent.highlight
 			else STYLE.TEXT
+		name.TextColor3 = color:Lerp(accent.highlight, flare)
+		name.TextStrokeColor3 = STYLE.INK:Lerp(accent.deep, flare)
+		slot.nameScale.Scale = 1 + FLARE_GROW * flare
 		-- A card that keeps its name while Awakened only changes color: no dip to nothing.
 		fadeText(name, 1 - (1 - out) * (if awakenedName then visible else 1))
 	end
 	slot.lastAwake = awake
 	slot.lastCooling = cooling
+	slot.lastFlare = flare
 
 	if LIVE then
 		drawFeedback(slot, accent, serverNow, veil)
@@ -851,13 +1072,14 @@ local function updateGem(
 		gem.rim.Thickness = if state == "ready" then 3 else 2
 		gem.rim.Transparency = if state == "charging" then 0.1 else 0
 		gem.fill.BackgroundTransparency = 0
-		-- On the lit gem the text is ink, with no outline.
-		local ink = state == "ready"
-		for _, label in { gem.value, gem.caption } do
-			label.TextColor3 = if ink then STYLE.INK else STYLE.TEXT
-			label.TextStrokeTransparency = if ink then 1 else HudStyle.TEXT_STROKE
-		end
-		gem.value.TextSize = if state == "charging" then gem.small else gem.big
+		gem.rise.Rotation = 225
+		gem.lastTurn = 0
+		-- On the lit gem the word is ink, with no outline.
+		local ready = state == "ready"
+		gem.caption.FontFace = if ready then FACE.DISPLAY else FACE.LABEL
+		gem.caption.TextSize = if ready then READY_TEXT else TEXT.LABEL
+		gem.caption.TextColor3 = if ready then STYLE.INK else STYLE.TEXT
+		gem.caption.TextStrokeTransparency = if ready then 1 else HudStyle.TEXT_STROKE
 		gem.caption.Text = AbilityTileModel.awakenLabel(state)
 		gem.lastBreath = -1
 		gem.lastGlow = -1
@@ -868,9 +1090,9 @@ local function updateGem(
 		then view.meterFraction
 		elseif state == "active" then view.fractionLeft
 		else 1
-	-- A new gem (a rebuild) starts where the meter is, so a ready gem is never drawn empty under its ink text.
-	local level = if gem.lastValue == nil then reach else HudFeed.approach(gem.lastRise, reach, dt)
-	if level ~= gem.lastRise or gem.lastValue == nil then
+	-- A new gem (a rebuild) starts where the meter is, so a ready gem is never drawn empty under its ink word.
+	local level = if gem.lastRise < 0 then reach else HudFeed.approach(gem.lastRise, reach, dt)
+	if level ~= gem.lastRise then
 		gem.lastRise = level
 		local keypoints = {}
 		for _, step in AbilityTileModel.riseSteps(level) do
@@ -879,13 +1101,32 @@ local function updateGem(
 		gem.rise.Transparency = NumberSequence.new(keypoints)
 	end
 
-	local text = if state == "charging"
-		then AbilityTileModel.percent(view.meterFraction)
-		elseif state == "ready" then AbilityTileModel.READY_LABEL
-		else AbilityTileModel.secondsText(AbilityTileModel.tenths(view.secondsLeft))
-	if text ~= gem.lastValue then
-		gem.lastValue = text
-		gem.value.Text = text
+	-- The flame grows and brightens with the fill, in steps.
+	local grown = math.floor(math.clamp(level, 0, 1) * 40 + 0.5) / 40
+	if grown ~= gem.lastGrown then
+		gem.lastGrown = grown
+		gem.flame.paint(
+			accent.base:Lerp(accent.hot, grown),
+			if gem.image then EMBLEM_DIM * (1 - grown) else 0,
+			accent.deep:Lerp(accent.highlight, grown)
+		)
+	end
+	local flicker = if state == "ready" and LIVE
+		then math.round(AbilityTileModel.glow(serverNow) * 20) / 20
+		else 0
+	local scale = EMBLEM_MIN + (1 - EMBLEM_MIN) * grown + FLICKER * flicker
+	if scale ~= gem.lastScale then
+		gem.lastScale = scale
+		gem.grow.Scale = scale
+	end
+	-- The ready gem's gradient turns slowly, once it is full (a turning gradient would tilt the meter's level).
+	if state == "ready" and LIVE and level >= 1 then
+		local turn = math.floor((serverNow % TURN_PERIOD) / TURN_PERIOD * 360 / TURN_STEP)
+			* TURN_STEP
+		if turn ~= gem.lastTurn then
+			gem.lastTurn = turn
+			gem.rise.Rotation = 225 + turn
+		end
 	end
 
 	gem.outIn = AbilityTileModel.toward(gem.outIn, if unavailable then 1 else 0, dt, MOTION.BASE)
@@ -989,7 +1230,7 @@ function AbilityStack.build(host: HudKit.Host): HudKit.Widget
 			local slant = rule.height * LEAN
 			table.insert(
 				flows,
-				newFlow(effects, rule.x + slant, rule.y, rule.width - slant, TOP_RULE)
+				newFlow(effects, rule.x + slant, rule.y, rule.width - slant, TOP_RULE, true)
 			)
 			for index, card in cards do
 				table.insert(
@@ -1031,7 +1272,8 @@ function AbilityStack.build(host: HudKit.Host): HudKit.Widget
 						at.x + plate.x,
 						at.y + plate.y + plate.height + 3,
 						span,
-						UNDERLINE
+						UNDERLINE,
+						false
 					)
 				)
 			end

@@ -2,10 +2,11 @@
 --[[
 	How the ability tiles (Hud/Widgets/AbilityStack) are laid out and what they read, pure, so Lune checks it: the
 	integrated strip of a wide box (the band, its slots and plates, the AWAKEN gem) and where each square tile sits in
-	any other box (a column, a 2 x 2 phone block), when names fit, the gem's rising fill,
-	the cooldown seconds and meter percent a tile shows, and how strong its flash and breath are at a moment; when a
+	any other box (a column, a 2 x 2 phone block), when names fit, the gem's rising fill and word,
+	the cooldown seconds a tile shows, and how strong its flash and breath are at a moment; when a
 	finished cooldown or a lost cost fires its feedback (once), and the shape of every tile motion (press, pop,
-	pulse, shake, dims, the awakened crossfade and flow) as a function of time. Presentation only: the server owns
+	punch, sweep, ember burst, pulse, shake, dims, the awakened crossfade and flow) as a function of time. Presentation only: the server
+	owns
 	every outcome.
 ]]
 
@@ -27,7 +28,9 @@ export type Layout = {
 local AbilityTileModel = {}
 
 -- The smallest tile an ability name still fits under its icon.
-AbilityTileModel.NAME_MIN_TILE = 64
+AbilityTileModel.NAME_MIN_TILE = 80
+-- An ability name is never drawn smaller than this; on the strip it is HudStyle.TEXT.NAME when it fits.
+AbilityTileModel.NAME_MIN_TEXT = 14
 
 AbilityTileModel.AWAKEN_LABEL = "AWAKEN"
 AbilityTileModel.AWAKENED_LABEL = "AWAKENED"
@@ -75,12 +78,12 @@ AbilityTileModel.STRIP_RATIO = 4
 -- than HudStyle.SHAPE.SLANT_RATIO (made for thin bars): on a band or a plate that lean would eat the slot. It may
 -- belong in HudStyle.
 AbilityTileModel.LEAN = 0.3
--- Room a name and its cost need beside the plate.
-AbilityTileModel.NAME_MIN_ROOM = 56
--- The band fills the box, so the meters standing on the dock line meet it; a plate fills this share of its height
--- and is this many times as wide as it is tall.
-local PLATE_SHARE = 0.64
-local PLATE_ASPECT = 1.5
+-- Room a name and its cost need beside the plate: the longest word of a name at NAME_MIN_TEXT.
+AbilityTileModel.NAME_MIN_ROOM = 80
+-- The band fills the box, so the meters standing on the dock line meet it; a plate fills this share of its height, so
+-- its icon is as large as the band allows, and is wide enough that its bottom edge is as long as it is tall.
+local PLATE_SHARE = 0.83
+local PLATE_ASPECT = 1 + AbilityTileModel.LEAN
 local STRIP_PAD = 6
 -- The energy cost (a small diamond and its number) and its gap from the plate.
 AbilityTileModel.COST_WIDTH = 34
@@ -148,7 +151,8 @@ end
 AbilityTileModel.UNDERLINE = 2
 AbilityTileModel.UNDERLINE_GAP = 3
 AbilityTileModel.NAME_GAP = 2
-AbilityTileModel.NAME_HEIGHT = HudStyle.TEXT.BODY + 3
+-- Two lines of the smallest name, for a name of two words.
+AbilityTileModel.NAME_HEIGHT = 2 * AbilityTileModel.NAME_MIN_TEXT + 2
 
 -- The icon plate inside a square touch tile of `size` pixels: the tile's width, low enough that the keycap centered
 -- on its top edge stays inside the tile (the widget's CanvasGroup would cut it), and short enough to leave the
@@ -198,15 +202,11 @@ function AbilityTileModel.secondsText(tenths: number): string
 	return tostring(math.ceil(tenths / 10))
 end
 
--- The Awakening meter as the AWAKEN tile reads it while charging ("60%"), never 100% before it is full.
-function AbilityTileModel.percent(fraction: number): string
-	local share = if finite(fraction) then math.clamp(fraction, 0, 1) else 0
-	return string.format("%d%%", math.floor(share * 100 + 1e-9))
-end
-
+-- The gem's one word. It shows no percent and no seconds: the Awakening gauge beside it does.
 function AbilityTileModel.awakenLabel(state: string): string
 	return if state == "active"
 		then AbilityTileModel.AWAKENED_LABEL
+		elseif state == "ready" then AbilityTileModel.READY_LABEL
 		else AbilityTileModel.AWAKEN_LABEL
 end
 
@@ -232,6 +232,12 @@ end
 -- How far a cast presses the tile down (to 0.92), and how far a finished cooldown pops it up.
 AbilityTileModel.PRESS_DEPTH = 0.08
 AbilityTileModel.POP_LIFT = 0.06
+-- A cast's icon punch, and how far its embers drift up (a share of their reach).
+AbilityTileModel.PUNCH_LIFT = 0.18
+AbilityTileModel.SPARK_RISE = 0.2
+-- The resting shine on the strip's top rule: seconds between passes, and one pass.
+AbilityTileModel.SHINE_PERIOD = 5
+AbilityTileModel.SHINE_PASS = 2.4
 -- Seconds the awakened look takes to come in or go out (names, rules, edges).
 AbilityTileModel.AWAKEN_FADE = HudStyle.MOTION.SLOW
 -- The bright band sliding along an awakened card's top rule: its width as a share of the rule, and one pass.
@@ -266,9 +272,8 @@ function AbilityTileModel.toward(
 end
 
 -- The press of a cast `elapsed` seconds in: 0 at rest, down to -1 fast, then back with a slight overshoot above 0
--- (a back ease), over MOTION.BASE.
-local function press(elapsed: number): number
-	local duration = HudStyle.MOTION.BASE
+-- (a back ease), over `duration`.
+local function press(elapsed: number, duration: number): number
 	if not finite(elapsed) or elapsed < 0 or elapsed >= duration then
 		return 0
 	end
@@ -285,9 +290,69 @@ end
 -- The tile's scale `sinceCast` seconds after the local fighter cast it and `sinceDone` after its cooldown finished:
 -- 1 at rest, about 0.92 at the bottom of a press, about 1.06 at the top of a pop. Times MOTION.INTENSITY.
 function AbilityTileModel.scale(sinceCast: number, sinceDone: number): number
-	local offset = AbilityTileModel.PRESS_DEPTH * press(sinceCast)
+	local offset = AbilityTileModel.PRESS_DEPTH * press(sinceCast, HudStyle.MOTION.BASE)
 		+ AbilityTileModel.POP_LIFT * HudMotion.pulse(sinceDone, HudStyle.LIFE.POP)
 	return 1 + offset * HudStyle.MOTION.INTENSITY
+end
+
+-- The icon's punch `elapsed` seconds after a cast, over MOTION.SLOW: from 1 up to 1 + PUNCH_LIFT, then settling
+-- with a slight dip under 1. Times MOTION.INTENSITY.
+function AbilityTileModel.punch(elapsed: number): number
+	local shape = -press(elapsed, HudStyle.MOTION.SLOW)
+	return 1 + AbilityTileModel.PUNCH_LIFT * shape * HudStyle.MOTION.INTENSITY
+end
+
+-- A bright stripe `band` wide (a share of the plate) crossing it once, `elapsed` seconds into a `duration`: the
+-- stretch it covers (`from`, `to`, which run off both ends; the drawing clips them) and its strength (0 to 1, times
+-- MOTION.INTENSITY). All 0 outside its window.
+function AbilityTileModel.sweep(
+	elapsed: number,
+	duration: number,
+	band: number
+): (number, number, number)
+	if not (finite(elapsed) and duration > 0) or elapsed < 0 or elapsed >= duration then
+		return 0, 0, 0
+	end
+	local u = elapsed / duration
+	local from = -band + (1 - (1 - u) * (1 - u)) * (1 + band)
+	return from, from + band, math.clamp((1 - u * u) * HudStyle.MOTION.INTENSITY, 0, 1)
+end
+
+-- Ember `index` of a cast's burst of `count`, `elapsed` seconds in, over MOTION.SLOW: its offset from the plate's
+-- middle (shares of the burst's reach, x within -1 to 1, y rising a little past it), its size and its strength (0 to
+-- 1). Fixed directions, so the burst is the same every cast; all 0 outside its window.
+function AbilityTileModel.spark(
+	index: number,
+	count: number,
+	elapsed: number
+): (number, number, number, number)
+	local duration = HudStyle.MOTION.SLOW
+	if count < 1 or not finite(elapsed) or elapsed < 0 or elapsed >= duration then
+		return 0, 0, 0, 0
+	end
+	local u = elapsed / duration
+	local out = 1 - (1 - u) * (1 - u)
+	local angle = 2 * math.pi * (index - 0.6) / count
+	-- Every other ember flies a little shorter, so the burst is not a ring.
+	local far = if index % 2 == 0 then 1 else 0.75
+	-- It starts outside the icon's middle, not on it.
+	local distance = (0.5 + 0.5 * out) * far
+	local alpha = math.clamp((1 - u) * HudStyle.MOTION.INTENSITY, 0, 1)
+	return math.cos(angle) * distance,
+		math.sin(angle) * distance - AbilityTileModel.SPARK_RISE * out,
+		1 - 0.6 * u,
+		alpha
+end
+
+-- Where the strip's resting shine starts on its rule at time `t`, as a share of the rule: one slow pass in every
+-- SHINE_PERIOD, then parked off the right end (1), so nothing moves between passes.
+function AbilityTileModel.shine(t: number): number
+	local band = AbilityTileModel.FLOW_BAND
+	if not finite(t) then
+		return 1
+	end
+	local pass = (t % AbilityTileModel.SHINE_PERIOD) / AbilityTileModel.SHINE_PASS
+	return if pass >= 1 then 1 else -band + pass * (1 + band)
 end
 
 -- The elemental pulse of a cast, `elapsed` seconds in, over LIFE.GLOW: how far it has spread (0 to 1, easing out)

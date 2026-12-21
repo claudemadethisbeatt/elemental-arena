@@ -3461,9 +3461,9 @@ Wave), a three-stroke light combo of longer reach whose finisher Soaks, and no A
 Provisional. Energy costs: Lance 12, Shift 20, Wave 30. Switch a player with
 `game.ServerStorage.CombatDebug:Invoke("style", name, "tidal_vanguard")` (that player only, kept across lives) or
 `("style", "", id)` for everyone and for new fighters (it also clears every player's own choice); ids are
-`inferno_brawler`, `tidal_vanguard` and the self-test's `duo`. The client is not style-aware yet: ability colours follow
-the element (a Lance is Water-coloured), but light-attack colours, sounds, effects, imbuement and body cues are the
-Brawler's or absent. This is a server-side playtest of the numbers and the rules. A style with no awakened ability
+`inferno_brawler`, `tidal_vanguard` and the self-test's `duo`. The client draws each style since A2 part 2 (see "What a Vanguard
+looks like" below); sounds and animations are still the Brawler's or absent until assets exist. This step is a
+server-side playtest of the numbers and the rules. A style with no awakened ability
 (the Vanguard, and the self-test's duo) neither fills the Awakening meter nor can Awaken.
 
 Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S23" }, verbose = true })` (two players;

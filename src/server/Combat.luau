@@ -1274,6 +1274,8 @@ end
 
 -- A fighter's style changes (Studio only): its combo ends, because a stage it held or buffered may not exist in
 -- the new style's combo. An Awakening already running keeps running (shortcut: 20 s at most, Studio only).
+-- The slot cooldown attributes (CombatAbility<n>ReadyAt) are not cleared either: shortcut: a switched style shows the
+-- old slot's cooldown until that slot is cast, Studio only, clear them here when styles can change in play.
 local function setEntryStyle(entry: Entry, id: string)
 	if entry.style ~= id then
 		entry.style = id

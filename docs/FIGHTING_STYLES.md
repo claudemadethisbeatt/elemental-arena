@@ -107,7 +107,7 @@ kit belongs to a style, not an attribute: remove the field and its assertions in
 attribute, and say so in that PR.
 
 ### 3.2 Hard-coded to the Brawler today
-> **Update (PHASE3_PLAN A1, built, S22 Part A not yet re-run on it):** items 2, 3, 4 and 6 of 3.3 are done: `Config/Styles` holds each style's `loadout` and `combo` (the Brawler's, and the self-test's `duo`); `Entry.style` is set at adoption; the module-level `loadout`, the `brawler` flag and the melee gate are gone; `LightCombo.advanceAll` takes each slot's combo; `Styles.check` validates every style. The Studio command is `CombatDebug:Invoke("style", "", id)`. The text of 3.2 is the state before A1.
+> **Update (PHASE3_PLAN A1, built; S22 Part A re-run on it: 338 of 338, developer-reported):** items 2, 3, 4 and 6 of 3.3 are done: `Config/Styles` holds each style's `loadout` and `combo` (the Brawler's, and the self-test's `duo`); `Entry.style` is set at adoption; the module-level `loadout`, the `brawler` flag and the melee gate are gone; `LightCombo.advanceAll` takes each slot's combo; `Styles.check` validates every style. The Studio command is `CombatDebug:Invoke("style", "", id)`. The text of 3.2 is the state before A1.
 
 - `Server/Combat.luau`: module-level `loadout` and the `brawler` flag; `Combat.ability` reads that one loadout;
   `resolveHit`, `sync`, `lightAttack` and `Combat.start` use the one `LightComboConfig`; the melee gate
@@ -182,7 +182,7 @@ to attributes or `element` becomes optional. Not before.
 > **Update (PHASE3_PLAN A2, built, S23 not run):** the data and server rules exist: `Config/Abilities` (`TidalLance`,
 > `CurrentShift`, `CrushingWave`), a three-stroke combo and the `tidal_vanguard` entry in `Config/Styles`, energy costs
 > 12, 20 and 30, no Awakening (a style with no awakened ability cannot Awaken), and a per-player Studio `style`
-> command. Not built: presentation (a per-style profile, a `CombatStyle` attribute, the Soaked body cue; A2 part 2),
+> command. Presentation (a per-style profile, a style attribute, the Soaked body cue) is built in A2 part 2. Not built:
 > style choice (A6), the Vanguard's own form (A5), lateral Shift (3.3 item 9). The numbers below this note are
 > directions; the file numbers are the first guess.
 

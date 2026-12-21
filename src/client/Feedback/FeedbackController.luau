@@ -493,7 +493,7 @@ local function watchTimed(
 			retries -= 1
 			local waiting = token
 			task.delay(0.3, function()
-				if token == waiting and character.Parent then
+				if token == waiting and character.Parent and watchers[character] ~= nil then
 					refresh()
 				end
 			end)

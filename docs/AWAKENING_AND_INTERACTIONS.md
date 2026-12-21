@@ -12,8 +12,8 @@ them.
 Two facts shape everything below.
 
 1. In the shipped loadout every player is an Inferno Brawler. Nobody has a Water ability, so Soaked is never applied
-   and **no reaction can happen in normal play**. Steam is built and tested, but only the Studio self-test's duo
-   style (`Combat.useStyle("duo")`, `Config/Styles`) reaches it. The signature mechanic is dormant until a second style exists.
+   and **no reaction can happen in normal play**. Steam is built and tested, but only Studio reaches it: the self-test's duo
+   style (`Combat.useStyle("duo")`, `Config/Styles`), or the `style` command making one player a Vanguard. The signature mechanic is dormant until a second style exists.
 2. Burning is a status on the victim with no owner: `Status.Set` is `kind -> end moment`. There is no kill credit or
    score anywhere in `src`.
 

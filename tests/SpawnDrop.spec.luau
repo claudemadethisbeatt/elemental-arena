@@ -132,4 +132,15 @@ suite["the shockwave arrives after the beam is released, later with distance, an
 	)
 end
 
+suite["the first drop is only for a fighter who has not joined in"] = function()
+	local may = SpawnDropRules.mayStillDrop
+	TestKit.truthy(may(nil, nil, nil, 0), "before Combat published anything")
+	TestKit.truthy(may("Idle", 100, 100, SpawnDropRules.PENDING_LEASH_STUDS))
+	TestKit.falsy(may("Attacking", 100, 100, 0), "swinging")
+	TestKit.falsy(may("Stunned", 100, 100, 0), "hit")
+	TestKit.falsy(may("Idle", 99, 100, 0), "hurt")
+	TestKit.falsy(may("Idle", 100, 100, SpawnDropRules.PENDING_LEASH_STUDS + 1), "walked off")
+	TestKit.falsy(may("Idle", 100, 100, 0 / 0), "a bad distance")
+end
+
 return suite

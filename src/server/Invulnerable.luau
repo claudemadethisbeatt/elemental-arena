@@ -7,6 +7,10 @@
 	one; the attribute clears only when the window that set it is still the current one.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local HoldRules = require(ReplicatedStorage.Shared.HoldRules)
+
 local Invulnerable = {}
 
 local windows: { [Model]: number } = {} -- the clock time each character's window ends
@@ -33,23 +37,44 @@ function Invulnerable.set(character: Model, seconds: number)
 	end)
 end
 
--- Plant the humanoid: no walking or jumping for `seconds`, then give back what it had. Safe twice: a hold that
--- starts while another runs keeps the first one's saved values.
-local held: { [Humanoid]: boolean } = {}
+-- Plant the humanoid: no walking or jumping for `seconds`, then give back what it had (Shared/HoldRules).
+local holds: { [Humanoid]: HoldRules.Hold } = {}
 
-function Invulnerable.holdStill(humanoid: Humanoid, seconds: number)
-	if held[humanoid] then
+local function release(humanoid: Humanoid)
+	local hold = holds[humanoid]
+	if not hold then
 		return
 	end
-	held[humanoid] = true
-	local walk, height, power = humanoid.WalkSpeed, humanoid.JumpHeight, humanoid.JumpPower
+	local left = hold.endsAt - os.clock()
+	if left > 0 then
+		task.delay(left, release, humanoid) -- a later hold moved the end
+		return
+	end
+	holds[humanoid] = nil
+	if humanoid.Parent then
+		humanoid.WalkSpeed, humanoid.JumpHeight, humanoid.JumpPower =
+			hold.walk, hold.height, hold.power
+	end
+end
+
+function Invulnerable.holdStill(humanoid: Humanoid, seconds: number)
+	local current = holds[humanoid]
+	holds[humanoid] = HoldRules.begin(
+		current,
+		humanoid.WalkSpeed,
+		humanoid.JumpHeight,
+		humanoid.JumpPower,
+		os.clock() + seconds
+	)
 	humanoid.WalkSpeed, humanoid.JumpHeight, humanoid.JumpPower = 0, 0, 0
-	task.delay(seconds, function()
-		held[humanoid] = nil
-		if humanoid.Parent and humanoid.WalkSpeed == 0 then
-			humanoid.WalkSpeed, humanoid.JumpHeight, humanoid.JumpPower = walk, height, power
-		end
-	end)
+	if not current then
+		task.delay(seconds, release, humanoid)
+	end
+end
+
+-- The running hold, nil when the humanoid is free. Its `walk` is the speed it gets back.
+function Invulnerable.holding(humanoid: Humanoid): HoldRules.Hold?
+	return holds[humanoid]
 end
 
 return Invulnerable

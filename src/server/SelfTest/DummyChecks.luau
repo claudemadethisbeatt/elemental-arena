@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local Fixture = require(script.Parent.Fixture)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
+local UltRules = require(ReplicatedStorage.Shared.UltRules)
 
 local BURN_OVER = 4 -- the cast and the hit, then Burning's 3 s
 local ACTIVATED = 0.7 -- the activation cast's 0.5 s, and a little more
@@ -191,7 +192,7 @@ local tests: { Fixture.Test } = {
 			end
 			ctx.invoke("awakening", a.Name, AwakeningConfig.meterMax)
 			local awakened = ctx.invoke("awaken", a.Name)
-			task.wait(ACTIVATED)
+			task.wait(ACTIVATED + UltRules.CUTSCENE_SECONDS)
 			local before = flat(ctx.root(dummy).Position - ctx.root(character).Position).Magnitude
 			local accepted = ctx.invoke("ability", a.Name, { slot = 3 })
 			task.wait(1.5)

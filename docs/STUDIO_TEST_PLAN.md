@@ -3575,3 +3575,15 @@ Not verified by automated tests: replication, physics, animation and VFX.
 - Column: a neon shaft with a white-hot core and climbing embers rises from the landing point and collapses in under a second: ~14 studs and 0.3 s at Lv 1, ~45 studs at Lv 100, ~120 studs wide and 12 studs thick at Lv 250, plus a smaller second column with the Lv 250 aftershock. At most 3 columns exist at once and all are gone in about 1.5 s.
 - Lv 250 is wider and rougher than before: bigger rings, scorch and cracks, a fourth branching crack, chunks thrown about 1.5x as far, and a heavier 3 s rolling shake.
 - Landing crouch: the planted pose snaps deeper, settles, holds with one breath under the weight, and releases to guard at 1.8 s (movement is locked for the first 0.9 s).
+
+## Awakening and first drop protection (needs a human in Studio, never run)
+
+Two players.
+
+1. Press G with a full meter. After the 0.5 s cast the cutscene runs for 9 s: you cannot move, jump, attack,
+   block, dash or cast, and you take no damage. Afterwards walking and jumping are back to normal.
+2. Stun the caster during the 0.5 s cast. No cutscene plays, the meter stays full and G works again.
+3. Cast Awakening inside a Steam cloud, and separately let a Steam cloud form over a fighter during the
+   cutscene. In both cases walk speed and jump are normal after leaving the cloud.
+4. Before pressing PLAY, attack or be hit, or walk away from the spawn. PLAY then starts no sky-drop. A
+   player who stayed at the spawn still drops.

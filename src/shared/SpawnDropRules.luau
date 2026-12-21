@@ -85,4 +85,21 @@ function SpawnDropRules.fovPullback(fallSpeed: number): number
 	return math.clamp(fallSpeed / 110, 0, 1) * 14
 end
 
+-- How far (flat) a character waiting for PLAY may stray from its spawn point and still be dropped.
+SpawnDropRules.PENDING_LEASH_STUDS = 12
+
+-- The first drop protects whoever takes it, so it is only for a fighter who has not joined in: idle, unhurt and
+-- still at the spawn point. `state`, `health` and `maxHealth` are what Combat published, nil before it did.
+function SpawnDropRules.mayStillDrop(
+	state: unknown,
+	health: unknown,
+	maxHealth: unknown,
+	strayedStuds: number
+): boolean
+	local hurt = type(health) == "number" and type(maxHealth) == "number" and health < maxHealth
+	return (state == nil or state == "Idle")
+		and not hurt
+		and strayedStuds <= SpawnDropRules.PENDING_LEASH_STUDS
+end
+
 return SpawnDropRules

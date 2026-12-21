@@ -186,6 +186,9 @@ local dashReadyAt = 0
 local dashActiveUntil = 0
 local heldBlockInput = false
 local awakeningConsumed = false
+-- The Awaken request and what the server last published about it: G only asks, and the cutscene and the Awakened
+-- look start when the Awakening is published, so a stunned or refused cast leaves G usable.
+local awaken = { sentAt = -math.huge, published = false }
 local lastMeterValue: number? = nil
 local localAwakeningMeter = 0
 local lastChargeWispAt = 0
@@ -592,14 +595,17 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 		requestServerAbility(3)
 		return true
 	elseif action == "Awakening" then
-		local slot = abilitySlots["G"]
-		-- Strict lock gate: no VFX, no SFX, no cooldown consumed while locked.
-		if
-			not debugBypassUltGate
-			and (not slot or slot.readyAt > now or not isAwakeningUnlocked(char))
-		then
-			return false
+		if not debugBypassUltGate then
+			-- One request at a time; the server decides, and the rest waits for what it publishes.
+			if not isAwakeningUnlocked(char) or now - awaken.sentAt < 1 then
+				return false
+			end
+			awaken.sentAt = now
+			requestServerUlt()
+			return true
 		end
+		-- From here on: Studio debug casts only, which go through StudioDebugRequest.
+		local slot = abilitySlots["G"]
 		if not slot then
 			return false
 		end
@@ -628,9 +634,6 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 			Players.LocalPlayer:GetAttribute("UltPalette") :: string?,
 			currentLevel()
 		)
-		if not debugBypassUltGate then
-			requestServerUlt() -- Studio debug casts go through StudioDebugRequest instead
-		end
 		return true
 	end
 
@@ -2194,6 +2197,21 @@ local function updateFrame(dt: number)
 	local serverNow = workspace:GetServerTimeNow()
 	local awakenedUntil = char and char:GetAttribute(Presentation.awakeningUntilAttribute())
 	local attrActive = type(awakenedUntil) == "number" and awakenedUntil > serverNow
+	if attrActive ~= awaken.published then
+		awaken.published = attrActive
+		ProceduralAnimator.setEmpowered(attrActive or awakeningActiveOverride)
+		local _, _, root = getCharacterParts()
+		if not attrActive then
+			SfxController.play("AwakeningExpire", root)
+		elseif char and os.clock() - awaken.sentAt < 3 then
+			-- Only for the press just made: not for an Awakening already running when the HUD appeared.
+			if not AwakeningCutscene.play(char) then
+				ProceduralAnimator.play("AwakeningSlam")
+				InfernoAscension.activate(char, (awakenedUntil :: number) - serverNow)
+			end
+			SfxController.play("AwakeningActivate", root)
+		end
+	end
 	local isAwakened = awakeningActiveOverride or attrActive
 	local activeRemaining: number? = nil
 	if awakeningActiveOverride and awakeningEndsAt then
@@ -2675,6 +2693,7 @@ function HudLayoutController.start(): boolean
 		player.CharacterRemoving:Connect(function()
 			heldBlockInput = false
 			awakeningConsumed = false
+			awaken.published, awaken.sentAt = false, -math.huge
 			clearPortrait()
 			ActionAnimator.unbind()
 			ProceduralAnimator.unbind()

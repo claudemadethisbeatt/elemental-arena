@@ -33,6 +33,7 @@ local CLEARANCE_PROBE = 220
 local DIVE_ACCELERATION = 450 -- studs/s^2 the dive may push with: gravity (196) plus a fast ramp to speed
 local entered: { [Player]: boolean } = {}
 local pending: { [Player]: Model } = {} -- the first-life character waiting for PLAY
+local spawnedAt: { [Player]: Vector3 } = {} -- where that character stands once Roblox has placed it
 local seq = 0
 local started = false
 
@@ -139,6 +140,36 @@ local function diveConstraint(root: BasePart): (LinearVelocity, Attachment)
 	return drive, attachment
 end
 
+local function mayStillDrop(character: Model, strayedStuds: number): boolean
+	return SpawnDropRules.mayStillDrop(
+		character:GetAttribute("CombatState"),
+		character:GetAttribute("CombatHealth"),
+		character:GetAttribute("CombatMaxHealth"),
+		strayedStuds
+	)
+end
+
+-- A fighter who attacks, is hit or takes damage while waiting has joined the fight: no drop. The listeners go with
+-- the character.
+local function waitForPlay(player: Player, character: Model, root: BasePart)
+	pending[player] = character
+	spawnedAt[player] = nil
+	-- CharacterAdded can run before the character is moved to its spawn; read the spawn point a moment later
+	task.delay(1, function()
+		if pending[player] == character and root.Parent then
+			spawnedAt[player] = root.Position
+		end
+	end)
+	local function check()
+		if pending[player] == character and not mayStillDrop(character, 0) then
+			pending[player] = nil
+		end
+	end
+	character:GetAttributeChangedSignal("CombatState"):Connect(check)
+	character:GetAttributeChangedSignal("CombatHealth"):Connect(check)
+	check()
+end
+
 local function drop(player: Player, character: Model, spawnPosition: Vector3)
 	local humanoid, root = parts(character)
 	if
@@ -226,7 +257,7 @@ local function onCharacter(player: Player, character: Model)
 	if entered[player] then
 		task.spawn(drop, player, character, spawnPosition)
 	else
-		pending[player] = character
+		waitForPlay(player, character, root)
 	end
 end
 
@@ -242,7 +273,12 @@ function SpawnDropService.start()
 		if character and character.Parent and character:GetAttribute("SpawnDropSeq") == nil then
 			local _, root = parts(character)
 			if root then
-				task.spawn(drop, player, character, root.Position)
+				-- PLAY inside the first second: it has had no time to go anywhere
+				local origin = spawnedAt[player] or root.Position
+				local strayed = (root.Position - origin) * Vector3.new(1, 0, 1)
+				if mayStillDrop(character, strayed.Magnitude) then
+					task.spawn(drop, player, character, root.Position)
+				end
 			end
 		end
 	end)
@@ -261,6 +297,7 @@ function SpawnDropService.start()
 	Players.PlayerRemoving:Connect(function(player)
 		entered[player] = nil
 		pending[player] = nil
+		spawnedAt[player] = nil
 	end)
 end
 

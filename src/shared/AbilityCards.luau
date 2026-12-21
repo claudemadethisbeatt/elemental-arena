@@ -1,39 +1,31 @@
 --!strict
 --[[
-	The decisions behind the HUD's ability stack (Hud/Widgets/AbilityStack), pure, so they are tested without Roblox:
-	which cards a style shows, what total a cooldown wipe is measured against, and when a card flashes. The widget
-	draws what these say; nothing here decides an outcome (the server owns cooldowns, cost and Awakening).
+	The decisions behind the HUD's ability tiles (Hud/Widgets/AbilityStack), pure, so they are tested without Roblox:
+	which tiles a style shows, what total a cooldown shade is measured against, and when a fighter's abilities are
+	out of reach. The widget draws what these say; nothing here decides an outcome (the server owns cooldowns, cost
+	and Awakening).
 
-	Time is server time (workspace:GetServerTimeNow()). The two pulse lengths and pops are presentation timing,
-	not gameplay numbers.
+	Time is server time (workspace:GetServerTimeNow()).
 ]]
 
-local AwakeningConfig = require("./Config/Awakening")
 local HudFeed = require("./HudFeed")
 local StylesConfig = require("./Config/Styles")
 
 export type Stack = {
-	-- The style the cards belong to: the key the widget compares to know it must rebuild.
+	-- The style the tiles belong to: the key the widget compares to know it must rebuild.
 	styleId: string,
 	cards: { HudFeed.Card },
-	-- Whether the stack also holds the Awaken card.
+	-- Whether the stack also holds the AWAKEN tile.
 	awaken: boolean,
-	awakenName: string,
 }
 
--- What the wipe of one cooldown is measured against: the time `readyAt` named when it last changed.
+-- What the shade of one cooldown is measured against: the time `readyAt` named when it last changed.
 export type Note = { readyAt: number?, total: number? }
-
-export type Pulse = { wasOnCooldown: boolean?, castUntil: number, readyUntil: number }
-
-local CAST_PULSE_SECONDS = 0.28
-local READY_PULSE_SECONDS = 0.38
-local CAST_POP = 0.45
-local READY_POP = 0.3
 
 local AbilityCards = {}
 
-AbilityCards.AWAKENED_NAME = "Awakened"
+-- The combat states (Shared/CombatState) in which no ability can start, so every tile dims.
+local OUT_OF_REACH: { [string]: boolean } = table.freeze({ Dead = true, Stunned = true })
 
 local function finite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
@@ -62,7 +54,6 @@ function AbilityCards.stack(styleId: unknown): Stack
 		styleId = key,
 		cards = HudFeed.cards(key),
 		awaken = HudFeed.canAwaken(key),
-		awakenName = AwakeningConfig.cast.displayName,
 	}
 end
 
@@ -77,36 +68,10 @@ function AbilityCards.note(previous: Note?, readyAt: unknown, serverNow: number)
 	return { readyAt = published, total = if remaining > 0 then remaining else nil }
 end
 
-function AbilityCards.newPulse(): Pulse
-	return { wasOnCooldown = nil, castUntil = 0, readyUntil = 0 }
-end
-
--- Start a pulse when a card changes between ready and not (a cast, a cooldown coming off). The first look at a card
--- starts none: it did not just change.
-function AbilityCards.stepPulse(pulse: Pulse, onCooldown: boolean, serverNow: number): Pulse
-	if pulse.wasOnCooldown == onCooldown then
-		return pulse
-	end
-	local castUntil, readyUntil = pulse.castUntil, pulse.readyUntil
-	if pulse.wasOnCooldown ~= nil and finite(serverNow) then
-		if onCooldown then
-			castUntil = serverNow + CAST_PULSE_SECONDS
-		else
-			readyUntil = serverNow + READY_PULSE_SECONDS
-		end
-	end
-	return { wasOnCooldown = onCooldown, castUntil = castUntil, readyUntil = readyUntil }
-end
-
--- The key's scale (a pop that settles to 1) and how bright the flare is (1 to 0), from the pulses still running.
-function AbilityCards.pulseView(pulse: Pulse, serverNow: number): (number, number)
-	if not finite(serverNow) then
-		return 1, 0
-	end
-	local cast = math.clamp((pulse.castUntil - serverNow) / CAST_PULSE_SECONDS, 0, 1)
-	local ready = math.clamp((pulse.readyUntil - serverNow) / READY_PULSE_SECONDS, 0, 1)
-	return math.max(1 + CAST_POP * cast * cast, 1 + READY_POP * ready * ready),
-		math.max(cast, ready)
+-- Whether the published `CombatState` keeps every ability out of reach (defeated or stunned): a hint to dim the
+-- tiles. The server refuses the cast whatever this says; an absent or unknown state dims nothing.
+function AbilityCards.unavailable(state: unknown): boolean
+	return type(state) == "string" and OUT_OF_REACH[state] == true
 end
 
 return table.freeze(AbilityCards)

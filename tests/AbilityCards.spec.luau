@@ -1,6 +1,5 @@
 --!strict
 local AbilityCards = require("../src/shared/AbilityCards")
-local AwakeningConfig = require("../src/shared/Config/Awakening")
 local StylesConfig = require("../src/shared/Config/Styles")
 local TestKit = require("./TestKit")
 
@@ -13,7 +12,6 @@ suite["a Brawler's stack has its three cards and the Awaken card, a Vanguard's h
 	TestKit.equal(brawler.styleId, "inferno_brawler")
 	TestKit.equal(#brawler.cards, 3)
 	TestKit.truthy(brawler.awaken, "a Brawler can awaken")
-	TestKit.equal(brawler.awakenName, AwakeningConfig.cast.displayName)
 	local vanguard = AbilityCards.stack("tidal_vanguard")
 	TestKit.equal(vanguard.styleId, "tidal_vanguard")
 	TestKit.equal(#vanguard.cards, 3)
@@ -123,52 +121,19 @@ suite["note: an absent, past or malformed time is ready, and a late first sight 
 	TestKit.equal(AbilityCards.note(cleared, nil, 102), cleared, "still absent: unchanged")
 end
 
-suite["pulse: a card that changes between ready and not pulses, a first look does not"] = function()
-	local fresh = AbilityCards.newPulse()
-	local seenOnCooldown = AbilityCards.stepPulse(fresh, true, 100)
-	local scale, burst = AbilityCards.pulseView(seenOnCooldown, 100)
-	TestKit.equal(scale, 1, "first sight: no pop")
-	TestKit.equal(burst, 0, "first sight: no flare")
-	local seenReady = AbilityCards.stepPulse(AbilityCards.newPulse(), false, 100)
-	TestKit.equal(
-		select(2, AbilityCards.pulseView(seenReady, 100)),
-		0,
-		"first sight ready: no flare"
-	)
-
-	local cast = AbilityCards.stepPulse(seenReady, true, 100)
-	local castScale, castBurst = AbilityCards.pulseView(cast, 100)
-	TestKit.truthy(castBurst > 0.99, "a cast flares at once")
-	TestKit.truthy(castScale > 1.4, "and pops the key")
-	local readyAgain = AbilityCards.stepPulse(cast, false, 105)
-	local _, readyBurst = AbilityCards.pulseView(readyAgain, 105)
-	TestKit.truthy(readyBurst > 0.99, "a cooldown coming off flares")
+suite["the Duo's stack has its two cards and no AWAKEN tile"] = function()
+	local duo = AbilityCards.stack("duo")
+	TestKit.equal(#duo.cards, 2)
+	TestKit.falsy(duo.awaken, "nothing to awaken")
 end
 
-suite["pulse: it settles back, and nothing changes without a change of state"] = function()
-	local ready = AbilityCards.stepPulse(AbilityCards.newPulse(), false, 100)
-	local cast = AbilityCards.stepPulse(ready, true, 100)
-	TestKit.equal(AbilityCards.stepPulse(cast, true, 103), cast, "still on cooldown: unchanged")
-	local halfScale, halfBurst = AbilityCards.pulseView(cast, 100.14)
-	TestKit.truthy(math.abs(halfBurst - 0.5) < 1e-6, "half way through the cast pulse")
-	TestKit.truthy(halfScale > 1 and halfScale < 1.45, "the pop is settling")
-	local endScale, endBurst = AbilityCards.pulseView(cast, 101)
-	TestKit.equal(endScale, 1, "back to normal size")
-	TestKit.equal(endBurst, 0, "no flare")
-	local beforeScale = AbilityCards.pulseView(cast, 99)
-	TestKit.truthy(beforeScale <= 1.45, "a clock behind the pulse cannot over-pop")
-end
-
-suite["pulse: a bad clock starts and draws nothing"] = function()
-	local ready = AbilityCards.stepPulse(AbilityCards.newPulse(), false, 100)
-	local cast = AbilityCards.stepPulse(ready, true, NAN)
-	local scale, burst = AbilityCards.pulseView(cast, 100)
-	TestKit.equal(scale, 1, "no pulse was started")
-	TestKit.equal(burst, 0)
-	local liveScale, liveBurst =
-		AbilityCards.pulseView(AbilityCards.stepPulse(ready, true, 100), NAN)
-	TestKit.equal(liveScale, 1, "a bad clock draws no pulse")
-	TestKit.equal(liveBurst, 0)
+suite["unavailable: defeated and stunned dim every tile, any other or a malformed state does not"] = function()
+	TestKit.truthy(AbilityCards.unavailable("Dead"), "defeated")
+	TestKit.truthy(AbilityCards.unavailable("Stunned"), "stunned")
+	for _, state in { "Idle", "Casting", "Blocking", "Charging", "dead", "", 3, NAN, {} } do
+		TestKit.falsy(AbilityCards.unavailable(state), "state " .. tostring(state))
+	end
+	TestKit.falsy(AbilityCards.unavailable(nil), "not replicated yet")
 end
 
 return suite

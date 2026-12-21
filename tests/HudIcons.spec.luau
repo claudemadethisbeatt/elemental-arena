@@ -64,19 +64,45 @@ suite["every shape is centered inside its box, with a size, and a known tone"] =
 	end
 end
 
-suite["every ability icon is a silhouette of several parts with its element in the accent"] = function()
+local function tones(id: string): (number, number)
+	local accent, plain = 0, 0
+	for _, shape in HudIcons.of(id) do
+		if shape.tone == "accent" then
+			accent += 1
+		else
+			plain += 1
+		end
+	end
+	return accent, plain
+end
+
+suite["every ability icon is an ink silhouette of several parts with hot details"] = function()
 	for id in AbilitiesConfig.defs do
-		local accent, plain = 0, 0
+		local accent, plain = tones(id)
+		TestKit.truthy(accent + plain >= 4, id .. " has at least four parts")
+		TestKit.truthy(accent > 0, id .. " has hot details")
+		TestKit.truthy(plain > 0, id .. " keeps an ink silhouette")
+	end
+end
+
+suite["every touch control is two-tone too, so it reads on a colored plate"] = function()
+	for _, id in { "LightAttack", "Block", "Dash", "Charge" } do
+		local accent, plain = tones(id)
+		TestKit.truthy(accent > 0 and plain > 0, id .. " has both tones")
+	end
+end
+
+suite["every bar is bold enough to read as ink at a small size"] = function()
+	local ids = { "Awaken", "LightAttack", "Block", "Dash", "Charge" }
+	for id in AbilitiesConfig.defs do
+		table.insert(ids, id)
+	end
+	for _, id in ids do
 		for _, shape in HudIcons.of(id) do
-			if shape.tone == "accent" then
-				accent += 1
-			else
-				plain += 1
+			if shape.kind == "bar" then
+				TestKit.truthy(math.min(shape.w, shape.h) >= 0.07, id .. ": a bar too thin to read")
 			end
 		end
-		TestKit.truthy(accent + plain >= 4, id .. " has at least four parts")
-		TestKit.truthy(accent > 0, id .. " shows its element")
-		TestKit.truthy(plain > 0, id .. " keeps an off-white silhouette")
 	end
 end
 

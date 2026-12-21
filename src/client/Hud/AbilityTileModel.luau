@@ -1,7 +1,8 @@
 --!strict
 --[[
-	How the ability tiles (Hud/Widgets/AbilityStack) are laid out and what they read, pure, so Lune checks it: where
-	each square tile sits in the box the layout gives (a hotbar row, a column, a 2 x 2 phone block), when names fit,
+	How the ability tiles (Hud/Widgets/AbilityStack) are laid out and what they read, pure, so Lune checks it: the
+	integrated strip of a wide box (the band, its slots and plates, the AWAKEN gem) and where each square tile sits in
+	any other box (a column, a 2 x 2 phone block), when names fit, the gem's rising fill,
 	the cooldown seconds and meter percent a tile shows, and how strong its flash and breath are at a moment; when a
 	finished cooldown or a lost cost fires its feedback (once), and the shape of every tile motion (press, pop,
 	pulse, shake, dims, the awakened crossfade and flow) as a function of time. Presentation only: the server owns
@@ -30,6 +31,7 @@ AbilityTileModel.NAME_MIN_TILE = 64
 
 AbilityTileModel.AWAKEN_LABEL = "AWAKEN"
 AbilityTileModel.AWAKENED_LABEL = "AWAKENED"
+AbilityTileModel.READY_LABEL = "READY"
 
 local function finite(value: number): boolean
 	return value == value and value ~= math.huge and value ~= -math.huge
@@ -48,6 +50,118 @@ function AbilityTileModel.layout(count: number, width: number, height: number): 
 		named = grid.columns == count and grid.tile >= AbilityTileModel.NAME_MIN_TILE,
 		slots = slots,
 	}
+end
+
+export type Rect = { x: number, y: number, width: number, height: number }
+
+export type Strip = {
+	-- The translucent band the slots sit on, a parallelogram leaning by LEAN of its height.
+	band: Rect,
+	-- Each ability's slot on the band, left to right, in whole pixels.
+	cells: { Rect },
+	-- The icon plate inside a slot (the same in every slot), relative to the slot's top-left.
+	plate: Rect,
+	-- Whether the name and cost fit to the right of the plate.
+	named: boolean,
+	-- The AWAKEN gem's bounding square, as tall as the box, over the band's right end; nil for a style that cannot
+	-- awaken.
+	gem: Rect?,
+}
+
+-- A box at least this many times as wide as it is tall (the Desktop and Minimalist dock) gets the integrated strip;
+-- any other box gets square tiles.
+AbilityTileModel.STRIP_RATIO = 4
+-- How far a slanted shape of the abilities leans: its top edge is shifted right by this share of its height. Gentler
+-- than HudStyle.SHAPE.SLANT_RATIO (made for thin bars): on a band or a plate that lean would eat the slot. It may
+-- belong in HudStyle.
+AbilityTileModel.LEAN = 0.3
+-- Room a name and its cost need beside the plate.
+AbilityTileModel.NAME_MIN_ROOM = 56
+-- The band starts this share of the box down (the gem rises above it), a plate fills this share of the band's height
+-- and is this many times as wide as it is tall.
+local BAND_TOP = 0.3
+local PLATE_SHARE = 0.64
+local PLATE_ASPECT = 1.5
+local STRIP_PAD = 6
+
+-- The strip for `count` abilities (and the gem when `awaken`) in a `width` x `height` box, or nil when the box is not
+-- a wide strip (the touch presets' blocks and columns use `layout`).
+function AbilityTileModel.strip(
+	count: number,
+	awaken: boolean,
+	width: number,
+	height: number
+): Strip?
+	if
+		count < 1
+		or not (finite(width) and finite(height))
+		or height <= 0
+		or width < height * AbilityTileModel.STRIP_RATIO
+	then
+		return nil
+	end
+	local bandY = math.floor(height * BAND_TOP)
+	local bandHeight = height - bandY
+	local slant = bandHeight * AbilityTileModel.LEAN
+	local gem: Rect? = if awaken
+		then { x = width - height, y = 0, width = height, height = height }
+		else nil
+	-- With a gem, the band runs under its left half, so the gem covers the band's right end.
+	local bandWidth = if gem then gem.x + gem.width / 2 else width
+	local first = slant + STRIP_PAD
+	-- The slots stop at the gem's left tip; without one, before the band's slanted end.
+	local last = if gem then gem.x - STRIP_PAD / 2 else bandWidth - slant - STRIP_PAD
+	local each = math.max(0, math.floor((last - first) / count))
+	local cells: { Rect } = {}
+	for index = 1, count do
+		table.insert(cells, {
+			x = math.floor(first + (index - 1) * each),
+			y = bandY,
+			width = each,
+			height = bandHeight,
+		})
+	end
+	local plateHeight = math.floor(bandHeight * PLATE_SHARE + 0.5)
+	local plate: Rect = {
+		x = 2,
+		-- A little above the middle: the ready underline sits under the plate.
+		y = math.max(0, math.floor((bandHeight - plateHeight) / 2) - 2),
+		width = math.floor(plateHeight * PLATE_ASPECT + 0.5),
+		height = plateHeight,
+	}
+	return {
+		band = { x = 0, y = bandY, width = bandWidth, height = bandHeight },
+		cells = cells,
+		plate = plate,
+		named = each - plate.x - plate.width - 8 >= AbilityTileModel.NAME_MIN_ROOM,
+		gem = gem,
+	}
+end
+
+-- The icon plate inside a square touch tile of `size` pixels: the tile's width, short enough to leave the ready
+-- underline under it, and the name too when `named`.
+function AbilityTileModel.tilePlate(size: number, named: boolean): Rect
+	return {
+		x = 0,
+		y = math.floor(size * 0.06),
+		width = size,
+		height = math.floor(size * (if named then 0.6 else 0.76)),
+	}
+end
+
+-- The transparency keypoints ({ time, value }) of the AWAKEN gem's fill, whose gradient runs from the gem's bottom
+-- tip (time 0) to its top tip (time 1): solid up to `level` (0 to 1), clear above, with a hard step between. Every
+-- time is distinct and in order, as a NumberSequence needs.
+function AbilityTileModel.riseSteps(level: number): { { number } }
+	local step = 0.001
+	local fill = if finite(level) then math.clamp(level, 0, 1) else 0
+	if fill <= 0 then
+		return { { 0, 1 }, { 1, 1 } }
+	elseif fill >= 1 then
+		return { { 0, 0 }, { 1, 0 } }
+	end
+	local cut = math.clamp(fill, step, 1 - 2 * step)
+	return { { 0, 0 }, { cut, 0 }, { cut + step, 1 }, { 1, 1 } }
 end
 
 -- The cooldown left in tenths of a second, rounded up so a tile never reads 0 while it still waits: the widget

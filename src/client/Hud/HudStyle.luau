@@ -28,18 +28,18 @@ local HudStyle = {}
 
 HudStyle.COLOR = table.freeze({
 	-- Tracks and the few solid backings (the layout editor's panel): a warm near-black, never a neutral gray.
-	BG = "#1B0912",
+	BG = "#15141C",
 	-- The translucent surface under the ability strip and the hit count: wine.
-	SURFACE = "#2A0F1F",
+	SURFACE = "#15141C",
 	-- Hairlines and dividers.
-	LINE = "#5A2E3E",
+	LINE = "#3A3846",
 	-- Everything the player must read.
 	TEXT = "#FFF7EC",
 	-- Labels and secondary numbers.
-	MUTED = "#CBBAB2",
+	MUTED = "#D3CDDA",
 	-- Text on a light or colored chip (a keycap, the identity chip, a lit state tag), and the outline of text that
 	-- floats on the world.
-	INK = "#1B0912",
+	INK = "#15141C",
 	-- Low health and refusals, whatever the element.
 	DANGER = "#FF3B4E",
 })
@@ -72,11 +72,11 @@ HudStyle.ENERGY_DEEP = "#FFB01A"
 -- surface is a light wine wash that still darkens a bright sky enough for white text; a bar's track lets the world
 -- through.
 HudStyle.PLATE_TRANSPARENCY = 0.12
-HudStyle.SURFACE_TRANSPARENCY = 0.3
-HudStyle.TRACK_TRANSPARENCY = 0.45
+HudStyle.SURFACE_TRANSPARENCY = 0.16
+HudStyle.TRACK_TRANSPARENCY = 0.4
 -- Text that floats on the world (no surface behind it) has a thin INK outline at this transparency, so it reads on a
 -- bright sky as well as in a dark room.
-HudStyle.TEXT_STROKE = 0.35
+HudStyle.TEXT_STROKE = 0.65
 
 -- Text sizes in pixels before a widget's scale.
 HudStyle.TEXT = table.freeze({
@@ -85,11 +85,11 @@ HudStyle.TEXT = table.freeze({
 	-- Health.
 	NUMBER = 38,
 	-- Cooldown seconds, the energy value, the Awakening seconds.
-	DISPLAY = 22,
+	DISPLAY = 26,
 	-- Style name, the Awakening title.
 	TITLE = 16,
 	-- Ability names on the strip.
-	NAME = 17,
+	NAME = 14,
 	-- The Awakening notification.
 	NOTICE = 30,
 	-- Ability names, state tags, readouts.
@@ -105,7 +105,10 @@ HudStyle.SPACE = table.freeze({ XS = 3, S = 6, M = 10, L = 16 })
 -- Shapes. A slanted bar leans right by SLANT_RATIO of its height (an italic stroke); 0 corner radius everywhere
 -- except the round touch buttons.
 HudStyle.SHAPE = table.freeze({
-	SLANT_RATIO = 0.6,
+	SLANT_RATIO = 0,
+	-- The one corner radius of every plate and bar.
+	RADIUS = 8,
+	BAR_RADIUS = 3,
 	HAIRLINE = 1,
 	RULE = 2,
 	KEYCAP = 18,

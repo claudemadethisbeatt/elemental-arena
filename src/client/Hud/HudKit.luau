@@ -174,15 +174,14 @@ function HudKit.accent(element: string?): AccentColors
 	}
 end
 
--- Two families, both shipped with Roblox. Oswald (upright, condensed) for every value: health, energy, seconds,
--- costs. Titillium Web for the rest: bold italic for events and titles (DISPLAY, TITLE: AWAKENING READY, the hit
--- count, COMBO), bold for labels.
+-- Two families, both shipped with Roblox, both upright. Oswald (condensed) for every value: health, energy, seconds,
+-- costs, the hit count. Builder Sans for every word: extra bold for events and titles, bold for labels.
 local NUMBER_FAMILY = Font.fromEnum(Enum.Font.Oswald).Family
-local TEXT_FAMILY = Font.fromEnum(Enum.Font.TitilliumWeb).Family
+local TEXT_FAMILY = Font.fromEnum(Enum.Font.BuilderSans).Family
 HudKit.FACE = table.freeze({
 	NUMBER = Font.new(NUMBER_FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Normal),
-	DISPLAY = Font.new(TEXT_FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Italic),
-	TITLE = Font.new(TEXT_FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Italic),
+	DISPLAY = Font.new(TEXT_FAMILY, Enum.FontWeight.ExtraBold, Enum.FontStyle.Normal),
+	TITLE = Font.new(TEXT_FAMILY, Enum.FontWeight.ExtraBold, Enum.FontStyle.Normal),
 	LABEL = Font.new(TEXT_FAMILY, Enum.FontWeight.Bold, Enum.FontStyle.Normal),
 })
 
@@ -251,6 +250,7 @@ function HudKit.keycap(parent: Instance, label: string): Frame
 	chip.BackgroundColor3 = HudKit.STYLE.TEXT
 	chip.BorderSizePixel = 0
 	chip.Parent = parent
+	HudKit.corner(chip, UDim.new(0, 4))
 	local text = HudKit.text(
 		chip,
 		HudKit.FACE.LABEL,
@@ -290,6 +290,7 @@ function HudKit.slantBar(parent: Instance, width: number, height: number, name: 
 	group.BackgroundTransparency = 1
 	group.BorderSizePixel = 0
 	group.Parent = parent
+	HudKit.corner(group, UDim.new(0, HudStyle.SHAPE.BAR_RADIUS))
 	local span = HudShapes.span(width, slant)
 	local function layer(layerName: string, color: Color3, transparency: number?): SlantLayer
 		local frame = Instance.new("Frame")
@@ -342,6 +343,9 @@ function HudKit.icon(parent: Instance, id: string, size: number): IconView
 		part.AnchorPoint = Vector2.new(0.5, 0.5)
 		part.Position = UDim2.fromOffset(shape.x * size, shape.y * size)
 		part.BorderSizePixel = 0
+		if shape.kind == "disc" then
+			HudKit.corner(part, UDim.new(0.5, 0))
+		end
 		local turned = shape.kind == "diamond" or shape.kind == "frame"
 		local side = if turned then shape.w * size / math.sqrt(2) else 0
 		part.Size = if turned
@@ -360,11 +364,20 @@ function HudKit.icon(parent: Instance, id: string, size: number): IconView
 		table.insert(parts, { shape = shape, frame = part, stroke = stroke })
 	end
 	local function paint(accent: Color3, fade: number, base: Color3?)
+		-- The accent's darker and lighter partners: a flame's skin and core. Warm hues go toward red and yellow,
+		-- cool ones toward blue and cyan.
+		local hue, saturation, value = accent:ToHSV()
+		local warm = hue < 0.2 or hue > 0.9
+		local deep = Color3.fromHSV((hue + (if warm then -0.055 else 0.06)) % 1, saturation, value)
+		local hot = Color3.fromHSV((hue + (if warm then 0.065 else -0.04)) % 1, saturation * 0.6, 1)
 		for _, part in parts do
 			local tone = part.shape.tone
 			local color = if tone == "accent"
 				then accent
 				elseif base then base
+				elseif tone == "deep" then deep
+				elseif tone == "hot" then hot
+				elseif tone == "ink" then HudKit.STYLE.INK
 				elseif tone == "muted" then HudKit.STYLE.MUTED
 				else HudKit.STYLE.TEXT
 			local stroke = part.stroke

@@ -44,8 +44,8 @@ suite["no two icons are the same drawing"] = function()
 end
 
 suite["every shape is centered inside its box, with a size, and a known tone"] = function()
-	local tones = { text = true, accent = true, muted = true }
-	local kinds = { bar = true, diamond = true, frame = true, ring = true }
+	local tones = { text = true, accent = true, muted = true, deep = true, hot = true, ink = true }
+	local kinds = { bar = true, diamond = true, disc = true, frame = true, ring = true }
 	for id in AbilitiesConfig.defs do
 		local icon = HudIcons.of(id)
 		TestKit.truthy(#icon > 0, id .. " draws something")
@@ -76,12 +76,12 @@ local function tones(id: string): (number, number)
 	return accent, plain
 end
 
-suite["every ability icon is an ink silhouette of several parts with hot details"] = function()
+suite["every ability icon is several parts in more than one tone"] = function()
 	for id in AbilitiesConfig.defs do
 		local accent, plain = tones(id)
 		TestKit.truthy(accent + plain >= 4, id .. " has at least four parts")
 		TestKit.truthy(accent > 0, id .. " has hot details")
-		TestKit.truthy(plain > 0, id .. " keeps an ink silhouette")
+		TestKit.truthy(plain > 0, id .. " has a second tone")
 	end
 end
 

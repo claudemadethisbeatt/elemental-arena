@@ -17,13 +17,13 @@
 ]]
 
 export type Shape = {
-	kind: "bar" | "diamond" | "frame" | "ring",
+	kind: "bar" | "diamond" | "disc" | "frame" | "ring",
 	x: number,
 	y: number,
 	w: number,
 	h: number,
 	rotation: number?,
-	tone: "text" | "accent" | "muted",
+	tone: "text" | "accent" | "muted" | "deep" | "hot" | "ink",
 }
 
 export type Icon = { Shape }
@@ -75,34 +75,72 @@ end
 
 -- Every ability icon is a silhouette (what the move is) with hot details (what it burns or floods with), so a glance
 -- tells the moves apart by shape and the details still read on the plate.
+-- A circle, or a pill when the sides differ.
+local function disc(x: number, y: number, w: number, h: number, tone: any?): Shape
+	return { kind = "disc", x = x, y = y, w = w, h = h, tone = tone or "text" }
+end
+
+-- A teardrop of width `s` around (x, y), its point turned `angle` degrees from straight up: a flame, or water.
+local function drop(x: number, y: number, s: number, tone: any, angle: number?): { Shape }
+	local turn = math.rad(angle or 0)
+	local tip =
+		diamond(x + math.sin(turn) * 0.354 * s, y - math.cos(turn) * 0.354 * s, 0.707 * s, tone)
+	tip.rotation = angle or 0
+	return { disc(x, y, s, s, tone), tip }
+end
+
 local ICONS: { [string]: Icon } = {
 	-- A fist thrown forward: the fist and its wrist in ink, its knuckles hot, sparks trailing behind.
-	IgnitionFist = join({
-		bar(0.6, 0.54, 0.46, 0.42),
-		bar(0.46, 0.4, 0.08, 0.16, nil, "accent"),
-		bar(0.6, 0.4, 0.08, 0.16, nil, "accent"),
-		bar(0.74, 0.4, 0.08, 0.16, nil, "accent"),
-		bar(0.3, 0.66, 0.3, 0.12, -20),
-		bar(0.16, 0.36, 0.2, 0.07, -20, "accent"),
-		bar(0.14, 0.84, 0.18, 0.07, -20, "accent"),
-	}),
-	-- A rush forward: speed lines, then two ink arrowheads, a hot core in the lead one.
-	CrimsonRush = join({
-		bar(0.14, 0.32, 0.22, 0.08, nil, "accent"),
-		bar(0.12, 0.5, 0.2, 0.08),
-		bar(0.14, 0.68, 0.22, 0.08, nil, "accent"),
-		diamond(0.46, 0.5, 0.36, "text"),
-		diamond(0.72, 0.5, 0.36, "text"),
-		diamond(0.72, 0.5, 0.13, "accent"),
-	}),
-	-- A roar: an open mouth with a hot core, and the sound going out in three waves, the middle one hot.
-	InfernalRoar = join({
-		ring(0.24, 0.5, 0.34),
-		diamond(0.24, 0.5, 0.14, "accent"),
-		bar(0.54, 0.5, 0.09, 0.44),
-		bar(0.7, 0.5, 0.09, 0.7, nil, "accent"),
-		bar(0.86, 0.5, 0.09, 0.4),
-	}),
+	IgnitionFist = join(
+		drop(0.5, 0.6, 0.74, "deep"),
+		drop(0.27, 0.62, 0.3, "deep", -38),
+		drop(0.73, 0.62, 0.3, "deep", 38),
+		drop(0.5, 0.64, 0.6, "accent"),
+		{
+			bar(0.5, 0.58, 0.58, 0.3, nil, "ink"),
+			disc(0.29, 0.47, 0.14, 0.19, "ink"),
+			disc(0.43, 0.45, 0.14, 0.19, "ink"),
+			disc(0.57, 0.45, 0.14, 0.19, "ink"),
+			disc(0.71, 0.47, 0.14, 0.19, "ink"),
+			disc(0.29, 0.47, 0.11, 0.16),
+			disc(0.43, 0.45, 0.11, 0.16),
+			disc(0.57, 0.45, 0.11, 0.16),
+			disc(0.71, 0.47, 0.11, 0.16),
+			bar(0.5, 0.6, 0.52, 0.2),
+			bar(0.5, 0.82, 0.36, 0.18, nil, "ink"),
+			bar(0.5, 0.82, 0.31, 0.14),
+			disc(0.44, 0.64, 0.46, 0.17, "ink"),
+			disc(0.44, 0.64, 0.41, 0.12),
+		}
+	),
+	-- A rush forward: a comet with its speed lines.
+	CrimsonRush = join(
+		{
+			disc(0.22, 0.27, 0.3, 0.09, "accent"),
+			disc(0.15, 0.5, 0.24, 0.09, "deep"),
+			disc(0.22, 0.73, 0.3, 0.09, "accent"),
+		},
+		drop(0.66, 0.5, 0.48, "deep", -90),
+		drop(0.7, 0.5, 0.34, "accent", -90),
+		{ disc(0.73, 0.5, 0.18, 0.18, "hot") }
+	),
+	-- A roar: a maned head with its mouth open.
+	InfernalRoar = join(
+		drop(0.5, 0.52, 0.48, "deep"),
+		drop(0.43, 0.55, 0.44, "deep", -55),
+		drop(0.57, 0.55, 0.44, "deep", 55),
+		drop(0.42, 0.62, 0.38, "deep", -100),
+		drop(0.58, 0.62, 0.38, "deep", 100),
+		{
+			disc(0.5, 0.62, 0.52, 0.52, "accent"),
+			bar(0.4, 0.535, 0.15, 0.07, 24, "ink"),
+			bar(0.6, 0.535, 0.15, 0.07, -24, "ink"),
+			disc(0.5, 0.72, 0.28, 0.22, "ink"),
+			disc(0.5, 0.76, 0.15, 0.1, "hot"),
+			diamond(0.43, 0.655, 0.09, "text"),
+			diamond(0.57, 0.655, 0.09, "text"),
+		}
+	),
 	-- A lance: a long shaft and its head in ink, a hot point in the head, the grip and the spray of its thrust hot.
 	TidalLance = join({
 		bar(0.42, 0.6, 0.62, 0.1, -40),
@@ -145,16 +183,14 @@ local ICONS: { [string]: Icon } = {
 		diamond(0.12, 0.2, 0.1),
 		diamond(0.88, 0.8, 0.1),
 	}),
-	-- Awakening: a flame, its body with a tip leaning right and a tongue each side, a hot core inside.
-	Awaken = join({
-		diamond(0.5, 0.66, 0.56, "text"),
-		diamond(0.5, 0.42, 0.4, "text"),
-		diamond(0.55, 0.22, 0.24, "text"),
-		diamond(0.26, 0.48, 0.24, "text"),
-		diamond(0.74, 0.42, 0.18, "text"),
-		diamond(0.5, 0.7, 0.3),
-		diamond(0.5, 0.54, 0.16),
-	}),
+	-- Awakening: a flame with a tongue each side and a hot core.
+	Awaken = join(
+		drop(0.36, 0.68, 0.3, "deep", -32),
+		drop(0.64, 0.68, 0.3, "deep", 32),
+		drop(0.5, 0.62, 0.6, "deep"),
+		drop(0.5, 0.68, 0.42, "accent"),
+		drop(0.5, 0.74, 0.22, "hot")
+	),
 	-- Touch controls: one silhouette and one hot part each, so they read on a plain disc or a colored plate.
 	-- A slash: the stroke and its hot arrowhead.
 	LightAttack = join({

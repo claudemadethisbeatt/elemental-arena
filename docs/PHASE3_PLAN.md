@@ -201,7 +201,7 @@ Design detail, schema sketches and the questions: [PHASE3_COMBAT_IDENTITY.md](PH
 
 | ID | Task | Depends on | Done when |
 |---|---|---|---|
-| A1 | Style data layer: `Config/Styles`, per-fighter combo and loadout, `Entry.style`; delete the module-level loadout and the `brawler` flag ([FIGHTING_STYLES.md](FIGHTING_STYLES.md) 3.3 items 2 to 4, 6, 7) | D-026 (confirmed) | **Built on `go/phase3-style-data`, draft PR stacked on #30.** The Brawler's numbers unchanged; Studio command `style`; `tests/Styles.spec.luau`. S22 Part A (the self-test) must be re-run on it before merge |
+| A1 | Style data layer: `Config/Styles`, per-fighter combo and loadout, `Entry.style`; delete the module-level loadout and the `brawler` flag ([FIGHTING_STYLES.md](FIGHTING_STYLES.md) 3.3 items 2 to 4, 6, 7) | D-026 (confirmed) | **Built on `go/phase3-style-data`, draft PR stacked on #30.** The Brawler's numbers unchanged; Studio command `style`; `tests/Styles.spec.luau`. S22 Part A (the self-test) re-run on it: 338 of 338 passed (developer-reported 2026-12-20, same count as before A1) |
 | A2 | Tidal Vanguard v0: three abilities in existing shapes, a Soaked body cue, a second `Config/Style` profile keyed by fighter | A1 | Studio duel Brawler against Vanguard; self-test checks for the three abilities |
 | A3 | First interaction: the Vanguard's self-hit, so a Fire and Water duel can reach Steam ([AWAKENING_AND_INTERACTIONS.md](AWAKENING_AND_INTERACTIONS.md) 2.6) | A2 | the tests listed there |
 | A4 | Ability clash v0: effect against effect, melee only if the lead asks ([PHASE3_COMBAT_IDENTITY.md](PHASE3_COMBAT_IDENTITY.md) section 4) | A2, the lead's yes (question 3 there) | clash rules in pure code with Lune tests; one Studio duel |

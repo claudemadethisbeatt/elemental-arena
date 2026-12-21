@@ -113,7 +113,7 @@ Branch `go/phase2-inferno-identity` (Developer 1), committed locally, not pushed
 | T2.10 | Phase 2.5: fighting-style profile, custom locomotion runtime, directional dashes, resting and charging imbuement, style sounds, mesh effects and trails, asset inventory (D-025, S21) | D1 | built on `go/phase2-5-style-polish`; S21 not run; all ids empty |
 | T2.11 | Phase 2 consolidation: review fixes (charge release resend, jump off while charging, dummy lifecycle, Awaken refusal publish, locomotion timers), S22 consolidated session, Phase 3 plan (PHASE3_PLAN.md) | D1 | built; S22 Part A passed (338/338, developer-reported 2026-12-20, at `9ab91ab`); Part B not run |
 | T2.12 | Phase 2 closure: client boundary test (`ClientBoundaries.spec`), animator evaluation, Developer 2 integration brief, Phase 3 plan and design proposals (D-026, D-027 Proposed) | D1 | built; nothing merged; Phase 3 scope confirmed (D-026: tracks A and B); waiting on the other answers (PHASE3_PLAN section 8) and S22 Part B |
-| T3.1 | Phase 3 A1: style data layer (`Config/Styles`, `Shared/Styles`, per-fighter combo and loadout, `Entry.style`, Studio `style` command; PHASE3_PLAN section 7) | D1 | built on `go/phase3-style-data`, draft PR stacked on #30; self-test (S22 Part A) not re-run on it |
+| T3.1 | Phase 3 A1: style data layer (`Config/Styles`, `Shared/Styles`, per-fighter combo and loadout, `Entry.style`, Studio `style` command; PHASE3_PLAN section 7) | D1 | built on `go/phase3-style-data`, draft PR #34 stacked on #30; S22 Part A re-run on it: 338/338 (developer-reported 2026-12-20) |
 
 ## Phase 1: Vertical slice (implementation sequence, not started)
 

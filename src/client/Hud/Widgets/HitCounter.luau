@@ -2,17 +2,19 @@
 --[[
 	The hit counter: how many hits in a row the local fighter has landed, counted only from the server's Hit events
 	(Shared/HitCount: by them, not blocked). The HUD's biggest number, floating on the world with no backing: a bold
-	italic two-digit count filled with the local fighter's style colors and an ink outline, a small tracked HITS
-	beside it, a slanted COMBO chip from 5 hits (hotter from 10), and a thin slanted bar in the style's highlight that
-	drains over the time left for the next hit. Each counted hit pops the block; a hit that raises the tier pops it
-	harder. When the combo ends the block fades out. Presentation only: nothing here changes combat.
+	italic two-digit count filled with the local fighter's style colors and an ink outline, a tracked HITS beside it,
+	a slanted COMBO chip from 5 hits (hotter from 10), and a slanted bar in the style's highlight that drains over the
+	time left for the next hit. Each counted hit pops, flashes and tilts the count; a hit that raises the tier pops it
+	harder and throws a ring around it. When the combo ends it all fades out. Presentation only: nothing here changes
+	combat.
 
 	The tiers are told by more than color: tier 1 is a light number alone, tier 2 adds the COMBO chip under a full
-	style gradient, tier 3 deepens the gradient, brightens the chip and adds a slow shimmer.
+	style gradient, tier 3 deepens the gradient, makes the chip read COMBO! and speeds up the number's shimmer.
 
-	At rest (no combo) the block is hidden and a frame of `update` writes nothing. While the layout editor is open an
-	empty slot shows a sample count, so the player sees what they place; a slot the layout hides stays hidden (the
-	controller owns the slot's visibility; this only draws inside it).
+	Everything sits beside the slot's CanvasGroup, not in it, so a pop or a tilt is never clipped; it mirrors the
+	group's transparency. At rest (no combo) it is hidden and a frame of `update` writes nothing. While the layout
+	editor is open an empty slot shows a sample count, so the player sees what they place; a slot the layout hides
+	stays hidden (the controller owns the slot's visibility; this only draws inside it).
 ]]
 
 local Players = game:GetService("Players")
@@ -28,24 +30,37 @@ local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local STYLE = HudKit.STYLE
 local FACE = HudKit.FACE
 
--- The block fills the slot's box (150 x 56 before the widget's scale; HudLayoutModel), pinned to its right edge.
-local BLOCK_W = 150
-local BLOCK_H = 56
+-- The block fills the slot's box (200 x 84 before the widget's scale; HudLayoutModel), pinned to its right edge.
+local BLOCK_W = 200
+local BLOCK_H = 84
 -- The column right of the number: HITS over the COMBO chip.
-local COLUMN_W = 52
-local COLUMN_GAP = 4
-local LABEL_SIZE = 12
-local TAG_H = 16
--- The window bar along the bottom, and the number's height above it.
-local WINDOW_H = 4
-local NUMBER_H = BLOCK_H - WINDOW_H - 2
--- How much bigger the block pops on a counted hit, and on one that raises the tier.
-local POP_GROW = 0.14
-local TIER_GROW = 0.28
--- Seconds for the strongest tier's shimmer to rise and settle once, and how far it moves the gradient (a share of
--- the number's height): a slow breath of heat, not a flash.
-local SHIMMER_PERIOD = 1.8
-local SHIMMER_REACH = 0.15
+local COLUMN_W = 84
+local COLUMN_GAP = 6
+local NUMBER_W = BLOCK_W - COLUMN_W - COLUMN_GAP
+-- The window bar along the bottom, and the height above it that the number is centered in.
+local WINDOW_H = 5
+local NUMBER_H = BLOCK_H - WINDOW_H
+-- The engine's largest TextSize, above TEXT.HERO: the digits fill only the middle of the text's line, so they still
+-- clear the window bar at rest.
+local NUMBER_SIZE = 100
+local HITS_SIZE = 22
+local HITS_H = 24
+local TAG_H = 26
+local TAG_TEXT_SIZE = 20
+-- How much bigger the count pops on a counted hit, and on one that raises the tier, and its lean in degrees.
+local POP_GROW = 0.12
+local TIER_GROW = 0.22
+local TILT = 6
+-- The ring thrown on a new tier: its diameter from and to, and its stroke. At its widest it stays above the bar.
+local RING_FROM = 44
+local RING_TO = 72
+local RING_STROKE = 3
+-- Seconds for the number's gradient to rise and settle once, and how far it moves (a share of the number's
+-- height): a slow breath of heat, faster and deeper at the top tier.
+local SHIMMER_PERIOD = 2.8
+local SHIMMER_REACH = 0.1
+local TOP_PERIOD = 1.8
+local TOP_REACH = 0.2
 -- The gradients multiply the fill they sit on, so the fills under them are pure white.
 local WHITE = Color3.new(1, 1, 1)
 
@@ -72,58 +87,71 @@ function HitCounter.build(host: HudKit.Host): HudKit.Widget
 	block.Size = UDim2.fromOffset(BLOCK_W, BLOCK_H)
 	block.BackgroundTransparency = 1
 	block.Visible = false
-	block.Parent = group
-	-- The pop grows the block from its right edge, where it is pinned.
-	local popScale = Instance.new("UIScale")
-	popScale.Parent = block
+	-- The slot's root, so the group's clip does not apply.
+	block.Parent = group.Parent
 
-	-- The count: the HUD's hero size, filled top to bottom by the style's gradient (its one UIGradient, which also
-	-- carries the shimmer).
+	local center = UDim2.fromOffset(NUMBER_W / 2, NUMBER_H / 2)
+
+	-- Under the number, so it never covers the count.
+	local ring = Instance.new("Frame")
+	ring.Name = "TierRing"
+	ring.AnchorPoint = Vector2.new(0.5, 0.5)
+	ring.Position = center
+	ring.BackgroundTransparency = 1
+	ring.Visible = false
+	ring.Parent = block
+	HudKit.corner(ring, UDim.new(1, 0))
+	local ringStroke = HudKit.stroke(ring, WHITE, RING_STROKE, 1)
+
+	-- The count, filled top to bottom by the style's gradient (its one UIGradient, which also carries the shimmer).
 	local number = HudKit.outline(
-		HudKit.text(block, FACE.DISPLAY, HudStyle.TEXT.HERO, WHITE, Enum.TextXAlignment.Right)
+		HudKit.text(block, FACE.DISPLAY, NUMBER_SIZE, WHITE, Enum.TextXAlignment.Center)
 	)
 	number.Name = "Count"
-	number.Size = UDim2.fromOffset(BLOCK_W - COLUMN_W - COLUMN_GAP, NUMBER_H)
+	number.AnchorPoint = Vector2.new(0.5, 0.5)
+	number.Position = center
+	number.Size = UDim2.fromOffset(NUMBER_W, NUMBER_SIZE)
+	number.ZIndex = 2
+	-- The pop grows the count about its middle.
+	local popScale = Instance.new("UIScale")
+	popScale.Parent = number
 	local fill = Instance.new("UIGradient")
 	fill.Rotation = 90
 	fill.Parent = number
 
+	-- A white copy over the count for the hit's flash; it pops and tilts with its parent.
+	local flash = HudKit.text(number, FACE.DISPLAY, NUMBER_SIZE, WHITE, Enum.TextXAlignment.Center)
+	flash.Name = "Flash"
+	flash.Size = UDim2.fromScale(1, 1)
+	flash.TextTransparency = 1
+
 	local hits = HudKit.outline(
-		HudKit.text(block, FACE.LABEL, LABEL_SIZE, STYLE.TEXT, Enum.TextXAlignment.Left)
+		HudKit.text(block, FACE.LABEL, HITS_SIZE, STYLE.TEXT, Enum.TextXAlignment.Center)
 	)
 	hits.Name = "HitsLabel"
-	hits.AnchorPoint = Vector2.new(1, 1)
-	hits.Position = UDim2.new(1, 0, 0, NUMBER_H - TAG_H - 8)
-	hits.Size = UDim2.fromOffset(COLUMN_W, LABEL_SIZE + 4)
+	hits.AnchorPoint = Vector2.new(1, 0)
+	hits.Position = UDim2.new(1, 0, 0, 16)
+	hits.Size = UDim2.fromOffset(COLUMN_W, HITS_H)
 	-- A TextLabel has no letter spacing, so the text carries the tracking.
 	hits.Text = "H I T S"
 
 	-- The COMBO chip: a slanted shape filled deep to base (base to highlight at the top tier), ink italic text.
 	local tag = HudKit.slantBar(block, COLUMN_W, TAG_H, "ComboTag")
-	tag.group.AnchorPoint = Vector2.new(1, 1)
-	-- Its bottom stays above the window bar even at the peak of a tier pop (the block grows about its middle).
-	tag.group.Position = UDim2.new(1, 0, 0, NUMBER_H - 4)
+	tag.group.AnchorPoint = Vector2.new(1, 0)
+	tag.group.Position = UDim2.new(1, 0, 0, 44)
 	tag.group.Visible = false
 	local tagFill = tag.layer("Fill", WHITE)
 	local tagBlend = HudKit.blend(tagFill.frame, WHITE, WHITE)
-	local tagText = HudKit.text(
-		tag.group,
-		FACE.DISPLAY,
-		HudStyle.TEXT.LABEL,
-		STYLE.INK,
-		Enum.TextXAlignment.Center
-	)
+	local tagText =
+		HudKit.text(tag.group, FACE.DISPLAY, TAG_TEXT_SIZE, STYLE.INK, Enum.TextXAlignment.Center)
 	tagText.Size = UDim2.fromScale(1, 1)
-	tagText.Text = "C O M B O"
 
-	-- The window: a thin slanted bar in the style's highlight over a track, draining as the gap runs out. It sits on
-	-- the widget's group, not the popping block, so a pop never pushes it out of the box while the combo runs.
-	local window = HudKit.slantBar(group, BLOCK_W, WINDOW_H, "Window")
+	-- The window: a slanted bar in the style's highlight over a track, draining as the gap runs out. Over everything,
+	-- so nothing the pop grows can cover it: the window is information.
+	local window = HudKit.slantBar(block, BLOCK_W, WINDOW_H, "Window")
 	window.group.AnchorPoint = Vector2.new(1, 1)
 	window.group.Position = UDim2.fromScale(1, 1)
-	window.group.Visible = false
-	-- Over the block, so nothing the pop grows can cover it: the window is information.
-	window.group.ZIndex = 2
+	window.group.ZIndex = 3
 	window.layer("Track", STYLE.BG, HudStyle.TRACK_TRANSPARENCY)
 	local drain = window.layer("Drain", STYLE.TEXT)
 
@@ -139,9 +167,13 @@ function HitCounter.build(host: HudKit.Host): HudKit.Widget
 	local drawnTier = 0
 	local drawnFade = -1
 	local drawnScale = 1
+	local drawnTilt = 0
+	local drawnFlash = 0
+	local drawnRing = 0
 	local drawnDrain = -1
 	local drawnShimmer = -1
 	local grow = POP_GROW
+	local raised = false
 	local lastCharacter: Model? = nil
 	local lastStyle: unknown = nil
 	local accent = HudKit.accent(nil)
@@ -170,9 +202,13 @@ function HitCounter.build(host: HudKit.Host): HudKit.Widget
 		tagBlend.Color = if tier >= 3
 			then ColorSequence.new(accent.base, accent.highlight)
 			else ColorSequence.new(accent.deep, accent.base)
+		tagText.Text = if tier >= 3 then "COMBO!" else "COMBO"
+		hits.TextColor3 = accent.highlight
+		ringStroke.Color = accent.hot
 		drain.frame.BackgroundColor3 = accent.highlight
 	end
 
+	-- `fade` is the combo's fade and the slot's own transparency together.
 	local function paintFade(fade: number)
 		local stroke = HudStyle.TEXT_STROKE + (1 - HudStyle.TEXT_STROKE) * fade
 		number.TextTransparency = fade
@@ -202,14 +238,12 @@ function HitCounter.build(host: HudKit.Host): HudKit.Widget
 			if drawnVisible then
 				drawnVisible = false
 				block.Visible = false
-				window.group.Visible = false
 			end
 			return
 		end
 		if not drawnVisible then
 			drawnVisible = true
 			block.Visible = true
-			window.group.Visible = true
 		end
 
 		local styleId = if character
@@ -221,18 +255,21 @@ function HitCounter.build(host: HudKit.Host): HudKit.Widget
 			drawnTier = 0
 		end
 		if view.text ~= drawnText then
-			-- A new count: pop harder when it lifts the tier.
-			grow = if view.tier > drawnTier and drawnTier > 0 then TIER_GROW else POP_GROW
+			-- A new count: pop harder, with a ring, when it lifts the tier.
+			raised = view.tier > drawnTier and drawnTier > 0
+			grow = if raised then TIER_GROW else POP_GROW
 			drawnText = view.text
 			number.Text = view.text
+			flash.Text = view.text
 		end
 		if view.tier ~= drawnTier then
 			drawnTier = view.tier
 			paintTier(view.tier)
 		end
-		if view.fade ~= drawnFade then
-			drawnFade = view.fade
-			paintFade(view.fade)
+		local total = 1 - (1 - view.fade) * (1 - group.GroupTransparency)
+		if total ~= drawnFade then
+			drawnFade = total
+			paintFade(total)
 		end
 		-- The window is information, so it drains whatever the motion intensity; whole pixels, so it writes only
 		-- when it visibly moves.
@@ -249,11 +286,34 @@ function HitCounter.build(host: HudKit.Host): HudKit.Widget
 			drawnScale = scale
 			popScale.Scale = scale
 		end
-		if view.tier >= 3 and view.fade == 0 then
-			local phase = (now % SHIMMER_PERIOD) / SHIMMER_PERIOD
+		local flashed, leaned = HitCount.reaction(view.pop)
+		-- Tenths of a degree and hundredths of opacity, so each writes only on a visible step.
+		local tilt = math.floor(-TILT * leaned * intensity * 10 + 0.5) / 10
+		if tilt ~= drawnTilt then
+			drawnTilt = tilt
+			number.Rotation = tilt
+		end
+		local bright = math.floor(flashed * intensity * (1 - total) * 100 + 0.5) / 100
+		if bright ~= drawnFlash then
+			drawnFlash = bright
+			flash.TextTransparency = 1 - bright
+		end
+		local halo = if raised then (1 - view.pop) * intensity * (1 - total) else 0
+		halo = math.floor(halo * 100 + 0.5) / 100
+		if halo ~= drawnRing then
+			drawnRing = halo
+			ring.Visible = halo > 0
+			ringStroke.Transparency = 1 - halo
+			local side = math.floor(RING_FROM + (RING_TO - RING_FROM) * view.pop + 0.5)
+			ring.Size = UDim2.fromOffset(side, side)
+		end
+		if view.fade == 0 then
+			local top = view.tier >= 3
+			local period = if top then TOP_PERIOD else SHIMMER_PERIOD
+			local swing = if top then TOP_REACH else SHIMMER_REACH
 			-- The gradient's stops slide up and back along its axis, in hundredths so it writes only when it moves.
 			local offset = math.floor(
-				math.sin(phase * 2 * math.pi) * SHIMMER_REACH * intensity * 100 + 0.5
+				math.sin((now % period) / period * 2 * math.pi) * swing * intensity * 100 + 0.5
 			) / 100
 			if offset ~= drawnShimmer then
 				drawnShimmer = offset

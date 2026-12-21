@@ -18,6 +18,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local AbilityStack = require("./Widgets/AbilityStack")
 local AwakeningMeter = require("./Widgets/AwakeningMeter")
 local ControlButtons = require("./Widgets/ControlButtons")
 local Device = require(ReplicatedStorage.Shared.Device)
@@ -151,6 +152,7 @@ function HudLayoutController.start(
 	table.insert(widgets, ControlButtons.build(host))
 	table.insert(widgets, AwakeningMeter.build(host))
 	table.insert(widgets, EnergyBar.build(host))
+	table.insert(widgets, AbilityStack.build(host))
 
 	table.insert(
 		connections,

@@ -575,10 +575,25 @@ function HudLayoutModel.place(
 			else
 				local left = placed.posX * vw - placed.anchorX * ownWidth
 				local stripLeft = drawn.posX * vw - drawn.anchorX * drawn.width * drawn.scale
-				local meter = HudLayoutModel.clampToScreen(state.widgets.EnergyBar, vw, vh)
-				local dockTop = top - meter.height * meter.scale
-				if left + ownWidth > stripLeft and placed.posY * vh + below > dockTop then
-					placed.posY = (dockTop - below) / vh
+				-- The dock as drawn: the strip and whatever stands on it, each at its own size.
+				local dockLeft, dockTop = stripLeft, top
+				local dockRight = stripLeft + drawn.width * drawn.scale
+				for _, name in { "EnergyBar", "AwakeningMeter" } do
+					local other = state.widgets[name]
+					if other.docked and other.visible then
+						local meter = HudLayoutModel.clampToScreen(other, vw, vh)
+						local meterWidth = meter.width * meter.scale
+						local meterLeft = meter.posX * vw - meter.anchorX * meterWidth
+						dockLeft = math.min(dockLeft, meterLeft)
+						dockRight = math.max(dockRight, meterLeft + meterWidth)
+						dockTop = math.min(dockTop, top - meter.height * meter.scale)
+					end
+				end
+				local overlaps = left < dockRight and left + ownWidth > dockLeft
+				if overlaps and placed.posY * vh + below > dockTop then
+					-- Above the dock, but never off the top of the screen.
+					local highest = HudLayoutModel.SAFE_MARGIN_PX + placed.anchorY * ownHeight
+					placed.posY = math.max(dockTop - below, highest) / vh
 				end
 			end
 		end

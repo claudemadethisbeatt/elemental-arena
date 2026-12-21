@@ -147,19 +147,18 @@ local function press(elapsed: number, duration: number): number
 	return (overshoot + 1) * w * w * w + overshoot * w * w
 end
 
--- The tile's scale `sinceCast` seconds after the local fighter cast it and `sinceDone` after its cooldown finished:
--- 1 at rest, about 0.92 at the bottom of a press, about 1.06 at the top of a pop. Times MOTION.INTENSITY.
-function AbilityTileModel.scale(sinceCast: number, sinceDone: number): number
-	local offset = AbilityTileModel.PRESS_DEPTH * press(sinceCast, HudStyle.MOTION.BASE)
-		+ AbilityTileModel.POP_LIFT * HudMotion.pulse(sinceDone, HudStyle.LIFE.POP)
+-- The tile's scale after a cast: pressed in and back. Never past 1, since the widget's group clips at the box.
+function AbilityTileModel.scale(sinceCast: number): number
+	local offset = AbilityTileModel.PRESS_DEPTH
+		* math.min(0, press(sinceCast, HudStyle.MOTION.BASE))
 	return 1 + offset * HudStyle.MOTION.INTENSITY
 end
 
--- The icon's punch `elapsed` seconds after a cast, over MOTION.SLOW: from 1 up to 1 + PUNCH_LIFT, then settling
--- with a slight dip under 1. Times MOTION.INTENSITY.
-function AbilityTileModel.punch(elapsed: number): number
-	local shape = -press(elapsed, HudStyle.MOTION.SLOW)
-	return 1 + AbilityTileModel.PUNCH_LIFT * shape * HudStyle.MOTION.INTENSITY
+-- The icon's scale: it punches out on a cast, and pops as a cooldown ends.
+function AbilityTileModel.punch(sinceCast: number, sinceDone: number): number
+	local lift = -AbilityTileModel.PUNCH_LIFT * press(sinceCast, HudStyle.MOTION.SLOW)
+		+ AbilityTileModel.POP_LIFT * HudMotion.pulse(sinceDone, HudStyle.LIFE.POP)
+	return 1 + lift * HudStyle.MOTION.INTENSITY
 end
 
 -- The elemental pulse of a cast, `elapsed` seconds in, over LIFE.GLOW: how far it has spread (0 to 1, easing out)

@@ -495,4 +495,19 @@ suite["desktop health sits bottom left, level with the hotbar, and clear of the 
 	end
 end
 
+suite["a customized desktop keeps health on screen and clear of the meters"] = function()
+	-- A big health display under a hotbar dragged up: it stops at the top margin instead of leaving the screen.
+	local raised = HudLayoutModel.new("Desktop")
+	HudLayoutModel.updateWidget(raised, "HealthHeader", { scale = 1.45 }, 733, 391)
+	HudLayoutModel.updateWidget(raised, "AbilityStack", { posY = 248 / 391 }, 733, 391)
+	local top = drawnEdges(raised, "HealthHeader", 733, 391)
+	TestKit.truthy(top >= HudLayoutModel.SAFE_MARGIN_PX - 0.01, "on screen")
+	-- A small hotbar under full-size meters: health beside the strip must still clear the wider energy meter.
+	local small = HudLayoutModel.new("Desktop")
+	HudLayoutModel.updateWidget(small, "AbilityStack", { scale = 0.65 }, 900, 600)
+	local _, bottom = drawnEdges(small, "HealthHeader", 900, 600)
+	local meterTop = drawnEdges(small, "EnergyBar", 900, 600)
+	TestKit.truthy(bottom <= meterTop + 0.01, "above the meters")
+end
+
 return suite

@@ -13,7 +13,7 @@
 
 	The tiles belong to the style: when `CombatStyle` changes they are rebuilt (the old ones and their bindings go
 	first), and a new box (a preset change) rebuilds them too. A cast presses the tile, punches its icon, flashes the
-	plate and sends an outline out of it; a finished cooldown pops it once.
+	plate and sends an outline out of it; a finished cooldown pops its icon once.
 
 	shortcut: AWAKEN shows the meter, READY or AWAKENED, never a cooldown: the server publishes none (only the meter
 	and `CombatAwakeningUntil`).
@@ -339,12 +339,12 @@ local function drawTile(
 	end
 
 	local sinceCast = serverNow - tile.castAt
-	local scale = AbilityTileModel.scale(sinceCast, serverNow - tile.doneAt)
+	local scale = AbilityTileModel.scale(sinceCast)
 	if scale ~= tile.lastScale then
 		tile.lastScale = scale
 		tile.pop.Scale = scale
 	end
-	local punch = AbilityTileModel.punch(sinceCast)
+	local punch = AbilityTileModel.punch(sinceCast, serverNow - tile.doneAt)
 	if punch ~= tile.lastPunch then
 		tile.lastPunch = punch
 		tile.iconScale.Scale = punch

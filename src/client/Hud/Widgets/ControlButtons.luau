@@ -1,8 +1,8 @@
 --!strict
 --[[
 	The four on-screen action buttons (light attack, block, dash, charge): the only round things in the HUD, so a thumb
-	finds them without looking. The light attack, where the thumb rests, is a disc filled with the style's gradient
-	and an ink icon; the others are translucent wine discs with a ring in the style's color. Which of them show, where
+	finds them without looking. The light attack, where the thumb rests, is a disc filled with the style's color
+	and an ink icon; the others are translucent dark discs with a ring in the style's color. Which of them show, where
 	and how big, is the layout's call (the touch presets show them, the keyboard ones hide them); this only draws them.
 	A press leaves through HudKit.bindControl and the host's controls (Input.start), the one path a key press takes
 	too, so nothing here sends or decides anything. Block and Charge are held: a finger that lifts, a hidden frame and
@@ -49,8 +49,6 @@ local WASH_TRANSPARENCY = 0.45
 local RIPPLE_PERIOD = 0.9
 local RIPPLE_GROW = 0.16
 local RIPPLE_ALPHA = 0.7
--- The main button's gradient runs from its lower left (deep) to its upper right (highlight), like light from above.
-local GRADIENT_ROTATION = -45
 
 type Spec = {
 	-- Also the semantic action the button holds (Config/Input) and its icon (Hud/HudIcons).
@@ -74,7 +72,6 @@ type Button = {
 	spec: Spec,
 	group: CanvasGroup,
 	disc: TextButton,
-	gradient: UIGradient,
 	ring: UIStroke,
 	pop: UIScale,
 	icon: HudKit.IconView?,
@@ -125,24 +122,10 @@ local function draw(button: Button)
 	local fade = paint.fade
 	local disc = button.disc
 
-	local gradient = button.gradient
 	if paint.fill == "Gradient" or paint.fill == "Bright" then
-		disc.BackgroundColor3 = Color3.new(1, 1, 1)
+		disc.BackgroundColor3 = if paint.fill == "Bright" then accent.highlight else accent.base
 		disc.BackgroundTransparency = fade
-		gradient.Enabled = true
-		gradient.Color = if paint.fill == "Bright"
-			then ColorSequence.new({
-				ColorSequenceKeypoint.new(0, accent.base),
-				ColorSequenceKeypoint.new(0.55, accent.highlight),
-				ColorSequenceKeypoint.new(1, accent.hot),
-			})
-			else ColorSequence.new({
-				ColorSequenceKeypoint.new(0, accent.deep),
-				ColorSequenceKeypoint.new(0.5, accent.base),
-				ColorSequenceKeypoint.new(1, accent.highlight),
-			})
 	else
-		gradient.Enabled = false
 		local pressed = paint.fill == "Accent"
 		local rest = if pressed then PRESSED_TRANSPARENCY else HudStyle.SURFACE_TRANSPARENCY
 		disc.BackgroundColor3 = if pressed then accent.base else STYLE.SURFACE
@@ -226,10 +209,6 @@ local function buildButton(host: HudKit.Host, spec: Spec): Button
 	disc.Text = ""
 	disc.Parent = group
 	HudKit.corner(disc, UDim.new(0.5, 0))
-	local gradient = Instance.new("UIGradient")
-	gradient.Rotation = GRADIENT_ROTATION
-	gradient.Enabled = false
-	gradient.Parent = disc
 	local ring = HudKit.stroke(disc, STYLE.LINE, HudStyle.SHAPE.RULE, 0)
 	local pop = Instance.new("UIScale")
 	pop.Parent = disc
@@ -306,7 +285,6 @@ local function buildButton(host: HudKit.Host, spec: Spec): Button
 		spec = spec,
 		group = group,
 		disc = disc,
-		gradient = gradient,
 		ring = ring,
 		pop = pop,
 		icon = nil,

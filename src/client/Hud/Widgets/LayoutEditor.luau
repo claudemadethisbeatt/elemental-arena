@@ -9,8 +9,8 @@
 	The panel docks to the side away from the selected widget (LayoutEditorModel.panelSide) and scrolls when the
 	screen is shorter than its content. The editor's accent is Fire's whatever the style: it is a settings screen,
 	not part of a fighter. It is the one solid plate of the HUD (a settings screen needs a calm backing); its buttons
-	are slanted chips: the primary action filled with the accent's gradient, the current choice lit off-white, the
-	rest outlined in the accent on wine.
+	are chips: the primary action filled with the accent, the current choice lit off-white, the
+	rest outlined in the accent on the dark plate.
 
 	Presentation only: it moves no fighter and sends nothing. Cut from Developer 2's editor: the key-rebind row (keys
 	belong to Input), the profile drawer, the TAGS chip, and every sound.
@@ -49,11 +49,6 @@ local FOOTER_HEIGHT = 2 * ROW + GAP
 -- A chip's slanted ends lean by this angle; its outline is HAIRLINE thick measured across the slant.
 local SLANT_ANGLE = math.atan(SHAPE.SLANT_RATIO)
 local EDGE = SHAPE.HAIRLINE / math.cos(SLANT_ANGLE)
-local FIRE_GRADIENT = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, ACCENT.deep),
-	ColorSequenceKeypoint.new(0.5, ACCENT.base),
-	ColorSequenceKeypoint.new(1, ACCENT.highlight),
-})
 
 -- What the controller lends the editor. The layout is read through a function because a preset replaces it.
 export type Session = {
@@ -75,8 +70,8 @@ export type Session = {
 
 local LayoutEditor = {}
 
--- Primary: filled with the accent's gradient, ink text (DONE, the LAYOUT chip). Lit: off-white, ink text (the
--- current preset, a shown widget). Secondary: wine outlined in the accent. Bare: no chip, muted text (a row that
+-- Primary: filled with the accent, ink text (DONE, the LAYOUT chip). Lit: off-white, ink text (the
+-- current preset, a shown widget). Secondary: dark, outlined in the accent. Bare: no chip, muted text (a row that
 -- only informs). Each kind differs by fill as well as by color.
 type ChipKind = "Primary" | "Lit" | "Secondary" | "Bare"
 type Chip = { button: TextButton, label: TextLabel, setKind: (kind: ChipKind) -> () }
@@ -118,11 +113,6 @@ local function chip(
 	local slant = height * SHAPE.SLANT_RATIO
 	local top = line(bar.group, slant, 0, width - slant)
 	local bottom = line(bar.group, 0, height - SHAPE.HAIRLINE, width - slant)
-	-- Turned against the layer's own lean, so the gradient runs left to right on screen.
-	local gradient = Instance.new("UIGradient")
-	gradient.Color = FIRE_GRADIENT
-	gradient.Rotation = -math.deg(SLANT_ANGLE)
-	gradient.Parent = edge.frame
 
 	local label =
 		HudKit.text(control, FACE.LABEL, TEXT.BODY, STYLE.TEXT, Enum.TextXAlignment.Center)
@@ -138,11 +128,7 @@ local function chip(
 		shown = new
 		local filled = new == "Primary" or new == "Lit"
 		bar.group.Visible = new ~= "Bare"
-		gradient.Enabled = new == "Primary"
-		edge.frame.BackgroundColor3 = if new == "Primary"
-			then Color3.new(1, 1, 1)
-			elseif new == "Lit" then STYLE.TEXT
-			else ACCENT.base
+		edge.frame.BackgroundColor3 = if new == "Lit" then STYLE.TEXT else ACCENT.base
 		body.frame.Visible = not filled
 		top.Visible = not filled
 		bottom.Visible = not filled
@@ -191,8 +177,7 @@ local function stepper(
 	local bar = HudKit.slantBar(row, barWidth, BAR_HEIGHT, "Bar")
 	bar.group.Position = UDim2.fromOffset(LABEL_WIDTH + STEP_WIDTH + GAP, (ROW - BAR_HEIGHT) / 2)
 	bar.layer("Track", STYLE.LINE)
-	local fill = bar.layer("Fill", Color3.new(1, 1, 1))
-	HudKit.blend(fill.frame, ACCENT.base, ACCENT.highlight, -math.deg(SLANT_ANGLE))
+	local fill = bar.layer("Fill", ACCENT.base)
 	return { row = row, readout = readout, fill = fill, shown = -1 }
 end
 
@@ -205,7 +190,7 @@ local function showFraction(step: Stepper, value: number)
 end
 
 function LayoutEditor.build(host: HudKit.Host, session: Session)
-	-- The chip: a slanted gradient chip, placed where it covers no widget.
+	-- The chip: a solid chip, placed where it covers no widget.
 	local toggle = chip(
 		session.gui,
 		"LAYOUT",
@@ -254,12 +239,9 @@ function LayoutEditor.build(host: HudKit.Host, session: Session)
 	local rule = Instance.new("Frame")
 	rule.Name = "Rule"
 	rule.Size = UDim2.fromOffset(PANEL_WIDTH, SHAPE.RULE)
-	rule.BackgroundColor3 = Color3.new(1, 1, 1)
+	rule.BackgroundColor3 = ACCENT.base
 	rule.BorderSizePixel = 0
 	rule.Parent = panel
-	local ruleGradient = Instance.new("UIGradient")
-	ruleGradient.Color = FIRE_GRADIENT
-	ruleGradient.Parent = rule
 
 	local inner = PANEL_WIDTH - 2 * PAD
 

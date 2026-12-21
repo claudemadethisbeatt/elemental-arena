@@ -26,11 +26,12 @@ local FACE = HudKit.FACE
 local MOTION = HudStyle.MOTION
 local CAST_NAME = string.upper(AwakeningConfig.cast.displayName)
 local KEY_TEXT = "PRESS " .. (HudFeed.bindingLabel("Awaken") or "--")
--- The ready banner: its text size, its box, how far it sweeps in from the left, and the gap to the widget below.
+-- The ready banner: its text size, its box, how far it sweeps in from the left, and the gap to the widget below
+-- (high enough to clear the health display where a narrow window raises it over the dock).
 local BANNER_SIZE = 34
 local BANNER_BOX = Vector2.new(560, 44)
 local BANNER_SWEEP = 160
-local BANNER_GAP = 14
+local BANNER_GAP = 112
 -- How far the bar fades at the bottom of a ready breath, before MOTION.INTENSITY.
 local BREATH_DEPTH = 0.35
 -- The largest flame and an ember, and how high a flame climbs above the bar, in pixels; under TIP_FROM pixels a

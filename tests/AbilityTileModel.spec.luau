@@ -11,15 +11,15 @@ suite["a cast punches the icon past rest and it settles"] = function()
 	local slow = HudStyle.MOTION.SLOW
 	local low, high = 1, 1
 	for i = 0, 100 do
-		local s = AbilityTileModel.punch(slow * i / 100)
+		local s = AbilityTileModel.punch(slow * i / 100, math.huge)
 		low, high = math.min(low, s), math.max(high, s)
 	end
 	local peak = 1 + AbilityTileModel.PUNCH_LIFT * HudStyle.MOTION.INTENSITY
 	TestKit.truthy(math.abs(high - peak) < 1e-3, "up to the lift")
 	TestKit.truthy(low < 1 and low > 0.96, "a slight dip as it settles")
-	TestKit.equal(AbilityTileModel.punch(slow), 1, "at rest after")
+	TestKit.equal(AbilityTileModel.punch(slow, math.huge), 1, "at rest after")
 	for _, bad in { -0.01, NAN, math.huge } do
-		TestKit.equal(AbilityTileModel.punch(bad), 1)
+		TestKit.equal(AbilityTileModel.punch(bad, bad), 1)
 	end
 end
 
@@ -150,25 +150,25 @@ end
 suite["a cast presses the tile down and back with a slight overshoot; a finish pops it up"] = function()
 	local intensity = HudStyle.MOTION.INTENSITY
 	local never = math.huge
-	TestKit.equal(AbilityTileModel.scale(never, never), 1, "at rest")
+	TestKit.equal(AbilityTileModel.scale(never), 1, "at rest")
 	local low, high = 1, 1
 	for i = 0, 100 do
-		local s = AbilityTileModel.scale(HudStyle.MOTION.BASE * i / 100, never)
+		local s = AbilityTileModel.scale(HudStyle.MOTION.BASE * i / 100)
 		low, high = math.min(low, s), math.max(high, s)
 	end
 	TestKit.truthy(
 		math.abs(low - (1 - AbilityTileModel.PRESS_DEPTH * intensity)) < 1e-6,
 		"down to the press depth"
 	)
-	TestKit.truthy(high > 1 and high < 1 + 0.02, "a slight overshoot, not a bounce")
-	TestKit.equal(AbilityTileModel.scale(HudStyle.MOTION.BASE, never), 1, "back at rest")
-	local pop = AbilityTileModel.scale(never, HudStyle.LIFE.POP * 0.15)
+	TestKit.equal(high, 1, "never past the box")
+	TestKit.equal(AbilityTileModel.scale(HudStyle.MOTION.BASE), 1, "back at rest")
+	local pop = AbilityTileModel.punch(never, HudStyle.LIFE.POP * 0.15)
 	TestKit.truthy(
 		math.abs(pop - (1 + AbilityTileModel.POP_LIFT * intensity)) < 1e-6,
-		"a finish pops up"
+		"a finish pops the icon"
 	)
-	TestKit.equal(AbilityTileModel.scale(never, HudStyle.LIFE.POP), 1, "and settles")
-	TestKit.equal(AbilityTileModel.scale(NAN, NAN), 1, "bad times do nothing")
+	TestKit.equal(AbilityTileModel.punch(never, HudStyle.LIFE.POP), 1, "and settles")
+	TestKit.equal(AbilityTileModel.scale(NAN), 1, "bad times do nothing")
 end
 
 suite["the cast pulse spreads out and fades within its window"] = function()

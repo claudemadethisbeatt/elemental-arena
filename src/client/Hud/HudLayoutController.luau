@@ -102,7 +102,8 @@ local function placeAll()
 		widget.group.GroupTransparency = math.clamp(1 - clamped.opacity, 0, 0.75)
 		widget.handle.Visible = editing
 		widget.outline.Enabled = editing
-		widget.outline.Color = if id == selected then HudKit.STYLE.TEXT else HudKit.STYLE.LINE
+		-- The selected widget in the editor's accent (Fire's hottest color, as the editor's panel uses).
+		widget.outline.Color = if id == selected then HudKit.accent().hot else HudKit.STYLE.LINE
 		widget.outline.Thickness = if id == selected then 2 else 1
 	end
 	for _, handler in changeHandlers do

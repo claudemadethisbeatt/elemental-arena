@@ -2,9 +2,9 @@
 --[[
 	The layout editor: a LAYOUT chip that opens a settings panel where the player picks a preset, sets the selected
 	widget's scale and opacity, hides or shows it, and resets one widget or all of them. Dragging a widget is the
-	controller's (its handle is on the widget's own frame); this draws the chip, the panel, and the name tag and hot
-	outline over the selected widget, and reads and writes the layout through the Session the controller gives it, so
-	every change passes the model's clamp.
+	controller's (its handle is on the widget's own frame); this draws the chip, the panel, and the name tag over the
+	selected widget (the controller draws its hot outline), and reads and writes the layout through the Session the
+	controller gives it, so every change passes the model's clamp.
 
 	The panel docks to the side away from the selected widget (LayoutEditorModel.panelSide) and scrolls when the
 	screen is shorter than its content. The editor's accent is Fire's whatever the style: it is a settings screen,
@@ -220,16 +220,6 @@ function LayoutEditor.build(host: HudKit.Host, session: Session)
 	toggle.button.ZIndex = ZINDEX
 	toggle.label.FontFace = FACE.TITLE
 
-	-- The selected widget's outline, in the accent's hottest color over the controller's own. Not Active, so a press
-	-- on it reaches the drag handle.
-	local selection = Instance.new("Frame")
-	selection.Name = "LayoutEditorSelection"
-	selection.BackgroundTransparency = 1
-	selection.ZIndex = ZINDEX
-	selection.Visible = false
-	selection.Parent = session.gui
-	HudKit.stroke(selection, ACCENT.hot, SHAPE.RULE, 0)
-
 	-- The selected widget's name, just above its outline. Not Active, so a press on it reaches the drag handle.
 	local tag =
 		HudKit.text(session.gui, FACE.LABEL, TEXT.LABEL, STYLE.INK, Enum.TextXAlignment.Center)
@@ -432,7 +422,6 @@ function LayoutEditor.build(host: HudKit.Host, session: Session)
 		toggle.button.Visible = not editing
 		panel.Visible = editing
 		tag.Visible = editing
-		selection.Visible = editing
 		local state = session.layout()
 		local width, height = HudKit.viewport()
 		if not editing then
@@ -451,8 +440,6 @@ function LayoutEditor.build(host: HudKit.Host, session: Session)
 		local box = LayoutEditorModel.widgetBox(state, id, width, height)
 		tag.Text = string.upper(name)
 		tag.Position = UDim2.fromOffset(box.l - 2, if box.t >= 20 then box.t - 20 else box.t + 4)
-		selection.Position = UDim2.fromOffset(box.l, box.t)
-		selection.Size = UDim2.fromOffset(box.r - box.l, box.b - box.t)
 
 		scale.readout.Text = LayoutEditorModel.scaleText(widget)
 		opacity.readout.Text = LayoutEditorModel.opacityText(widget)

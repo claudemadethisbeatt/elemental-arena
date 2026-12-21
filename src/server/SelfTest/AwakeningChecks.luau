@@ -228,6 +228,7 @@ local tests: { Fixture.Test } = {
 			prepare(ctx)
 			local a = ctx.players[1]
 			ctx.duel()
+			local castAt = os.clock()
 			local first = ctx.invoke("ability", a.Name, { slot = 3 })
 			task.wait(0.7) -- the Roar's cast and recovery (0.6 s) are over: the fighter is Idle again
 			local on = awaken(ctx, a)
@@ -238,7 +239,8 @@ local tests: { Fixture.Test } = {
 				tostring(on),
 				tostring(second)
 			)
-			if first ~= true or not on then
+			-- a slow server can outlast the Roar's 11 s cooldown, and then there is nothing to conclude
+			if first ~= true or not on or os.clock() - castAt >= 11 then
 				ctx.inconclusive("cooldown", detail)
 			else
 				ctx.check("cooldown", second == false, detail)

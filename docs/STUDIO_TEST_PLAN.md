@@ -3587,3 +3587,5 @@ Two players.
    cutscene. In both cases walk speed and jump are normal after leaving the cloud.
 4. Before pressing PLAY, attack or be hit, or walk away from the spawn. PLAY then starts no sky-drop. A
    player who stayed at the spawn still drops.
+5. After a sky-drop landing, walking works before attacking: attacks, casts and G are refused until the
+   protection ends (about 2 s after touchdown), and no HUD cooldown starts for a refused press.

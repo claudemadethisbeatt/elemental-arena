@@ -223,7 +223,8 @@ local AWAKENING_PREVIEW_DURATION = UltRules.AWAKENED_SECONDS
 local DASH_DURATION = 0.22 -- the cue's length; the server's dash is Config/Dash
 
 local function isCharacterActionBlocked(char: Model, humanoid: Humanoid): boolean
-	if humanoid.Health <= 0 then
+	-- protected fighters are refused by the server, so no local effects or cooldowns for them either
+	if humanoid.Health <= 0 or char:GetAttribute("Invulnerable") == true then
 		return true
 	end
 	local state = char:GetAttribute("CombatState")

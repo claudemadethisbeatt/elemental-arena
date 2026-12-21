@@ -183,6 +183,10 @@ local function waitForPlay(player: Player, character: Model, root: BasePart)
 		for _, connection in connections do
 			connection:Disconnect()
 		end
+		if player.Parent == nil then
+			pending[player] = nil
+			spawnedAt[player] = nil
+		end
 	end)
 end
 
@@ -265,7 +269,7 @@ local function onCharacter(player: Player, character: Model)
 	if not root then
 		root = character:WaitForChild("HumanoidRootPart", 5) :: BasePart?
 	end
-	if not root then
+	if not root or player.Parent == nil then
 		return
 	end
 	local spawnPosition = root.Position

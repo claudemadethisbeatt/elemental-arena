@@ -404,12 +404,6 @@ local function isFiniteVector(vector: Vector3): boolean
 	return length == length and length ~= math.huge
 end
 
--- A fighter planted by the cutscene or a sky-drop landing, or still diving, cannot be hurt, so it does not act either.
-local function planted(entry: Entry): boolean
-	return Invulnerable.holding(entry.humanoid) ~= nil
-		or entry.character:GetAttribute("SpawnDropState") == "Diving"
-end
-
 local function rootOf(entry: Entry): BasePart?
 	local root = entry.character:FindFirstChild("HumanoidRootPart")
 	if root and root:IsA("BasePart") then
@@ -1261,8 +1255,8 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 	end
 	local now = os.clock()
 	sync(now)
-	-- After sync, which may be what ends the Awakening cast and starts the hold.
-	if planted(entry) then
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	if Invulnerable.isOn(entry.character) then
 		settle()
 		return false
 	end
@@ -1340,8 +1334,8 @@ function Combat.awaken(player: Player): boolean
 	end
 	local now = os.clock()
 	sync(now)
-	-- After sync, which may be what ends the Awakening cast and starts the hold.
-	if planted(entry) then
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	if Invulnerable.isOn(entry.character) then
 		settle()
 		return false
 	end
@@ -1416,8 +1410,8 @@ function Combat.lightAttack(player: Player): boolean
 	end
 	local now = os.clock()
 	sync(now)
-	-- After sync, which may be what ends the Awakening cast and starts the hold.
-	if planted(entry) then
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	if Invulnerable.isOn(entry.character) then
 		settle()
 		return false
 	end
@@ -1440,8 +1434,8 @@ function Combat.blockStart(player: Player): boolean
 	end
 	local now = os.clock()
 	sync(now)
-	-- After sync, which may be what ends the Awakening cast and starts the hold.
-	if planted(entry) then
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	if Invulnerable.isOn(entry.character) then
 		settle()
 		return false
 	end
@@ -1489,8 +1483,8 @@ function Combat.chargeStart(player: Player): boolean
 	end
 	local now = os.clock()
 	sync(now)
-	-- After sync, which may be what ends the Awakening cast and starts the hold.
-	if planted(entry) or Invulnerable.isOn(entry.character) then
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	if Invulnerable.isOn(entry.character) then
 		settle()
 		return false
 	end
@@ -1543,8 +1537,8 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 	end
 	local now = os.clock()
 	sync(now)
-	-- After sync, which may be what ends the Awakening cast and starts the hold.
-	if planted(entry) then
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	if Invulnerable.isOn(entry.character) then
 		settle()
 		return false
 	end

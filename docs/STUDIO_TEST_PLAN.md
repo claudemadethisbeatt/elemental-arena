@@ -3438,8 +3438,10 @@ Wave), a three-stroke light combo of longer reach whose finisher Soaks, and no A
 Provisional. Energy costs: Lance 12, Shift 20, Wave 30. Switch a player with
 `game.ServerStorage.CombatDebug:Invoke("style", name, "tidal_vanguard")` (that player only, kept across lives) or
 `("style", "", id)` for everyone and for new fighters (it also clears every player's own choice); ids are
-`inferno_brawler`, `tidal_vanguard` and the self-test's `duo`. Nothing in the client shows the style yet (the cues,
-colours and body still look like the Brawler's): this is a server-side playtest of the numbers and the rules.
+`inferno_brawler`, `tidal_vanguard` and the self-test's `duo`. The client is not style-aware yet: ability colours follow
+the element (a Lance is Water-coloured), but light-attack colours, sounds, effects, imbuement and body cues are the
+Brawler's or absent. This is a server-side playtest of the numbers and the rules. A style with no awakened ability
+(the Vanguard, and the self-test's duo) neither fills the Awakening meter nor can Awaken.
 
 Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S23" }, verbose = true })` (two players;
 S23-3 and S23-5 need one).
@@ -3451,7 +3453,7 @@ S23-3 and S23-5 need one).
 | S23-3 Shift | One player, 10 studs of open floor ahead: the caster is carried 4.5 to 8.5 studs along its facing (planned 8). The window is a guess from Crimson Rush's three quarters. |
 | S23-4 Wave | The target 4 studs ahead is shoved 5.5 to 9 studs away, is at 96 and Soaked. |
 | S23-5 Awaken | With a full meter, G is refused for a Vanguard and accepted for the same player as a Brawler. |
-| S23-6 own style | After `style name id` for each player and a respawn of both, the Vanguard's slot 1 is a Lance and the Brawler's is not: the Brawler is at 94, Soaked, not Burning. |
+| S23-6 own style | With the default set the opposite way each time: a player set to Vanguard, after a respawn, still casts a Lance (the other player is at 94, Soaked, not Burning); a player set to Brawler still casts a Fist (the other is Burning, not Soaked). |
 
 By hand (Brawler against Vanguard, 2 players, nothing is judged automatically): give each player a style with the
 command above, then duel. Does the Brawler close the gap before the Vanguard has landed two Lances? Does Crushing Wave

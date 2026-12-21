@@ -118,8 +118,9 @@ local entries: { [Instance]: Entry } = {}
 local function styleOf(entry: Entry): StylesConfig.StyleDef
 	return StylesConfig.defs[entry.style]
 end
--- Inferno Awakening replaces abilities of the Brawler's kit; a style with none of them has nothing to awaken
--- (PHASE3_PLAN A5 makes forms per style).
+-- Inferno Awakening replaces abilities of the Brawler's kit; a style with none of them has nothing to awaken, so its
+-- fighters neither fill the meter nor activate it (PHASE3_PLAN A5 makes forms per style). The self-test's duo pair
+-- is such a style, and no check used its Awakening.
 local function canAwaken(entry: Entry): boolean
 	for _, id in styleOf(entry).loadout do
 		if AbilitiesConfig.awakened[id] ~= nil then
@@ -482,13 +483,13 @@ local function strike(
 	-- Hits fill the meter, damage over time and Steam do not (they have no cause). The victim of a lethal hit
 	-- gains nothing: defeat has just capped their meter.
 	if cause then
-		local taken = if victim.slot.fighter.state ~= "Dead"
+		local taken = if victim.slot.fighter.state ~= "Dead" and canAwaken(victim)
 			then awakeningOf(victim.slot.id)
 			else nil
 		local half = applied * AwakeningConfig.gainPerHealth
 		-- A dead attacker (its wave or Burning outlived it) gains nothing: defeat capped its meter.
 		local by = if cause then entryById(cause.by) else nil
-		if attacker and by and by.slot.fighter.state ~= "Dead" then
+		if attacker and by and by.slot.fighter.state ~= "Dead" and canAwaken(by) then
 			Awakening.gain(attacker, half, at, AwakeningConfig)
 		end
 		if taken then
@@ -816,7 +817,9 @@ world = {
 		end
 	end,
 	awakened = function(owner, at)
-		local state = awakeningOf(owner)
+		-- A style switched during the activation cast (Studio only) must not start a state it cannot have.
+		local by = entryById(owner)
+		local state = if by and canAwaken(by) then awakeningOf(owner) else nil
 		if state and Awakening.activate(state, at, AwakeningConfig) then
 			emit(Presentation.awakened(owner))
 		end
@@ -1257,6 +1260,14 @@ function Combat.awaken(player: Player): boolean
 	return began
 end
 
+-- A fighter's style changes (Studio only): its combo ends, because a stage it held or buffered may not exist in
+-- the new style's combo. An Awakening already running keeps running (shortcut: 20 s at most, Studio only).
+local function setEntryStyle(entry: Entry, id: string)
+	if entry.style ~= id then
+		entry.style = id
+		LightCombo.interrupt(entry.slot.combo)
+	end
+end
 -- Studio only: with a player, that player's style, now and in every later life; without one, the style every
 -- fighter has now and every new one will have, and every player's own choice is dropped ("duo" is the Fire and Water
 -- pair of the self-test). Switch at rest: a combo or a cast in progress was started under the old style (a hit whose
@@ -1268,14 +1279,14 @@ function Combat.useStyle(id: string, player: Player?)
 		chosen[player.UserId] = id
 		local entry = entries[player]
 		if entry then
-			entry.style = id
+			setEntryStyle(entry, id)
 		end
 		return
 	end
 	defaultStyle = id
 	table.clear(chosen)
 	for _, entry in entries do
-		entry.style = id
+		setEntryStyle(entry, id)
 	end
 end
 

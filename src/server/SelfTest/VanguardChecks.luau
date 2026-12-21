@@ -85,18 +85,25 @@ local tests: { Fixture.Test } = {
 				end
 				task.wait(0.4)
 			end
-			-- Stage 3 started at 0.8 s and hits 0.18 s later: 0.4 s after the last request it has landed.
+			-- Stage 3 started at 0.8 s and hits 0.18 s later: 0.4 s after the last request it has landed. A fourth
+			-- request 0.2 s on is in the finisher's recovery, where the combo has no stage to continue to.
+			task.wait(0.2)
+			local fourth = ctx.invoke("light", a.Name)
 			local detail = string.format(
 				"%d of 3 requests taken; target health %s (expected 85 = 100 - 4 - 4 - 7), Soaked %s (expected true), a fourth request accepted %s (expected false: the combo has three stages)",
 				taken,
 				tostring(healthOf(cb)),
 				tostring(has(cb, "Soaked")),
-				tostring(ctx.invoke("light", a.Name))
+				tostring(fourth)
 			)
 			if taken ~= 3 then
 				ctx.inconclusive("combo", detail)
 			else
-				ctx.check("combo", healthOf(cb) == 85 and has(cb, "Soaked"), detail)
+				ctx.check(
+					"combo",
+					healthOf(cb) == 85 and has(cb, "Soaked") and fourth == false,
+					detail
+				)
 			end
 		end,
 	},
@@ -191,32 +198,59 @@ local tests: { Fixture.Test } = {
 	},
 	{
 		id = "S23-6",
-		title = "A player's own style holds across their next life and leaves the other player's alone (two players)",
+		title = "A player's own style holds across their next life, whatever the default is, and leaves the other player's alone (two players)",
 		players = 2,
 		run = function(ctx: Fixture.Context)
 			useVanguard(ctx)
 			local a, b = ctx.players[1], ctx.players[2]
+			-- The default is the opposite of what each player chose, so a choice lost on respawn shows.
+			-- Phase 1: default Brawler, player 1 a Vanguard. duel respawns both: player 1's slot 1 is a Lance, so
+			-- player 2 in front of it is Soaked and not burning and loses 6, not the Fist's 9.
+			ctx.invoke("style", "", "inferno_brawler")
 			ctx.invoke("style", a.Name, "tidal_vanguard")
-			ctx.invoke("style", b.Name, "inferno_brawler")
-			-- duel respawns both: each new life must keep its player's own style. The Vanguard's slot 1 is then a
-			-- Lance, so the Brawler in front of it is Soaked and not burning, and loses 6, not the Fist's 9.
 			local _, cb = ctx.duel()
-			local accepted = ctx.invoke("ability", a.Name, { slot = 1 })
+			local lance = ctx.invoke("ability", a.Name, { slot = 1 })
 			task.wait(1)
-			local detail = string.format(
-				"after a new life, slot 1 accepted %s; the Brawler's health %s (expected 94: a Lance, not a Fist), Soaked %s (expected true), Burning %s (expected false)",
-				tostring(accepted),
+			local lanceDetail = string.format(
+				"after a new life, slot 1 accepted %s; the other player's health %s (expected 94: a Lance, not a Fist), Soaked %s (expected true), Burning %s (expected false)",
+				tostring(lance),
 				tostring(healthOf(cb)),
 				tostring(has(cb, "Soaked")),
 				tostring(has(cb, "Burning"))
 			)
-			if accepted ~= true then
-				ctx.inconclusive("own_style", detail)
+			if lance ~= true then
+				ctx.inconclusive("vanguard_kept", lanceDetail)
 			else
 				ctx.check(
-					"own_style",
+					"vanguard_kept",
 					healthOf(cb) == 94 and has(cb, "Soaked") and not has(cb, "Burning"),
-					detail
+					lanceDetail
+				)
+			end
+			-- Phase 2: default Vanguard, player 2 a Brawler (setting the default drops player 1's choice, which
+			-- is fine: player 1 is the target now). Player 2's slot 1 is a Fist: player 1 burns and is not Soaked.
+			ctx.invoke("style", "", "tidal_vanguard")
+			ctx.invoke("style", b.Name, "inferno_brawler")
+			local caster = ctx.fresh(b, true)
+			local target = ctx.fresh(a, true)
+			task.wait(0.5)
+			target:PivotTo(caster:GetPivot() * CFrame.new(0, 0, -4))
+			task.wait(0.4)
+			local fist = ctx.invoke("ability", b.Name, { slot = 1 })
+			task.wait(1)
+			local fistDetail = string.format(
+				"after a new life, slot 1 accepted %s; the other player is Burning %s (expected true: a Fist) and Soaked %s (expected false)",
+				tostring(fist),
+				tostring(has(target, "Burning")),
+				tostring(has(target, "Soaked"))
+			)
+			if fist ~= true then
+				ctx.inconclusive("brawler_kept", fistDetail)
+			else
+				ctx.check(
+					"brawler_kept",
+					has(target, "Burning") and not has(target, "Soaked"),
+					fistDetail
 				)
 			end
 		end,

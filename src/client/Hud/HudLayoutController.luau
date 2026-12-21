@@ -44,6 +44,7 @@ local InfernoVfx = require("../Vfx/InfernoVfx")
 local InputBufferModel = require("./InputBufferModel")
 local NametagController = require("./NametagController")
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local Ranks = require(ReplicatedStorage.Shared.Config.Ranks)
 local Requests = require("../Requests")
@@ -1193,6 +1194,11 @@ end
 
 -- Heavy battle cards: crimson/ember plates with a tint strip, a chunky askew keycap, a full-card cooldown wipe
 -- and a big countdown. Each card sits in a 186x34 cell with the card inset 3 px so its thick stroke is not clipped.
+-- The ult's cell is 40 high (the stack is 151 of its 152): its title, HEAVY ULT tag and a status pill (LOCKED,
+-- READY, ACTIVE, the countdown) need the room, and the pill is wide enough for the word, so no text crosses its edge.
+local ULT_CELL_HEIGHT = 40
+local ULT_PILL_WIDTH = 46
+
 local function buildAbilityStack(parent: Instance)
 	local _, cg = registerWidget(parent, "AbilityStack")
 	local list = Instance.new("UIListLayout")
@@ -1206,7 +1212,7 @@ local function buildAbilityStack(parent: Instance)
 
 		local cell = Instance.new("Frame")
 		cell.Name = "Cell_" .. def.key
-		cell.Size = UDim2.fromOffset(186, 34)
+		cell.Size = UDim2.fromOffset(186, if isUlt then ULT_CELL_HEIGHT else 34)
 		cell.BackgroundTransparency = 1
 		cell.Parent = cg
 
@@ -1274,8 +1280,8 @@ local function buildAbilityStack(parent: Instance)
 				local notch = Instance.new("Frame")
 				notch.Name = "CrownNotch"
 				notch.AnchorPoint = Vector2.new(0.5, 0.5)
-				notch.Position = UDim2.fromOffset(44 + n * 22, 1)
-				notch.Size = UDim2.fromOffset(8, 8)
+				notch.Position = UDim2.fromOffset(44 + n * 22, 0)
+				notch.Size = UDim2.fromOffset(7, 7)
 				notch.Rotation = 45
 				notch.BackgroundColor3 = COLOR_GOLD
 				notch.BorderSizePixel = 0
@@ -1329,9 +1335,14 @@ local function buildAbilityStack(parent: Instance)
 		keyScale.Parent = keyPlate
 
 		local nameLbl = Instance.new("TextLabel")
-		nameLbl.AnchorPoint = Vector2.new(0, 0.5)
-		nameLbl.Position = UDim2.new(0, 40, 0.5, if isUlt then -4 else 0)
-		nameLbl.Size = UDim2.fromOffset(98, 14)
+		-- the ult's title sits below the crown (bar and notches end by y = 4) and above its tag; its width stops
+		-- short of the status pill, so "Inferno Awakening" shrinks to fit rather than run under it
+		nameLbl.AnchorPoint = Vector2.new(0, if isUlt then 0 else 0.5)
+		nameLbl.Position = if isUlt then UDim2.fromOffset(40, 8) else UDim2.new(0, 40, 0.5, 0)
+		nameLbl.Size = UDim2.fromOffset(
+			if isUlt then 180 - 40 - ULT_PILL_WIDTH - 14 else 98,
+			if isUlt then 12 else 14
+		)
 		nameLbl.BackgroundTransparency = 1
 		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
 		nameLbl.TextScaled = true
@@ -1351,7 +1362,9 @@ local function buildAbilityStack(parent: Instance)
 		cdRing.Name = "CdRing"
 		cdRing.AnchorPoint = Vector2.new(1, 0.5)
 		cdRing.Position = UDim2.new(1, -8, 0.5, 0)
-		cdRing.Size = UDim2.fromOffset(24, 24)
+		cdRing.Size = if isUlt
+			then UDim2.fromOffset(ULT_PILL_WIDTH, 22)
+			else UDim2.fromOffset(24, 24)
 		cdRing.BackgroundColor3 = Color3.fromHex("#0A0405")
 		cdRing.BackgroundTransparency = 0.3
 		cdRing.ZIndex = 5
@@ -1364,8 +1377,8 @@ local function buildAbilityStack(parent: Instance)
 			local tag = Instance.new("TextLabel")
 			tag.Name = "WeightTag"
 			tag.AnchorPoint = Vector2.new(0, 1)
-			tag.Position = UDim2.new(0, 40, 1, -2)
-			tag.Size = UDim2.fromOffset(60, 9)
+			tag.Position = UDim2.new(0, 40, 1, -3)
+			tag.Size = UDim2.fromOffset(180 - 40 - ULT_PILL_WIDTH - 14, 9)
 			tag.BackgroundTransparency = 1
 			tag.TextXAlignment = Enum.TextXAlignment.Left
 			tag.Font = FONT_MONO
@@ -1380,9 +1393,10 @@ local function buildAbilityStack(parent: Instance)
 
 		-- Oversized countdown: scales itself down to fit when the text is long
 		local timerLbl = Instance.new("TextLabel")
+		-- exactly the ring's own size, inset 2 px: the text scales to fit inside the ring, never past it
 		timerLbl.AnchorPoint = Vector2.new(0.5, 0.5)
 		timerLbl.Position = UDim2.fromScale(0.5, 0.5)
-		timerLbl.Size = UDim2.fromOffset(40, 26)
+		timerLbl.Size = UDim2.new(1, -4, 1, -4)
 		timerLbl.BackgroundTransparency = 1
 		timerLbl.TextXAlignment = Enum.TextXAlignment.Center
 		timerLbl.TextColor3 = COLOR_MUTED
@@ -1394,8 +1408,8 @@ local function buildAbilityStack(parent: Instance)
 		timerLbl.ZIndex = 7
 		timerLbl.Parent = cdRing
 		local timerFit = Instance.new("UITextSizeConstraint")
-		timerFit.MaxTextSize = 16
-		timerFit.MinTextSize = 6
+		timerFit.MaxTextSize = if isUlt then 10 else 12
+		timerFit.MinTextSize = 5
 		timerFit.Parent = timerLbl
 
 		local tapBtn = Instance.new("TextButton")
@@ -2176,14 +2190,16 @@ local function updateFrame(dt: number)
 		SfxController.play("AwakeningExpire", root)
 	end
 
-	local attrActive = char and char:GetAttribute("AwakeningActive") == true
-	local attrEndsAt = char and char:GetAttribute("AwakeningEndsAt")
+	-- What the server publishes (Shared/Presentation), in server time: the Awakening and every status end
+	local serverNow = workspace:GetServerTimeNow()
+	local awakenedUntil = char and char:GetAttribute(Presentation.awakeningUntilAttribute())
+	local attrActive = type(awakenedUntil) == "number" and awakenedUntil > serverNow
 	local isAwakened = awakeningActiveOverride or attrActive
 	local activeRemaining: number? = nil
 	if awakeningActiveOverride and awakeningEndsAt then
 		activeRemaining = math.max(0, awakeningEndsAt - now)
-	elseif attrActive and type(attrEndsAt) == "number" and attrEndsAt == attrEndsAt then
-		activeRemaining = math.max(0, attrEndsAt - now)
+	elseif attrActive then
+		activeRemaining = math.max(0, (awakenedUntil :: number) - serverNow)
 	end
 
 	-- Drain queued combat input buffer (~0.12s window) on first legal frame
@@ -2196,20 +2212,16 @@ local function updateFrame(dt: number)
 
 	-- Bottom-right Status Effect pill (Burning / active status readout; hidden when inactive)
 	if statusPillFrame and statusPillLabel then
-		local burnRem = char and char:GetAttribute("BurningRemaining")
-		local burnEnds = char and char:GetAttribute("BurnEndsAt")
-		local statusName = char and char:GetAttribute("StatusEffect")
-		local statusEnds = char and char:GetAttribute("StatusEndsAt")
+		-- the status that has longest to run (Burning, Soaked...): CombatStatus<kind>Until on the character
 		local shownText: string? = nil
-		if type(burnRem) == "number" and burnRem > 0 then
-			shownText = string.format("BURNING  %.1fs", burnRem)
-		elseif type(burnEnds) == "number" and burnEnds > now then
-			shownText = string.format("BURNING  %.1fs", burnEnds - now)
-		elseif type(statusName) == "string" and statusName ~= "" then
-			if type(statusEnds) == "number" and statusEnds > now then
-				shownText = string.format("%s  %.1fs", string.upper(statusName), statusEnds - now)
-			else
-				shownText = string.upper(statusName)
+		local longest = 0
+		if char then
+			for name, value in char:GetAttributes() do
+				local kind = string.match(name, "^CombatStatus(%a+)Until$")
+				if kind and type(value) == "number" and value - serverNow > longest then
+					longest = value - serverNow
+					shownText = string.format("%s  %.1fs", string.upper(kind), longest)
+				end
 			end
 		end
 		statusPillFrame.Visible = shownText ~= nil

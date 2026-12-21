@@ -1,13 +1,15 @@
 --!strict
 --[[
-	What EVERYONE sees when an ult shockwave hits a fighter. The server publishes ShockKind / ShockSeq /
-	ShockSeconds / ShockDirX / ShockDirZ on the victim's character (UltService), so every client, not just
-	the victim's, can react:
+	What EVERYONE sees when an ult shockwave hits a fighter. When the server publishes ShockKind / ShockSeq /
+	ShockSeconds / ShockDirX / ShockDirZ on the victim's character, every client, not just the victim's, can react.
+	NOTHING PUBLISHES THEM YET: their publisher (UltService) was quarantined in the Phase 2 consolidation
+	(docs/CONSOLIDATION.md), so this module is armed and idle until the shockwave-brace feature brings a server
+	owner back. It reacts to:
 	  - other players' rigs are posed with the matching clip by RemotePoser (feet planted, lean, arms
 	    guarding), because the local ProceduralAnimator only drives the local character;
 	  - every character gets heel dust and sparks dragging along the ground, and a Lv250 WalkThrough gets a
 	    billowing aura pushed back by the wind.
-	The local victim's own pose comes from UltPresentation (ShockHit), so this skips RemotePoser for them.
+	The local victim's own pose will come from Animation/, so this skips RemotePoser for them.
 	Every emitter is destroyed when its time is up or the character leaves.
 ]]
 

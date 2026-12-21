@@ -281,6 +281,7 @@ local function stopLocalDive(handoff: boolean?)
 		end
 	end
 	CameraFx.setFovBias(0)
+	SfxController.stopCue("DiveWind", 0.2) -- the wind ends with the dive, however the dive ends
 	ProceduralAnimator.stopClip("SkyDive")
 	-- touchdown blends the drop camera back into gameplay; every other end (death, reset, leaving) cuts clean
 	if handoff then

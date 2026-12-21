@@ -97,9 +97,15 @@ local function retryRelease(release: string)
 	end)
 end
 
+-- The requests the start menu's HUD (Hud/HudLayoutController, on the same keys) sends itself, with its own
+-- prediction. Sending them here too would ask the server twice for one press. Block and Charge are not the
+-- HUD's, so they still come from here.
+local HUD_SENDS: { [string]: boolean } =
+	{ LightAttack = true, Dash = true, Ability = true, Awaken = true }
+
 Input.start(map.resolve, function(action, phase)
 	local request = map.requestFor(action, phase)
-	if request then
+	if request and not (Features.startMenu and HUD_SENDS[request]) then
 		local aim = if request == "Dash"
 			then moveAim()
 			elseif request == "Ability" then lookAim()

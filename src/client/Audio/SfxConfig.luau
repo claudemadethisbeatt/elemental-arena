@@ -47,6 +47,9 @@ SfxConfig.MAX_ACTIVE_VOICES = 16
 SfxConfig.DEFAULT_DUCK_FACTOR = 0.55
 SfxConfig.DEFAULT_DUCK_SECONDS = 0.18
 SfxConfig.DEDUPE_WINDOW_SECONDS = 0.04 -- prevents Anim + VFX double-firing the same cue on one frame
+-- A Sound that has not loaded this long after it started (a private, moderated or non-audio id) is dropped, so a
+-- bad id can never sit in one of the MAX_ACTIVE_VOICES slots and push real sounds out.
+SfxConfig.LOAD_TIMEOUT_SECONDS = 6
 
 --[[
 	OPTIONAL PLAYTEST OVERRIDES (default empty so Dev2Feel.spec stays 100% green).
@@ -426,8 +429,9 @@ local SOUNDS: { [string]: SfxEntry } = {
 		pitch = 1.0,
 		pitchJitter = 0.05,
 		priority = 30,
-		duckFactor = 0.5,
-		duckSeconds = 0.35,
+		-- a landing is felt, not a mute button: the rest of the fight stays at 70% for a quarter second
+		duckFactor = 0.7,
+		duckSeconds = 0.25,
 		maxDistance = 160,
 	},
 	DiveWind = {
@@ -534,8 +538,13 @@ local ROAR_AMBIENT = {
 	83922053056721,
 	126204215632974,
 }
+-- A human's optional meme clang (off): when true it is one more alternate of the BlockParry pool.
+SfxConfig.PARRY_MEME_ENABLED = false
 local PARRY_CLANGS =
 	{ 109675024264804, 131228981149448, 125538743065045, 112189190931420, 9116709512, 9116689192 }
+if SfxConfig.PARRY_MEME_ENABLED then
+	table.insert(PARRY_CLANGS, 83416379007273)
+end
 local MENU_SOUNDS = {
 	89464798897151,
 	8364477842,
@@ -588,19 +597,16 @@ local POOLS: { [string]: Pool } = {
 }
 SfxConfig.POOLS = table.freeze(POOLS)
 
--- Optional parry meme clang (a human's toggle, off): one more entry for the BlockParry pool when true.
-SfxConfig.PARRY_MEME_ID = asset(83416379007273)
-SfxConfig.PARRY_MEME_ENABLED = false
-
 -- The id a pool plays for `roll` (0 up to but not including 1) and `pick` (the same, to choose among the
--- alternates). Pure, so it can be tested; the controller feeds it random numbers.
+-- alternates). Pure, so it can be tested; SfxEngine feeds it the controller's random numbers. A roll or a pick
+-- that is not a number is the primary / the first alternate, never an error.
 function SfxConfig.pickFromPool(poolDef: Pool, roll: number, pick: number): string
 	local count = #poolDef.alternates
 	if count == 0 or not (roll >= poolDef.primaryChance) then
 		return poolDef.primary
 	end
-	local index = math.clamp(math.floor(pick * count) + 1, 1, count)
-	return poolDef.alternates[index]
+	local unit = if pick == pick then math.clamp(pick, 0, 0.999999) else 0
+	return poolDef.alternates[math.floor(unit * count) + 1]
 end
 
 for cue, poolDef in POOLS do

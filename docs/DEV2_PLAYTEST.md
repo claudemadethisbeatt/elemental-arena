@@ -1,8 +1,8 @@
-﻿# Developer 2 â€” Automated Soak & Studio Playtest Guide
+# Developer 2 â€” Automated Soak & Studio Playtest Guide
 
 ## 1. Automated CLI Verification (No Studio Click Required)
 
-Run from the repository root (`C:\Users\Mister Queef\Documents\ai project\elemental-arena`):
+Run from the repository root (the folder that holds `default.project.json`):
 
 ```powershell
 lune run check

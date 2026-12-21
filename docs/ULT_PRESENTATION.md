@@ -1,4 +1,4 @@
-﻿# Ult presentation, classes and animation library (PROVISIONAL)
+# Ult presentation, classes and animation library (PROVISIONAL)
 
 Presentation-only layer. The server stays authoritative; none of this is a confirmed design decision
 (DECISIONS.md status: PROVISIONAL).

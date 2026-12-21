@@ -8,16 +8,23 @@
 	    breathe in idle and flare wide on a dash, a jump or a MeleeHit4 (DragonForce.flare)
 	  - a blazing scarf: an ember ribbon trailing from the neck while sprinting or dashing
 	Everything is parts, welds, trails and emitters (no assets), built from the character's own limbs, so it
-	follows every animation. It ends when the time is up, the server's AwakenedUntil (server clock) passes,
+	follows every animation. It ends when the time is up, the server's CombatAwakeningUntil (server clock) passes,
 	the character dies or leaves, or clearAll(); nothing is left behind.
 	The head, face and hair are never covered: only small eye glows and a cheek mark sit on the face.
 ]]
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
+
 local GroundFx = require("./GroundFx")
+
+-- The attribute the server publishes while a fighter is Awakened (server time): every client, the local one too,
+-- puts the Dragon Force on a fighter from it, so nobody has to be told twice.
+local AWAKENED_UNTIL = Presentation.awakeningUntilAttribute()
 
 local DragonForce = {}
 
@@ -685,7 +692,7 @@ local function unwatch(character: Model)
 end
 
 local function sync(character: Model)
-	local until_ = character:GetAttribute("AwakenedUntil")
+	local until_ = character:GetAttribute(AWAKENED_UNTIL)
 	if type(until_) == "number" then
 		local remaining = until_ - workspace:GetServerTimeNow()
 		if remaining > 0.5 then
@@ -697,7 +704,7 @@ end
 local function watch(character: Model)
 	unwatch(character)
 	watched[character] = {
-		character:GetAttributeChangedSignal("AwakenedUntil"):Connect(function()
+		character:GetAttributeChangedSignal(AWAKENED_UNTIL):Connect(function()
 			sync(character)
 		end),
 		character.AncestryChanged:Connect(function()

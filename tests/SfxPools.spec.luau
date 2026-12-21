@@ -1,6 +1,10 @@
 --!strict
+local fs = require("@lune/fs")
+
 local AssetManifest = require("../src/client/Config/AssetManifest")
 local SfxConfig = require("../src/client/Audio/SfxConfig")
+local SfxEngine = require("../src/client/Audio/SfxEngine")
+local Style = require("../src/shared/Config/Style")
 local TestKit = require("./TestKit")
 
 local suite: TestKit.Suite = {}
@@ -58,6 +62,106 @@ suite["pickFromPool plays the primary on a low roll and spreads over the alterna
 	TestKit.equal(SfxConfig.pickFromPool(pool, 0 / 0, 0.5), pool.primary, "NaN roll is the primary")
 	local lone = { primary = "rbxassetid://5", alternates = {}, primaryChance = 0.5 }
 	TestKit.equal(SfxConfig.pickFromPool(lone, 0.99, 0.5), lone.primary, "no alternates")
+end
+
+suite["the engine picks from the pool per play, returns it without storing it, and a bound id wins"] = function()
+	local engine = SfxEngine.new()
+	local pool = SfxConfig.POOLS.SkyDropImpact
+	local primary = SfxEngine.acquire(engine, "SkyDropImpact", 1, 0, 0, 0, 0)
+	TestKit.truthy(primary.accepted, "a pooled cue plays with no SoundId of its own")
+	TestKit.equal(primary.soundId, pool.primary)
+	local alternate = SfxEngine.acquire(engine, "SkyDropImpact", 2, 0, 0, 0.99, 0)
+	TestKit.equal(alternate.soundId, pool.alternates[1], "a high roll plays an alternate")
+	TestKit.equal(primary.soundId, pool.primary, "the first play keeps the id it started with")
+	TestKit.equal(engine.overrides.SkyDropImpact, nil, "the pick is never stored as an override")
+	local none = SfxEngine.acquire(engine, "SkyDropImpact", 3, 0, 0, 0 / 0, 0 / 0)
+	TestKit.equal(none.soundId, pool.primary, "a roll that is not a number is the primary")
+
+	SfxEngine.applyManifest(engine, { SkyDropImpact = "rbxassetid://424242" })
+	local bound = SfxEngine.acquire(engine, "SkyDropImpact", 4, 0, 0, 0.99, 0.5)
+	TestKit.equal(bound.soundId, "rbxassetid://424242", "a bound id beats the pool")
+	-- a cue without a pool stays silent
+	TestKit.equal(SfxEngine.acquire(engine, "FireCast", 5, 0, 0, 0, 0).reason, "missing_id")
+end
+
+suite["a full house keeps louder sounds: a quieter cue is skipped, an equal or louder one takes the oldest slot"] = function()
+	local engine = SfxEngine.new()
+	SfxEngine.applyManifest(engine, {
+		FireImpact = "rbxassetid://1000004", -- priority 32
+		UiClick = "rbxassetid://1000001", -- priority 5
+	})
+	local first: number? = nil
+	for i = 1, SfxConfig.MAX_ACTIVE_VOICES do
+		local played = SfxEngine.acquire(engine, "FireImpact", i, 0, 0)
+		TestKit.truthy(played.accepted, "voice " .. i)
+		first = first or (played.voice :: SfxEngine.VoiceRecord).id
+	end
+	local quiet = SfxEngine.acquire(engine, "UiClick", 100, 0, 0)
+	TestKit.falsy(quiet.accepted, "a click does not cut an impact off")
+	TestKit.equal(quiet.reason, "voice_cap")
+	TestKit.equal(quiet.evictedVoiceId, nil)
+	TestKit.equal(#engine.voices, SfxConfig.MAX_ACTIVE_VOICES)
+	local equal = SfxEngine.acquire(engine, "FireImpact", 101, 0, 0)
+	TestKit.truthy(equal.accepted, "an equal-priority cue takes a slot")
+	TestKit.equal(equal.evictedVoiceId, first, "the oldest of the lowest priority goes")
+end
+
+suite["a duck lifts by the clock: step() puts every voice back at its own volume"] = function()
+	local engine = SfxEngine.new()
+	SfxEngine.applyManifest(engine, { FireCast = "rbxassetid://1000003" })
+	local quiet = SfxEngine.acquire(engine, "FireCast", 1, 0, 0)
+	local impact = SfxEngine.acquire(engine, "SkyDropImpact", 1.05, 0, 0, 0, 0)
+	TestKit.truthy(quiet.accepted and impact.accepted, "both play")
+	local voice = quiet.voice :: SfxEngine.VoiceRecord
+	local duck = SfxConfig.SOUNDS.SkyDropImpact.duckFactor :: number
+	TestKit.truthy(duck >= 0.6, "an impact leaves most of the fight audible")
+	TestKit.truthy(math.abs(voice.effectiveVolume - voice.baseVolume * duck) < 1e-6, "ducked")
+	SfxEngine.step(engine, 1.05 + (SfxConfig.SOUNDS.SkyDropImpact.duckSeconds :: number) + 0.01)
+	TestKit.equal(voice.effectiveVolume, voice.baseVolume)
+end
+
+local function cuesCalledByName(): { [string]: string }
+	local found: { [string]: string } = {}
+	local function walk(dir: string)
+		for _, name in fs.readDir(dir) do
+			local path = dir .. "/" .. name
+			if fs.isDir(path) then
+				walk(path)
+			elseif string.sub(name, -5) == ".luau" then
+				local source = fs.readFile(path)
+				for _, call in { "play", "playAtPosition", "stopCue" } do
+					for cue in string.gmatch(source, "SfxController%." .. call .. '%("(%w+)"') do
+						found[cue] = path
+					end
+				end
+			end
+		end
+	end
+	walk("src/client")
+	return found
+end
+
+suite["every style sound that names a cue names one that exists, and none carries an id nobody reported"] = function()
+	local named = 0
+	for key, def in Style.profile.sounds do
+		TestKit.equal(def.id, nil, key .. " has an id nobody reported")
+		if def.cue ~= nil then
+			named += 1
+			TestKit.truthy(
+				SfxConfig.SOUNDS[def.cue] ~= nil,
+				key .. " names an unknown cue " .. def.cue
+			)
+		end
+	end
+	TestKit.truthy(named > 0, "the style hands its sounds to the cues")
+end
+
+suite["every cue the client names in a call exists, so a typo cannot be a silent cue"] = function()
+	local called = cuesCalledByName()
+	TestKit.truthy(next(called) ~= nil, "found no SfxController calls to check")
+	for cue, path in called do
+		TestKit.truthy(SfxConfig.SOUNDS[cue] ~= nil, path .. " plays an unknown cue: " .. cue)
+	end
 end
 
 return suite

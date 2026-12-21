@@ -590,7 +590,13 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 		-- A melee hit that landed and did damage earns energy by its stage, once per swing (not per target). A
 		-- dead attacker's trade earns nothing.
 		if attacker.slot.fighter.state ~= "Dead" then
-			Energy.reward(attacker.energy, EnergyConfig, event.stage, event.at)
+			Energy.reward(
+				attacker.energy,
+				EnergyConfig,
+				event.stage,
+				event.stage == #combo.stages,
+				event.at
+			)
 			attacker.energyVersion += 1
 		end
 	end
@@ -1275,6 +1281,7 @@ end
 -- human at the Command Bar).
 function Combat.useStyle(id: string, player: Player?)
 	assert(StylesConfig.defs[id] ~= nil, "unknown style " .. tostring(id))
+	sync(os.clock()) -- what is due under the old style lands first
 	if player then
 		chosen[player.UserId] = id
 		local entry = entries[player]
@@ -1464,6 +1471,10 @@ function Combat.start()
 	}
 	Abilities.check(abilities)
 	StyleRules.check(StylesConfig, abilities)
+	Energy.check(EnergyConfig)
+	for id in EnergyConfig.costs do
+		assert(AbilitiesConfig.defs[id] ~= nil, "Config/Energy costs: no ability " .. id) -- a typo would be free
+	end
 	Players.PlayerAdded:Connect(onPlayer)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	for _, player in Players:GetPlayers() do

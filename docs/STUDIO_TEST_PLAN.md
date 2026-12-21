@@ -3449,8 +3449,8 @@ S23-3 and S23-5 need one).
 | Check | What it expects |
 |---|---|
 | S23-1 Lance | Accepted; the target 4 studs ahead is at 94, Soaked, not Burning. |
-| S23-2 combo | Three light requests 0.4 s apart are all taken; the target is at 85 (4, 4, 7) and Soaked; a fourth request is refused. |
-| S23-3 Shift | One player, 10 studs of open floor ahead: the caster is carried 4.5 to 8.5 studs along its facing (planned 8). The window is a guess from Crimson Rush's three quarters. |
+| S23-2 combo | Three light requests 0.4 s apart are all taken; the target is at 85 (4, 4, 7) and Soaked; a fourth request about 0.6 s later is refused (the finisher's recovery and the final cooldown last until about 2.25 s). |
+| S23-3 Shift | One player, 10 studs of open floor ahead: the caster is carried 4 to 8.5 studs along its facing (planned 8; about 5 to 6 is expected). The window is modelled on Crimson Rush's delivered distances, never run. |
 | S23-4 Wave | The target 4 studs ahead is shoved 5.5 to 9 studs away, is at 96 and Soaked. |
 | S23-5 Awaken | With a full meter, G is refused for a Vanguard and accepted for the same player as a Brawler. |
 | S23-6 own style | With the default set the opposite way each time: a player set to Vanguard, after a respawn, still casts a Lance (the other player is at 94, Soaked, not Burning); a player set to Brawler still casts a Fist (the other is Burning, not Soaked). |

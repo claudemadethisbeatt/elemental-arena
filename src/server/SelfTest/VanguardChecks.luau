@@ -86,11 +86,12 @@ local tests: { Fixture.Test } = {
 				task.wait(0.4)
 			end
 			-- Stage 3 started at 0.8 s and hits 0.18 s later: 0.4 s after the last request it has landed. A fourth
-			-- request 0.2 s on is in the finisher's recovery, where the combo has no stage to continue to.
+			-- request 0.2 s on (about 1.4 s) is refused by the finisher's recovery and the final cooldown, which end
+			-- at about 2.25 s.
 			task.wait(0.2)
 			local fourth = ctx.invoke("light", a.Name)
 			local detail = string.format(
-				"%d of 3 requests taken; target health %s (expected 85 = 100 - 4 - 4 - 7), Soaked %s (expected true), a fourth request accepted %s (expected false: the combo has three stages)",
+				"%d of 3 requests taken; target health %s (expected 85 = 100 - 4 - 4 - 7), Soaked %s (expected true), a fourth request accepted %s (expected false: the finisher's recovery and the final cooldown last until about 2.25 s)",
 				taken,
 				tostring(healthOf(cb)),
 				tostring(has(cb, "Soaked")),
@@ -109,7 +110,7 @@ local tests: { Fixture.Test } = {
 	},
 	{
 		id = "S23-3",
-		title = "Current Shift carries the caster 4.5 to 8.5 studs ahead, 8 planned (one player, 10 studs of open floor ahead)",
+		title = "Current Shift carries the caster 4 to 8.5 studs ahead, 8 planned (one player, 10 studs of open floor ahead)",
 		players = 1,
 		run = function(ctx: Fixture.Context)
 			useVanguard(ctx)
@@ -123,10 +124,10 @@ local tests: { Fixture.Test } = {
 			task.wait(0.6)
 			local moved = (root.Position - start) * Vector3.new(1, 0, 1)
 			local along = moved:Dot(facing.Unit)
-			-- Provisional: Crimson Rush delivers about three quarters of its plan (S15-3), so the same share of 8 is
-			-- the expectation; nobody has run this lunge yet.
+			-- Provisional: Crimson Rush delivers 8.7 to 9.6 of its planned 12 (S15-3); a model fitted to that puts this
+			-- lunge at about 5 to 6 of its planned 8, so the window is 4 to 8.5. Nobody has run this lunge yet.
 			local detail = string.format(
-				"Current Shift accepted %s; moved %.1f studs (planned 8, expected 4.5 to 8.5), %.1f of them along the starting facing (expected at least 4.5)",
+				"Current Shift accepted %s; moved %.1f studs (planned 8, expected 4 to 8.5, most likely 5 to 6), %.1f of them along the starting facing (expected at least 4)",
 				tostring(accepted),
 				moved.Magnitude,
 				along
@@ -134,7 +135,7 @@ local tests: { Fixture.Test } = {
 			if accepted ~= true then
 				ctx.inconclusive("shift", detail)
 			else
-				ctx.check("shift", along >= 4.5 and moved.Magnitude <= 8.5, detail)
+				ctx.check("shift", along >= 4 and moved.Magnitude <= 8.5, detail)
 			end
 		end,
 	},

@@ -1250,7 +1250,7 @@ end
 -- normalized when it leaves. Returns whether the cast started.
 function Combat.ability(player: Player, payload: Contract.ActionPayload): boolean
 	local entry = entries[player]
-	if not entry or planted(entry) then
+	if not entry then
 		return false
 	end
 	local slotDef = if payload.slot
@@ -1261,6 +1261,11 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 	end
 	local now = os.clock()
 	sync(now)
+	-- After sync, which may be what ends the Awakening cast and starts the hold.
+	if planted(entry) then
+		settle()
+		return false
+	end
 	-- An Awakened fighter casts what the slot becomes (the same id, so the same cooldown).
 	local awake = awakeningOf(player.UserId)
 	local def = if awake and Awakening.isActive(awake, now)
@@ -1330,11 +1335,16 @@ end
 function Combat.awaken(player: Player): boolean
 	local entry = entries[player]
 	local state = awakeningOf(player.UserId)
-	if not entry or not state or planted(entry) or not canAwaken(entry) then
+	if not entry or not state or not canAwaken(entry) then
 		return false
 	end
 	local now = os.clock()
 	sync(now)
+	-- After sync, which may be what ends the Awakening cast and starts the hold.
+	if planted(entry) then
+		settle()
+		return false
+	end
 	local fighter = entry.slot.fighter
 	local def = AwakeningConfig.cast
 	if not Awakening.canActivate(state, now, AwakeningConfig) then
@@ -1401,11 +1411,16 @@ end
 -- Returns whether the request was taken (started or held), not whether it will hit anyone.
 function Combat.lightAttack(player: Player): boolean
 	local entry = entries[player]
-	if not entry or planted(entry) then
+	if not entry then
 		return false
 	end
 	local now = os.clock()
 	sync(now)
+	-- After sync, which may be what ends the Awakening cast and starts the hold.
+	if planted(entry) then
+		settle()
+		return false
+	end
 	local slot = entry.slot
 	if entry.chargeRecoveryUntil and now < entry.chargeRecoveryUntil then
 		settle()
@@ -1420,11 +1435,16 @@ end
 -- the combo, like a dash. Returns whether it was raised.
 function Combat.blockStart(player: Player): boolean
 	local entry = entries[player]
-	if not entry or planted(entry) then
+	if not entry then
 		return false
 	end
 	local now = os.clock()
 	sync(now)
+	-- After sync, which may be what ends the Awakening cast and starts the hold.
+	if planted(entry) then
+		settle()
+		return false
+	end
 	local raised = BlockRules.raise(entry.slot.fighter, entry.slot.combo, BlockConfig, now)
 	if raised then
 		-- Written once, like an ability's: the cooldown runs from the raise, so it can be over before the release.
@@ -1467,11 +1487,13 @@ function Combat.chargeStart(player: Player): boolean
 	if not entry then
 		return false
 	end
-	if Invulnerable.isOn(entry.character) then
-		return false -- the sky-drop landing hold and the Awakening cast own the WalkSpeed; a charge would keep 0
-	end
 	local now = os.clock()
 	sync(now)
+	-- After sync, which may be what ends the Awakening cast and starts the hold.
+	if planted(entry) or Invulnerable.isOn(entry.character) then
+		settle()
+		return false
+	end
 	local fighter = entry.slot.fighter
 	local began = Energy.get(entry.energy, EnergyConfig, now) < EnergyConfig.max
 		and Fighter.start(fighter, CHARGE_SPEC, now)
@@ -1516,11 +1538,16 @@ end
 -- failure in building it leaves no state, cooldown or combo changed. Returns whether the dash started.
 function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 	local entry = entries[player]
-	if not entry or planted(entry) then
+	if not entry then
 		return false
 	end
 	local now = os.clock()
 	sync(now)
+	-- After sync, which may be what ends the Awakening cast and starts the hold.
+	if planted(entry) then
+		settle()
+		return false
+	end
 	local dashed = false
 	local fighter = entry.slot.fighter
 	local spec = DashRules.spec(DashConfig)

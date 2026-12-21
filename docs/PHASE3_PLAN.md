@@ -42,6 +42,23 @@ Checks: `check` passes in CI on #28 and #31 (their own base, 111 tests), and on 
 Nothing is merged without the project lead's explicit instruction. Do not merge #28 or #31 into a Developer 1 branch, and
 do not merge them to main as they are: they add a second runtime (section 3).
 
+### What actually happened (2026-12-20, evening)
+
+#30 was merged into #29's branch, #34 into #30's and #35 into #34's, and #28 was merged into main; #29 was then closed
+as redundant. Merging a stacked pull request into its base does not reach main, so none of Phase 2, 2.5 or 3 was on
+main after that. The project lead chose (2026-12-20) to bring main into the Phase 2 and 2.5 branch and send that to
+main as one pull request (`go/phase2-main-sync`), with Phase 3 parked on its branches. The one clash, resolved there:
+
+- `Animation/AnimationController.luau` existed on both sides as two different modules. Developer 1's event-driven one
+  stays the game's animation owner (D-024). Developer 2's action animator from #28 is kept unchanged as
+  `Animation/ActionAnimator.luau`; nothing at runtime starts it, only `Dev/Dev2Playtest`'s soak uses it. Folding it
+  into the owner or removing it is the developers' call (a `shortcut:` note marks it).
+- `Dev/Dev2Playtest`'s showcase took the camera itself, which the one-camera-owner check forbids. It now asks the
+  camera owner: `Feedback/CameraFeel.hold` gives the same fixed shot and puts the camera back as it was.
+
+The section 3 findings about #28 (a second runtime) still stand for code that runs in the game; they are now on main
+and are reviewed there, not in this branch.
+
 ## 2. The first version's findings, checked against the latest code
 
 Method: the diff of `d665482` over `4a16c86` and over `main`, `git grep` at `d665482` for each claim, and `lune run

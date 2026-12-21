@@ -29,3 +29,6 @@ Thumbs.db
 !.vscode/settings.json
 !.vscode/extensions.json
 .idea/
+
+# Local raw SFX drop folder (upload to Roblox, do not commit binaries)
+assets/sfx_raw/

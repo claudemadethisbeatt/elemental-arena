@@ -219,4 +219,21 @@ suite["an awakened ability must replace one in the default style's loadout"] = f
 	TestKit.falsy((pcall(StyleRules.check, Styles, config)), "no style has it")
 end
 
+suite["a client draws a style's own combo and element, and an unknown style as the default"] = function()
+	TestKit.equal(
+		#StyleRules.comboOf("tidal_vanguard").stages,
+		#Styles.defs.tidal_vanguard.combo.stages,
+		"the Vanguard's three strokes"
+	)
+	TestKit.equal(#StyleRules.comboOf("inferno_brawler").stages, 4, "the Brawler's four")
+	TestKit.equal(StyleRules.comboOf(nil), Styles.defs[Styles.default].combo, "none yet")
+	TestKit.equal(StyleRules.comboOf("no_such_style"), Styles.defs[Styles.default].combo, "unknown")
+	TestKit.equal(StyleRules.comboOf(42), Styles.defs[Styles.default].combo, "not a string")
+	TestKit.equal(StyleRules.meleeElement("tidal_vanguard"), "Water", "Soaked is Water")
+	TestKit.equal(StyleRules.meleeElement("inferno_brawler"), "Fire", "Burning is Fire")
+	for id in Styles.defs do
+		TestKit.equal(type(StyleRules.element(id)), "string", id .. " has an element at rest")
+	end
+end
+
 return suite

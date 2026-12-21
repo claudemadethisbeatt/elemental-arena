@@ -193,6 +193,7 @@ local function publish(entry: Entry)
 		end
 	end
 	write(entry, "CombatState", fighter.state)
+	write(entry, Presentation.styleAttribute(), entry.style)
 	write(entry, "CombatHealth", fighter.health)
 	write(entry, "CombatMaxHealth", fighter.maxHealth)
 	write(entry, "CombatDashDirection", entry.dashDirection)

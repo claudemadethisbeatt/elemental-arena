@@ -3459,3 +3459,15 @@ By hand (Brawler against Vanguard, 2 players, nothing is judged automatically): 
 command above, then duel. Does the Brawler close the gap before the Vanguard has landed two Lances? Does Crushing Wave
 read as a different tool from Infernal Roar? Is Current Shift an escape or a second dash? Write what you see: the
 numbers are for these answers to change.
+
+What a Vanguard looks like (Provisional, never seen: the server now publishes the fighter's style as the character
+attribute `CombatStyle`, and the client draws from it). Two players, one a Vanguard, one a Brawler, both visible:
+1. The Vanguard's hands smoulder blue, the Brawler's orange. Switch a player's style mid-life with the command above:
+   the resting glow changes colour by itself.
+2. A Vanguard's light combo has three strokes. The third is the long, blue finisher streak that reaches about as far
+   as the hit does (the streak used to stop short); the first two are short.
+3. A Vanguard's Lance, Current Shift and Crushing Wave each glow the hands in blue while they gather, and flare as
+   they leave.
+4. A target the Vanguard has Soaked drips blue drops for about four seconds (Soaked); a Burning one still burns.
+Explorer: the Soaked drops are a `SoakDrops` emitter under the target's root, gone after the status ends and after
+a respawn.

@@ -96,6 +96,7 @@ end
 suite["attribute names"] = function()
 	TestKit.equal(Presentation.readyAttribute(2), "CombatAbility2ReadyAt", "ready")
 	TestKit.equal(Presentation.statusAttribute("Burning"), "CombatStatusBurningUntil", "status")
+	TestKit.equal(Presentation.styleAttribute(), "CombatStyle", "style")
 	TestKit.equal(Presentation.dashReadyAttribute(), "CombatDashReadyAt", "dash")
 	TestKit.equal(Presentation.blockReadyAttribute(), "CombatBlockReadyAt", "block")
 end

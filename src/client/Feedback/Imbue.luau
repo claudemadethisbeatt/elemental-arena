@@ -79,6 +79,11 @@ local function colorsOf(element: string?): (Color3, Color3)
 	return Color3.fromHex(palette[1]), Color3.fromHex(palette[#palette])
 end
 
+-- The fighter's style, which says what it glows at rest (nil until the server's attribute has replicated).
+local function styleOf(character: Model): string?
+	local style = character:GetAttribute(Presentation.styleAttribute())
+	return if type(style) == "string" then style else nil
+end
 local function emitterFor(state: Held, character: Model, limb: string): ParticleEmitter?
 	local existing = state.emitters[limb]
 	if existing and existing.Parent then
@@ -123,7 +128,7 @@ end
 
 -- What a limb shows when no cue is on it: the Awakened glow, else the hands smouldering, else nothing.
 -- A defeated fighter shows nothing.
-local function settle(state: Held, limb: string)
+local function settle(character: Model, state: Held, limb: string)
 	local emitter: ParticleEmitter? = state.emitters[limb]
 	if emitter == nil then
 		return
@@ -133,7 +138,7 @@ local function settle(state: Held, limb: string)
 		if state.awakened and isSustained(limb) then
 			plan = Imbuement.sustained()
 		elseif isResting(limb) then
-			plan = Imbuement.resting()
+			plan = Imbuement.resting(styleOf(character))
 		end
 	end
 	if plan then
@@ -166,11 +171,11 @@ local function apply(character: Model, state: Held, plan: Imbuement.Plan)
 					show(emitter, step, plan.element)
 					task.delay(AFTERGLOW_SECONDS, function()
 						if current() then
-							settle(state, limb)
+							settle(character, state, limb)
 						end
 					end)
 				else
-					settle(state, limb)
+					settle(character, state, limb)
 				end
 			end)
 		end
@@ -178,10 +183,10 @@ local function apply(character: Model, state: Held, plan: Imbuement.Plan)
 end
 
 -- Every limb back to rest at once (a cancelled cast, a defeat).
-local function settleAll(state: Held)
+local function settleAll(character: Model, state: Held)
 	for limb in state.emitters do
 		state.tokens[limb] = (state.tokens[limb] or 0) + 1
-		settle(state, limb)
+		settle(character, state, limb)
 	end
 end
 
@@ -202,7 +207,7 @@ local function follow(character: Model, state: Held)
 		if now and not was then
 			apply(character, state, Imbuement.sustained())
 		elseif was and not now then
-			settleAll(state)
+			settleAll(character, state)
 			-- Running out flares; a defeat just goes dark.
 			if character:GetAttribute("CombatState") ~= "Dead" then
 				apply(character, state, Imbuement.expired())
@@ -235,8 +240,15 @@ local function follow(character: Model, state: Held)
 			end
 			if dead ~= state.dead then
 				state.dead = dead
-				settleAll(state) -- out at a defeat, smouldering again when the fighter is back
+				settleAll(character, state) -- out at a defeat, smouldering again when the fighter is back
 			end
+		end)
+	)
+	-- A style chosen in Studio mid-life changes the colour of the resting glow.
+	table.insert(
+		state.watchers,
+		character:GetAttributeChangedSignal(Presentation.styleAttribute()):Connect(function()
+			settleAll(character, state)
 		end)
 	)
 	refresh()
@@ -259,7 +271,7 @@ end
 -- The resting glow needs the hands, which may not have replicated when the character first appears: look
 -- again a few times (each look is a plan on the limbs still missing) until they are all there.
 local function restWhenReady(character: Model, state: Held, tries: number)
-	apply(character, state, Imbuement.resting())
+	apply(character, state, Imbuement.resting(styleOf(character)))
 	local missing = false
 	for _, limb in ImbuementConfig.resting.limbs do
 		local made: ParticleEmitter? = state.emitters[limb]
@@ -308,12 +320,12 @@ function Imbue.onEvent(event: Presentation.Event)
 	if character == nil or state == nil or character:GetAttribute("CombatState") == "Dead" then
 		return
 	end
-	local plan = Imbuement.forEvent(event, state.awakened)
+	local plan = Imbuement.forEvent(event, state.awakened, styleOf(character))
 	if plan == nil then
 		return
 	end
 	if plan.phase == "Fizzle" then
-		settleAll(state)
+		settleAll(character, state)
 	end
 	apply(character, state, plan)
 end

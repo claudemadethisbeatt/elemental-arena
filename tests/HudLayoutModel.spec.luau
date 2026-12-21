@@ -96,6 +96,46 @@ suite["no two visible widgets of a preset overlap, at every viewport the preset 
 	end
 end
 
+suite["the desktop dock sits on the bottom margin and its meters stand on the strip, at any size"] = function()
+	for _, name in { "Desktop", "Minimalist" } do
+		for _, vp in { { 1920, 1080 }, { 1280, 480 }, { 568, 284 } } do
+			local state = HudLayoutModel.new(name :: HudLayoutModel.PresetName)
+			local function edges(id: string): (number, number)
+				local w = HudLayoutModel.clampToScreen(state.widgets[id], vp[1], vp[2])
+				local bottom = w.posY * vp[2] + (1 - w.anchorY) * w.height * w.scale
+				return bottom - w.height * w.scale, bottom
+			end
+			local stripTop, stripBottom = edges("AbilityStack")
+			local _, energyBottom = edges("EnergyBar")
+			local _, meterBottom = edges("AwakeningMeter")
+			local where = string.format("%s %dx%d", name, vp[1], vp[2])
+			TestKit.truthy(
+				math.abs(stripBottom - (vp[2] - HudLayoutModel.SAFE_MARGIN_PX)) < 0.01,
+				"strip on the margin " .. where
+			)
+			TestKit.truthy(
+				math.abs(energyBottom - stripTop) < 0.01,
+				"energy stands on it " .. where
+			)
+			TestKit.truthy(
+				math.abs(meterBottom - stripTop) < 0.01,
+				"the gauge stands on it " .. where
+			)
+		end
+	end
+end
+
+suite["editing or restoring a lifted widget never applies the lift twice"] = function()
+	local state = HudLayoutModel.new("Desktop")
+	local before = HudLayoutModel.clampToScreen(state.widgets.EnergyBar, 1920, 1080)
+	HudLayoutModel.updateWidget(state, "EnergyBar", { opacity = 0.7 }, 1920, 1080)
+	local after = HudLayoutModel.clampToScreen(state.widgets.EnergyBar, 1920, 1080)
+	TestKit.truthy(math.abs(after.posY - before.posY) < 1e-6, "an edit keeps the drawn position")
+	local restored = HudLayoutModel.deserialize(HudLayoutModel.serialize(state), 1920, 1080)
+	local again = HudLayoutModel.clampToScreen(restored.widgets.EnergyBar, 1920, 1080)
+	TestKit.truthy(math.abs(again.posY - before.posY) < 1e-6, "so does a restore")
+end
+
 suite["a widget wider than the screen is centered, never pushed off one side"] = function()
 	local state = HudLayoutModel.new("ThreeFingerClaw")
 	-- A custom widget, wider than the screen even at its design size (no preset widget is).

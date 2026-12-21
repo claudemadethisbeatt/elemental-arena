@@ -57,6 +57,7 @@ export type WidgetTransform = {
 	opacity: number, -- [MIN_OPACITY, MAX_OPACITY]
 	visible: boolean,
 	essential: boolean, -- if true, cannot be hidden or pushed off-screen
+	lift: number?, -- px (before the small-screen fit) the widget is drawn above its position: a docked row
 }
 
 export type LayoutState = {
@@ -165,13 +166,12 @@ local BASE_SIZES: { [string]: { w: number, h: number, essential: boolean } } = {
 	Charge = { w = 60, h = 60, essential = false },
 	-- The hit counter: the count of the local fighter's confirmed hits in a row, at the side of the view. Not
 	-- essential, so a player can hide it.
-	HitCounter = { w = 150, h = 56, essential = false },
+	HitCounter = { w = 200, h = 84, essential = false },
 }
 
--- The line the desktop dock is built on, as a share of the screen's height: low enough to keep the battlefield
--- clear, high enough that the strip under it (64 px, fitted on small screens) stays inside the bottom margin on every
--- screen tests/HudLayoutModel.spec checks, down to the smallest phones, so the dock never breaks apart.
-local DOCK_LINE = 0.8
+-- The desktop dock: the ability strip sits on the bottom margin, and the meters are lifted by the strip's height, so
+-- the three meet at every screen size.
+local DOCK_HEIGHT = 72
 
 local function makeWidget(
 	id: WidgetId,
@@ -183,7 +183,8 @@ local function makeWidget(
 	opacity: number?,
 	visible: boolean?,
 	width: number?,
-	height: number?
+	height: number?,
+	lift: number?
 ): WidgetTransform
 	local meta = BASE_SIZES[id]
 	return {
@@ -197,6 +198,7 @@ local function makeWidget(
 		opacity = opacity or 0.94,
 		visible = if visible == nil then true else visible,
 		essential = meta.essential,
+		lift = lift,
 	}
 end
 
@@ -216,6 +218,7 @@ local function cloneWidget(w: WidgetTransform): WidgetTransform
 		opacity = w.opacity,
 		visible = w.visible,
 		essential = w.essential,
+		lift = w.lift,
 	}
 end
 
@@ -225,33 +228,34 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 	-- touch buttons hidden.
 	Desktop = {
 		HealthHeader = makeWidget("HealthHeader", 0, 0, 0.012, 0.025, 1.0, 0.96, true),
-		-- The dock: one line across the screen (DOCK_LINE). The ability strip hangs under it; the energy rail (left
-		-- of center) and the Awakening gauge (right of center) stand on it, so they meet the strip at every size.
+		-- The dock: the ability strip on the bottom margin; the energy rail (left of center) and the Awakening
+		-- gauge (right of center) stand on it.
 		AbilityStack = makeWidget(
 			"AbilityStack",
 			0.5,
-			0,
+			1,
 			0.50,
-			DOCK_LINE,
+			1,
 			1.0,
 			0.96,
 			true,
-			600,
-			64
+			700,
+			DOCK_HEIGHT
 		),
 		AwakeningMeter = makeWidget(
 			"AwakeningMeter",
 			0,
 			1,
 			0.50,
-			DOCK_LINE,
+			1,
 			1.0,
 			0.96,
 			true,
-			300,
-			40
+			350,
+			48,
+			DOCK_HEIGHT
 		),
-		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.50, DOCK_LINE, 1.0, 0.96, true, 300, 40),
+		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.50, 1, 1.0, 0.96, true, 350, 48, DOCK_HEIGHT),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
 		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
 		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
@@ -331,28 +335,41 @@ local PRESETS: { [string]: { [string]: WidgetTransform } } = {
 		AbilityStack = makeWidget(
 			"AbilityStack",
 			0.5,
-			0,
+			1,
 			0.50,
-			DOCK_LINE,
+			1,
 			0.84,
 			0.8,
 			true,
-			600,
-			64
+			700,
+			DOCK_HEIGHT
 		),
 		AwakeningMeter = makeWidget(
 			"AwakeningMeter",
 			0,
 			1,
 			0.50,
-			DOCK_LINE,
+			1,
 			0.84,
 			0.82,
 			true,
-			300,
-			40
+			350,
+			48,
+			DOCK_HEIGHT * 0.84
 		),
-		EnergyBar = makeWidget("EnergyBar", 1, 1, 0.50, DOCK_LINE, 0.84, 0.82, true, 300, 40),
+		EnergyBar = makeWidget(
+			"EnergyBar",
+			1,
+			1,
+			0.50,
+			1,
+			0.84,
+			0.82,
+			true,
+			350,
+			48,
+			DOCK_HEIGHT * 0.84
+		),
 		LightAttack = makeWidget("LightAttack", 1, 1, 0.88, 0.86, 0.82, 0.72, false),
 		Block = makeWidget("Block", 1, 1, 0.80, 0.89, 0.80, 0.72, false),
 		Dash = makeWidget("Dash", 1, 1, 0.80, 0.77, 0.80, 0.72, false),
@@ -473,6 +490,7 @@ function HudLayoutModel.clampToScreen(
 	local ay = if isFinite(widget.anchorY) then math.clamp(widget.anchorY, 0, 1) else 0.5
 	local px = if isFinite(widget.posX) then widget.posX else 0.5
 	local py = if isFinite(widget.posY) then widget.posY else 0.5
+	local lift = if isFinite(widget.lift) then (widget.lift :: number) * fit else 0
 
 	local scaledW = widget.width * scale
 	local scaledH = widget.height * scale
@@ -489,7 +507,7 @@ function HudLayoutModel.clampToScreen(
 		then math.clamp(px * vw, minXpx, maxXpx) / vw
 		else ((vw - scaledW) / 2 + ax * scaledW) / vw
 	local clampedY = if minYpx <= maxYpx
-		then math.clamp(py * vh, minYpx, maxYpx) / vh
+		then math.max(minYpx, math.clamp(py * vh, minYpx, maxYpx) - lift) / vh
 		else ((vh - scaledH) / 2 + ay * scaledH) / vh
 
 	return {
@@ -513,7 +531,11 @@ local function clampForStorage(
 	viewportWidth: unknown,
 	viewportHeight: unknown
 ): WidgetTransform
-	local clamped = HudLayoutModel.clampToScreen(widget, viewportWidth, viewportHeight)
+	-- Stored without the lift (drawing applies it), so an edit or a restore never applies it twice.
+	local unlifted = cloneWidget(widget)
+	unlifted.lift = nil
+	local clamped = HudLayoutModel.clampToScreen(unlifted, viewportWidth, viewportHeight)
+	clamped.lift = widget.lift
 	clamped.scale = HudLayoutModel.clampScale(widget.scale, 1.0)
 	return clamped
 end
@@ -619,6 +641,7 @@ function HudLayoutModel.updateWidget(
 		opacity = if patch.opacity ~= nil then patch.opacity else current.opacity,
 		visible = if patch.visible ~= nil then patch.visible else current.visible,
 		essential = current.essential,
+		lift = current.lift,
 	}
 	state.widgets[widgetId] = clampForStorage(updated, viewportWidth, viewportHeight)
 	state.preset = "Custom"
@@ -640,6 +663,7 @@ function HudLayoutModel.serialize(state: LayoutState): SerializedLayout
 			v = if w.essential then true else w.visible,
 			w = w.width,
 			h = w.height,
+			l = w.lift,
 		}
 	end
 	return {
@@ -652,14 +676,26 @@ end
 
 -- Whether `width` x `height` is a box some preset gives widget `id`: a stored box is restored only then, so a saved
 -- layout cannot make a widget any size it likes.
-local function knownBox(id: string, width: unknown, height: unknown): boolean
+local function knownBox(id: string, width: unknown, height: unknown): WidgetTransform?
 	for _, preset in PRESETS do
 		local widget = preset[id]
 		if widget and widget.width == width and widget.height == height then
-			return true
+			return widget
 		end
 	end
-	return false
+	return nil
+end
+
+-- A stored lift is restored only when some preset lifts that widget by exactly it (two presets share the dock's box
+-- with different lifts, so the box alone does not say which).
+local function knownLift(id: string, lift: unknown): number?
+	for _, preset in PRESETS do
+		local widget = preset[id]
+		if widget and widget.lift and widget.lift == lift then
+			return widget.lift
+		end
+	end
+	return nil
 end
 
 -- Safely restores a serialized layout; malformed inputs fall back cleanly to Standard preset.
@@ -703,13 +739,15 @@ function HudLayoutModel.deserialize(
 		if type(item) == "table" then
 			local entry = item :: { [string]: unknown }
 			local base = state.widgets[id]
+			local box = knownBox(id, entry.w, entry.h)
 			local candidate: WidgetTransform = {
 				anchorX = if isFinite(entry.ax) then entry.ax :: number else base.anchorX,
 				anchorY = if isFinite(entry.ay) then entry.ay :: number else base.anchorY,
 				posX = if isFinite(entry.px) then entry.px :: number else base.posX,
 				posY = if isFinite(entry.py) then entry.py :: number else base.posY,
-				width = if knownBox(id, entry.w, entry.h) then entry.w :: number else base.width,
-				height = if knownBox(id, entry.w, entry.h) then entry.h :: number else base.height,
+				width = if box then box.width else base.width,
+				height = if box then box.height else base.height,
+				lift = knownLift(id, entry.l),
 				scale = if isFinite(entry.s) then entry.s :: number else base.scale,
 				opacity = if isFinite(entry.o) then entry.o :: number else base.opacity,
 				visible = if type(entry.v) == "boolean" then entry.v else base.visible,

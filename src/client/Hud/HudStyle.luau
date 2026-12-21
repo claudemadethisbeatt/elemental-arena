@@ -81,17 +81,21 @@ HudStyle.TEXT_STROKE = 0.35
 -- Text sizes in pixels before a widget's scale.
 HudStyle.TEXT = table.freeze({
 	-- The biggest number of the HUD: the hit count.
-	HERO = 56,
+	HERO = 76,
 	-- Health.
 	NUMBER = 38,
 	-- Cooldown seconds, the energy value, the Awakening seconds.
 	DISPLAY = 22,
 	-- Style name, the Awakening title.
-	TITLE = 14,
+	TITLE = 16,
+	-- Ability names on the strip.
+	NAME = 17,
+	-- The Awakening notification.
+	NOTICE = 30,
 	-- Ability names, state tags, readouts.
-	BODY = 10,
+	BODY = 11,
 	-- Small labels (ENERGY, a status's seconds).
-	LABEL = 9,
+	LABEL = 10,
 	-- Keycaps.
 	KEY = 10,
 })

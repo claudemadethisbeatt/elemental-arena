@@ -22,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local AbilityRules = require(ReplicatedStorage.Shared.AbilityRules)
+local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
 local MeleeRules = require(ReplicatedStorage.Shared.MeleeRules)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local ShockReaction = require(ReplicatedStorage.Shared.ShockReaction)
@@ -320,6 +321,18 @@ local function onAction(player: Player, payload: any)
 		if payload.slot ~= nil then
 			castAbility(player, payload.slot)
 		end
+		return
+	end
+	local swinger = player.Character
+	if
+		swinger
+		and DropBlastRules.inWindow(
+			swinger:GetAttribute("SpawnDropState"),
+			swinger:GetAttribute("SpawnDropLandedAt"),
+			workspace:GetServerTimeNow()
+		)
+	then
+		note(player, "dropped: the click belongs to the drop-in blast")
 		return
 	end
 	local now = os.clock()

@@ -2,9 +2,10 @@
 --[[
 	Sky-drop spawn. A character that enters the arena is lifted to ~160 studs (clear sky only), dives, and
 	lands in a superhero pose:
-	  start    the first drop waits for the start menu's PLAY (RequestSkyDrop); every later respawn drops
-	           by itself. The spawn point is wherever the engine placed the character.
-	  height   SpawnDropRules.dropHeight: an upward raycast finds a ceiling; under a roof the drop is
+	  start    the first drop waits for the start menu's PLAY: the RequestSkyDrop handler starts the dive of
+	           the waiting character from where it stands; every later respawn drops by itself.
+	  height   SpawnDropRules.dropHeight: an upward raycast (it ignores non-collidable and near-invisible
+	           parts such as cloud layers) finds a ceiling; under a roof the drop is
 	           shortened or skipped (the player just does the landing flourish, never stuck inside geometry)
 	  dive     attributes SpawnDropState = "Diving", SpawnDropSeq, SpawnDropHeight replicate to everyone, so
 	           every client draws the aura, trails and dive pose. Invulnerable for the whole dive.
@@ -16,8 +17,11 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
+local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local SpawnDropRules = require(ReplicatedStorage.Shared.SpawnDropRules)
+local StudioPreviewRules = require(ReplicatedStorage.Shared.StudioPreviewRules)
 
 local Combat = require(script.Parent.Combat)
 local Network = require(script.Parent.Network)
@@ -26,8 +30,8 @@ local SpawnDropService = {}
 
 local CLEARANCE_PROBE = 220
 local entered: { [Player]: boolean } = {}
+local pending: { [Player]: Model } = {} -- the first-life character waiting for PLAY
 local seq = 0
-local requests = 0
 local started = false
 
 local function parts(character: Model): (Humanoid?, BasePart?)
@@ -39,6 +43,8 @@ end
 local function raycastParams(): RaycastParams
 	local params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
+	-- ignore parts that cannot be stood on or hit (cloud layers, weather volumes, trigger zones)
+	params.RespectCanCollide = true
 	local ignore: { Instance } = {}
 	for _, player in Players:GetPlayers() do
 		if player.Character then
@@ -49,10 +55,25 @@ local function raycastParams(): RaycastParams
 	return params
 end
 
--- Free sky above a point in studs (math.huge when open)
-local function clearance(position: Vector3): number
-	local hit = workspace:Raycast(position, Vector3.new(0, CLEARANCE_PROBE, 0), raycastParams())
-	return if hit then hit.Distance else math.huge
+-- Free sky above a point in studs (math.huge when open), and what blocks it. Invisible parts (cloud layers and
+-- weather volumes that are collidable or not) are looked through, so only real ceilings shorten the drop.
+local function clearance(position: Vector3): (number, Instance?)
+	local params = raycastParams()
+	for _ = 1, 8 do
+		local hit = workspace:Raycast(position, Vector3.new(0, CLEARANCE_PROBE, 0), params)
+		if not hit then
+			return math.huge, nil
+		end
+		local part = hit.Instance
+		if part:IsA("BasePart") and part.Transparency >= 0.9 and part ~= workspace.Terrain then
+			local ignore = params.FilterDescendantsInstances
+			table.insert(ignore, part)
+			params.FilterDescendantsInstances = ignore
+		else
+			return hit.Distance, part
+		end
+	end
+	return math.huge, nil
 end
 
 -- Studs from the root down to the ground, nil if there is none in 600 studs
@@ -64,10 +85,29 @@ local function heightAboveGround(position: Vector3): (number?, Vector3?)
 	return nil, nil
 end
 
+-- Studio playtests only (StudioPreviewRules): PLAY can enter at Lv 250 so the halos, aura and full
+-- earthquake show without typing /lvl 250. A live server never passes IsStudio, so this never runs there.
+local function applyStudioPreview(player: Player, character: Model?)
+	local level = StudioPreviewRules.level(
+		RunService:IsStudio(),
+		StudioPreviewRules.ENABLED_BY_DEFAULT,
+		workspace:GetAttribute(StudioPreviewRules.ATTRIBUTE)
+	)
+	if level == nil then
+		return
+	end
+	PlayerLevel.set(player, level)
+	if character then
+		PlayerLevel.set(character, level)
+	end
+	warn(("[StudioPreview] %s enters at Lv %d (Studio only)"):format(player.Name, level))
+end
+
 local function land(player: Player, character: Model, token: number)
 	if character:GetAttribute("SpawnDropSeq") ~= token then
 		return
 	end
+	character:SetAttribute("SpawnDropLandedAt", workspace:GetServerTimeNow())
 	character:SetAttribute("SpawnDropState", "Landed")
 	Combat.setInvulnerable(
 		player,
@@ -92,13 +132,23 @@ local function drop(player: Player, character: Model, spawnPosition: Vector3)
 		task.wait(0.05)
 	end
 
-	local height = SpawnDropRules.dropHeight(clearance(spawnPosition + Vector3.new(0, 3, 0)))
+	local free, blocker = clearance(spawnPosition + Vector3.new(0, 3, 0))
+	local height = SpawnDropRules.dropHeight(free)
 	seq += 1
 	local token = seq
 	character:SetAttribute("SpawnDropSeq", token)
 	character:SetAttribute("SpawnDropHeight", height or 0)
 	if not height then
-		-- no room to fall: a short landing flourish at the spawn point
+		-- no room to fall: a short landing flourish at the spawn point. Say why, so a ceiling or an
+		-- overhead model that blocks the dive is easy to find in the Output window.
+		character:SetAttribute("SpawnDropSkipReason", ("clear sky %.0f studs"):format(free))
+		warn(
+			("[SpawnDrop] no dive for %s: only %.0f studs of sky above the spawn, blocked by %s"):format(
+				player.Name,
+				free,
+				if blocker then blocker:GetFullName() else "nothing"
+			)
+		)
 		land(player, character, token)
 		return
 	end
@@ -128,7 +178,7 @@ local function drop(player: Player, character: Model, spawnPosition: Vector3)
 			root.AssemblyLinearVelocity = Vector3.zero
 			break
 		end
-		task.wait(0.05)
+		RunService.Heartbeat:Wait()
 	end
 	if character.Parent and humanoid.Health > 0 then
 		land(player, character, token)
@@ -148,20 +198,7 @@ local function onCharacter(player: Player, character: Model)
 	if entered[player] then
 		task.spawn(drop, player, character, spawnPosition)
 	else
-		local conn: RBXScriptConnection?
-		conn = player:GetAttributeChangedSignal("SkyDropRequested"):Connect(function()
-			if conn then
-				conn:Disconnect()
-			end
-			if character.Parent and character:GetAttribute("SpawnDropSeq") == nil then
-				task.spawn(drop, player, character, spawnPosition)
-			end
-		end)
-		character.AncestryChanged:Once(function()
-			if conn then
-				conn:Disconnect()
-			end
-		end)
+		pending[player] = character
 	end
 end
 
@@ -170,8 +207,16 @@ function SpawnDropService.start()
 	started = true
 	Network.handle("RequestSkyDrop", function(player)
 		entered[player] = true
-		requests += 1
-		player:SetAttribute("SkyDropRequested", requests)
+		applyStudioPreview(player, player.Character)
+		-- PLAY starts the dive of the character that is waiting, from where it stands now
+		local character = pending[player]
+		pending[player] = nil
+		if character and character.Parent and character:GetAttribute("SpawnDropSeq") == nil then
+			local _, root = parts(character)
+			if root then
+				task.spawn(drop, player, character, root.Position)
+			end
+		end
 	end)
 	local function hook(player: Player)
 		player.CharacterAdded:Connect(function(character)
@@ -187,6 +232,7 @@ function SpawnDropService.start()
 	Players.PlayerAdded:Connect(hook)
 	Players.PlayerRemoving:Connect(function(player)
 		entered[player] = nil
+		pending[player] = nil
 	end)
 end
 

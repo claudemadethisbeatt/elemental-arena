@@ -946,72 +946,85 @@ do
 end
 
 --------------------------------------------------------------------------------
--- Sky-drop spawn: the dive and the three-point superhero landing
+-- Sky-drop spawn: the one-foot-down dive and the one-foot-planted landing
 --------------------------------------------------------------------------------
 
 do
-	-- Head-first dive: body pitched hard forward, arms swept back, legs trailing, head up and looking ahead
+	-- One-foot-down dive, an upright body falling feet first toward the landing spot:
+	--   lead leg (right)   nearly straight and a touch forward, toes pointed, braced for the ground
+	--   trail leg (left)   thigh high, knee folded to 122 degrees, tucked across the body
+	--   torso / head       leaning back and a little to the side, the head looking down at the landing
+	--   arms               right arm trails back and down as a counterweight, left reaches out and forward
 	local dive = {
 		air = true,
-		rp = -70,
-		wp = -8,
-		hp = 38,
-		lax = -34,
-		laz = -12,
-		le = 8,
-		rax = -34,
-		raz = 12,
-		re = 8,
-		llx = -16,
-		lk = 12,
-		rlx = -22,
-		rk = 18,
+		oy = 0,
+		rp = 8,
+		ry = -8,
+		rr = 4,
+		wp = 6,
+		wr = 3,
+		hp = -32,
+		rlx = 14,
+		rlz = 3,
+		rk = 8,
+		ran = -30,
+		llx = 78,
+		llz = 8,
+		lk = 122,
+		lan = 20,
+		rax = -48,
+		raz = 14,
+		re = 22,
+		lax = 55,
+		laz = -62,
+		le = 12,
 	}
 	register(
 		"SkyDive",
 		loopSeq(1.2, 0.1, {
-			{ 0.1, withSpec(dive, { rr = 2, wr = 1.5 }), "smooth" },
-			{ 0.7, withSpec(dive, { rr = -2, wr = -1.5, lax = -40, rax = -40 }), "smooth" },
-			{ 1.2, withSpec(dive, { rr = 2, wr = 1.5 }), "smooth" },
+			{ 0.1, withSpec(dive, { rr = 6, lax = 50, rax = -52, lk = 126 }), "smooth" },
+			{ 0.7, withSpec(dive, { rr = 2, lax = 60, rax = -44, lk = 118, llx = 82 }), "smooth" },
+			{ 1.2, withSpec(dive, { rr = 6, lax = 50, rax = -52, lk = 126 }), "smooth" },
 		}),
 		{ family = "Spawn" }
 	)
 
-	-- One knee down, one fist slammed into the ground, other arm flared back, head snapping up
+	-- Touchdown: the lead (right) foot plants hard, the other knee drops behind it, the left fist
+	-- braces the ground and the right arm flares back; the body absorbs deeper first, then settles
 	local land = {
 		air = true,
 		oy = -0.85,
 		rp = -14,
-		ry = -10,
+		ry = 10,
 		wp = -34,
 		hp = 40,
-		lax = -36,
-		laz = -40,
-		le = 24,
-		rax = 62,
-		raz = 8,
-		re = 14,
-		llx = 88,
-		lk = 96,
-		rlx = -34,
-		rk = 104,
+		lax = 62,
+		laz = -8,
+		le = 14,
+		rax = -36,
+		raz = 40,
+		re = 24,
+		llx = -34,
+		lk = 104,
+		rlx = 88,
+		rk = 96,
 	}
 	register("SuperheroLanding", {
-		duration = 1.55,
+		duration = 1.8,
 		looped = false,
 		loopStart = 0,
 		keyframes = {
-			{
-				time = 0,
-				pose = PoseBuilder.build(withSpec(land, { oy = -0.3, wp = -12, hp = 5, rp = -40 })),
-				ease = nil,
-			},
-			frame(0.1, withSpec(land, { oy = -1.0, wp = -40, hp = 12, rax = 74 }), "snap"),
-			frame(0.2, land, "settle"),
-			frame(0.95, withSpec(land, { oy = -0.9, hp = 44 }), "hold"),
-			{ time = 1.55, pose = GUARD, ease = "settle" },
+			-- starts exactly on the dive pose, so the snap into the crouch has no pop
+			{ time = 0, pose = PoseBuilder.build(dive), ease = nil },
+			-- the absorb goes deeper than the resting crouch, then the weight settles into it
+			frame(0.06, withSpec(land, { oy = -1.15, wp = -42, hp = 8, lax = 72 }), "snap"),
+			frame(0.24, land, "settle"),
+			-- held planted, breathing once under the weight, before it lets go
+			frame(0.7, withSpec(land, { oy = -0.95, wp = -36, hp = 42 }), "hold"),
+			frame(1.15, withSpec(land, { oy = -0.9, hp = 44 }), "hold"),
+			{ time = 1.8, pose = GUARD, ease = "settle" },
 		},
-		phases = { anticipation = 0.0, snap = 0.065, hold = 0.48, follow = 0.0, settle = 0.4 },
+		phases = { anticipation = 0.0, snap = 0.035, hold = 0.52, follow = 0.0, settle = 0.36 },
 	}, { family = "Spawn" })
 end
 

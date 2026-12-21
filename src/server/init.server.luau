@@ -3,6 +3,7 @@
 -- Start order matters: Network first, so remotes exist before any gameplay module registers handlers.
 
 local Combat = require(script.Combat)
+local DropBlastService = require(script.DropBlastService)
 local DummyService = require(script.DummyService)
 local MeleeService = require(script.MeleeService)
 local Network = require(script.Network)
@@ -16,6 +17,7 @@ ServerGateService.start()
 UltService.start()
 DummyService.start()
 SpawnDropService.start()
+DropBlastService.start()
 MeleeService.start()
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S2): proves the server booted without errors.

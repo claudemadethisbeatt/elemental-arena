@@ -28,6 +28,42 @@ suite["a ceiling shortens the drop, keeps a margin below it, and skips it when t
 	)
 end
 
+suite["the fall cap is the steady dive speed up high and rises smoothly to the slam speed at the ground"] = function()
+	TestKit.equal(SpawnDropRules.fallCap(160), SpawnDropRules.DIVE_FALL_SPEED)
+	TestKit.equal(
+		SpawnDropRules.fallCap(SpawnDropRules.SLAM_RAMP_HEIGHT),
+		SpawnDropRules.DIVE_FALL_SPEED
+	)
+	TestKit.equal(SpawnDropRules.fallCap(0), SpawnDropRules.SLAM_FALL_SPEED)
+	TestKit.equal(
+		SpawnDropRules.fallCap(-5),
+		SpawnDropRules.SLAM_FALL_SPEED,
+		"below the ground clamps"
+	)
+	local previous = SpawnDropRules.fallCap(SpawnDropRules.SLAM_RAMP_HEIGHT)
+	for height = SpawnDropRules.SLAM_RAMP_HEIGHT - 1, 0, -1 do
+		local cap = SpawnDropRules.fallCap(height)
+		TestKit.truthy(cap >= previous, "never slows on the way down at " .. height)
+		previous = cap
+	end
+	TestKit.truthy(
+		SpawnDropRules.fallCap(35)
+			< (SpawnDropRules.DIVE_FALL_SPEED + SpawnDropRules.SLAM_FALL_SPEED) / 2,
+		"ease-in: most of the extra speed comes late"
+	)
+	TestKit.equal(SpawnDropRules.fallCap(nil), SpawnDropRules.DIVE_FALL_SPEED, "no ground found")
+	TestKit.equal(SpawnDropRules.fallCap(0 / 0), SpawnDropRules.DIVE_FALL_SPEED)
+end
+
+suite["the slam amount runs 0 at the steady dive speed to 1 at slam speed and survives junk"] = function()
+	TestKit.equal(SpawnDropRules.slamAmount(SpawnDropRules.DIVE_FALL_SPEED), 0)
+	TestKit.equal(SpawnDropRules.slamAmount(SpawnDropRules.SLAM_FALL_SPEED), 1)
+	TestKit.equal(SpawnDropRules.slamAmount(500), 1)
+	TestKit.equal(SpawnDropRules.slamAmount(-10), 0)
+	TestKit.equal(SpawnDropRules.slamAmount(0 / 0), 0)
+	TestKit.truthy(SpawnDropRules.slamAmount(100) > 0 and SpawnDropRules.slamAmount(100) < 1)
+end
+
 suite["landing is ground contact only, and no ground below never counts"] = function()
 	TestKit.truthy(SpawnDropRules.hasLanded(3.0), "standing")
 	TestKit.truthy(

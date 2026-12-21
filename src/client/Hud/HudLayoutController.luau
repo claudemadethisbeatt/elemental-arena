@@ -31,6 +31,7 @@ local AwakeningCutscene = require("../Vfx/AwakeningCutscene")
 local CameraFx = require("../Vfx/CameraFx")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local DragonForce = require("../Vfx/DragonForce")
+local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
 local FxTint = require("../Vfx/FxTint")
 local HudLayoutModel = require("./HudLayoutModel")
 local HudModel = require("./HudModel")
@@ -563,6 +564,16 @@ local function triggerCombatAction(action: string, fromBuffer: boolean?): boolea
 	local now = os.clock()
 
 	if action == "LightAttack" then
+		-- the click or tap in the drop window is the drop-in blast, not a punch
+		if
+			DropBlastRules.inWindow(
+				char:GetAttribute("SpawnDropState"),
+				char:GetAttribute("SpawnDropLandedAt"),
+				workspace:GetServerTimeNow()
+			)
+		then
+			return false
+		end
 		if now < lightAttackReadyAt then
 			return false
 		end

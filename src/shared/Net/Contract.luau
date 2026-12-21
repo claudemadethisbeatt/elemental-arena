@@ -144,6 +144,15 @@ local remotes: { [string]: Remote } = {
 		burst = 2,
 		validate = validateEmpty,
 	},
+	-- A click or tap during the sky-drop dive or just after landing: blast everything nearby. The request
+	-- carries nothing; the server reads the drop state itself (DropBlastRules.canFire)
+	DropBlast = {
+		name = "DropBlast",
+		direction = "ClientToServer",
+		perSecond = 2,
+		burst = 2,
+		validate = validateEmpty,
+	},
 	SpawnDummy = {
 		name = "SpawnDummy",
 		direction = "ClientToServer",

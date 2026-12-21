@@ -7,22 +7,30 @@ local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
 local DragonForce = require(script.Parent.Parent.Vfx.DragonForce)
+local DropBlastController = require(script.Parent.Parent.Hud.DropBlastController)
+local DropBlastFx = require(script.Parent.Parent.Vfx.DropBlastFx)
 local HitFeedback = require(script.Parent.Parent.Vfx.HitFeedback)
 local HudLayoutController = require(script.Parent.Parent.Hud.HudLayoutController)
+local HudTheme = require(script.Parent.Parent.Hud.HudTheme)
 local IdleAura = require(script.Parent.Parent.Vfx.IdleAura)
 local InfernoMoves = require(script.Parent.Parent.Vfx.InfernoMoves)
 local SfxController = require(script.Parent.Parent.Audio.SfxController)
 local ShockFx = require(script.Parent.Parent.Vfx.ShockFx)
 local SkyDropFx = require(script.Parent.Parent.Vfx.SkyDropFx)
+local StartMenuModel = require(script.Parent.StartMenuModel)
 local UltPresentation = require(script.Parent.Parent.Vfx.UltPresentation)
 
 local StartMenuController = {}
 
-local BG_BASE = Color3.fromRGB(17, 18, 21)
+local EMBER = HudTheme.EMBER
+local GOLD = HudTheme.GOLD
+local CRIMSON = HudTheme.CRIMSON
+local INK = HudTheme.INK
+local TEXT = HudTheme.TEXT
+local MUTED = HudTheme.MUTED
 local BG_PANEL = Color3.fromRGB(25, 27, 32)
 local BG_ELEV = Color3.fromRGB(34, 37, 44)
 local BORDER_SUBTLE = Color3.fromRGB(48, 52, 62)
-local ACCENT_EMBER = Color3.fromRGB(217, 107, 39)
 local TEXT_PRIMARY = Color3.fromRGB(236, 238, 242)
 local TEXT_MUTED = Color3.fromRGB(154, 160, 172)
 
@@ -30,7 +38,7 @@ local started = false
 local activeGui: ScreenGui? = nil
 local controlsGui: ScreenGui? = nil
 local cameraConn: RBXScriptConnection? = nil
-local selectedPlatform: "Desktop" | "Mobile" = "Desktop"
+local selectedPlatform: StartMenuModel.Mode = "Desktop"
 
 local function isTouchDevice(player: Player): boolean
 	if player:GetAttribute("ForceMobileMenu") == true then
@@ -148,7 +156,7 @@ local function showDesktopControlsStrip(playerGui: PlayerGui)
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextColor3 = TEXT_PRIMARY
 	label.Text =
-		"M1 Light   ·   F Block   ·   Q Dash   ·   Space Jump   ·   1-3 Skills   ·   G Awaken"
+		"M1 Light  ·  F Block  ·  Q Dash  ·  Space Jump  ·  1-3 Skills  ·  G Awaken  ·  Click on drop = Blast"
 	label.Parent = bar
 
 	local dismiss = Instance.new("TextButton")
@@ -196,6 +204,472 @@ local function showDesktopControlsStrip(playerGui: PlayerGui)
 	end)
 end
 
+-- ---- menu teardown: every connection, tween and instance the menu made is released here ----
+local menuConnections: { RBXScriptConnection } = {}
+local menuTweens: { Tween } = {}
+
+local function teardownMenu()
+	for _, conn in menuConnections do
+		conn:Disconnect()
+	end
+	table.clear(menuConnections)
+	for _, tween in menuTweens do
+		tween:Cancel()
+	end
+	table.clear(menuTweens)
+	if activeGui then
+		activeGui:Destroy()
+		activeGui = nil
+	end
+end
+
+local function track(conn: RBXScriptConnection)
+	table.insert(menuConnections, conn)
+end
+
+-- A looping tween (ember drift, glow pulse, scan line), cancelled by teardownMenu
+local function loop(
+	instance: Instance,
+	seconds: number,
+	goal: { [string]: any },
+	reverses: boolean,
+	delay: number?
+)
+	local tween = TweenService:Create(
+		instance,
+		TweenInfo.new(
+			seconds,
+			Enum.EasingStyle.Sine,
+			Enum.EasingDirection.InOut,
+			-1,
+			reverses,
+			delay or 0
+		),
+		goal
+	)
+	table.insert(menuTweens, tween)
+	tween:Play()
+end
+
+local function label(
+	parent: Instance,
+	text: string,
+	font: Enum.Font,
+	size: number,
+	color: Color3,
+	position: UDim2,
+	boxSize: UDim2,
+	align: Enum.TextXAlignment?
+): TextLabel
+	local l = Instance.new("TextLabel")
+	l.BackgroundTransparency = 1
+	l.Position = position
+	l.Size = boxSize
+	l.Font = font
+	l.TextSize = size
+	l.TextColor3 = color
+	l.TextXAlignment = align or Enum.TextXAlignment.Center
+	l.TextStrokeTransparency = 0.15
+	l.TextStrokeColor3 = INK
+	l.Text = text
+	l.Parent = parent
+	return l
+end
+
+local function edgeShade(
+	parent: Instance,
+	position: UDim2,
+	size: UDim2,
+	rotation: number,
+	strength: number
+)
+	local f = Instance.new("Frame")
+	f.Name = "Vignette"
+	f.Position = position
+	f.Size = size
+	f.BackgroundColor3 = Color3.new(0, 0, 0)
+	f.BorderSizePixel = 0
+	f.Parent = parent
+	local g = Instance.new("UIGradient")
+	g.Rotation = rotation
+	g.Transparency = NumberSequence.new(1 - strength, 1)
+	g.Parent = f
+end
+
+-- Dark edges, a pulsing crimson glow along the bottom, drifting embers and a slow gold scan line.
+local function buildAtmosphere(gui: ScreenGui)
+	local dim = Instance.new("Frame")
+	dim.Name = "Dim"
+	dim.Size = UDim2.fromScale(1, 1)
+	dim.BackgroundColor3 = Color3.fromHex("#0A0405")
+	dim.BackgroundTransparency = 0.5
+	dim.BorderSizePixel = 0
+	dim.Parent = gui
+	edgeShade(gui, UDim2.fromScale(0, 0), UDim2.fromScale(1, 0.3), 90, 0.9)
+	edgeShade(gui, UDim2.fromScale(0, 0.7), UDim2.fromScale(1, 0.3), 270, 0.9)
+	edgeShade(gui, UDim2.fromScale(0, 0), UDim2.fromScale(0.22, 1), 0, 0.85)
+	edgeShade(gui, UDim2.fromScale(0.78, 0), UDim2.fromScale(0.22, 1), 180, 0.85)
+
+	local glow = Instance.new("Frame")
+	glow.Name = "EmberGlow"
+	glow.Position = UDim2.fromScale(0, 0.5)
+	glow.Size = UDim2.fromScale(1, 0.5)
+	glow.BackgroundColor3 = Color3.fromHex("#D7263D")
+	glow.BackgroundTransparency = 0.1
+	glow.BorderSizePixel = 0
+	glow.Parent = gui
+	local glowFade = Instance.new("UIGradient")
+	glowFade.Rotation = 90
+	glowFade.Transparency = NumberSequence.new(1, 0.45)
+	glowFade.Parent = glow
+	loop(glow, 2.2, { BackgroundTransparency = 0.45 }, true)
+
+	local rng = Random.new(11)
+	for i = 1, 18 do
+		local ember = Instance.new("Frame")
+		ember.Name = "Ember"
+		local px = 3 + rng:NextInteger(0, 4)
+		ember.Size = UDim2.fromOffset(px, px)
+		ember.Rotation = 45
+		ember.BackgroundColor3 = if i % 3 == 0 then GOLD else EMBER
+		ember.BackgroundTransparency = 0.15
+		ember.BorderSizePixel = 0
+		ember.Position = UDim2.fromScale(rng:NextNumber(0.03, 0.97), 1.05)
+		ember.Parent = gui
+		local rise = rng:NextNumber(5, 9)
+		local tween = TweenService:Create(
+			ember,
+			TweenInfo.new(
+				rise,
+				Enum.EasingStyle.Linear,
+				Enum.EasingDirection.In,
+				-1,
+				false,
+				rng:NextNumber(0, 6)
+			),
+			{
+				Position = UDim2.fromScale(rng:NextNumber(0.03, 0.97), -0.08),
+				BackgroundTransparency = 1,
+			}
+		)
+		table.insert(menuTweens, tween)
+		tween:Play()
+	end
+
+	local scan = Instance.new("Frame")
+	scan.Name = "ScanLine"
+	scan.Size = UDim2.new(1, 0, 0, 2)
+	scan.Position = UDim2.fromScale(0, 0)
+	scan.BackgroundColor3 = GOLD
+	scan.BackgroundTransparency = 0.8
+	scan.BorderSizePixel = 0
+	scan.Parent = gui
+	local scanTween = TweenService:Create(
+		scan,
+		TweenInfo.new(5, Enum.EasingStyle.Linear, Enum.EasingDirection.In, -1, false, 0),
+		{ Position = UDim2.fromScale(0, 1) }
+	)
+	table.insert(menuTweens, scanTween)
+	scanTween:Play()
+end
+
+-- ELEMENTAL / ARENA stacked lockup with slanted slabs and the Inferno tag
+local function buildTitle(parent: Instance)
+	local lockup = Instance.new("Frame")
+	lockup.Name = "TitleLockup"
+	lockup.BackgroundTransparency = 1
+	lockup.Size = UDim2.fromOffset(520, 140)
+	lockup.Parent = parent
+
+	for _, spec in
+		{
+			{ x = 6, color = CRIMSON, length = 120 },
+			{ x = 22, color = GOLD, length = 90 },
+		}
+	do
+		local slab = Instance.new("Frame")
+		slab.Name = "TitleSlab"
+		slab.Position = UDim2.fromOffset(spec.x, 52)
+		slab.Size = UDim2.fromOffset(5, spec.length)
+		slab.Rotation = 20
+		slab.BackgroundColor3 = spec.color
+		slab.BorderSizePixel = 0
+		slab.Parent = lockup
+	end
+
+	label(
+		lockup,
+		"ELEMENTAL",
+		Enum.Font.GothamBlack,
+		36,
+		TEXT,
+		UDim2.fromOffset(0, 0),
+		UDim2.fromOffset(520, 40)
+	)
+	local arena = label(
+		lockup,
+		"ARENA",
+		Enum.Font.GothamBlack,
+		72,
+		Color3.new(1, 1, 1),
+		UDim2.fromOffset(0, 30),
+		UDim2.fromOffset(520, 76)
+	)
+	arena.TextStrokeTransparency = 0
+	local fire = Instance.new("UIGradient")
+	fire.Color = HudTheme.FIRE
+	fire.Rotation = 90
+	fire.Parent = arena
+
+	local tag = Instance.new("Frame")
+	tag.Name = "StatusTag"
+	tag.AnchorPoint = Vector2.new(0.5, 0)
+	tag.Position = UDim2.new(0.5, 0, 0, 112)
+	tag.Size = UDim2.fromOffset(250, 20)
+	tag.BackgroundColor3 = INK
+	tag.BackgroundTransparency = 0.1
+	tag.BorderSizePixel = 0
+	tag.Parent = lockup
+	local tagCorner = Instance.new("UICorner")
+	tagCorner.CornerRadius = UDim.new(0, 3)
+	tagCorner.Parent = tag
+	local tagStroke = Instance.new("UIStroke")
+	tagStroke.Color = GOLD
+	tagStroke.Thickness = 1.5
+	tagStroke.Parent = tag
+	label(
+		tag,
+		"INFERNO  //  DRAGON FORCE",
+		Enum.Font.GothamBlack,
+		11,
+		GOLD,
+		UDim2.fromScale(0, 0),
+		UDim2.fromScale(1, 1)
+	)
+end
+
+type ModePlate = {
+	container: Frame,
+	panelStroke: UIStroke,
+	glow: Frame,
+	status: TextLabel,
+	scale: UIScale,
+}
+
+-- One tactile input-mode plate: keycap cue, title, caption, status tag, hover/press feedback.
+local function buildModePlate(
+	parent: Instance,
+	position: UDim2,
+	title: string,
+	caption: string,
+	cue: string,
+	locked: boolean,
+	onPick: () -> ()
+): ModePlate
+	local container = Instance.new("Frame")
+	container.Name = "Mode_" .. title
+	container.Position = position
+	container.Size = UDim2.fromOffset(250, 88)
+	container.BackgroundTransparency = 1
+	container.Parent = parent
+	local scale = Instance.new("UIScale")
+	scale.Parent = container
+
+	local glow = Instance.new("Frame")
+	glow.Name = "Glow"
+	glow.AnchorPoint = Vector2.new(0.5, 0.5)
+	glow.Position = UDim2.fromScale(0.5, 0.5)
+	glow.Size = UDim2.new(1, 14, 1, 14)
+	glow.BackgroundColor3 = GOLD
+	glow.BackgroundTransparency = 1
+	glow.BorderSizePixel = 0
+	glow.Parent = container
+	local glowCorner = Instance.new("UICorner")
+	glowCorner.CornerRadius = UDim.new(0, 10)
+	glowCorner.Parent = glow
+
+	local panel, panelStroke =
+		HudTheme.panel(container, { name = "ModePanel", transparency = 0.06 })
+
+	local cap = HudTheme.keycap(panel, cue, 46)
+	cap.AnchorPoint = Vector2.new(0, 0.5)
+	cap.Position = UDim2.new(0, 16, 0.5, 0)
+	cap.Rotation = -6
+	cap.BackgroundColor3 = if locked then Color3.fromHex("#6A6A70") else EMBER
+	cap.TextSize = 14
+
+	label(
+		panel,
+		title,
+		Enum.Font.GothamBlack,
+		22,
+		TEXT,
+		UDim2.fromOffset(74, 16),
+		UDim2.fromOffset(160, 28),
+		Enum.TextXAlignment.Left
+	)
+	label(
+		panel,
+		caption,
+		Enum.Font.GothamMedium,
+		12,
+		MUTED,
+		UDim2.fromOffset(74, 46),
+		UDim2.fromOffset(160, 16),
+		Enum.TextXAlignment.Left
+	)
+	local status = label(
+		panel,
+		"",
+		Enum.Font.GothamBlack,
+		10,
+		GOLD,
+		UDim2.fromOffset(74, 64),
+		UDim2.fromOffset(160, 14),
+		Enum.TextXAlignment.Left
+	)
+
+	local button = Instance.new("TextButton")
+	button.Name = "PickButton"
+	button.Size = UDim2.fromScale(1, 1)
+	button.BackgroundTransparency = 1
+	button.Text = ""
+	button.AutoButtonColor = false
+	button.Active = not locked
+	button.ZIndex = 10
+	button.Parent = container
+	local function toScale(target: number, seconds: number)
+		TweenService
+			:Create(scale, TweenInfo.new(seconds, Enum.EasingStyle.Quad), { Scale = target })
+			:Play()
+	end
+	track(button.MouseEnter:Connect(function()
+		if not locked then
+			toScale(1.04, 0.1)
+		end
+	end))
+	track(button.MouseLeave:Connect(function()
+		toScale(1, 0.12)
+	end))
+	track(button.MouseButton1Down:Connect(function()
+		if not locked then
+			toScale(0.95, 0.06)
+		end
+	end))
+	track(button.MouseButton1Up:Connect(function()
+		toScale(1.04, 0.08)
+	end))
+	track(button.MouseButton1Click:Connect(function()
+		if not locked then
+			onPick()
+		end
+	end))
+	return {
+		container = container,
+		panelStroke = panelStroke,
+		glow = glow,
+		status = status,
+		scale = scale,
+	}
+end
+
+-- PLAY: a skewed, layered launch plate with a fire fill and a press squash
+local function buildPlayButton(parent: Instance, position: UDim2): TextButton
+	local holder = Instance.new("Frame")
+	holder.Name = "PlayHolder"
+	holder.Position = position
+	holder.Size = UDim2.fromOffset(520, 70)
+	holder.BackgroundTransparency = 1
+	holder.Parent = parent
+
+	local shadow = Instance.new("Frame")
+	shadow.Name = "Shadow"
+	shadow.Position = UDim2.fromOffset(6, 8)
+	shadow.Size = UDim2.fromOffset(520, 64)
+	shadow.BackgroundColor3 = Color3.new(0, 0, 0)
+	shadow.BackgroundTransparency = 0.45
+	shadow.BorderSizePixel = 0
+	shadow.Parent = holder
+	local slab = Instance.new("Frame")
+	slab.Name = "GoldSlab"
+	slab.AnchorPoint = Vector2.new(0.5, 0.5)
+	slab.Position = UDim2.new(0.5, 0, 0.5, -2)
+	slab.Size = UDim2.fromOffset(532, 68)
+	slab.Rotation = -1.6
+	slab.BackgroundColor3 = GOLD
+	slab.BorderSizePixel = 0
+	slab.Parent = holder
+
+	local play = Instance.new("TextButton")
+	play.Name = "PlayButton"
+	play.AnchorPoint = Vector2.new(0.5, 0.5)
+	play.Position = UDim2.fromScale(0.5, 0.5)
+	play.Size = UDim2.fromOffset(520, 64)
+	play.BackgroundColor3 = Color3.new(1, 1, 1)
+	play.BorderSizePixel = 0
+	play.AutoButtonColor = false
+	play.Font = Enum.Font.GothamBlack
+	play.TextSize = 34
+	play.TextColor3 = Color3.new(1, 1, 1)
+	play.TextStrokeTransparency = 0
+	play.TextStrokeColor3 = INK
+	play.Text = "PLAY"
+	play.Rotation = -1.6
+	play.Parent = holder
+	local fill = Instance.new("UIGradient")
+	fill.Color = HudTheme.FIRE
+	fill.Rotation = 0
+	fill.Parent = play
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 6)
+	corner.Parent = play
+	local outline = Instance.new("UIStroke")
+	outline.Color = INK
+	outline.Thickness = 3
+	outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	outline.Parent = play
+	local gloss = Instance.new("Frame")
+	gloss.Name = "Gloss"
+	gloss.Size = UDim2.fromScale(1, 0.42)
+	gloss.BackgroundColor3 = Color3.new(1, 1, 1)
+	gloss.BackgroundTransparency = 0.75
+	gloss.BorderSizePixel = 0
+	gloss.Parent = play
+	for i = 0, 2 do
+		local chevron = Instance.new("Frame")
+		chevron.Name = "Chevron"
+		chevron.AnchorPoint = Vector2.new(1, 0.5)
+		chevron.Position = UDim2.new(1, -22 - i * 14, 0.5, 0)
+		chevron.Size = UDim2.fromOffset(6, 34)
+		chevron.Rotation = 25
+		chevron.BackgroundColor3 = INK
+		chevron.BackgroundTransparency = 0.45 + 0.15 * i
+		chevron.BorderSizePixel = 0
+		chevron.Parent = play
+	end
+
+	local function squash(width: number, height: number, seconds: number)
+		TweenService:Create(
+			play,
+			TweenInfo.new(seconds, Enum.EasingStyle.Quad),
+			{ Size = UDim2.fromOffset(width, height) }
+		):Play()
+	end
+	track(play.MouseEnter:Connect(function()
+		squash(528, 66, 0.1)
+	end))
+	track(play.MouseLeave:Connect(function()
+		squash(520, 64, 0.12)
+	end))
+	track(play.MouseButton1Down:Connect(function()
+		squash(534, 54, 0.05)
+	end))
+	track(play.MouseButton1Up:Connect(function()
+		squash(528, 66, 0.08)
+	end))
+	return play
+end
+
 function StartMenuController.start(): boolean
 	if started then
 		return true
@@ -210,13 +684,16 @@ function StartMenuController.start(): boolean
 	HitFeedback.start()
 	ShockFx.start()
 	SkyDropFx.start()
+	DropBlastFx.start()
 	IdleAura.start()
 	DragonForce.start()
 	InfernoMoves.start()
 
 	started = true
 	local touchOnly = isTouchDevice(player)
-	selectedPlatform = if touchOnly then "Mobile" else "Desktop"
+	selectedPlatform = StartMenuModel.initialMode(touchOnly, player:GetAttribute("InputMode"))
+	player:SetAttribute("InputMode", selectedPlatform)
+	local launch = StartMenuModel.newLaunch()
 
 	startCameraPan(player)
 
@@ -225,144 +702,133 @@ function StartMenuController.start(): boolean
 	gui.ResetOnSpawn = false
 	gui.IgnoreGuiInset = true
 	gui.DisplayOrder = 50
+	gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	gui.Parent = playerGui
 	activeGui = gui
 
-	local backdrop = Instance.new("Frame")
-	backdrop.Size = UDim2.fromScale(1, 1)
-	backdrop.BackgroundColor3 = BG_BASE
-	backdrop.BackgroundTransparency = 0.58
-	backdrop.BorderSizePixel = 0
-	backdrop.Parent = gui
+	buildAtmosphere(gui)
 
-	local card = Instance.new("Frame")
-	card.AnchorPoint = Vector2.new(0.5, 0.5)
-	card.Position = UDim2.fromScale(0.5, 0.5)
-	card.Size = UDim2.fromOffset(380, 232)
-	styleFrame(card, BG_PANEL, BORDER_SUBTLE, 6)
-	card.Parent = gui
-
-	local title = Instance.new("TextLabel")
-	title.BackgroundTransparency = 1
-	title.Position = UDim2.fromOffset(24, 22)
-	title.Size = UDim2.new(1, -48, 0, 30)
-	title.Font = Enum.Font.GothamBold
-	title.TextSize = 22
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextColor3 = TEXT_PRIMARY
-	title.Text = "ELEMENTAL ARENA"
-	title.Parent = card
-
-	local subtitle = Instance.new("TextLabel")
-	subtitle.BackgroundTransparency = 1
-	subtitle.Position = UDim2.fromOffset(24, 52)
-	subtitle.Size = UDim2.new(1, -48, 0, 18)
-	subtitle.Font = Enum.Font.Gotham
-	subtitle.TextSize = 12
-	subtitle.TextXAlignment = Enum.TextXAlignment.Left
-	subtitle.TextColor3 = TEXT_MUTED
-	subtitle.Text = if touchOnly then "Touch mode locked" else "Select input layout"
-	subtitle.Parent = card
-
-	local pickerRow = Instance.new("Frame")
-	pickerRow.Position = UDim2.fromOffset(24, 88)
-	pickerRow.Size = UDim2.new(1, -48, 0, 40)
-	pickerRow.BackgroundTransparency = 1
-	pickerRow.Parent = card
-
-	local desktopBtn: TextButton? = nil
-	local mobileBtn: TextButton
-
-	local function syncPickerVisuals()
-		if desktopBtn then
-			local active = selectedPlatform == "Desktop"
-			desktopBtn.BackgroundColor3 = if active then BG_ELEV else BG_PANEL
-			desktopBtn.TextColor3 = if active then TEXT_PRIMARY else TEXT_MUTED
-			local stroke = desktopBtn:FindFirstChildOfClass("UIStroke")
-			if stroke then
-				stroke.Color = if active then ACCENT_EMBER else BORDER_SUBTLE
-			end
-		end
-		local mobileActive = selectedPlatform == "Mobile"
-		mobileBtn.BackgroundColor3 = if mobileActive then BG_ELEV else BG_PANEL
-		mobileBtn.TextColor3 = if mobileActive then TEXT_PRIMARY else TEXT_MUTED
-		local mStroke = mobileBtn:FindFirstChildOfClass("UIStroke")
-		if mStroke then
-			mStroke.Color = if mobileActive then ACCENT_EMBER else BORDER_SUBTLE
-		end
+	local content = Instance.new("Frame")
+	content.Name = "Content"
+	content.AnchorPoint = Vector2.new(0.5, 0.5)
+	content.Position = UDim2.fromScale(0.5, 0.5)
+	content.Size = UDim2.fromOffset(520, 420)
+	content.BackgroundTransparency = 1
+	content.Parent = gui
+	local contentScale = Instance.new("UIScale")
+	contentScale.Parent = content
+	local function fitScale()
+		local camera = workspace.CurrentCamera
+		local size = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+		contentScale.Scale = StartMenuModel.viewScale(size.X, size.Y)
+	end
+	fitScale()
+	local camera = workspace.CurrentCamera
+	if camera then
+		track(camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitScale))
 	end
 
-	if not touchOnly then
-		local dBtn = Instance.new("TextButton")
-		dBtn.Position = UDim2.fromScale(0, 0)
-		dBtn.Size = UDim2.fromScale(0.48, 1)
-		dBtn.Font = Enum.Font.GothamBold
-		dBtn.TextSize = 12
-		dBtn.Text = "DESKTOP"
-		styleFrame(dBtn, BG_ELEV, ACCENT_EMBER, 4)
-		dBtn.Parent = pickerRow
-		desktopBtn = dBtn
+	buildTitle(content)
+	label(
+		content,
+		if touchOnly then "TOUCH CONTROLS LOCKED IN" else "CHOOSE YOUR INPUT",
+		Enum.Font.GothamBlack,
+		12,
+		MUTED,
+		UDim2.fromOffset(0, 144),
+		UDim2.fromOffset(520, 16)
+	)
 
-		dBtn.MouseButton1Click:Connect(function()
-			SfxController.play("UiClick")
-			selectedPlatform = "Desktop"
-			syncPickerVisuals()
-		end)
-
-		local mBtn = Instance.new("TextButton")
-		mBtn.Position = UDim2.fromScale(0.52, 0)
-		mBtn.Size = UDim2.fromScale(0.48, 1)
-		mBtn.Font = Enum.Font.GothamBold
-		mBtn.TextSize = 12
-		mBtn.Text = "MOBILE"
-		styleFrame(mBtn, BG_PANEL, BORDER_SUBTLE, 4)
-		mBtn.Parent = pickerRow
-		mobileBtn = mBtn
-
-		mBtn.MouseButton1Click:Connect(function()
-			SfxController.play("UiClick")
-			selectedPlatform = "Mobile"
-			syncPickerVisuals()
-		end)
-	else
-		local mBtn = Instance.new("TextButton")
-		mBtn.Size = UDim2.fromScale(1, 1)
-		mBtn.Font = Enum.Font.GothamBold
-		mBtn.TextSize = 12
-		mBtn.Text = "MOBILE"
-		styleFrame(mBtn, BG_ELEV, ACCENT_EMBER, 4)
-		mBtn.Parent = pickerRow
-		mobileBtn = mBtn
+	local plates: { [string]: ModePlate } = {}
+	local function syncPlates()
+		for mode, plate in plates do
+			local active = mode == selectedPlatform
+			plate.panelStroke.Color = if active then GOLD else Color3.fromHex("#7A4A40")
+			plate.panelStroke.Thickness = if active then 3.5 else 2
+			plate.glow.BackgroundTransparency = if active then 0.8 else 1
+			plate.status.Text = if active
+				then "SELECTED"
+				elseif mode == "Desktop" and touchOnly then "NO KEYBOARD"
+				else ""
+		end
 	end
+	local function pick(mode: StartMenuModel.Mode)
+		if not StartMenuModel.canPick(touchOnly, mode) or selectedPlatform == mode then
+			return
+		end
+		SfxController.play("UiClick")
+		selectedPlatform = mode
+		player:SetAttribute("InputMode", mode)
+		syncPlates()
+	end
+	plates.Desktop = buildModePlate(
+		content,
+		UDim2.fromOffset(0, 168),
+		"DESKTOP",
+		"Mouse + keyboard",
+		"LMB",
+		touchOnly,
+		function()
+			pick("Desktop")
+		end
+	)
+	plates.Mobile = buildModePlate(
+		content,
+		UDim2.fromOffset(270, 168),
+		"MOBILE",
+		"Touch controls",
+		"TAP",
+		false,
+		function()
+			pick("Mobile")
+		end
+	)
+	syncPlates()
+	-- the selected plate's glow breathes
+	local pulse = Instance.new("NumberValue")
+	pulse.Parent = gui
+	track(pulse.Changed:Connect(function(value: number)
+		local plate = plates[selectedPlatform]
+		if plate then
+			plate.glow.BackgroundTransparency = 0.88 - 0.2 * value
+		end
+	end))
+	loop(pulse, 0.9, { Value = 1 }, true)
 
-	syncPickerVisuals()
+	local playBtn = buildPlayButton(content, UDim2.fromOffset(0, 274))
+	label(
+		content,
+		"DROP IN  //  CLICK OR TAP DURING THE DIVE TO BLAST",
+		Enum.Font.GothamBold,
+		12,
+		GOLD,
+		UDim2.fromOffset(0, 360),
+		UDim2.fromOffset(520, 18)
+	)
 
-	local playBtn = Instance.new("TextButton")
-	playBtn.Position = UDim2.fromOffset(24, 148)
-	playBtn.Size = UDim2.new(1, -48, 0, 48)
-	playBtn.Font = Enum.Font.GothamBold
-	playBtn.TextSize = 14
-	playBtn.TextColor3 = TEXT_PRIMARY
-	playBtn.Text = "PLAY"
-	styleFrame(playBtn, ACCENT_EMBER, nil, 4)
-	playBtn.Parent = card
-
-	playBtn.MouseButton1Click:Connect(function()
+	track(playBtn.MouseButton1Click:Connect(function()
+		-- the first press launches; a double click or tap-and-click cannot launch twice
+		if not StartMenuModel.claim(launch) then
+			return
+		end
+		playBtn.Active = false
 		SfxController.play("UiToggle")
+		local mode = selectedPlatform
+		teardownMenu() -- disconnects every connection and tween, destroys the whole menu
 		stopCameraPan(player)
-		if activeGui then
-			activeGui:Destroy()
-			activeGui = nil
-		end
 
-		HudLayoutController.start()
-		-- the first sky-drop begins when the player enters the arena (respawns drop by themselves)
+		-- The first sky-drop begins now (respawns drop by themselves). It is requested BEFORE the HUD is built so
+		-- nothing in the HUD setup can stop the dive; the server checks it and answers with SpawnDropState.
 		local remotes = ReplicatedStorage:FindFirstChild("Remotes")
 		local dropEvent = remotes and remotes:FindFirstChild("RequestSkyDrop")
 		if dropEvent and dropEvent:IsA("RemoteEvent") then
 			dropEvent:FireServer({})
+		else
+			warn("[StartMenu] RequestSkyDrop remote not found; no sky-drop will start")
 		end
-		if selectedPlatform == "Desktop" and not touchOnly then
+		HudLayoutController.start()
+		DropBlastController.start()
+		if mode == "Desktop" and not touchOnly then
 			HudLayoutController.applyPreset("Desktop")
 			HudLayoutController.setTouchControlsEnabled(false)
 			HudLayoutController.setEditMode(false)
@@ -372,7 +838,7 @@ function StartMenuController.start(): boolean
 			HudLayoutController.setTouchControlsEnabled(true)
 			HudLayoutController.setEditMode(false)
 		end
-	end)
+	end))
 
 	return true
 end
@@ -380,10 +846,9 @@ end
 function StartMenuController.stop()
 	started = false
 	stopCameraPan(Players.LocalPlayer)
-	if activeGui then
-		activeGui:Destroy()
-		activeGui = nil
-	end
+	teardownMenu()
+	DropBlastController.stop()
+	DropBlastFx.clearAll()
 	if controlsGui then
 		controlsGui:Destroy()
 		controlsGui = nil

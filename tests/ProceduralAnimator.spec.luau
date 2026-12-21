@@ -908,18 +908,41 @@ suite["Crimson Rush and Infernal Roar are shaped for the Phase 2.6 kit"] = funct
 	TestKit.truthy(motors.Waist.Transform.rx < -0.2, "then the body lunges into the roar")
 end
 
-suite["the sky-drop dive pitches the body forward and the landing drops to one knee, then returns to guard"] = function()
+suite["the sky-drop dive is one foot down: lead leg braced, trail knee tucked, head looking down, arms balancing"] = function()
 	local h = createHarness()
 	local rig, motors = makeFullRig("Dropper")
 	h.animator.bindCharacter(rig)
 	stepFor(h, 0.4)
 	TestKit.truthy(h.animator.play("SkyDive"))
-	stepFor(h, 0.5)
-	TestKit.truthy(math.abs(motors.Root.Transform.rx) > 0.9, "dive pitches the whole body forward")
+	stepFor(h, 0.6)
+	-- lead (right) leg nearly straight and close to vertical, trail (left) thigh high with the knee folded
+	TestKit.truthy(math.abs(motors.RightKnee.Transform.rx) < 20 * DEG, "lead knee almost straight")
+	TestKit.truthy(math.abs(motors.RightHip.Transform.rx) < 30 * DEG, "lead leg hangs down")
+	TestKit.truthy(motors.LeftKnee.Transform.rx < -100 * DEG, "trail knee folded high")
+	TestKit.truthy(
+		math.abs(motors.LeftHip.Transform.rx) > 60 * DEG,
+		"trail thigh raised toward the torso"
+	)
+	-- slight backward lean with the head looking down at the landing spot
+	TestKit.truthy(
+		motors.Root.Transform.rx > 0.03 and motors.Root.Transform.rx < 0.4,
+		"a slight lean back, not a head-first dive"
+	)
+	TestKit.truthy(motors.Neck.Transform.rx < -0.3, "the head looks down")
+	-- counterweight: the lead-side arm trails back, the opposite arm reaches out and forward
+	TestKit.truthy(motors.RightShoulder.Transform.rx < -0.5, "trailing arm swept back")
+	TestKit.truthy(motors.LeftShoulder.Transform.rx > 0.5, "balancing arm forward")
+	TestKit.truthy(motors.LeftShoulder.Transform.rz < -0.8, "balancing arm out to the side")
+
 	h.animator.stopClip("SkyDive")
 	TestKit.truthy(h.animator.play("SuperheroLanding"))
 	stepFor(h, 0.4)
 	TestKit.truthy(motors.Root.Transform.y < -0.5, "landing crouches low")
+	TestKit.truthy(
+		math.abs(motors.RightHip.Transform.rx) > 55 * DEG,
+		"the lead foot plants out in front"
+	)
+	TestKit.truthy(motors.LeftKnee.Transform.rx < -60 * DEG, "the other knee drops behind")
 	stepFor(h, 2.5)
 	TestKit.truthy(motors.Root.Transform.y > -0.4, "the landing pose releases back to CombatIdle")
 end

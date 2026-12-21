@@ -134,7 +134,7 @@ Debugging without spam: in Studio each player gets a `MeleeLastResult` attribute
 (Stunned)"). One `[Melee] first swing registered` line prints per player. Unit tests: `tests/Melee.spec.luau`.
 
 New remotes (Contract change, needs both developers' eyes): `SpawnDummy` (C to S, empty payload),
-`RequestSkyDrop` (C to S, empty payload), `HitConfirm` (S to C, broadcast).
+`RequestSkyDrop` (C to S, empty payload), `DropBlast` (C to S, empty payload; the server reads the drop itself), `HitConfirm` (S to C, broadcast).
 
 ## Shockwave timing and foot-plant (Level 250 Inferno Awakening)
 

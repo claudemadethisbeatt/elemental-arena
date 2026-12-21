@@ -21,10 +21,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
 local SpawnDropRules = require(ReplicatedStorage.Shared.SpawnDropRules)
 
 local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
+local DropCamera = require("./DropCamera")
 local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
@@ -39,6 +41,11 @@ local handled: { [Model]: number } = {} -- last SpawnDropSeq+state handled, per 
 local diveFx: { [Model]: { Instance } } = {}
 local localDive: { conn: RBXScriptConnection, gui: ScreenGui? }? = nil
 local walkHold = 0
+-- The local player's touchdown is felt on the client first (it owns the physics), so the landing FX start
+-- there at contact instead of waiting for the server's "Landed"; this remembers which drop already did.
+local predictedLanding: { [Model]: number } = {}
+local PREDICT_LEAD_SECONDS = 0.05
+local landLocally: (Player?, Model) -> () = function(_player: Player?, _character: Model) end
 
 local function anchorPart(position: Vector3, life: number): Part
 	local p = Instance.new("Part")
@@ -165,7 +172,7 @@ local function slam(position: Vector3, tint: FxTint.Tint, nearViewer: boolean)
 	)
 
 	if tier ~= "Burst" then
-		ring(position, tint.accent, 54, 0.7, 0.08)
+		ring(position, tint.accent, 54, 0.7, 0.03)
 		-- ember vortex: embers flung out along the ground that curl up
 		local e = Instance.new("ParticleEmitter")
 		e.Color = ColorSequence.new(tint.glow, tint.accent)
@@ -193,7 +200,7 @@ local function slam(position: Vector3, tint: FxTint.Tint, nearViewer: boolean)
 	end
 
 	if tier == "Boss" then
-		ring(position, tint.core, 80, 0.9, 0.16)
+		ring(position, tint.core, 80, 0.9, 0.06)
 		local pillar = Instance.new("Part")
 		pillar.Name = "SlamPillar"
 		pillar.Anchored, pillar.CanCollide, pillar.CanQuery, pillar.CanTouch, pillar.CastShadow =
@@ -258,7 +265,7 @@ local function endDive(character: Model)
 	Afterimage.stop(character)
 end
 
-local function stopLocalDive()
+local function stopLocalDive(handoff: boolean?)
 	local dive = localDive
 	localDive = nil
 	if dive then
@@ -269,6 +276,12 @@ local function stopLocalDive()
 	end
 	CameraFx.setFovBias(0)
 	ProceduralAnimator.stopClip("SkyDive")
+	-- touchdown blends the drop camera back into gameplay; every other end (death, reset, leaving) cuts clean
+	if handoff then
+		DropCamera.release()
+	else
+		DropCamera.clearAll()
+	end
 end
 
 local function speedLines(): ScreenGui?
@@ -304,24 +317,50 @@ local function startLocalDive(character: Model)
 		return
 	end
 	ProceduralAnimator.play("SkyDive")
+	DropCamera.start(character)
 	local gui = speedLines()
 	local startedAt = os.clock()
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { character }
+	params.RespectCanCollide = true
 	local conn = RunService.PreSimulation:Connect(function()
 		local v = root.AssemblyLinearVelocity
-		if v.Y < -SpawnDropRules.DIVE_FALL_SPEED then
-			root.AssemblyLinearVelocity = Vector3.new(v.X, -SpawnDropRules.DIVE_FALL_SPEED, v.Z)
+		-- how far above the ground we are, for the final acceleration and for contact prediction
+		local hit = if v.Y < -10
+			then workspace:Raycast(root.Position, Vector3.new(0, -200, 0), params)
+			else nil
+		local above = if hit then root.Position.Y - hit.Position.Y else nil
+		-- the steady dive speed up high; in the last stretch the cap rises so gravity drags you into the ground
+		local cap = SpawnDropRules.fallCap(above)
+		if v.Y < -cap then
+			root.AssemblyLinearVelocity = Vector3.new(v.X, -cap, v.Z)
 		end
-		CameraFx.setFovBias(SpawnDropRules.fovPullback(-v.Y))
+		local fall = math.min(-v.Y, cap)
+		CameraFx.setFovBias(SpawnDropRules.fovPullback(fall))
+		-- contact prediction: a hair before the feet reach the ground, start the landing now
+		if
+			predictedLanding[character] == nil
+			and above ~= nil
+			and above - fall * PREDICT_LEAD_SECONDS <= SpawnDropRules.GROUND_CONTACT_HEIGHT
+		then
+			predictedLanding[character] = numberAttr(character, "SpawnDropSeq", 0)
+			landLocally(Players.LocalPlayer, character)
+			return
+		end
 		if gui then
 			local t = os.clock() - startedAt
-			local strength = math.clamp(-v.Y / 70, 0, 1)
+			local strength = math.clamp(fall / 70, 0, 1)
+			local push = SpawnDropRules.slamAmount(fall)
 			for i, line in gui:GetChildren() do
 				if line:IsA("Frame") then
-					local r = 0.34 + ((t * 1.6 + i * 0.37) % 1) * 0.3
+					-- the faster the fall, the longer, thicker and faster the streaks race outward
+					local r = 0.34 + ((t * (1.6 + 3 * push) + i * 0.37) % 1) * (0.3 + 0.12 * push)
 					local angle = math.rad(line.Rotation)
+					line.Size = UDim2.fromOffset(3 + 3 * push, 150 + 150 * push)
 					line.Position =
 						UDim2.fromScale(0.5 + math.sin(angle) * r, 0.5 - math.cos(angle) * r)
-					line.BackgroundTransparency = 1 - 0.45 * strength
+					line.BackgroundTransparency = 1 - (0.45 + 0.3 * push) * strength
 				end
 			end
 		end
@@ -421,10 +460,16 @@ local function onLanded(player: Player?, character: Model)
 	slam(ground, tint, near)
 
 	if player == Players.LocalPlayer then
-		stopLocalDive()
+		stopLocalDive(true)
 		ProceduralAnimator.play("SuperheroLanding")
 		CameraFx.impact(if tint.tier == "Boss" then 2 else 1.4)
 		CameraFx.shake(if tint.tier == "Boss" then 0.7 else 0.4, 0.45)
+		-- a brief exposure snap on contact, as hard as the level's impact is (skipped if a cutscene owns the view)
+		DropCamera.flash(
+			DropBlastRules.impactProfile(tint.level).shakeIntensity
+				/ 1.25
+				* (if tint.tier == "Boss" then 0.5 else 1) -- the boss slam already flashes the sky
+		)
 		local humanoid = character:FindFirstChildOfClass("Humanoid")
 		if humanoid then
 			walkHold += 1
@@ -442,6 +487,8 @@ local function onLanded(player: Player?, character: Model)
 	end
 end
 
+landLocally = onLanded
+
 --------------------------------------------------------------------------------
 -- Watching characters
 --------------------------------------------------------------------------------
@@ -454,6 +501,10 @@ local function react(player: Player?, character: Model)
 		return
 	end
 	handled[character] = key
+	if state == "Landed" and predictedLanding[character] == seq then
+		predictedLanding[character] = nil -- the landing already played the moment the feet hit
+		return
+	end
 	if state == "Diving" then
 		onDiving(player, character)
 	else
@@ -470,6 +521,7 @@ local function unwatch(character: Model)
 	end
 	watched[character] = nil
 	handled[character] = nil
+	predictedLanding[character] = nil
 	endDive(character)
 	RemotePoser.stop(character)
 	if character == Players.LocalPlayer.Character then

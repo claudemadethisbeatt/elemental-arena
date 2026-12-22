@@ -125,6 +125,9 @@ type Entry = {
 	pacing: thread?,
 	-- When the guard now up was raised (os.clock): a blow soon after it is a parry.
 	guardRaisedAt: number?,
+	-- The last blow somebody landed, so a fighter who burns out or falls soon after is still that one's defeat.
+	lastBlow: { by: number, ability: string?, at: number }?,
+	defeatTold: boolean,
 }
 
 local Combat = {}
@@ -198,9 +201,35 @@ local function write(entry: Entry, name: string, value: any)
 	end
 end
 
+-- Other services on this server that follow the fight (knockouts, duels, the crowd). They are told what happened; they
+-- never change it.
+local observers: { (Presentation.Event) -> () } = {}
+
 -- Tell every client something to show once. Clients never change an outcome with it.
 local function emit(event: Presentation.Event)
 	Network.broadcast("CombatHappened", event)
+	for _, observer in observers do
+		task.spawn(observer, event)
+	end
+end
+
+-- Say once per life that a fighter is defeated, after the hit that did it.
+local function tellDefeat(entry: Entry)
+	if entry.defeatTold or entry.slot.fighter.state ~= "Dead" then
+		return
+	end
+	entry.defeatTold = true
+	local blow = entry.lastBlow
+	if blow and os.clock() - blow.at > Ms.seconds(Timings.koWindowMs) then
+		blow = nil
+	end
+	emit(
+		Presentation.defeat(
+			entry.slot.id,
+			if blow then blow.by else nil,
+			if blow then blow.ability else nil
+		)
+	)
 end
 
 local function publish(entry: Entry)
@@ -482,6 +511,8 @@ local function die(entry: Entry)
 	settleCharge(entry, os.clock())
 	publish(entry)
 	rearm()
+	-- deferred: when a blow killed it, that blow's Hit event goes out first
+	task.defer(tellDefeat, entry)
 end
 
 -- Humanoid.Died can be delivered after the Health write that caused it (deferred events), so an
@@ -603,6 +634,9 @@ local function strike(
 		-- resolved after a later one (melee first), moves the end of the charge back to its own moment.
 		Energy.stopCharging(victim.energy, EnergyConfig, at)
 	end
+	if cause and damage > 0 then
+		victim.lastBlow = { by = cause.by, ability = cause.ability, at = os.clock() }
+	end
 	local applied = hurt(victim, damage, stunSeconds, at)
 	if cause and (applied > 0 or blocked) then
 		-- both are in combat from now for a while: no travel, no photo mode (Shared/CombatLock)
@@ -646,7 +680,8 @@ local function strike(
 				if cause then cause.ability else nil,
 				applied,
 				blocked,
-				guard
+				guard,
+				if victim.slot.fighter.state == "Dead" then true else nil
 			)
 		)
 	end
@@ -1059,6 +1094,9 @@ local function settle()
 		publish(entry)
 	end
 	rearm()
+	for _, entry in entries do
+		tellDefeat(entry)
+	end
 end
 
 function refresh()
@@ -1099,6 +1137,8 @@ local function adopt(key: Instance, id: number, character: Model, humanoid: Huma
 		pace = MovementConfig.walk,
 		pacing = nil,
 		guardRaisedAt = nil,
+		lastBlow = nil,
+		defeatTold = false,
 	}
 	entries[key] = entry
 	writePace(entry, MovementConfig.walk)
@@ -1309,6 +1349,17 @@ function Combat.getState(player: Player): string?
 	sync(os.clock())
 	settle()
 	return entry.slot.fighter.state
+end
+
+-- Hear every CombatHappened event on the server, after it went out to the clients.
+function Combat.observe(listener: (Presentation.Event) -> ())
+	table.insert(observers, listener)
+end
+
+-- The body of a fighter, player or dummy, by its id.
+function Combat.modelOf(id: number): Model?
+	local entry = entryById(id)
+	return if entry then entry.character else nil
 end
 
 export type AreaTarget = { id: number, model: Model, root: BasePart }

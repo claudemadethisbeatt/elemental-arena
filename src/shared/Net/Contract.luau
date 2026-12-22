@@ -209,6 +209,19 @@ local remotes: { [string]: Remote } = {
 		burst = 2,
 		validate = validateEmpty,
 	},
+	-- The death screen's button: stand up now rather than at the end of the wait.
+	RespawnRequest = {
+		name = "RespawnRequest",
+		direction = "ClientToServer",
+		perSecond = 1,
+		burst = 2,
+		validate = validateEmpty,
+	},
+	-- Server to the two fighters of a knockout: what the last exchange was (Server/KoService).
+	KoHappened = {
+		name = "KoHappened",
+		direction = "ServerToClient",
+	},
 	SettingsRequest = {
 		name = "SettingsRequest",
 		direction = "ClientToServer",

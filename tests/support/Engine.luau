@@ -699,6 +699,10 @@ function Engine.new(options: {
 			GetInstanceAddedSignal = signal,
 			GetInstanceRemovedSignal = signal,
 		},
+		PhysicsService = {
+			RegisterCollisionGroup = function() end,
+			CollisionGroupSetCollidable = function() end,
+		},
 		StarterGui = {
 			SetCoreGuiEnabled = function() end,
 			GetCoreGuiEnabled = function()

@@ -7,6 +7,7 @@ local suite: TestKit.Suite = {}
 
 local MAY_READ_LEVEL: { [string]: string } = {
 	["src/server/DropBlastService.luau"] = "publishes the level its effect is drawn at",
+	["src/server/KoService.luau"] = "names the opponent's level on the knockout card",
 	["src/server/ProfileService.luau"] = "owns progression",
 	["src/server/ServerGateService.luau"] = "level brackets for servers, off by default",
 	["src/server/SpawnDropService.luau"] = "the Studio preview level",

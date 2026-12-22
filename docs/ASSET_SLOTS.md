@@ -87,6 +87,7 @@ or heard through something else, `silent` has nothing.
 | HitConfirmHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HitConfirmHeavy` |
 | ImpactBass | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ImpactBass` |
 | JumpBurst | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.JumpBurst` |
+| KoImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.KoImpact` |
 | LowHealthCue | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LowHealthCue` |
 | MeleeWhoosh1 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh1` |
 | MeleeWhoosh2 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh2` |
@@ -94,6 +95,7 @@ or heard through something else, `silent` has nothing.
 | MeleeWhoosh4 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh4` |
 | MusicCombat | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.MusicCombat` |
 | MusicExplore | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.MusicExplore` |
+| RingOutWind | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RingOutWind` |
 | ShockBrace | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.ShockBrace` |
 | SkyDropImpact | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.SkyDropImpact` |
 | SprintStep | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.SprintStep` |

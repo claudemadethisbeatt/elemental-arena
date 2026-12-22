@@ -24,6 +24,7 @@ local Features = require(ReplicatedStorage.Shared.Config.Features)
 local HudKit = require("./HudKit")
 local HudLayoutModel = require("./HudLayoutModel")
 local Input = require("../Input")
+local KoScreen = require("./KoScreen")
 local LayoutEditor = require("./LayoutEditor")
 local NametagController = require("./NametagController")
 local Palette = require("./Palette")
@@ -43,6 +44,8 @@ export type Options = {
 	touch: boolean, -- the player chose touch controls (or has nothing else)
 	controls: Input.Controls,
 	keyOf: (action: string) -> string,
+	-- hear a server-to-client remote of Net/Contract
+	listen: (remote: string, handler: (any) -> ()) -> (),
 }
 
 local Hud = {}
@@ -223,6 +226,9 @@ function Hud.start(options: Options): boolean
 		end
 	end
 
+	local ko = KoScreen.build(menus)
+	table.insert(steps, ko.step)
+	options.listen("KoHappened", ko.show)
 	local compassFrame =
 		HudKit.frame(screen, "Compass", UDim2.new(0.5, 0, 0, 6), UDim2.new(0.34, 0, 0, 46))
 	compassFrame.AnchorPoint = Vector2.new(0.5, 0)

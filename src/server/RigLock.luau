@@ -4,8 +4,8 @@
 	clothing, accessories or body scales. Combat poses, hit volumes and the arena's doorways are made for that body.
 
 	How. The body is built once and becomes StarterPlayer.StarterCharacter, which Roblox then clones for every spawn
-	without loading the player's avatar at all. Nobody spawns before it is ready (CharacterAutoLoads is off until
-	then), nor before `ready` says the world has a floor to stand on.
+	without loading the player's avatar at all. Nobody spawns before it is ready (Server/Respawn waits for this module),
+	nor before `ready` says the world has a floor to stand on.
 
 	Belt and braces: anything personal that still arrives on a body is removed as it appears, and a body that lacks one
 	of the thirteen joints is replaced once. If the engine cannot build the template (offline, a service error), players
@@ -18,6 +18,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local CanonicalRig = require(script.Parent.CanonicalRig)
 local Ms = require(ReplicatedStorage.Shared.Ms)
+local Respawn = require(script.Parent.Respawn)
 local RigRules = require(ReplicatedStorage.Shared.RigRules)
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 
@@ -29,15 +30,6 @@ local RigLock = {}
 local started = false
 local replaced: { [Player]: boolean } = {} -- given one new body already, so a broken template cannot loop
 local watchers: { [Player]: { RBXScriptConnection } } = {}
-
-local function spawnPlayer(player: Player)
-	local ok, reason = pcall(function()
-		player:LoadCharacterAsync()
-	end)
-	if not ok and player.Parent then
-		warn("[Rig] a player could not be spawned: " .. tostring(reason))
-	end
-end
 
 local function installTemplate(): boolean
 	for try = 1, BUILD_TRIES do
@@ -82,6 +74,7 @@ local function onCharacter(player: Player, character: Model)
 				humanoid:ApplyDescriptionResetAsync(CanonicalRig.description())
 			end)
 			character:SetAttribute(RigRules.MARK, true)
+			humanoid.BreakJointsOnDeath = false
 		end
 	end
 	for _, item in character:GetChildren() do
@@ -109,7 +102,7 @@ local function onCharacter(player: Player, character: Model)
 	warn("[Rig] a body lacks these joints: " .. table.concat(missing, ", "))
 	if not replaced[player] then
 		replaced[player] = true
-		spawnPlayer(player)
+		Respawn.now(player)
 	end
 end
 
@@ -131,7 +124,7 @@ end
 function RigLock.start(ready: () -> ())
 	assert(not started, "RigLock.start was already called")
 	started = true
-	Players.CharacterAutoLoads = false
+	Respawn.start()
 	Players.PlayerAdded:Connect(watch)
 	Players.PlayerRemoving:Connect(function(player)
 		local list = watchers[player]
@@ -149,13 +142,10 @@ function RigLock.start(ready: () -> ())
 	task.spawn(function()
 		installTemplate()
 		ready()
-		Players.CharacterAutoLoads = true
-		for _, player in Players:GetPlayers() do
+		Respawn.allow(function(player)
 			local character = player.Character
-			if character == nil or character:GetAttribute(RigRules.MARK) ~= true then
-				task.spawn(spawnPlayer, player)
-			end
-		end
+			return character ~= nil and character:GetAttribute(RigRules.MARK) == true
+		end)
 	end)
 end
 

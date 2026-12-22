@@ -125,7 +125,28 @@ local function isLost(at: Vector3): boolean
 		or WorldShape.reach(x, z) > WorldShape.PLAY_RADIUS + WorldConfig.BEYOND
 end
 
+-- Somebody who answers for a player that leaves the ring (a duel): true means no rescue is wanted.
+local ringOut: ((player: Player) -> boolean)? = nil
+function World.onRingOut(handler: (player: Player) -> boolean)
+	ringOut = handler
+end
+
+-- Back to the nearest shrine, behind a wipe of the screen (client World/RingOutFx reads the attribute).
 local function rescue(player: Player, at: Vector3)
+	if ringOut and ringOut(player) then
+		return
+	end
+	local character = player.Character
+	if character then
+		character:SetAttribute(
+			"RingOutUntil",
+			workspace:GetServerTimeNow() + Ms.seconds(Timings.ringOutWarnMs + Timings.warpHoldMs)
+		)
+		task.wait(Ms.seconds(Timings.ringOutWarnMs))
+		if player.Character ~= character or character:GetAttribute("RagdollSeq") ~= nil then
+			return -- the fall ended another way: a new body is on its way
+		end
+	end
 	local frame = ShrineService.nearest(at) or CFrame.new(ORIGIN + SPAWN)
 	local stand = Teleport.standing(frame.Position, player.Character)
 	Teleport.to(player, frame.Rotation + stand + Vector3.new(0, 3.2, 0))

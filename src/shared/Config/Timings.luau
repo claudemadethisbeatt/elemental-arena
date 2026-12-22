@@ -22,6 +22,14 @@ return table.freeze({
 	-- Combat lock: no fast travel and no photo mode until this long after the last blow given or taken
 	outOfCombatMs = 6000,
 
+	-- a knockout
+	koWindowMs = 5000, -- the last exchange: what the card sums up, and how long a blow keeps the credit
+	respawnMs = 4500,
+	respawnEarliestMs = 1400, -- the death screen's button works from here
+	respawnWatchMs = 2500, -- a player who has no body for another reason gets one after this
+	koWinnerCardMs = 3200,
+	ringOutWarnMs = 420, -- the wind and the wipe before a lost body is brought back
+
 	-- Exploration
 	worldStepMs = 50, -- the server's one pass over fighters and props
 	treasurePopMs = 650,

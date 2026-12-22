@@ -157,7 +157,7 @@ local function playHit(
 	stage: number,
 	damage: number,
 	ability: number?,
-	killed: boolean
+	killed: boolean -- the server's word (Hit.lethal), never this client's own reading of Health
 )
 	local targetRoot = rootOf(target)
 	if not targetRoot then
@@ -213,7 +213,7 @@ local function playHit(
 		-- victim: flinch and the clamped server-computed push
 		local root = rootOf(target)
 		local humanoid = target:FindFirstChildOfClass("Humanoid")
-		if root and humanoid and humanoid.Health > 0 then
+		if root and humanoid and humanoid.Health > 0 and not killed then
 			-- a guarded hit is Feedback/GuardFx. Any push is the server's (Movement), never written here.
 			ProceduralAnimator.play(if finisher then "HitHeavy" else "HitLight")
 			CameraFx.shake(0.2 * weight, 0.2)
@@ -249,10 +249,9 @@ function HitFeedback.onEvent(event: Presentation.Event, characterOf: (id: number
 	if not target or not attacker or not (amount > 0) then
 		return
 	end
-	local humanoid = target:FindFirstChildOfClass("Humanoid")
 	local ability = if type(event.ability) == "string" then ABILITY_SLOTS[event.ability] else nil
 	local stage = if ability then 1 else lastStage[attacker] or 1
-	playHit(attacker, target, stage, amount, ability, humanoid ~= nil and humanoid.Health <= 0)
+	playHit(attacker, target, stage, amount, ability, event.lethal == true)
 end
 
 function HitFeedback.clearAll()

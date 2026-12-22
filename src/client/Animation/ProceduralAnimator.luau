@@ -446,6 +446,14 @@ local function reportBinding(character: Model)
 	)
 end
 
+-- The body was let fall by the server: hold still from this moment, without standing it up again first. The next
+-- bindCharacter starts afresh.
+function ProceduralAnimator.collapse()
+	halted = true
+	clearClip()
+	blending = false
+end
+
 function ProceduralAnimator.unbind()
 	cancelWarnThread()
 	if stepConn then
@@ -534,11 +542,7 @@ function ProceduralAnimator.bindCharacter(character: Model)
 	end
 	if hum then
 		diedConn = hum.Died:Connect(function()
-			halted = true
-			clearClip()
-			table.clear(currentPose)
-			restoreAll()
-			restoreDefaultAnimation()
+			ProceduralAnimator.collapse()
 		end)
 	end
 end

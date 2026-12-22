@@ -258,6 +258,8 @@ local function drop(player: Player, character: Model, spawnPosition: Vector3)
 	attachment:Destroy()
 	if character.Parent and humanoid.Health > 0 then
 		land(character, token)
+	elseif character.Parent then
+		character:SetAttribute("SpawnDropState", nil) -- died on the way down: there is no landing to come
 	end
 end
 

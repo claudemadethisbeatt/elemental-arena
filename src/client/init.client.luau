@@ -81,6 +81,16 @@ CombatActions.start()
 TargetOutline.start()
 Footsteps.start()
 
+-- Hear a server-to-client remote (Net/Contract). A payload is always a table; anything else is dropped.
+local function listen(name: string, handler: (any) -> ())
+	local remote = remotes:FindFirstChild(name) :: RemoteEvent
+	remote.OnClientEvent:Connect(function(payload: unknown)
+		if type(payload) == "table" then
+			handler(payload)
+		end
+	end)
+end
+
 -- Bindings: the shipped ones with the player's on top, rebuilt whenever they change.
 local map = InputMap.new(InputConfig)
 local function keyOf(action: string): string
@@ -140,7 +150,7 @@ local controls = Input.start(function(device, code)
 end, onIntent)
 
 local function play(touch: boolean)
-	Hud.start({ touch = touch, controls = controls, keyOf = keyOf })
+	Hud.start({ touch = touch, controls = controls, keyOf = keyOf, listen = listen })
 end
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S3).

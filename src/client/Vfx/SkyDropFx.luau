@@ -346,6 +346,8 @@ local function startLocalDive(character: Model)
 		-- contact prediction: a hair before the feet reach the ground, start the landing now
 		if
 			predictedLanding[character] == nil
+			and humanoid.Health > 0
+			and character:GetAttribute("RagdollSeq") == nil
 			and above ~= nil
 			and above - fall * PREDICT_LEAD_SECONDS <= SpawnDropRules.GROUND_CONTACT_HEIGHT
 		then
@@ -492,6 +494,16 @@ local function react(player: Player?, character: Model)
 	local state = character:GetAttribute("SpawnDropState")
 	local seq = numberAttr(character, "SpawnDropSeq", 0)
 	local key = seq * 2 + (if state == "Landed" then 1 else 0)
+	if state == nil and handled[character] ~= nil then
+		-- the server called the drop off (the diver was defeated): nothing of it may land later
+		predictedLanding[character] = nil
+		endDive(character)
+		RemotePoser.stop(character)
+		if player == Players.LocalPlayer then
+			stopLocalDive()
+		end
+		return
+	end
 	if (state ~= "Diving" and state ~= "Landed") or handled[character] == key then
 		return
 	end

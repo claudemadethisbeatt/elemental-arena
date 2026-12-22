@@ -565,6 +565,8 @@ local SOUNDS: { [string]: SfxEntry } = {
 	WorldLaunch = cue("WorldLaunch", "World", 0.55, 1, 0.06, 9, 90),
 	WorldAirJump = cue("WorldAirJump", "Movement", 0.5, 1, 0.08, 9, 70),
 	WorldTreasure = cue("WorldTreasure", "World", 0.55, 1, 0.02, 14, 60),
+	KoImpact = cue("KoImpact", "Combat", 0.95, 1, 0.03, 36, 130, 0.45, 0.45),
+	RingOutWind = cue("RingOutWind", "Movement", 0.6, 1, 0.03, 15),
 	-- Loops (Audio/AmbiencePlayer): held for as long as their place lasts, faded in and out
 	AmbienceWind = cue("AmbienceWind", "Ambience", 0.22, 1, 0, 1),
 	AmbienceCavern = cue("AmbienceCavern", "Ambience", 0.26, 1, 0, 1),
@@ -745,6 +747,8 @@ local POOLS: { [string]: Pool } = {
 	WorldLaunch = standIn(WIND, 1.1, 1, 700),
 	WorldAirJump = standIn(WIND, 1.55, 1, 300),
 	WorldTreasure = standIn(HUM, 1.35, 1, 1400),
+	KoImpact = standIn(LANDING, 0.72, 0.95, 1100),
+	RingOutWind = standIn(WIND, 1.35, 1, 1500),
 	AmbienceWind = standIn(WIND, 0.6, 1, nil),
 	AmbienceCavern = standIn(HUM, 0.6, 1, nil),
 }

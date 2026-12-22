@@ -11,9 +11,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local ConserveMotion = require("../Settings/ConserveMotion")
+local Courses = require(ReplicatedStorage.Shared.Config.Courses)
 local DuelShots = require("../Duel/DuelShots")
 local DuelState = require("../Duel/DuelState")
 local FxParts = require("../Vfx/FxParts")
+local FxPool = require("./FxPool")
 local HudKit = require("../Hud/HudKit")
 local Palette = require("../Hud/Palette")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
@@ -50,6 +52,8 @@ local chimes: { Chime } = {}
 local birds: { Bird } = {}
 local pads: { { model: Instance, at: Vector3 } } = {}
 local secrets: { { kind: string, at: Vector3, model: Instance, near: boolean } } = {}
+local summits: { [string]: boolean } = {}
+local PAPER = { Palette.GOLD, Palette.FLAME, Color3.fromRGB(150, 236, 226), Palette.TEXT }
 local clock, ribbonAt, rippleAt = 0, 0, 0
 local stillSince, lastAt = 0, Vector3.zero
 
@@ -344,6 +348,35 @@ local function stepRibbons(own: Vector3)
 	end
 end
 
+-- Petals and paper for whoever comes to the end of a climb; again only after they have left it.
+local function stepSummits(own: Vector3)
+	for _, course in Courses do
+		local to = course.to
+		local dx, dz = own.X - to.x, own.Z - to.z
+		local here = dx * dx + dz * dz < to.radius * to.radius
+			and own.Y > to.y - 2
+			and own.Y < to.y + to.height
+		if here and not summits[course.id] then
+			local at = Vector3.new(to.x, to.y + 3, to.z)
+			FxPool.burst("Leaves", at, 40, Color3.fromRGB(246, 186, 200))
+			for i = 1, 24 do
+				local angle = i * 0.9
+				local out = Vector3.new(math.cos(angle) * 9, 6 + i % 5, math.sin(angle) * 9)
+				FxParts.show({
+					shape = "Block",
+					color = PAPER[i % #PAPER + 1],
+					from = CFrame.new(at) * CFrame.Angles(i, i * 2, 0),
+					to = CFrame.new(at + out) * CFrame.Angles(i * 3, i, 2),
+					size = Vector3.new(0.4, 0.05, 0.26),
+					ms = 1500 + i % 4 * 200,
+				})
+			end
+			SfxController.playAtPosition("WorldTreasure", at)
+		end
+		summits[course.id] = here
+	end
+end
+
 local function stepSecrets(own: Vector3)
 	for _, secret in secrets do
 		local near = (secret.at - own).Magnitude < 9
@@ -389,6 +422,7 @@ function HubLife.step(dt: number)
 		local own = character:GetPivot().Position
 		stepRibbons(own)
 		stepSecrets(own)
+		stepSummits(own)
 		stepStillness(own)
 	end
 end

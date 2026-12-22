@@ -26,8 +26,10 @@ local GateService = require(script.GateService)
 local PropService = require(script.PropService)
 local ShrineService = require(script.ShrineService)
 local Teleport = require(script.Parent.Teleport)
+local TornadoService = require(script.TornadoService)
 local TravelService = require(script.TravelService)
 local TreasureService = require(script.TreasureService)
+local WeatherService = require(script.WeatherService)
 local WindService = require(script.WindService)
 
 type Watch = { root: BasePart, memory: ImpactRules.Memory, rescuedAt: number }
@@ -169,6 +171,7 @@ local function run()
 		local watch = watched[player]
 		if watch then
 			WindService.forget(watch.root)
+			TornadoService.forget(watch.root)
 			watched[player] = nil
 		end
 	end
@@ -190,11 +193,12 @@ local function run()
 		for _, player in Players:GetPlayers() do
 			local character = player.Character
 			local snapshot = if character then FighterSensor.sense(character) else nil
+			local humanoid: Humanoid? = nil
 			local root: BasePart? = nil
 			if character then
-				_, root = FighterSensor.parts(character)
+				humanoid, root = FighterSensor.parts(character)
 			end
-			if not (character and snapshot and root) then
+			if not (character and snapshot and root and humanoid) then
 				forget(player)
 				continue
 			end
@@ -219,7 +223,11 @@ local function run()
 					)
 				end
 			end
-			WindService.step(root, not diving and not root.Anchored, now)
+			local free = not diving
+				and not root.Anchored
+				and character:GetAttribute("RagdollSeq") == nil
+			WindService.step(root, free, now)
+			TornadoService.step(player, root, humanoid, free)
 			if not diving then
 				ShrineService.visit(player, body)
 				TreasureService.visit(player, body)
@@ -232,6 +240,7 @@ local function run()
 		end
 		GateService.step(bodies)
 		PropService.step(now, bodies)
+		TornadoService.sweep(now)
 	end)
 end
 
@@ -256,6 +265,7 @@ function World.start()
 			ShrineService.start(world)
 			TreasureService.start(world)
 			WindService.start(world)
+			WeatherService.start()
 			standing = world
 			for _, listener in readyListeners do
 				listener(world)

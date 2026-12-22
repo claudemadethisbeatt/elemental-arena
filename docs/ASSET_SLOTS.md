@@ -64,6 +64,8 @@ or heard through something else, `silent` has nothing.
 | Slot | Status | Now | Where the id goes |
 |---|---|---|---|
 | AmbienceCavern | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AmbienceCavern` |
+| AmbienceRain | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AmbienceRain` |
+| AmbienceTornado | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AmbienceTornado` |
 | AmbienceWind | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AmbienceWind` |
 | AwakeningActivate | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.AwakeningActivate` |
 | AwakeningExpire | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AwakeningExpire` |
@@ -114,6 +116,7 @@ or heard through something else, `silent` has nothing.
 | MeleeWhoosh4 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh4` |
 | MusicCombat | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.MusicCombat` |
 | MusicExplore | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.MusicExplore` |
+| PerfectDodge | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.PerfectDodge` |
 | RimeAwaken | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeAwaken` |
 | RimeCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeCast` |
 | RimeDash | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeDash` |

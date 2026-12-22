@@ -13,7 +13,9 @@ local RunService = game:GetService("RunService")
 
 local CharacterWatch = require("../Vfx/CharacterWatch")
 local FootstepModel = require("./FootstepModel")
+local OwnerLook = require("../Vfx/OwnerLook")
 local SfxController = require("./SfxController")
+local Synergy = require("../World/Synergy")
 local DROP_STATE = "SpawnDropState"
 local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
@@ -21,6 +23,7 @@ type Walker = { travelled: number, airborne: boolean, fall: number }
 
 local EAR = 70 -- studs from the camera within which steps are worth playing
 local LANDING_FALL = 24 -- studs/s downward that makes a landing audible
+local SPRINT = 22 -- faster than a walk: these steps leave a print
 
 local Footsteps = {}
 
@@ -102,12 +105,17 @@ local function step(dt: number)
 			walker.airborne = false
 			if walker.fall > LANDING_FALL then
 				play(hit.Position, surface, 24 + walker.fall * 0.2, character == mine)
+				Synergy.touch(OwnerLook.classOf(character), hit.Position, surface, 0.9)
 			end
 			walker.fall = 0
 			walker.travelled = 0
 		elseif due then
 			walker.travelled = 0
 			play(hit.Position, surface, speed, character == mine)
+			if speed > SPRINT then
+				Synergy.touch(OwnerLook.classOf(character), hit.Position, surface, 0.3)
+				Synergy.print(hit.Position, velocity, surface)
+			end
 		end
 	end
 end

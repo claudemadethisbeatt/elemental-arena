@@ -191,6 +191,18 @@ local function validateDuel(payload: unknown): boolean
 		and Check.isOneOf((payload :: { [string]: unknown }).action, DUEL_ACTIONS)
 end
 
+local ADMIN_OPTIONS: { [string]: boolean } =
+	table.freeze({ start = true, stop = true, duels = true })
+local ADMIN_KEYS: { [string]: boolean } = table.freeze({ command = true, option = true })
+
+local function validateAdmin(payload: unknown): boolean
+	if not Check.hasOnlyKeys(payload, ADMIN_KEYS) then
+		return false
+	end
+	local request = payload :: { [string]: unknown }
+	return request.command == "tornado" and Check.isOneOf(request.option, ADMIN_OPTIONS)
+end
+
 local HUB_KEYS: { [string]: boolean } = table.freeze({ action = true, id = true })
 local HUB_ACTIONS: { [string]: boolean } = table.freeze({
 	Emote = true,
@@ -292,6 +304,14 @@ local remotes: { [string]: Remote } = {
 		perSecond = 2,
 		burst = 4,
 		validate = validateDuel,
+	},
+	-- An operator's command. Anybody may send it; the server refuses everyone who is not on its list (AdminService).
+	AdminRequest = {
+		name = "AdminRequest",
+		direction = "ClientToServer",
+		perSecond = 1,
+		burst = 3,
+		validate = validateAdmin,
 	},
 	-- At the shrine: a gesture, a yes to a friendly bout, the recorder of the training floor (Server/HubService).
 	HubRequest = {

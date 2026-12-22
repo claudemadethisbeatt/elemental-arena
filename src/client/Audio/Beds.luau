@@ -17,6 +17,8 @@ local Players = game:GetService("Players")
 local SfxConfig = require("./SfxConfig")
 local SfxController = require("./SfxController")
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
+local TornadoFx = require("../World/TornadoFx")
+local WeatherFx = require("../World/WeatherFx")
 
 type Bed = { cue: string, sound: Sound, full: number, level: number, wanted: () -> number }
 
@@ -78,6 +80,10 @@ function Beds.start()
 	add("AmbienceWind", function()
 		return BiomeController.current.windSound
 	end)
+	add("AmbienceRain", function()
+		return BiomeController.current.drizzle * (if WeatherFx.sheltered() then 0.45 else 1)
+	end)
+	add("AmbienceTornado", TornadoFx.loudness)
 	add("AmbienceCavern", function()
 		return BiomeController.current.cavernSound
 	end)

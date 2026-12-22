@@ -61,6 +61,14 @@ return table.freeze({
 	launchCooldownMs = 1200, -- between two throws of the wind pads, per fighter
 	recoveryGraceMs = 1500, -- after a rescue from the void, movement is not judged
 
+	-- Weather (Server/World/WeatherService) and the operator's tornado
+	weatherLeastMs = 200000,
+	weatherMostMs = 400000,
+	weatherBlendMs = 14000,
+	tornadoMs = 90000,
+	tornadoThrowMs = 2200, -- after a throw, before it takes the same body again
+	tornadoSweepMs = 500,
+
 	-- Biomes (client)
 	biomeSampleMs = 200,
 	biomeBlendMs = 1800, -- how long the light takes to follow a walk from one biome into the next

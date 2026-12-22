@@ -80,6 +80,32 @@ local RECIPES: { [string]: Recipe } = {
 		falls = false,
 		stretch = 0,
 	},
+	embers = {
+		texture = "fire_main.dds",
+		color = Color3.fromRGB(255, 150, 74),
+		size = 0.16,
+		alpha = 0.1,
+		life = 5,
+		speed = 3,
+		rate = 34,
+		glow = 1,
+		gust = 3,
+		falls = false,
+		stretch = 0,
+	},
+	leaves = {
+		texture = "sparkles_main.dds",
+		color = Color3.fromRGB(214, 150, 96),
+		size = 0.34,
+		alpha = 0.1,
+		life = 3,
+		speed = 5,
+		rate = 42,
+		glow = 0,
+		gust = 17,
+		falls = false,
+		stretch = 0.5,
+	},
 	motes = {
 		texture = "sparkles_main.dds",
 		color = Color3.fromRGB(246, 240, 206),
@@ -166,6 +192,7 @@ function WeatherFx.step(dt: number)
 	covered = workspace:Raycast(eye, Vector3.new(0, 60, 0), params) ~= nil
 	local mood = BiomeController.current :: any
 	local budget = Quality.preset.emitterRate
+	workspace.GlobalWind = WIND * mood.wind * 12 -- leaves, clouds and smoke lean with it
 	for kind, recipe in RECIPES do
 		local emitter = emitters[kind]
 		local share = if covered and recipe.falls then 0 else mood[kind] * budget
@@ -176,6 +203,11 @@ function WeatherFx.step(dt: number)
 		emitter.Enabled = share > 0.01
 		emitter.Acceleration = WIND * recipe.gust * mood.wind
 	end
+end
+
+-- Is there a roof over the camera?
+function WeatherFx.sheltered(): boolean
+	return covered
 end
 
 return WeatherFx

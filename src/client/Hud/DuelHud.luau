@@ -49,6 +49,8 @@ local function under(card: DuelState.Card): string
 	return table.concat(parts, "   ")
 end
 
+local RIBBON_REST = UDim2.new(0.5, 0, 0, 282) -- clear of the scoreboard
+
 local HOW: { [string]: string } =
 	{ ko = "by knockout", ring = "by the edge", left = "the other left", trade = "both fell" }
 
@@ -433,8 +435,13 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 					HudKit.tween(half.frame, 0.32, { Position = rest })
 				end
 				rivalry.Text = if duel.rivalA + duel.rivalB > 0
-					then string.format("%d - %d between them", duel.rivalA, duel.rivalB)
-					else ""
+					then string.format(
+						"%s   %d - %d between them",
+						duel.arena,
+						duel.rivalA,
+						duel.rivalB
+					)
+					else duel.arena
 			else
 				shout("ROUND " .. duel.round, Palette.TEXT)
 			end
@@ -458,15 +465,8 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 			ribbonEdge.BackgroundColor3 = accent.glow
 			dressCrest(ribbonCrest, card.classId, 52)
 			ribbon.Visible = true
-			ribbon.Position = if ConserveMotion.isOn()
-				then UDim2.new(0.5, 0, 0, 250)
-				else UDim2.fromScale(0.5, 0)
-			HudKit.tween(
-				ribbon,
-				0.4,
-				{ Position = UDim2.new(0.5, 0, 0, 250) },
-				Enum.EasingStyle.Back
-			)
+			ribbon.Position = if ConserveMotion.isOn() then RIBBON_REST else UDim2.fromScale(0.5, 0)
+			HudKit.tween(ribbon, 0.4, { Position = RIBBON_REST }, Enum.EasingStyle.Back)
 		elseif duel.phase == "Decision" then
 			ribbon.Visible = false
 		end

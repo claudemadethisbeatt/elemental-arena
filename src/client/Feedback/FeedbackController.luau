@@ -31,6 +31,7 @@ local AnimationController = require(script.Parent.Parent.Animation.AnimationCont
 local CameraFeel = require(script.Parent.CameraFeel)
 local Effects = require(script.Parent.Effects)
 local Fighters = require(script.Parent.Fighters)
+local FlourishFx = require(script.Parent.FlourishFx)
 local GuardFx = require(script.Parent.GuardFx)
 local HitFeedback = require(script.Parent.Parent.Vfx.HitFeedback)
 local Imbue = require(script.Parent.Imbue)
@@ -586,6 +587,7 @@ function FeedbackController.start(remote: RemoteEvent)
 		GuardFx.onEvent(event :: Presentation.Event, characterOf)
 		Mixer.onEvent(event :: Presentation.Event)
 		MoveFeedback.onEvent(event :: Presentation.Event, characterOf)
+		FlourishFx.onEvent(event :: Presentation.Event, characterOf)
 		RemoteAnimator.onEvent(event :: Presentation.Event, characterOf)
 		-- Last: it builds and destroys instances, so a fault in it must not take the sound, the animation and
 		-- the camera of this event down with it.

@@ -26,6 +26,7 @@ local CrowdFx = require("../World/CrowdFx")
 local DeviceClass = require("../DeviceClass")
 local DuelHud = require("./DuelHud")
 local DuelShots = require("../Duel/DuelShots")
+local DuelState = require("../Duel/DuelState")
 local EyeOverlay = require("./EyeOverlay")
 local Features = require(ReplicatedStorage.Shared.Config.Features)
 local Fighters = require("../Feedback/Fighters")
@@ -306,7 +307,8 @@ function Hud.start(options: Options): boolean
 		travel = shrines
 		table.insert(steps, shrines.step)
 		World.BiomeController.onEnter(function(name, title)
-			if name ~= "Vista" and name ~= "Valley" then
+			-- a duel names its own ring
+			if name ~= "Vista" and name ~= "Valley" and not DuelState.mine() then
 				notices.show({ title = string.upper(title), color = Palette.EMBER })
 			end
 		end)

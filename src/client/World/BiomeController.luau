@@ -14,7 +14,10 @@ local LightingRig = require("./LightingRig")
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Quality = require("./Quality")
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
+local WeatherCycle = require(ReplicatedStorage.Shared.World.WeatherCycle)
 local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
+
+local STORM_MS = 3500 -- a storm that was called does not take its time
 
 local BiomeController = {}
 
@@ -23,6 +26,10 @@ BiomeController.current = Biomes.BASE :: Biomes.Mood
 
 local origin = Vector3.zero
 local from: Biomes.Mood = Biomes.BASE
+local base: Biomes.Mood = Biomes.BASE -- the biome's own mood, before the weather
+local weather: string = WeatherCycle.DEFAULT
+local weatherBefore: string = weather
+local weatherProgress = 1
 local progress = 1 -- of the blend now running; 1 is arrived
 local sampled = math.huge -- seconds since the last look
 local written = false -- the mood in Lighting is the current one
@@ -51,11 +58,30 @@ end
 
 local function enter(name: string)
 	BiomeController.name = name
-	from = BiomeController.current
+	from = base
 	progress = 0
 	local title = Biomes.get(name).title
 	for _, listener in listeners do
 		listener(name, title)
+	end
+end
+
+-- The biome's mood under the weather as far as it has come.
+local function compose(): Biomes.Mood
+	local now = WeatherCycle.apply(base, weather)
+	if weatherProgress >= 1 then
+		return now
+	end
+	return Biomes.blend(WeatherCycle.apply(base, weatherBefore), now, Biomes.ease(weatherProgress))
+end
+
+function BiomeController.weather(): string
+	return weather
+end
+
+local function setWeather(kind: unknown)
+	if WeatherCycle.isKind(kind) and kind ~= weather then
+		weatherBefore, weather, weatherProgress = weather, kind :: string, 0
 	end
 end
 
@@ -74,9 +100,16 @@ function BiomeController.step(dt: number)
 	end
 	if progress < 1 then
 		progress = math.min(1, progress + dt / Ms.seconds(Timings.biomeBlendMs))
-		BiomeController.current =
-			Biomes.blend(from, Biomes.get(BiomeController.name).mood, Biomes.ease(progress))
+		base = Biomes.blend(from, Biomes.get(BiomeController.name).mood, Biomes.ease(progress))
 		written = false
+	end
+	if weatherProgress < 1 then
+		local ms = if weather == "Storm" then STORM_MS else Timings.weatherBlendMs
+		weatherProgress = math.min(1, weatherProgress + dt / Ms.seconds(ms))
+		written = false
+	end
+	if not written then
+		BiomeController.current = compose()
 	end
 	if (written and writtenPreset == Quality.preset) or LightingRig.isHeld() then
 		written = written and not LightingRig.isHeld() -- the domain writes over us: write again after it
@@ -100,8 +133,15 @@ function BiomeController.start(world: Instance)
 	local camera = workspace.CurrentCamera
 	local name = if camera then BiomeController.at(camera.CFrame.Position) else "Shrine"
 	BiomeController.name = name
-	BiomeController.current = Biomes.get(name).mood
+	base = Biomes.get(name).mood
+	local kind = workspace:GetAttribute("Weather")
+	weather = if WeatherCycle.isKind(kind) then kind :: string else WeatherCycle.DEFAULT
+	weatherProgress = 1
+	BiomeController.current = compose()
 	progress, written = 1, false
+	workspace:GetAttributeChangedSignal("Weather"):Connect(function()
+		setWeather(workspace:GetAttribute("Weather"))
+	end)
 end
 
 return BiomeController

@@ -44,6 +44,8 @@ export type Mood = {
 	sand: number,
 	drizzle: number,
 	motes: number,
+	embers: number,
+	leaves: number,
 	-- beds of sound, 0..1
 	windSound: number,
 	cavernSound: number,
@@ -91,6 +93,8 @@ local BASE: Mood = {
 	sand = 0,
 	drizzle = 0,
 	motes = 0.15,
+	embers = 0,
+	leaves = 0,
 	windSound = 0.35,
 	cavernSound = 0,
 }

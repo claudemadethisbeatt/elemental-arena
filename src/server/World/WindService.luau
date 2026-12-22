@@ -51,6 +51,7 @@ end
 
 local AFTER_FLIGHT_MS = 700
 local IN_WIND_MS = 900
+local TOSS_MS = 160
 
 local function launch(root: BasePart, pad: Pad)
 	local aim = pad.target + Vector3.new(0, 3, 0) - root.Position
@@ -70,6 +71,46 @@ local function launch(root: BasePart, pad: Pad)
 	across.force.Parent = root
 	task.delay(plan.hold, finish, up)
 	task.delay(plan.flight * 0.96, finish, across)
+end
+
+local dragged: { [BasePart]: Ride } = {}
+
+-- Carry a body along the ground at this velocity until it is called again with nil.
+function WindService.drag(root: BasePart, velocity: Vector2?)
+	local ride = dragged[root]
+	if velocity == nil then
+		if ride then
+			finish(ride)
+			dragged[root] = nil
+		end
+		return
+	end
+	if ride == nil then
+		ride = drive(root, "ValleyDrag", false)
+		ride.force.MaxForce = root.AssemblyMass * 500
+		ride.force.Parent = root
+		dragged[root] = ride
+	end
+	(ride :: Ride).force.PlaneVelocity = velocity
+end
+
+-- Throw a body: up for a moment, across for the whole flight.
+function WindService.toss(root: BasePart, velocity: Vector3)
+	local up = drive(root, "ValleyLaunch", true)
+	up.force.MaxForce = root.AssemblyMass * 4000
+	up.force.LineVelocity = velocity.Y
+	up.force.Parent = root
+	local across = drive(root, "ValleyGlide", false)
+	across.force.MaxForce = root.AssemblyMass * 900
+	across.force.PlaneVelocity = Vector2.new(velocity.X, velocity.Z)
+	across.force.Parent = root
+	local flight = 2 * velocity.Y / workspace.Gravity
+	local character = root.Parent
+	if character and character:IsA("Model") then
+		MotionGuard.grant(character, flight + Ms.seconds(AFTER_FLIGHT_MS))
+	end
+	task.delay(Ms.seconds(TOSS_MS), finish, up)
+	task.delay(flight, finish, across)
 end
 
 local function currentAt(body: Vector3): Updraft?
@@ -123,6 +164,7 @@ function WindService.forget(root: BasePart)
 		rising[root] = nil
 	end
 	launchedAt[root] = nil
+	WindService.drag(root, nil)
 end
 
 function WindService.start(world: Instance)

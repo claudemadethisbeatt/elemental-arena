@@ -59,11 +59,11 @@ suite["the shipped slots are the Inferno Brawler's three; the self-test pair is 
 	TestKit.equal(Abilities.inSlot(3, duo), nil, "the pair has no slot 3")
 end
 
-suite["only Crimson Rush and Current Shift lunge, and a lunge is a valid dash as long as its cast"] = function()
+suite["only the second slot of a kit lunges, never the Rime Warden's, and a lunge is a valid dash as long as its cast"] = function()
 	for id, def in AbilitiesConfig.defs do
 		TestKit.equal(
 			def.lungeStuds ~= nil,
-			id == "CrimsonRush" or id == "CurrentShift",
+			table.find({ "CrimsonRush", "CurrentShift", "SkyboltStep", "SunCharge" }, id) ~= nil,
 			id .. " lunge"
 		)
 	end
@@ -85,11 +85,12 @@ suite["only Crimson Rush and Current Shift lunge, and a lunge is a valid dash as
 	DashRules.check(shifted)
 end
 
-suite["only Infernal Roar and Crushing Wave knock back, and a push is a valid dash as long as the knockback"] = function()
+suite["only four third slots knock back, and a push is a valid dash as long as the knockback"] = function()
 	for id, def in AbilitiesConfig.defs do
 		TestKit.equal(
 			def.knockbackStuds ~= nil,
-			id == "InfernalRoar" or id == "CrushingWave",
+			table.find({ "InfernalRoar", "CrushingWave", "ThunderBell", "DaybreakPillar" }, id)
+				~= nil,
 			id .. " knockback"
 		)
 		TestKit.truthy(
@@ -112,11 +113,11 @@ suite["only Infernal Roar and Crushing Wave knock back, and a push is a valid da
 	TestKit.truthy(plan ~= nil and plan.distance == roar.knockbackStuds, "free way, full push")
 end
 
-suite["only Ignition Fist may cut a recovery, so no other slot can chain out of one"] = function()
+suite["only the first ability of the four classes may cut a recovery, so no other slot can chain out of one"] = function()
 	for id, def in AbilitiesConfig.defs do
 		TestKit.equal(
 			def.cancelsRecovery == true,
-			id == "IgnitionFist",
+			table.find({ "IgnitionFist", "ArcLash", "FrostFang", "DawnCleave" }, id) ~= nil,
 			id .. " cancels a recovery"
 		)
 	end
@@ -206,7 +207,7 @@ suite["Phase 2.6: the Fist and the Rush's impact are blows that land at once; th
 	for _ in awake do
 		count += 1
 	end
-	TestKit.equal(count, 3, "every Inferno move has an Awakened form")
+	TestKit.equal(count, 12, "every move of the four classes has an Awakened form")
 	for id, def in awake do
 		TestKit.equal(def.shape, defs[id].shape, id .. " keeps its shape")
 		TestKit.truthy(def.widthStuds > defs[id].widthStuds, id .. " is wider")
@@ -270,7 +271,14 @@ end
 suite["every awakened ability replaces a loadout ability under the same id, so they share a cooldown"] = function()
 	for id, def in AbilitiesConfig.awakened do
 		TestKit.equal(def.id, id, "id")
-		TestKit.truthy(table.find(brawler, id) ~= nil, id .. " is not in the loadout")
+		local home = nil
+		for style, kit in Styles.defs do
+			if table.find(kit.loadout, id) then
+				TestKit.equal(home, nil, id .. " is in two loadouts")
+				home = style
+			end
+		end
+		TestKit.truthy(home, id .. " is in no loadout")
 		TestKit.equal(
 			Abilities.spec(def).cooldownKey,
 			Abilities.spec(AbilitiesConfig.defs[id]).cooldownKey

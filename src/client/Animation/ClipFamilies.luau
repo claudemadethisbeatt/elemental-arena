@@ -19,6 +19,7 @@
 	lock are identical to the core clips. No clip uses vibration: weight comes from clean recoil.
 ]]
 
+local ClassClips = require("./ClassClips")
 local ClipLibrary = require("./ClipLibrary")
 local PoseBuilder = require("./PoseBuilder")
 
@@ -245,6 +246,10 @@ end
 --------------------------------------------------------------------------------
 -- Small authoring helpers for the remaining families
 --------------------------------------------------------------------------------
+
+ClassClips.registerAll(register :: any, function(def, hit, tier): StrikeDef
+	return patchDef(def, TIER_PATCHES[tier], STRIKER[hit])
+end)
 
 type Beat = { any }
 
@@ -2060,6 +2065,14 @@ function ClipFamilies.resolveName(name: string, ctx: Context?): string
 		local moves = CLASS_MOVES[class] or CLASS_MOVES.InfernoBrawler
 		return moves[requested] or CLASS_MOVES.InfernoBrawler[requested]
 	end
+	-- a class's own clip of that name, and for its strikes the one for its health
+	if ctx then
+		local own = ctx.class .. "." .. requested
+		if CLIPS[own] then
+			local hurt = own .. "." .. ctx.tier
+			return if CLIPS[hurt] then hurt else own
+		end
+	end
 	if STRIKER[requested] and ctx then
 		local key = variantKey(requested, ctx.style, ctx.tier)
 		if CLIPS[key] then
@@ -2125,6 +2138,21 @@ end
 
 function ClipFamilies.getStancePatch(class: string): Spec?
 	return CLASS_STANCES[class]
+end
+
+-- Picks the dash clip from the move direction in character space (x = right, z = back).
+function ClipFamilies.dashClipFor(localX: number, localZ: number): string
+	if math.abs(localX) < 0.1 and math.abs(localZ) < 0.1 then
+		return "DirectionalDash"
+	end
+	if math.abs(localZ) >= math.abs(localX) then
+		return if localZ < 0 then "DirectionalDash" else "DashBack"
+	end
+	return if localX > 0 then "DashRight" else "DashLeft"
+end
+
+function ClipFamilies.getGait(class: string): ClassClips.Gait?
+	return ClassClips.GAITS[class]
 end
 
 function ClipFamilies.hasStyle(style: string): boolean

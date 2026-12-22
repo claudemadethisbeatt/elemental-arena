@@ -20,6 +20,10 @@ local Statuses: { [string]: StatusDef } = {
 	-- 1 damage per 0.5 s for 3 s: 6 in all, and a block does not reduce it.
 	Burning = { element = "Fire", seconds = 3, tickSeconds = 0.5, tickDamage = 1 },
 	Soaked = { element = "Water", seconds = 4 },
+	-- The other classes' marks: shorter, quicker, or fewer ticks than Burning, and less in all.
+	Shocked = { element = "Lightning", seconds = 2, tickSeconds = 0.4, tickDamage = 1 }, -- 5 in all
+	Chilled = { element = "Ice", seconds = 3, tickSeconds = 1, tickDamage = 1 }, -- 3
+	Dazzled = { element = "Light", seconds = 3, tickSeconds = 0.75, tickDamage = 1 }, -- 4
 }
 
 for _, status in Statuses do

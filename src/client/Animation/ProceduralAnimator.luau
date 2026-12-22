@@ -74,6 +74,7 @@ local currentTier: ClipFamilies.Tier = "High"
 local currentStyle = "Classic"
 local currentClass = "InfernoBrawler"
 local stancePatch: PoseBuilder.Spec? = nil
+local gait = ClipFamilies.getGait("InfernoBrawler")
 local empoweredWeight = 0
 local airborne = false
 local airWeight = 0
@@ -280,7 +281,7 @@ local function getBaseLocomotionPose(dt: number): Pose
 		return withAir(idlePose, airAlpha)
 	end
 	local weight = runWeight * runWeight * (3 - 2 * runWeight)
-	local runPose = computeRunPose(runPhase, 0.55 + 0.45 * runWeight)
+	local runPose = computeRunPose(runPhase, 0.55 + 0.45 * runWeight, gait)
 	local out: Pose = {}
 	for key in joints do
 		local pa = idlePose[key] or CFrame.identity
@@ -616,6 +617,7 @@ function ProceduralAnimator.setClass(class: string): boolean
 	end
 	currentClass = class
 	stancePatch = ClipFamilies.getStancePatch(class)
+	gait = ClipFamilies.getGait(class)
 	return true
 end
 
@@ -625,13 +627,7 @@ end
 
 -- Picks the dash clip from the move direction in character space (x = right, z = back).
 function ProceduralAnimator.dashClipFor(localX: number, localZ: number): string
-	if math.abs(localX) < 0.1 and math.abs(localZ) < 0.1 then
-		return "DirectionalDash"
-	end
-	if math.abs(localZ) >= math.abs(localX) then
-		return if localZ < 0 then "DirectionalDash" else "DashBack"
-	end
-	return if localX > 0 then "DashRight" else "DashLeft"
+	return ClipFamilies.dashClipFor(localX, localZ)
 end
 
 function ProceduralAnimator.getClipPhases(clipName: string): ClipPhases?

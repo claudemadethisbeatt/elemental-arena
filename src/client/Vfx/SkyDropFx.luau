@@ -28,10 +28,13 @@ local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
 local CharacterWatch = require("./CharacterWatch")
 local Chunks = require("./Chunks")
+local ClassFx = require("./ClassFx")
 local DropCamera = require("./DropCamera")
 local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
+local OwnerLook = require("./OwnerLook")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
+local RemoteAnimator = require("../Animation/RemoteAnimator")
 local RemotePoser = require("../Animation/RemotePoser")
 local SfxController = require("../Audio/SfxController")
 
@@ -466,6 +469,9 @@ local function onLanded(player: Player?, character: Model)
 	local cam = workspace.CurrentCamera
 	local near = cam == nil or (cam.CFrame.Position - ground).Magnitude < 260
 	slam(ground, tint, near)
+	if ClassFx.landing(character, ground) then
+		SfxController.playAtPosition(OwnerLook.of(character).cue("ClassLanding"), ground)
+	end
 
 	if player == Players.LocalPlayer then
 		stopLocalDive(true)
@@ -480,7 +486,11 @@ local function onLanded(player: Player?, character: Model)
 		)
 		-- the planted landing hold (no walking, no jumping) is the server's: SpawnDropService
 	else
-		RemotePoser.play(character, "SuperheroLanding", SpawnDropRules.LANDING_HOLD_SECONDS + 0.5)
+		RemoteAnimator.play(
+			character,
+			"SuperheroLanding",
+			SpawnDropRules.LANDING_HOLD_SECONDS + 0.5
+		)
 	end
 end
 

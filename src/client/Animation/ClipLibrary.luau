@@ -100,26 +100,33 @@ local function computeCombatIdlePose(t: number, e: number, stance: Spec?): Pose
 end
 
 -- Aggressive forward sprint: ~25 degrees of lean, opposing arm pump, torso twist synced to stride
-local function computeRunPose(phase: number, amp: number): Pose
+-- `gait` is a class's own way of running (ClassClips.GAITS); without one it is the Brawler's.
+local function computeRunPose(phase: number, amp: number, gait: any?): Pose
 	local s, c = math.sin(phase), math.cos(phase)
+	local lean = if gait then gait.lean else 17
+	local pump = if gait then gait.pump else 62
+	local twist = if gait then gait.twist else 20
+	local stride = if gait then gait.stride else 44
+	local bounce = if gait then gait.bounce else 0.22
+	local elbow = if gait then gait.elbow else 98
 	return build({
 		air = true,
-		oy = -(0.06 + 0.22 * s * s) * amp,
+		oy = -(0.06 + bounce * s * s) * amp,
 		rp = -8 * amp,
 		ry = -s * 9 * amp,
-		wp = -17 * amp,
-		wy = s * 20 * amp,
+		wp = -lean * amp,
+		wy = s * twist * amp,
 		hp = 0,
-		lax = 8 - s * 62 * amp,
+		lax = 8 - s * pump * amp,
 		laz = 6,
-		le = 98 + s * 16,
-		rax = 8 + s * 62 * amp,
+		le = elbow + s * 16,
+		rax = 8 + s * pump * amp,
 		raz = -6,
-		re = 98 - s * 16,
-		llx = 6 + s * 44 * amp,
+		re = elbow - s * 16,
+		llx = 6 + s * stride * amp,
 		llz = -2,
 		lk = 14 + math.max(0, c) * 82 * amp,
-		rlx = 6 - s * 44 * amp,
+		rlx = 6 - s * stride * amp,
 		rlz = 2,
 		rk = 14 + math.max(0, -c) * 82 * amp,
 	})

@@ -20,6 +20,7 @@ local ActionAnimator = require("./Animation/ActionAnimator")
 local Afterimage = require("./Vfx/Afterimage")
 local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local CameraFx = require("./Vfx/CameraFx")
+local ClassFx = require("./Vfx/ClassFx")
 local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
 local Energy = require(ReplicatedStorage.Shared.Energy)
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
@@ -35,10 +36,11 @@ local SfxController = require("./Audio/SfxController")
 local SlotModel = require("./Hud/SlotModel")
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local StaminaConfig = require(ReplicatedStorage.Shared.Config.Stamina)
+local StyleRules = require(ReplicatedStorage.Shared.Styles)
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
 
 local BUFFER_MS = 140
-local LIGHT_EVERY_MS = 280 -- between two swings drawn ahead of the server's word
+local LIGHT_LEAST_MS = 170 -- between two swings drawn ahead of the server's word, whatever the class
 local COMBO_RESET_MS = 950
 local GUARD_RETRY_MS = 160
 local RELEASE_RETRY_MS = 400
@@ -181,6 +183,13 @@ end
 -- when it is refused for good.
 --------------------------------------------------------------------------------
 
+-- How long the swing of `stage` keeps the arm busy, by the class's own combo (Config/Styles), in seconds.
+local function swingSeconds(character: Model, stage: number): number
+	local stages = StyleRules.comboOf(character:GetAttribute(Presentation.styleAttribute())).stages
+	local def = stages[math.clamp(stage, 1, #stages)]
+	return math.max(Ms.seconds(LIGHT_LEAST_MS), def.startupSeconds + def.activeSeconds)
+end
+
 local function light(me: Facts): boolean?
 	-- the click in the drop window is the drop-in blast (Hud/DropBlastController), not a punch
 	if
@@ -195,7 +204,7 @@ local function light(me: Facts): boolean?
 	-- every press goes out: the server holds one pressed early for the end of the swing
 	Requests.send("LightAttack")
 	local now = os.clock()
-	if now - swungAt < Ms.seconds(LIGHT_EVERY_MS) then
+	if now - swungAt < swingSeconds(me.character, (comboStage - 2) % 4 + 1) then
 		return true
 	end
 	if now - swungAt > Ms.seconds(COMBO_RESET_MS) then
@@ -203,7 +212,11 @@ local function light(me: Facts): boolean?
 	end
 	local stage = comboStage
 	local clip = "MeleeHit" .. stage
-	if not ActionAnimator.play(clip) then
+	-- a swing may always follow a swing once its own time is up: the library's windows are the Brawler's
+	local running = ActionAnimator.getActiveAction()
+	if
+		not ActionAnimator.play(clip, running ~= nil and string.sub(running, 1, 8) == "MeleeHit")
+	then
 		return true
 	end
 	swungAt = now
@@ -217,7 +230,9 @@ local function light(me: Facts): boolean?
 	if stage == 4 then
 		Afterimage.snap(me.character, FxTint.forPlayer(Players.LocalPlayer).glow, 0.3)
 	end
-	InfernoMoves.swing(me.character, stage)
+	if not ClassFx.swing(me.character, stage) then
+		InfernoMoves.swing(me.character, stage)
+	end
 	return true
 end
 
@@ -245,7 +260,9 @@ local function dash(me: Facts): boolean?
 	local direction = moveAim(me.humanoid) or me.root.CFrame.LookVector
 	InfernoVfx.playDashBurst(me.root.CFrame, direction, me.character)
 	Afterimage.trail(me.character, FxTint.forPlayer(Players.LocalPlayer).glow, 0.35, 0.06)
-	InfernoMoves.dash(me.character)
+	if not ClassFx.dash(me.character, direction) then
+		InfernoMoves.dash(me.character)
+	end
 	return true
 end
 
@@ -265,7 +282,9 @@ local function ability(me: Facts, slot: number): boolean?
 	end
 	Requests.send("Ability", lookAim(), slot)
 	ProceduralAnimator.play(ABILITY_CLIPS[slot])
-	InfernoMoves.play(me.character, slot)
+	if not ClassFx.ability(me.character, slot) then
+		InfernoMoves.play(me.character, slot)
+	end
 	return true
 end
 

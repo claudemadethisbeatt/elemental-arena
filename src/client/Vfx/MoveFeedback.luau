@@ -17,6 +17,7 @@ local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Styles = require(ReplicatedStorage.Shared.Config.Styles)
 
 local Afterimage = require("./Afterimage")
+local ClassFx = require("./ClassFx")
 local FxTint = require("./FxTint")
 local InfernoMoves = require("./InfernoMoves")
 local InfernoVfx = require("./InfernoVfx")
@@ -60,13 +61,17 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 		if stage == 4 then
 			Afterimage.snap(character, tint.glow, 0.3)
 		end
-		InfernoMoves.swing(character, stage)
+		if not ClassFx.swing(character, stage) then
+			InfernoMoves.swing(character, stage)
+		end
 	elseif kind == "Cast" then
 		-- one set of shapes for every kit, in the caster's own colours (Vfx/OwnerLook)
 		for _, style in Styles.defs do
 			local slot = table.find(style.loadout, event.ability :: string)
 			if slot then
-				InfernoMoves.play(character, slot)
+				if not ClassFx.ability(character, slot) then
+					InfernoMoves.play(character, slot)
+				end
 				break
 			end
 		end
@@ -79,9 +84,12 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 			0.35,
 			0.06
 		)
-		InfernoMoves.dash(character)
+		if not ClassFx.dash(character, direction) then
+			InfernoMoves.dash(character)
+		end
 	elseif kind == "Awakened" then
 		InfernoVfx.playAwakeningBurst(root.CFrame * CFrame.new(0, -2.5, 0), character)
+		ClassFx.awaken(character)
 	else
 		InfernoVfx.playChargeWisp(root.CFrame, character)
 	end

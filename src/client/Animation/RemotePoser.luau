@@ -52,6 +52,9 @@ local MAX_SECONDS = 12
 
 local RemotePoser = {}
 
+-- True while Animation/RemoteAnimator poses these bodies and calls `step` itself, after its own work.
+RemotePoser.driven = false
+
 local active: { [Model]: Entry } = {}
 local stepConn: RBXScriptConnection? = nil
 
@@ -68,6 +71,8 @@ local function captureJoints(character: Model): { [JointKey]: any }
 	end
 	return joints
 end
+
+RemotePoser.jointsOf = captureJoints
 
 local function release(character: Model)
 	local entry = active[character]
@@ -89,7 +94,11 @@ end
 local function step()
 	local now = os.clock()
 	for character, entry in active do
-		if now >= entry.endsAt or not character.Parent then
+		if
+			now >= entry.endsAt
+			or not character.Parent
+			or character:GetAttribute("RagdollSeq") ~= nil
+		then
 			release(character)
 		else
 			local clip = entry.clip
@@ -121,6 +130,12 @@ local function step()
 	end
 end
 
+function RemotePoser.step()
+	if next(active) ~= nil then
+		step()
+	end
+end
+
 -- Pose `character` with the named clip for `seconds` (looped clips hold for the whole time).
 function RemotePoser.play(character: Model, clipName: string, seconds: number): boolean
 	local clip = ClipFamilies.CLIPS[clipName]
@@ -146,7 +161,7 @@ function RemotePoser.play(character: Model, clipName: string, seconds: number): 
 			end
 		end),
 	}
-	if not stepConn then
+	if not stepConn and not RemotePoser.driven then
 		stepConn = RunService.PreSimulation:Connect(step)
 	end
 	return true

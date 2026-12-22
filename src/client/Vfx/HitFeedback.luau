@@ -23,6 +23,7 @@ local ActionAnimator = require("../Animation/ActionAnimator")
 local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
 local Clarity = require("../Settings/Clarity")
+local ClassFx = require("./ClassFx")
 local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
 local HudThemeModel = require("../Hud/HudThemeModel")
@@ -175,13 +176,14 @@ local function playHit(
 	InfernoVfx.playImpactKick(hitCFrame, weight, target)
 	InfernoVfx.playHitReact(hitCFrame, finisher or killed, target)
 	flash(target, tint.glow)
+	ClassFx.hit(attacker, targetRoot.Position)
 	if Clarity.damageNumbers then
 		damageNumber(targetRoot, damage, stageIndex, killed, tint.glow)
 	end
 	if finisher or killed then
 		GroundFx.crack(targetRoot.Position, if finisher then 1 else 0.8, tint.glow)
 	end
-	do
+	if not ClassFx.has(attacker) then
 		local showcase = InfernoMoves.showcase(attacker)
 		if ability == 1 or ability == 2 then
 			-- contact-only: the radial eruption exists only where the server confirmed the hit

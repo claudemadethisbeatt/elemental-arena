@@ -41,9 +41,8 @@ function Styles.element(id: unknown): Elements.ElementId
 	return Styles.meleeElement(id) or Style.profile.element
 end
 
--- Every style's loadout and combo must work on their own, the default must exist, and every awakened ability
--- must replace an ability of the default style (Inferno Awakening is the Brawler's; docs/PHASE3_PLAN.md A5 makes
--- forms per style).
+-- Every style's loadout and combo must work on their own, the default must exist, and awakened forms come as a whole
+-- kit: a style has one for every ability or for none, and none belongs to no style.
 function Styles.check(config: StylesConfig.StylesConfig, abilities: Abilities.Config)
 	assert(
 		config.defs[config.default] ~= nil,
@@ -60,9 +59,22 @@ function Styles.check(config: StylesConfig.StylesConfig, abilities: Abilities.Co
 			)
 		end
 	end
-	local default = config.defs[config.default].loadout
+	local owned: { [string]: boolean } = {}
+	for id, style in config.defs do
+		local forms = 0
+		for _, ability in style.loadout do
+			if abilities.awakened[ability] ~= nil then
+				forms += 1
+				owned[ability] = true
+			end
+		end
+		assert(
+			forms == 0 or forms == #style.loadout,
+			"style " .. id .. ": some abilities have an awakened form and some do not"
+		)
+	end
 	for key in abilities.awakened do
-		assert(table.find(default, key) ~= nil, key .. ": awakened, but not in the default loadout")
+		assert(owned[key], key .. ": awakened, but in no loadout")
 	end
 end
 

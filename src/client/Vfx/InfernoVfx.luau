@@ -148,6 +148,11 @@ end
 -- The look of the effect a part belongs to, for what is hung on that part.
 local looks: { [Instance]: OwnerLook.Look } = setmetatable({}, { __mode = "k" }) :: any
 
+-- A sound of the effect, in its owner's voice.
+local function playCue(entry: { look: OwnerLook.Look }, cue: string, at: Vector3)
+	SfxController.playAtPosition(entry.look.cue(cue), at)
+end
+
 local function lookOf(part: Instance): OwnerLook.Look
 	local container = part:FindFirstAncestorOfClass("Model")
 	return (if container then looks[container] else nil) or OwnerLook.PLAIN
@@ -517,9 +522,9 @@ function InfernoVfx.playMeleeHit(hitCFrame: CFrame, comboStage: number?, owner: 
 		end
 	end
 
-	SfxController.playAtPosition(spec.sfxCast, hitCFrame.Position)
+	playCue(entry, spec.sfxCast, hitCFrame.Position)
 	if spec.sfxImpact then
-		SfxController.playAtPosition(spec.sfxImpact, hitCFrame.Position)
+		playCue(entry, spec.sfxImpact, hitCFrame.Position)
 	end
 end
 
@@ -587,7 +592,7 @@ function InfernoVfx.playBlockClang(guardCFrame: CFrame, owner: Instance?)
 		trackTween(entry, sparkNode, info, { Size = Vector3.new(1.4, 1.4, 0.12), Transparency = 1 })
 	end
 
-	SfxController.playAtPosition(spec.sfxCast, guardCFrame.Position)
+	playCue(entry, spec.sfxCast, guardCFrame.Position)
 end
 
 -- 3) Dash Burst: directional wind-shear chevron, twin slipstream ribbons & faint afterimage (6 parts).
@@ -686,7 +691,7 @@ function InfernoVfx.playDashBurst(originCFrame: CFrame, direction: Vector3?, own
 		})
 	end
 
-	SfxController.playAtPosition(spec.sfxCast, dashCF.Position)
+	playCue(entry, spec.sfxCast, dashCF.Position)
 end
 
 -- 4) Steam Burst: expanding vapor shock-ring + 6-bar perimeter zone + rising readable mist (8 parts).
@@ -763,7 +768,7 @@ function InfernoVfx.playSteamBurst(centerCFrame: CFrame, radius: number?, owner:
 		end
 	end
 
-	SfxController.playAtPosition(spec.sfxCast, centerCFrame.Position)
+	playCue(entry, spec.sfxCast, centerCFrame.Position)
 end
 
 -- 5) Hit React: light asymmetric flinch needles (4 parts) vs heavy stagger spikes + ring (6 parts).
@@ -878,7 +883,7 @@ function InfernoVfx.playHitReact(targetCFrame: CFrame, isHeavy: boolean?, owner:
 		end
 	end
 
-	SfxController.playAtPosition(spec.sfxCast, targetCFrame.Position)
+	playCue(entry, spec.sfxCast, targetCFrame.Position)
 end
 
 -- 6) Fire 1 (Ignition Fist / Lv50+ Solar Fist): close-range contact flare, NO projectile (3 parts <= 4).
@@ -965,10 +970,10 @@ function InfernoVfx.playEmberBurst(
 	end
 
 	local castCue = if isEvolved then "EvolvedFireCast" else spec.sfxCast
-	SfxController.playAtPosition(castCue, origin.Position)
+	playCue(entry, castCue, origin.Position)
 	local impactCue = if isEvolved then "EvolvedFireImpact" else spec.sfxImpact
 	if impactCue then
-		SfxController.playAtPosition(impactCue, contact.Position)
+		playCue(entry, impactCue, contact.Position)
 	end
 end
 
@@ -1060,10 +1065,7 @@ function InfernoVfx.playBrawlerRush(
 		)
 	end
 
-	SfxController.playAtPosition(
-		if isEvolved then "EvolvedRushCast" else spec.sfxCast,
-		rootCFrame.Position
-	)
+	playCue(entry, if isEvolved then "EvolvedRushCast" else spec.sfxCast, rootCFrame.Position)
 end
 
 -- 8) Fire 3 (Infernal Roar / Lv50+ Supernova Roar): buildup ring -> vertical eruption column (4 parts <= 8).
@@ -1140,7 +1142,7 @@ function InfernoVfx.playFlameUpper(groundCFrame: CFrame, owner: Instance?, evolv
 	end
 	local castCue = if isEvolved then "EvolvedRoarCast" else spec.sfxCast
 	local impactCue = if isEvolved then "EvolvedRoarImpact" else spec.sfxImpact
-	SfxController.playAtPosition(castCue, groundCFrame.Position)
+	playCue(entry, castCue, groundCFrame.Position)
 
 	table.insert(
 		entry.threads,
@@ -1202,7 +1204,7 @@ function InfernoVfx.playFlameUpper(groundCFrame: CFrame, owner: Instance?, evolv
 				})
 			end
 			if impactCue then
-				SfxController.playAtPosition(impactCue, groundCFrame.Position)
+				playCue(entry, impactCue, groundCFrame.Position)
 			end
 		end)
 	)
@@ -1398,7 +1400,7 @@ function InfernoVfx.playImpactKick(hitCFrame: CFrame, weight: number?, owner: In
 			)
 		end
 	end
-	SfxController.playAtPosition(spec.sfxCast, origin)
+	playCue(entry, spec.sfxCast, origin)
 end
 
 -- 10) Charge Wisp: subtle ambient ember wisp while AwakeningMeter builds (silent, <= 2 parts).

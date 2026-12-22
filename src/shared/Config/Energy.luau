@@ -44,6 +44,16 @@ local EnergyConfig: EnergyConfig = {
 		TidalLance = 12,
 		CurrentShift = 20,
 		CrushingWave = 30,
+		-- slot for slot the Brawler's prices
+		ArcLash = 15,
+		SkyboltStep = 20,
+		ThunderBell = 30,
+		FrostFang = 15,
+		GlacialLance = 20,
+		ShatterNova = 30,
+		DawnCleave = 15,
+		SunCharge = 20,
+		DaybreakPillar = 30,
 	}),
 }
 

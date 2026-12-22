@@ -37,6 +37,7 @@ local Imbue = require(script.Parent.Imbue)
 local KoFx = require(script.Parent.KoFx)
 local Mixer = require(script.Parent.Parent.Audio.Mixer)
 local MoveFeedback = require(script.Parent.Parent.Vfx.MoveFeedback)
+local RemoteAnimator = require(script.Parent.Parent.Animation.RemoteAnimator)
 local Sounds = require(script.Parent.Sounds)
 
 local MAX_EFFECTS = 60 -- at once; past it new bursts are skipped, never queued
@@ -585,12 +586,14 @@ function FeedbackController.start(remote: RemoteEvent)
 		GuardFx.onEvent(event :: Presentation.Event, characterOf)
 		Mixer.onEvent(event :: Presentation.Event)
 		MoveFeedback.onEvent(event :: Presentation.Event, characterOf)
+		RemoteAnimator.onEvent(event :: Presentation.Event, characterOf)
 		-- Last: it builds and destroys instances, so a fault in it must not take the sound, the animation and
 		-- the camera of this event down with it.
 		Imbue.onEvent(event :: Presentation.Event)
 	end))
 	Fighters.watch(watchCharacter)
 	AnimationController.start(Fighters.characterOf)
+	RemoteAnimator.start()
 	CameraFeel.start()
 end
 
@@ -600,6 +603,7 @@ function FeedbackController.stop()
 	KoFx.clearAll()
 	CameraFeel.stop()
 	AnimationController.stop()
+	RemoteAnimator.stop()
 	Fighters.stop()
 	Imbue.stop()
 	Sounds.stop()

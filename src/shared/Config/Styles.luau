@@ -13,6 +13,7 @@
 	Not here yet, until something reads it: a display name, a power attribute, a form, movement tuning, presentation.
 	shortcut: every new fighter gets `default`, until a fighter can be chosen (Q-03, PHASE3_PLAN A6).
 ]]
+local ClassKits = require("./ClassKits")
 local LightComboData = require("./LightCombo")
 
 export type StyleDef = {
@@ -96,6 +97,18 @@ return table.freeze({
 		tidal_vanguard = table.freeze({
 			loadout = table.freeze({ "TidalLance", "CurrentShift", "CrushingWave" }),
 			combo = vanguardCombo,
+		}),
+		volt_herald = table.freeze({
+			loadout = ClassKits.loadouts.volt_herald,
+			combo = ClassKits.combos.volt_herald :: LightComboData.LightComboConfig,
+		}),
+		rime_warden = table.freeze({
+			loadout = ClassKits.loadouts.rime_warden,
+			combo = ClassKits.combos.rime_warden :: LightComboData.LightComboConfig,
+		}),
+		dawn_templar = table.freeze({
+			loadout = ClassKits.loadouts.dawn_templar,
+			combo = ClassKits.combos.dawn_templar :: LightComboData.LightComboConfig,
 		}),
 		duo = table.freeze({
 			loadout = table.freeze({ "EmberBurst", "TidalPulse" }),

@@ -7,7 +7,7 @@
 	Animation, VFX and audio references are added when real, imported assets exist. Never invent IDs.
 ]]
 
-export type ElementId = "Fire" | "Water"
+export type ElementId = "Fire" | "Water" | "Lightning" | "Ice" | "Light"
 
 export type Kit = {
 	passive: string,
@@ -52,6 +52,39 @@ local Elements: { [ElementId]: Element } = {
 			passive = "Flow State",
 			abilities = { "Tidal Pulse", "Current Shift", "Whirlpool", "Rising Tide" },
 			ultimate = "Ocean's Dominion",
+		},
+	},
+	Light = {
+		id = "Light",
+		displayName = "Light",
+		identity = { "Weight", "Wide arcs", "Certain blows" },
+		palette = { "#FFD27A", "#C79A3C", "#FFFFFF" }, -- sun gold, brass, white
+		kit = {
+			passive = "Morning Vigil",
+			abilities = { "Dawn Cleave", "Sun Charge", "Daybreak Pillar", "Vesper Ward" },
+			ultimate = "Sun at Its Height",
+		},
+	},
+	Lightning = {
+		id = "Lightning",
+		displayName = "Lightning",
+		identity = { "Speed", "Snap decisions", "Hit and gone" },
+		palette = { "#FFE14A", "#5A4BD6", "#FFFDE6" }, -- yellow, violet, white
+		kit = {
+			passive = "Static Step",
+			abilities = { "Arc Lash", "Skybolt Step", "Thunder Bell", "Stormwire" },
+			ultimate = "Storm Verdict",
+		},
+	},
+	Ice = {
+		id = "Ice",
+		displayName = "Ice",
+		identity = { "Reach", "Patience", "Holding ground" },
+		palette = { "#9BE4FF", "#3E6FA8", "#F4FCFF" }, -- pale blue, deep blue, white
+		kit = {
+			passive = "Hoarfrost",
+			abilities = { "Frost Fang", "Glacial Lance", "Shatter Nova", "Still Lake" },
+			ultimate = "Endless Winter",
 		},
 	},
 }

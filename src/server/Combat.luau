@@ -1356,6 +1356,11 @@ function Combat.observe(listener: (Presentation.Event) -> ())
 	table.insert(observers, listener)
 end
 
+-- Who is listening, for a test that wants to tell them something.
+function Combat.observers(): { (Presentation.Event) -> () }
+	return table.clone(observers)
+end
+
 -- The body of a fighter, player or dummy, by its id.
 function Combat.modelOf(id: number): Model?
 	local entry = entryById(id)

@@ -424,7 +424,7 @@ function ProfileService.recordRun(player: Player, course: string, ms: number): (
 	local best = ClassSlot.faster(before, math.floor(ms))
 	slot.runs[course] = best
 	touch(session)
-	publish(player)
+	publish(player, { kind = "run", id = course, amount = math.floor(ms), best = best ~= before })
 	return best ~= before, before
 end
 

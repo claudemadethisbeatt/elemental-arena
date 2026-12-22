@@ -20,6 +20,7 @@ local RunService = game:GetService("RunService")
 
 local Clarity = require(script.Parent.Parent.Settings.Clarity)
 local FeedbackLook = require(ReplicatedStorage.Shared.FeedbackLook)
+local Ms = require(ReplicatedStorage.Shared.Ms)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
 local CameraFeel = {}
@@ -300,6 +301,34 @@ function CameraFeel.play(shot: Shot, replace: boolean?): (() -> ())?
 		if active == mine then
 			finish("released", true)
 		end
+	end
+end
+
+-- Look through the fighter's own eyes, or from behind it again. The default camera does the work: this only tells it how
+-- near it may come and how far it may go, and gives back the limits the place had. Feedback/FirstPerson decides when.
+local STEP_BACK_MS = 200
+local zoom: { near: number, far: number }? = nil -- the place's own limits, while they are not in force
+local zoomTurn = 0
+
+function CameraFeel.setFirstPerson(on: boolean)
+	zoomTurn += 1
+	local mine = zoomTurn
+	if on then
+		-- still stepping back from last time: the limits kept then are the real ones
+		zoom = zoom or { near = player.CameraMinZoomDistance, far = player.CameraMaxZoomDistance }
+		player.CameraMaxZoomDistance = 0.5
+		player.CameraMinZoomDistance = 0.5
+	elseif zoom then
+		local own = zoom
+		player.CameraMaxZoomDistance = own.far
+		-- step back at once instead of staying in the head until the player scrolls
+		player.CameraMinZoomDistance = math.min(12, own.far)
+		task.delay(Ms.seconds(STEP_BACK_MS), function()
+			if zoomTurn == mine then
+				zoom = nil
+				player.CameraMinZoomDistance = own.near
+			end
+		end)
 	end
 end
 

@@ -212,7 +212,8 @@ end
 function GuardFx.watch(character: Model)
 	local posed = false
 	local function follow()
-		if character == Players.LocalPlayer.Character then
+		-- a player's guard is Animation/RemoteAnimator's; a dummy has nobody else
+		if Players:GetPlayerFromCharacter(character) then
 			return
 		end
 		local up = character:GetAttribute("CombatState") == "Blocking"

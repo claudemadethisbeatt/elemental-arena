@@ -22,12 +22,17 @@ local CombatActions = require("../CombatActions")
 local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local Compass = require("./Widgets/Compass")
 local DeviceClass = require("../DeviceClass")
+local EyeOverlay = require("./EyeOverlay")
 local Features = require(ReplicatedStorage.Shared.Config.Features)
+local Fighters = require("../Feedback/Fighters")
+local FirstPerson = require("../Feedback/FirstPerson")
 local HudKit = require("./HudKit")
 local HudLayoutModel = require("./HudLayoutModel")
 local Input = require("../Input")
+local KoFx = require("../Feedback/KoFx")
 local KoScreen = require("./KoScreen")
 local LayoutEditor = require("./LayoutEditor")
+local LeadersPanel = require("./LeadersPanel")
 local LevelToast = require("./LevelToast")
 local NametagController = require("./NametagController")
 local Palette = require("./Palette")
@@ -36,9 +41,11 @@ local PhotoMode = require("./PhotoMode")
 local Profile = require("../Profile")
 local ProfilePanel = require("./ProfilePanel")
 local Rail = require("./Rail")
+local Reticle = require("./Reticle")
 local SettingsPanel = require("../Settings/SettingsPanel")
 local SettingsStore = require("../Settings/SettingsStore")
 local SfxController = require("../Audio/SfxController")
+local SoftTarget = require("../Feedback/SoftTarget")
 local Telemetry = require("./Widgets/Telemetry")
 local TouchControls = require("./TouchControls")
 local TravelPanel = require("./TravelPanel")
@@ -133,6 +140,14 @@ local function announce(state: Profile.State, first: boolean)
 		if levelToast then
 			levelToast(state.level, event.levels or 0, event.opened or {})
 		end
+	end
+	if event.kind == "run" then
+		show.show({
+			title = ProfilePanel.time(event.amount),
+			line = if event.best then "Your best yet" else "Course finished",
+			color = if event.best then Palette.GOLD else Palette.EMBER,
+			cue = "UiConfirm",
+		})
 	end
 	if event.kind == "title" then
 		show.show({
@@ -345,13 +360,38 @@ function Hud.start(options: Options): boolean
 			end,
 		}
 	end
-	Rail.build(screen, {
+	local rail = Rail.build(screen, {
 		item("Profile", "Profile", "Profile"),
 		item("Wardrobe", "Wardrobe", "Wardrobe"),
 		item("Slots", "Fighters", "Slots"),
+		item("View", "First person", "View"),
+		item("Leaders", "Leaderboard", "Leaders"),
 		item("Audio", "Audio", "Audio"),
 		item("Settings", "Settings", "Settings"),
 	})
+	local leaders = LeadersPanel.build(menus)
+	table.insert(steps, leaders.step)
+	opens.Leaders = leaders.panel.toggle
+	opens.View = FirstPerson.toggle
+	opens.Lock = function()
+		SfxController.play(if SoftTarget.toggle() then "UiConfirm" else "UiToggle")
+	end
+	FirstPerson.onChanged(function(on)
+		rail.mark("First person", on)
+	end)
+	FirstPerson.start()
+	KoFx.onCollapse(function(_, own)
+		if own then
+			FirstPerson.suspend("Fall", true) -- a fall is seen from outside, until the next life
+		end
+	end)
+	table.insert(steps, Reticle.build(screen))
+	local eyes = HudKit.screen(playerGui, "ElementalEyes", 3, false)
+	local overlay = EyeOverlay.build(eyes)
+	table.insert(steps, overlay.step)
+	options.listen("CombatHappened", function(event)
+		overlay.onEvent(event, Fighters.characterOf)
+	end)
 	opens.Audio = function()
 		settings.open()
 	end
@@ -397,6 +437,7 @@ function Hud.start(options: Options): boolean
 		end
 		wardrobe.panel.fit(now)
 		profile.fit(now)
+		leaders.panel.fit(now)
 	end
 	if camera then
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)

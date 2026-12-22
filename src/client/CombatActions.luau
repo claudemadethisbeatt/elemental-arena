@@ -35,6 +35,7 @@ local ProceduralAnimator = require("./Animation/ProceduralAnimator")
 local Requests = require("./Requests")
 local SfxController = require("./Audio/SfxController")
 local SlotModel = require("./Hud/SlotModel")
+local SoftTarget = require("./Feedback/SoftTarget")
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local StaminaConfig = require(ReplicatedStorage.Shared.Config.Stamina)
 local StyleRules = require(ReplicatedStorage.Shared.Styles)
@@ -168,7 +169,12 @@ local function moveAim(humanoid: Humanoid): Vector3?
 end
 
 -- Where the camera looks, level with the ground.
+-- Toward the fighter held on to, if there is one (Feedback/SoftTarget).
 local function lookAim(): Vector3?
+	local held = SoftTarget.aim()
+	if held then
+		return held
+	end
 	local camera = workspace.CurrentCamera
 	if camera then
 		local flat = camera.CFrame.LookVector * Vector3.new(1, 0, 1)

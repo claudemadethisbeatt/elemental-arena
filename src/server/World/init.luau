@@ -21,6 +21,7 @@ local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
 local Builder = require(script.Builder.Main)
+local CourseService = require(script.CourseService)
 local GateService = require(script.GateService)
 local PropService = require(script.PropService)
 local ShrineService = require(script.ShrineService)
@@ -161,7 +162,10 @@ local function run()
 			watched[player] = nil
 		end
 	end
-	Players.PlayerRemoving:Connect(forget)
+	Players.PlayerRemoving:Connect(function(player)
+		forget(player)
+		CourseService.forget(player)
+	end)
 
 	local step = Ms.seconds(Timings.worldStepMs)
 	local waited = 0
@@ -209,6 +213,7 @@ local function run()
 			if not diving then
 				ShrineService.visit(player, body)
 				TreasureService.visit(player, body)
+				CourseService.visit(player, body, now)
 				if isLost(body) and now - known.rescuedAt > Ms.seconds(Timings.recoveryGraceMs) then
 					known.rescuedAt = now
 					task.spawn(rescue, player, body)

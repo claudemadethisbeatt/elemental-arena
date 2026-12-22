@@ -70,6 +70,15 @@ local InputConfig: InputConfig = {
 		Slots = table.freeze({
 			table.freeze({ device = "Keyboard", code = "J" } :: Binding),
 		}),
+		View = table.freeze({
+			table.freeze({ device = "Keyboard", code = "V" } :: Binding),
+		}),
+		Lock = table.freeze({
+			table.freeze({ device = "Keyboard", code = "T" } :: Binding),
+		}),
+		Leaders = table.freeze({
+			table.freeze({ device = "Keyboard", code = "L" } :: Binding),
+		}),
 		-- The number row, Provisional (decision sheet row 4).
 		Ability1 = table.freeze({
 			table.freeze({ device = "Keyboard", code = "One" } :: Binding),
@@ -94,6 +103,9 @@ local InputConfig: InputConfig = {
 		Profile = table.freeze({ ui = true } :: Requests),
 		Wardrobe = table.freeze({ ui = true } :: Requests),
 		Slots = table.freeze({ ui = true } :: Requests),
+		View = table.freeze({ ui = true } :: Requests),
+		Lock = table.freeze({ ui = true } :: Requests),
+		Leaders = table.freeze({ ui = true } :: Requests),
 		Ability1 = table.freeze({ press = "Ability" } :: Requests),
 		Ability2 = table.freeze({ press = "Ability" } :: Requests),
 		Ability3 = table.freeze({ press = "Ability" } :: Requests),
@@ -115,6 +127,9 @@ local InputConfig: InputConfig = {
 		{ action = "Profile", label = "Profile" },
 		{ action = "Wardrobe", label = "Wardrobe" },
 		{ action = "Slots", label = "Fighters and saves" },
+		{ action = "View", label = "First or third person" },
+		{ action = "Lock", label = "Hold on to a target" },
+		{ action = "Leaders", label = "Leaderboard" },
 	}),
 }
 

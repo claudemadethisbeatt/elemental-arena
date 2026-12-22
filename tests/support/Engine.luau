@@ -302,6 +302,16 @@ local function implement()
 	method("Workspace", "Raycast", function(_, from, direction, params)
 		return current.raycast(from, direction, params)
 	end)
+	method("Camera", "WorldToViewportPoint", function(self, at)
+		local own = self.CFrame:Inverse() * at
+		local depth = -own.Z
+		if depth <= 0.1 then
+			return Vector3.new(0, 0, depth), false
+		end
+		local size = self.ViewportSize
+		local k = size.Y / 2 / math.tan(math.rad(35)) / depth
+		return Vector3.new(size.X / 2 + own.X * k, size.Y / 2 - own.Y * k, depth), true
+	end)
 	method("Animator", "GetPlayingAnimationTracks", function()
 		return {}
 	end)
@@ -1040,6 +1050,7 @@ function Engine.new(options: {
 			screen = screen,
 			signals = { CharacterAdded = signal(), CharacterRemoving = signal() },
 		}
+		player.CameraMinZoomDistance, player.CameraMaxZoomDistance = 0.5, 128
 		player.CharacterAdded = player.signals.CharacterAdded
 		player.CharacterRemoving = player.signals.CharacterRemoving
 		function player.IsA(_, class: string)

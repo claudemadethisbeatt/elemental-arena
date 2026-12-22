@@ -7,10 +7,11 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 export type Event = {
-	kind: "xp" | "treasure" | "shrine" | "class" | "worn" | "title",
+	kind: "xp" | "treasure" | "shrine" | "class" | "worn" | "title" | "run",
 	id: string?,
 	title: string?,
-	amount: number?,
+	amount: number?, -- XP; the time in ms of a run
+	best: boolean?, -- a run that beat this class's best
 	levels: number?,
 	opened: { string }?, -- what the levels gained opened, by name
 }

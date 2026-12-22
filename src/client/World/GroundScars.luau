@@ -6,14 +6,18 @@
 	scars never share a plane.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local FxPool = require("./FxPool")
+local Ms = require(ReplicatedStorage.Shared.Ms)
 local Quality = require("./Quality")
+local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 
 local CRACKS = 9
 local RUBBLE = 7
-local LIFE = 13
-local FADE = 4
-local GLOW = 3.2
+local LIFE = Ms.seconds(Timings.scarMs)
+local FADE = Ms.seconds(Timings.scarFadeMs)
+local GLOW = Ms.seconds(3200) -- how long the cracks take to cool
 
 type Slot = {
 	core: Part,

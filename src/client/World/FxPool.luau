@@ -4,6 +4,9 @@
 	are warm. All of it lives under one client-only folder inside the world, so it goes when the world goes.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Ms = require(ReplicatedStorage.Shared.Ms)
 local Quality = require("./Quality")
 
 type Recipe = {
@@ -24,7 +27,7 @@ export type RingSpec = {
 	frame: CFrame, -- the ring lies in its XZ plane
 	from: number,
 	to: number,
-	seconds: number,
+	ms: number,
 	width: number,
 	height: number,
 	color: Color3,
@@ -271,7 +274,7 @@ function FxPool.step(dt: number)
 		local spec = ring.spec
 		if spec then
 			ring.age += dt
-			local t = ring.age / spec.seconds
+			local t = ring.age / Ms.seconds(spec.ms)
 			if t >= 1 then
 				ring.spec = nil
 				for _, part in ring.parts do

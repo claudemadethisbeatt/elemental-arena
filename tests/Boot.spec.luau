@@ -269,6 +269,10 @@ suite["photo mode: the HUD steps aside, the fighter stands still, and a blow end
 	engine.advance(0.3)
 	TestKit.equal(hud.Enabled, false, "no HUD in the picture")
 	TestKit.truthy(engine.modules["action PhotoModeSink"], "keys are swallowed")
+	engine.requests = {}
+	tap(engine, "", "MouseButton1")
+	tap(engine, "One")
+	TestKit.equal(#engine.requests, 0, "and nothing strikes")
 	player.Character:SetAttribute("InCombatUntil", engine.now() + 6)
 	engine.advance(1)
 	TestKit.equal(hud.Enabled, true, "a blow brings it back")
@@ -341,6 +345,15 @@ suite["touch: the menu's Mobile choice gives buttons that press the same actions
 	Engine.signalOf(button, "InputEnded"):Fire(touch)
 	engine.advance(0.2)
 	TestKit.equal(engine.requests[1].payload.action, "LightAttack", "which strikes")
+	for action, wanted in { Ability1 = "Ability", Dash = "Dash" } do
+		engine.advance(2)
+		engine.requests = {}
+		local plate = find(hud, "AbilityStack"):FindFirstChild(action, true)
+		Engine.signalOf(plate:FindFirstChild("Tap"), "InputBegan"):Fire(touch)
+		Engine.signalOf(plate:FindFirstChild("Tap"), "InputEnded"):Fire(touch)
+		engine.advance(0.2)
+		TestKit.equal(engine.requests[1].payload.action, wanted, "a tap on the plate casts it")
+	end
 	TestKit.truthy(find(hud, "SettingsOpen") and find(hud, "TravelOpen"), "and the menus' buttons")
 end
 

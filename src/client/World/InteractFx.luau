@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local DebrisPool = require("./DebrisPool")
 local FxPool = require("./FxPool")
+local Ms = require(ReplicatedStorage.Shared.Ms)
 local SfxController = require("../Audio/SfxController")
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 
@@ -20,6 +21,12 @@ type Dummy =
 	& { pivot: Vector3, x: number, z: number, vx: number, vz: number, moving: boolean }
 type Shard = { part: BasePart, at: CFrame, velocity: Vector3, spin: Vector3, base: number }
 type Pillar = { outer: Part, inner: Part, base: Vector3, age: number }
+
+-- How long each motion lasts, in ms.
+local SHAKE_MS = 240
+local REFORM_MS = 700
+local SHARDS_MS = 1800
+local PILLAR_MS = 2600
 
 local InteractFx = {}
 
@@ -183,7 +190,7 @@ local function shatter(model: Model)
 		frame = CFrame.new(at.X, at.Y - size.Y / 2 + 0.6, at.Z),
 		from = 1.5,
 		to = 7 + big * 3,
-		seconds = 0.45,
+		ms = 450,
 		width = 1.1,
 		height = 0.4,
 		color = Color3.fromRGB(222, 208, 190),
@@ -205,7 +212,7 @@ local function reform(model: Model)
 		frame = CFrame.new(at.X, at.Y - size.Y / 2 + 0.4, at.Z),
 		from = 6,
 		to = 1,
-		seconds = 0.6,
+		ms = 600,
 		width = 0.35,
 		height = 0.3,
 		color = Color3.fromRGB(170, 220, 255),
@@ -354,7 +361,7 @@ local function stepPillars(dt: number)
 	for _, pillar in pillars do
 		if pillar.age < 90 then
 			pillar.age += dt
-			local t = pillar.age / 2.6
+			local t = pillar.age / Ms.seconds(PILLAR_MS)
 			if t >= 1 then
 				pillar.age = 100
 				pillar.outer.Transparency = 1
@@ -396,7 +403,7 @@ local function watchGate(model: Instance)
 			frame = frame * CFrame.Angles(math.pi / 2, 0, 0),
 			from = 1,
 			to = math.max(size.X, size.Z) * 0.7,
-			seconds = 0.8,
+			ms = 800,
 			width = 0.5,
 			height = 0.4,
 			color = glowOf(model),
@@ -443,7 +450,7 @@ local function watchGate(model: Instance)
 				frame = frame * CFrame.Angles(math.pi / 2, 0, 0) * CFrame.new(0, i * 1.4, 0),
 				from = 2,
 				to = 16 + i * 8,
-				seconds = 0.7 + i * 0.22,
+				ms = 700 + i * 220,
 				width = 1.4 - i * 0.3,
 				height = 0.6,
 				color = color,
@@ -462,7 +469,7 @@ local function stepShards(dt: number)
 	for index = #bursts, 1, -1 do
 		local burst = bursts[index]
 		burst.age += dt
-		local t = burst.age / 1.8
+		local t = burst.age / Ms.seconds(SHARDS_MS)
 		local parts: { BasePart } = {}
 		local frames: { CFrame } = {}
 		for _, shard in burst.shards do
@@ -496,7 +503,7 @@ local function watchSwitch(model: Instance)
 			frame = CFrame.new(at),
 			from = 1,
 			to = 10,
-			seconds = 0.6,
+			ms = 600,
 			width = 0.7,
 			height = 0.4,
 			color = glowOf(model),
@@ -521,7 +528,7 @@ function InteractFx.shrineFound(id: string)
 				frame = CFrame.new(at + Vector3.new(0, i * 2 - 1, 0)),
 				from = 1.5,
 				to = 13 + i * 6,
-				seconds = 1 + i * 0.4,
+				ms = 1000 + i * 400,
 				width = 0.6,
 				height = 0.4,
 				color = color,
@@ -567,10 +574,10 @@ end
 function InteractFx.step(dt: number)
 	for model, running in shakes do
 		running.age += dt
-		if running.age > 0.24 then
+		if running.age > Ms.seconds(SHAKE_MS) then
 			settle(model)
 		else
-			local power = running.power * (1 - running.age / 0.24)
+			local power = running.power * (1 - running.age / Ms.seconds(SHAKE_MS))
 			local jolt = CFrame.new((math.random() - 0.5) * power, 0, (math.random() - 0.5) * power)
 			local frames = table.create(#running.rest)
 			for i, rest in running.rest do
@@ -581,7 +588,7 @@ function InteractFx.step(dt: number)
 	end
 	for model, fade in fades do
 		fade.age += dt
-		local t = math.min(1, fade.age / 0.7)
+		local t = math.min(1, fade.age / Ms.seconds(REFORM_MS))
 		for _, part in fade.parts do
 			part.LocalTransparencyModifier = 1 - t
 		end

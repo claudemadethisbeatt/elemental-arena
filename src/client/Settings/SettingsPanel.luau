@@ -207,8 +207,12 @@ local function choice(parent: Frame, field: Settings.Field): (any) -> ()
 		HudKit.STRONG
 	)
 	local lastAt = -math.huge
+	-- a graphics preset swaps budgets all over the world: not many times a second
+	local gap = if field.key == "graphics"
+		then Timings.presetDebounceMs
+		else Timings.buttonDebounceMs
 	local function move(by: number)
-		if os.clock() - lastAt < Ms.seconds(Timings.buttonDebounceMs) then
+		if os.clock() - lastAt < Ms.seconds(gap) then
 			return
 		end
 		lastAt = os.clock()

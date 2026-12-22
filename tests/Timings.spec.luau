@@ -18,6 +18,23 @@ local FOLLOWS = {
 	"src/server/Teleport.luau",
 	"src/client/World",
 	"src/client/Profile.luau",
+	"src/client/CombatActions.luau",
+	"src/client/LocalFighter.luau",
+	"src/client/Settings",
+	"src/client/Audio/Mixer.luau",
+	"src/client/Audio/Beds.luau",
+	"src/client/Audio/Footsteps.luau",
+	"src/client/Feedback/GuardFx.luau",
+	"src/client/Feedback/TargetOutline.luau",
+	"src/client/Hud/Hud.luau",
+	"src/client/Hud/HudKit.luau",
+	"src/client/Hud/LayoutEditor.luau",
+	"src/client/Hud/Panel.luau",
+	"src/client/Hud/PhotoMode.luau",
+	"src/client/Hud/TouchControls.luau",
+	"src/client/Hud/TravelPanel.luau",
+	"src/client/Hud/Widgets",
+	"src/server/MotionGuard.luau",
 }
 
 local PATTERNS = {
@@ -54,6 +71,24 @@ suite["no system on the ms list waits for a bare number of seconds"] = function(
 		end
 	end
 	TestKit.equal(#found, 0, "bare seconds:\n      " .. table.concat(found, "\n      "))
+end
+
+suite["every timing is used by something"] = function()
+	local files = {}
+	collect("src", files)
+	local all = {}
+	for _, path in files do
+		if not string.find(path, "Config/Timings", 1, true) then
+			table.insert(all, fs.readFile(path))
+		end
+	end
+	local source = table.concat(all, "\n")
+	for name in Timings :: { [string]: any } do
+		TestKit.truthy(
+			string.find(source, "Timings%." .. name .. "%f[%W]") ~= nil,
+			name .. " tunes nothing"
+		)
+	end
 end
 
 suite["every timing says it is in ms and is a sane one"] = function()

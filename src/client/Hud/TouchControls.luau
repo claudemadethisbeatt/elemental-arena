@@ -32,7 +32,7 @@ function TouchControls.build(frame: Frame, id: string, controls: Input.Controls)
 	button.BackgroundTransparency = 0.35
 	button.BorderSizePixel = 0
 	button.Font = HudKit.STRONG
-	button.TextSize = 12
+	button.TextSize = 11
 	button.TextColor3 = Palette.TEXT
 	button.Text = LABELS[id] or id
 	button.Parent = frame

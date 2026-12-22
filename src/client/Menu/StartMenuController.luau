@@ -99,7 +99,7 @@ local function stopCameraPan()
 	end
 end
 
-local function showDesktopControlsStrip(playerGui: PlayerGui)
+local function showDesktopControlsStrip(playerGui: PlayerGui, hint: string)
 	if controlsGui then
 		controlsGui:Destroy()
 		controlsGui = nil
@@ -115,8 +115,8 @@ local function showDesktopControlsStrip(playerGui: PlayerGui)
 
 	local bar = Instance.new("CanvasGroup")
 	bar.AnchorPoint = Vector2.new(0.5, 1)
-	bar.Position = UDim2.new(0.5, 0, 1, -18)
-	bar.Size = UDim2.fromOffset(540, 36)
+	bar.Position = UDim2.new(0.5, 0, 1, -92) -- above the Awakening line
+	bar.Size = UDim2.fromOffset(760, 32)
 	bar.GroupTransparency = 0
 	styleFrame(bar, BG_PANEL, BORDER_SUBTLE, 4)
 	bar.Parent = gui
@@ -129,8 +129,7 @@ local function showDesktopControlsStrip(playerGui: PlayerGui)
 	label.TextSize = 12
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextColor3 = TEXT_PRIMARY
-	label.Text =
-		"M1 Light  ·  F Block  ·  Q Dash  ·  Space Jump  ·  1-3 Skills  ·  G Awaken  ·  Click on drop = Blast"
+	label.Text = hint
 	label.Parent = bar
 
 	local dismiss = Instance.new("TextButton")
@@ -647,7 +646,8 @@ local function buildPlayButton(parent: Instance, position: UDim2): TextButton
 end
 
 -- `onPlay` is called once, when PLAY is pressed and the menu is gone, with whether the player chose touch controls.
-function StartMenuController.start(onPlay: (touch: boolean) -> ()): boolean
+-- `hint` gives the line of keys shown for a while on a desk, from the player's own bindings.
+function StartMenuController.start(onPlay: (touch: boolean) -> (), hint: () -> string): boolean
 	if started then
 		return true
 	end
@@ -804,7 +804,7 @@ function StartMenuController.start(onPlay: (touch: boolean) -> ()): boolean
 			DropBlastController.start()
 		end
 		if not touch then
-			showDesktopControlsStrip(playerGui)
+			showDesktopControlsStrip(playerGui, hint())
 		end
 	end))
 

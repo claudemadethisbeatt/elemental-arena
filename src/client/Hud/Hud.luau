@@ -59,6 +59,7 @@ local abilityBar: AbilityBar.AbilityBar? = nil
 local meter: AwakeningMeter.Meter? = nil
 local keyOf: ((action: string) -> string)? = nil
 local menuScreen: ScreenGui? = nil
+local touchControls = false
 
 local function viewport(): Vector2
 	local camera = workspace.CurrentCamera
@@ -162,8 +163,9 @@ function Hud.menu(action: string)
 	end
 end
 
-function Hud.isEditing(): boolean
-	return LayoutEditor.isOpen()
+-- Does something else have the player's hands: the layout editor or photo mode? Then no key fights.
+function Hud.holdsInput(): boolean
+	return LayoutEditor.isOpen() or PhotoMode.isOpen()
 end
 
 -- Read bindings again, after one changed.
@@ -171,7 +173,7 @@ function Hud.refreshKeys()
 	local names = keyOf
 	if names and abilityBar and meter then
 		abilityBar.setKeys(names)
-		meter.setKey(names("Awaken"))
+		meter.setKey(if touchControls then "" else names("Awaken"))
 	end
 end
 
@@ -192,6 +194,7 @@ function Hud.start(options: Options): boolean
 	end
 	started = true
 	keyOf = options.keyOf
+	touchControls = options.touch
 	local class = DeviceClass.current()
 	startingPreset = if options.touch
 		then HudLayoutModel.presetFor(if class == "Desktop" then "Phone" else class)
@@ -205,7 +208,10 @@ function Hud.start(options: Options): boolean
 
 	local steps: { (dt: number) -> () } = {}
 	table.insert(steps, Vitals.build(holder(screen, "HealthHeader")).step)
-	local bar = AbilityBar.build(holder(screen, "AbilityStack"))
+	local bar = AbilityBar.build(
+		holder(screen, "AbilityStack"),
+		if options.touch then options.controls else nil
+	)
 	abilityBar = bar
 	table.insert(steps, bar.step)
 	local built = AwakeningMeter.build(holder(screen, "AwakeningMeter"))

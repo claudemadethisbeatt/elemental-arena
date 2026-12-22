@@ -76,7 +76,7 @@ type Size = { w: number, h: number, lift: number, essential: boolean, touch: boo
 
 local SIZES: { [string]: Size } = {
 	HealthHeader = { w = 340, h = 112, lift = 26, essential = true, touch = false },
-	AbilityStack = { w = 372, h = 102, lift = 14, essential = true, touch = false },
+	AbilityStack = { w = 372, h = 106, lift = 14, essential = true, touch = false },
 	AwakeningMeter = { w = 320, h = 48, lift = 20, essential = true, touch = false },
 	LightAttack = { w = 78, h = 78, lift = 0, essential = false, touch = true },
 	Block = { w = 60, h = 60, lift = 0, essential = false, touch = true },

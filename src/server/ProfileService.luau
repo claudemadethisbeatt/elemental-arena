@@ -30,6 +30,7 @@ local Persistence = require(ReplicatedStorage.Shared.Config.Persistence)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local ProfileSchema = require(ReplicatedStorage.Shared.ProfileSchema)
 local SettingsRules = require(ReplicatedStorage.Shared.SettingsRules)
+local Shrines = require(ReplicatedStorage.Shared.Config.Shrines)
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 
 type Session = {
@@ -292,7 +293,8 @@ end
 
 function ProfileService.debugDiscoverAll(player: Player)
 	for _, id in knownShrines do
-		ProfileService.discoverShrine(player, id, id, 0)
+		local shrine = Shrines.BY_ID[id]
+		ProfileService.discoverShrine(player, id, if shrine then shrine.title else id, 0)
 	end
 end
 

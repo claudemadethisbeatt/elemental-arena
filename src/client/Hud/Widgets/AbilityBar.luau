@@ -33,12 +33,19 @@ type Plate = {
 	key: TextLabel,
 	edge: UIStroke,
 	glow: Frame,
+	heat: UIGradient,
 	pulse: Spring.Spring,
 	flash: number,
 	was: string,
 }
 
 export type AbilityBar = { step: (dt: number) -> (), setKeys: ((action: string) -> string) -> () }
+
+-- What a finger on a plate calls; nil on a desk, where the keys do.
+export type Touch = {
+	press: (action: string, owner: any) -> (),
+	release: (action: string, owner: any) -> (),
+}
 
 local AbilityBar = {}
 
@@ -50,7 +57,7 @@ local function spaced(id: string): string
 	return (string.gsub(id, "(%l)(%u)", "%1 %2"))
 end
 
-function AbilityBar.build(frame: Frame): AbilityBar
+function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 	local plates: { Plate } = {}
 	for i, action in ORDER do
 		local big = action == "Awaken"
@@ -69,6 +76,20 @@ function AbilityBar.build(frame: Frame): AbilityBar
 		HudKit.gradient(body, Palette.COAL, Palette.INK, 70)
 		local edge = HudKit.hairline(body, Palette.EMBER, 45)
 		local glow = HudKit.frame(body, "Glow", UDim2.new(), UDim2.fromScale(1, 1), Palette.GOLD, 1)
+		-- the element, smouldering at the foot of the plate
+		local ember = HudKit.frame(
+			body,
+			"Ember",
+			UDim2.fromScale(0, 0.35),
+			UDim2.fromScale(1, 0.65),
+			Color3.new(1, 1, 1),
+			0
+		)
+		local heat = HudKit.gradient(ember, Palette.EMBER, Palette.EMBER, 90)
+		heat.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(1, 0.55),
+		})
 		local wipe = HudKit.frame(
 			body,
 			"Wipe",
@@ -95,10 +116,10 @@ function AbilityBar.build(frame: Frame): AbilityBar
 			frame,
 			action .. "Name",
 			"",
-			11,
+			10,
 			Palette.MUTED,
-			UDim2.fromOffset(x - 6, HEIGHT + 4),
-			UDim2.fromOffset(WIDTH + 12, 24),
+			UDim2.fromOffset(x - 2, HEIGHT + 4),
+			UDim2.fromOffset(WIDTH + 4, 24),
 			Enum.TextXAlignment.Center
 		)
 		name.TextWrapped = true
@@ -117,10 +138,34 @@ function AbilityBar.build(frame: Frame): AbilityBar
 			key = key,
 			edge = edge,
 			glow = glow,
+			heat = heat,
 			pulse = Spring.new(1),
 			flash = 0,
 			was = "Ready",
 		})
+		if touch then
+			local button = Instance.new("TextButton")
+			button.Name = "Tap"
+			button.Size = UDim2.fromScale(1, 1)
+			button.BackgroundTransparency = 1
+			button.Text = ""
+			button.ZIndex = 5
+			button.Parent = body
+			local function isFinger(input: InputObject): boolean
+				return input.UserInputType == Enum.UserInputType.Touch
+					or input.UserInputType == Enum.UserInputType.MouseButton1
+			end
+			button.InputBegan:Connect(function(input)
+				if isFinger(input) then
+					touch.press(action, button)
+				end
+			end)
+			button.InputEnded:Connect(function(input)
+				if isFinger(input) then
+					touch.release(action, button)
+				end
+			end)
+		end
 	end
 
 	CombatActions.onUsed(function(action)
@@ -227,6 +272,7 @@ function AbilityBar.build(frame: Frame): AbilityBar
 				then Palette.GOLD
 				else accent.glow
 			plate.glow.BackgroundColor3 = accent.core
+			plate.heat.Color = ColorSequence.new(if ready then accent.glow else Palette.ASH)
 			plate.glow.BackgroundTransparency = 1 - 0.7 * plate.flash
 			plate.edge.Color =
 				plate.edge.Color:Lerp(if ready then hot else Palette.ASH, math.min(1, dt * 9))
@@ -243,7 +289,7 @@ function AbilityBar.build(frame: Frame): AbilityBar
 			for _, plate in plates do
 				local text = nameOf(plate.action)
 				plate.key.Text = text
-				plate.key.Visible = text ~= ""
+				plate.key.Visible = text ~= "" and touch == nil
 			end
 		end,
 	}

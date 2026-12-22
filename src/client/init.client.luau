@@ -131,7 +131,7 @@ local function onIntent(action: string, phase: "press" | "release")
 		end
 	elseif phase == "release" then
 		CombatActions.release(action)
-	elseif not Hud.isEditing() then
+	elseif not Hud.holdsInput() then
 		CombatActions.press(action)
 	end
 end
@@ -153,7 +153,25 @@ if RunService:IsStudio() then
 end
 
 if Features.startMenu then
-	require(script.Menu.StartMenuController).start(play)
+	require(script.Menu.StartMenuController).start(play, function()
+		local parts = {}
+		for _, entry in
+			{
+				{ "LightAttack", "strike" },
+				{ "Block", "guard" },
+				{ "Dash", "dash" },
+				{ "Sprint", "sprint" },
+				{ "Charge", "charge" },
+				{ "Awaken", "awaken" },
+				{ "Travel", "shrines" },
+				{ "Settings", "settings" },
+				{ "Photo", "photo" },
+			}
+		do
+			table.insert(parts, keyOf(entry[1]) .. " " .. entry[2])
+		end
+		return table.concat(parts, "   ") .. "   SPACE twice leaps"
+	end)
 else
 	play((DeviceClass.current()) ~= "Desktop")
 end

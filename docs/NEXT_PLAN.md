@@ -1,5 +1,7 @@
 # Next plan: device-aware HUD, Developer 2 sync, reanimation, flames, combat feel, then arenas
 
+**N3 (one HUD) is built on `dev2/world-feel-overhaul` (D-029).** The HUD modules named below were replaced there.
+
 Status: **Proposed** (D-028). Written 2026-12-21 from Developer 1's stated direction, after #36 to #39 merged into `main`
 (`4d873c0`). Nothing here is approved scope until Developer 1 or the project lead says so, task by task. Stage 4
 belongs to a later roadmap phase and needs its own approval (AGENTS.md: no work from a later phase without it).

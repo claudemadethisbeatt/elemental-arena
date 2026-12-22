@@ -64,8 +64,8 @@ function Vitals.build(frame: Frame): Vitals
 		40,
 		Palette.TEXT,
 		UDim2.fromOffset(62, 0),
-		UDim2.fromOffset(74, 44),
-		Enum.TextXAlignment.Left,
+		UDim2.fromOffset(66, 44),
+		Enum.TextXAlignment.Right, -- so the "/ 100" stays beside it whatever its width
 		HudKit.DISPLAY
 	)
 	local healthScale = HudKit.scale(health)
@@ -75,7 +75,7 @@ function Vitals.build(frame: Frame): Vitals
 		"",
 		14,
 		Palette.MUTED,
-		UDim2.fromOffset(140, 20),
+		UDim2.fromOffset(134, 20),
 		UDim2.fromOffset(60, 18)
 	)
 	local rank = HudKit.label(

@@ -7,14 +7,22 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 export type Event = {
-	kind: "xp" | "treasure" | "shrine",
+	kind: "xp" | "treasure" | "shrine" | "class" | "worn" | "title",
 	id: string?,
 	title: string?,
 	amount: number?,
 	levels: number?,
+	opened: { string }?, -- what the levels gained opened, by name
 }
 
 export type State = {
+	classId: string?,
+	chosen: boolean?, -- false until a class was chosen for the first time
+	slots: { [string]: { level: number, xp: number, kos: number? } }?,
+	worn: { [string]: string }?,
+	titles: { string }?,
+	stats: { [string]: number }?,
+	runs: { [string]: number }?,
 	level: number,
 	xp: number,
 	into: number,

@@ -95,6 +95,7 @@ or heard through something else, `silent` has nothing.
 | ImpactBass | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ImpactBass` |
 | JumpBurst | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.JumpBurst` |
 | KoImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.KoImpact` |
+| LevelUp | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LevelUp` |
 | LowHealthCue | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LowHealthCue` |
 | MeleeWhoosh1 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh1` |
 | MeleeWhoosh2 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh2` |

@@ -8,6 +8,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local CombatActions = require("../../CombatActions")
 local Energy = require(ReplicatedStorage.Shared.Energy)
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
@@ -15,6 +16,7 @@ local HudKit = require("../HudKit")
 local HudModel = require("../HudModel")
 local HudPolishModel = require("../HudPolishModel")
 local HudThemeModel = require("../HudThemeModel")
+local OwnerLook = require("../../Vfx/OwnerLook")
 local Palette = require("../Palette")
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
@@ -162,6 +164,7 @@ function Vitals.build(frame: Frame): Vitals
 	local punch = Spring.new(1)
 	local shown = -1
 	local lastLevel = 0
+	local lastClass: string? = nil
 
 	local function number(character: Model, name: string): number?
 		local value = character:GetAttribute(name)
@@ -185,7 +188,7 @@ function Vitals.build(frame: Frame): Vitals
 			end
 			shown = now
 			drain = HudPolishModel.stepDrain(drain, view.fraction, dt)
-			health.Text = tostring(math.ceil(now - 1e-6))
+			health.Text = tostring(math.max(0, math.ceil(now - 1e-6)))
 			most.Text = "/ " .. tostring(math.ceil(number(character, "CombatMaxHealth") or 100))
 			bar.set(view.fraction)
 			bar.setTrail(drain.shownFraction)
@@ -223,14 +226,19 @@ function Vitals.build(frame: Frame): Vitals
 		end
 
 		local now = PlayerLevel.get(player)
-		if now ~= lastLevel then
-			lastLevel = now
+		local classId = OwnerLook.classOf(player)
+		if now ~= lastLevel or classId ~= lastClass then
+			lastLevel, lastClass = now, classId
 			level.Text = tostring(now)
 			level.TextSize = if now >= 100 then 14 else 17
-			rank.Text = Ranks.forLevel(now).title
+			-- the ranks are written for fire: any other class goes by its own name
+			local class = if classId then Classes[classId] else nil
+			rank.Text = if class and class.element ~= "Fire"
+				then class.name
+				else Ranks.forLevel(now).title
 			local look = HudThemeModel.emblem(now)
 			gemEdge.Color = Color3.fromHex(look.glowHex)
-			gemEdge.Thickness = 1 + look.intensity
+			gemEdge.Transparency = 0.45 - 0.4 * look.intensity
 		end
 		local profile = Profile.get()
 		xp.set(

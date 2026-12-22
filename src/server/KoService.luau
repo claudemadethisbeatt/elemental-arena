@@ -86,6 +86,7 @@ local function onDefeat(event: Presentation.Event)
 		away(if killer then Combat.modelOf(killer) else nil, model) * PUSH + Vector3.new(0, LIFT, 0)
 	)
 	model:SetAttribute("RagdollAt", workspace:GetServerTimeNow())
+	model:SetAttribute("RagdollBy", killer)
 	model:SetAttribute("RagdollSeq", (if type(seq) == "number" then seq else 0) + 1)
 
 	local victimPlayer = Players:GetPlayerByUserId(victim)

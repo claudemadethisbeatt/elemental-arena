@@ -11,6 +11,7 @@
 local Players = game:GetService("Players")
 
 local CameraFx = require("../Vfx/CameraFx")
+local ClassFx = require("../Vfx/ClassFx")
 local ConserveMotion = require("../Settings/ConserveMotion")
 local Fighters = require("./Fighters")
 local FxTint = require("../Vfx/FxTint")
@@ -49,6 +50,13 @@ local function collapse(character: Model)
 		InfernoVfx.playHitReact(root.CFrame, true, character)
 		GroundFx.crack(root.Position, 0.8, tint.glow)
 		SfxController.play("KoImpact", root)
+		-- the winner's burst, in the winner's colours
+		local by = character:GetAttribute("RagdollBy")
+		local winner = if type(by) == "number" then Players:GetPlayerByUserId(by) else nil
+		local burst = if winner then winner:GetAttribute("Burst") else nil
+		if type(burst) == "string" then
+			ClassFx.knockout(root.Position - Vector3.new(0, 2.5, 0), burst, winner)
+		end
 		if own then
 			CameraFx.shake(ConserveMotion.scale(0.5), 0.35)
 		end

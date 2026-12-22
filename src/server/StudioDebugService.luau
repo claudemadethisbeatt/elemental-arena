@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local Features = require(ReplicatedStorage.Shared.Config.Features)
+local ProfileSchema = require(ReplicatedStorage.Shared.ProfileSchema)
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
 
 local Combat = require(script.Parent.Combat)
@@ -44,6 +45,11 @@ local function onRequest(player: Player, payload: any)
 		ProfileService.debugReclaim(player)
 	end
 	if type(payload.classId) == "string" and Classes[payload.classId] then
+		if ProfileSchema.isClass(payload.classId) then
+			-- a class a player can choose: really choose it, with its own save
+			ProfileService.setClass(player, payload.classId)
+			return
+		end
 		player:SetAttribute("ClassId", payload.classId)
 		if character then
 			character:SetAttribute("ClassId", payload.classId)

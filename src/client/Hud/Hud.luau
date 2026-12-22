@@ -17,7 +17,9 @@ local UserInputService = game:GetService("UserInputService")
 local AbilityBar = require("./Widgets/AbilityBar")
 local AwakeningMeter = require("./Widgets/AwakeningMeter")
 local Banner = require("./Widgets/Banner")
+local ClassPicker = require("../Menu/ClassPicker")
 local CombatActions = require("../CombatActions")
+local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local Compass = require("./Widgets/Compass")
 local DeviceClass = require("../DeviceClass")
 local Features = require(ReplicatedStorage.Shared.Config.Features)
@@ -26,11 +28,14 @@ local HudLayoutModel = require("./HudLayoutModel")
 local Input = require("../Input")
 local KoScreen = require("./KoScreen")
 local LayoutEditor = require("./LayoutEditor")
+local LevelToast = require("./LevelToast")
 local NametagController = require("./NametagController")
 local Palette = require("./Palette")
 local Panel = require("./Panel")
 local PhotoMode = require("./PhotoMode")
 local Profile = require("../Profile")
+local ProfilePanel = require("./ProfilePanel")
+local Rail = require("./Rail")
 local SettingsPanel = require("../Settings/SettingsPanel")
 local SettingsStore = require("../Settings/SettingsStore")
 local SfxController = require("../Audio/SfxController")
@@ -38,6 +43,7 @@ local Telemetry = require("./Widgets/Telemetry")
 local TouchControls = require("./TouchControls")
 local TravelPanel = require("./TravelPanel")
 local Vitals = require("./Widgets/Vitals")
+local WardrobePanel = require("./WardrobePanel")
 local World = require("../World")
 
 export type Options = {
@@ -62,6 +68,8 @@ local abilityBar: AbilityBar.AbilityBar? = nil
 local meter: AwakeningMeter.Meter? = nil
 local keyOf: ((action: string) -> string)? = nil
 local menuScreen: ScreenGui? = nil
+local levelToast: ((number, number, { string }) -> ())? = nil
+local opens: { [string]: () -> () } = {} -- what each menu action opens, beside the older ones below
 local touchControls = false
 
 local function viewport(): Vector2
@@ -122,11 +130,16 @@ local function announce(state: Profile.State, first: boolean)
 		})
 	end
 	if (event.levels or 0) > 0 then
+		if levelToast then
+			levelToast(state.level, event.levels or 0, event.opened or {})
+		end
+	end
+	if event.kind == "title" then
 		show.show({
-			title = "LEVEL " .. state.level,
-			line = "Titles and looks only: every level fights the same",
+			title = event.title or "",
+			line = "A new title, for the wardrobe",
 			color = Palette.GOLD,
-			cue = "UiConfirm",
+			cue = "UiDiscover",
 		})
 	end
 end
@@ -163,12 +176,26 @@ function Hud.menu(action: string)
 		settingsPanel.toggle()
 	elseif action == "Travel" and travel then
 		travel.panel.toggle()
+	elseif opens[action] then
+		opens[action]()
 	end
+end
+
+-- Why nothing about the fighter may be changed right now, in words, or nil.
+local function busy(): string?
+	local character = Players.LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not (character and humanoid) then
+		return "You are down"
+	end
+	return CombatLock.reason(
+		CombatLock.read(character, humanoid.Health > 0, workspace:GetServerTimeNow())
+	)
 end
 
 -- Does something else have the player's hands: the layout editor or photo mode? Then no key fights.
 function Hud.holdsInput(): boolean
-	return LayoutEditor.isOpen() or PhotoMode.isOpen()
+	return LayoutEditor.isOpen() or PhotoMode.isOpen() or ClassPicker.isOpen()
 end
 
 -- Read bindings again, after one changed.
@@ -291,6 +318,44 @@ function Hud.start(options: Options): boolean
 	})
 	settingsPanel = settings
 
+	levelToast = LevelToast.build(screen)
+	local wardrobe = WardrobePanel.build(menus)
+	table.insert(steps, wardrobe.step)
+	local profile = ProfilePanel.build(menus)
+	opens.Wardrobe = wardrobe.panel.toggle
+	opens.Profile = profile.toggle
+	opens.Slots = function()
+		if ClassPicker.isOpen() then
+			ClassPicker.close()
+			return
+		end
+		Panel.closeAll()
+		CombatActions.releaseAll()
+		ClassPicker.open(playerGui, { first = false, blocked = busy, done = function() end })
+	end
+	local function item(icon: string, name: string, action: string): Rail.Entry
+		return {
+			icon = icon,
+			name = name,
+			press = function()
+				Hud.menu(action)
+			end,
+			key = function()
+				return if options.touch then "" else options.keyOf(action)
+			end,
+		}
+	end
+	Rail.build(screen, {
+		item("Profile", "Profile", "Profile"),
+		item("Wardrobe", "Wardrobe", "Wardrobe"),
+		item("Slots", "Fighters", "Slots"),
+		item("Audio", "Audio", "Audio"),
+		item("Settings", "Settings", "Settings"),
+	})
+	opens.Audio = function()
+		settings.open()
+	end
+
 	if options.touch then
 		-- no keys to open the menus with
 		for i, entry in { { "Settings", "MENU" }, { "Travel", "SHRINES" } } do
@@ -330,12 +395,20 @@ function Hud.start(options: Options): boolean
 		if travel then
 			travel.panel.fit(now)
 		end
+		wardrobe.panel.fit(now)
+		profile.fit(now)
 	end
 	if camera then
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 	end
 	UserInputService.WindowFocusReleased:Connect(CombatActions.releaseAll)
-	SettingsStore.onChanged(function(values)
+	SettingsStore.onChanged(function(values, changed)
+		if changed == "layout" then
+			local now = viewport()
+			layout = (
+				HudLayoutModel.deserialize(SettingsStore.layout(), now.X, now.Y, startingPreset)
+			)
+		end
 		telemetryFrame.Visible = values.telemetry
 		compassFrame.Visible = values.compass
 		apply()

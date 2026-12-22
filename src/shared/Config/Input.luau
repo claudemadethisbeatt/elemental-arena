@@ -61,6 +61,15 @@ local InputConfig: InputConfig = {
 		Photo = table.freeze({
 			table.freeze({ device = "Keyboard", code = "P" } :: Binding),
 		}),
+		Profile = table.freeze({
+			table.freeze({ device = "Keyboard", code = "B" } :: Binding),
+		}),
+		Wardrobe = table.freeze({
+			table.freeze({ device = "Keyboard", code = "N" } :: Binding),
+		}),
+		Slots = table.freeze({
+			table.freeze({ device = "Keyboard", code = "J" } :: Binding),
+		}),
 		-- The number row, Provisional (decision sheet row 4).
 		Ability1 = table.freeze({
 			table.freeze({ device = "Keyboard", code = "One" } :: Binding),
@@ -82,6 +91,9 @@ local InputConfig: InputConfig = {
 		Travel = table.freeze({ ui = true } :: Requests),
 		Settings = table.freeze({ ui = true } :: Requests),
 		Photo = table.freeze({ ui = true } :: Requests),
+		Profile = table.freeze({ ui = true } :: Requests),
+		Wardrobe = table.freeze({ ui = true } :: Requests),
+		Slots = table.freeze({ ui = true } :: Requests),
 		Ability1 = table.freeze({ press = "Ability" } :: Requests),
 		Ability2 = table.freeze({ press = "Ability" } :: Requests),
 		Ability3 = table.freeze({ press = "Ability" } :: Requests),
@@ -100,6 +112,9 @@ local InputConfig: InputConfig = {
 		{ action = "Travel", label = "Shrines and travel" },
 		{ action = "Settings", label = "Settings" },
 		{ action = "Photo", label = "Photo mode" },
+		{ action = "Profile", label = "Profile" },
+		{ action = "Wardrobe", label = "Wardrobe" },
+		{ action = "Slots", label = "Fighters and saves" },
 	}),
 }
 

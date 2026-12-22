@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local ConserveMotion = require("../Settings/ConserveMotion")
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local HudKit = require("./HudKit")
 local KoFx = require("../Feedback/KoFx")
 local Ms = require(ReplicatedStorage.Shared.Ms)
@@ -49,8 +50,9 @@ local function describe(foe: any): string
 	end
 	local class = if foe.classId then Classes[foe.classId] else nil
 	local parts = { (class or Classes.InfernoBrawler).name, "Lv " .. tostring(foe.level or 1) }
-	if type(foe.title) == "string" and foe.title ~= "" then
-		table.insert(parts, foe.title)
+	local title = if type(foe.title) == "string" then Cosmetics.item("title", foe.title) else nil
+	if title and title.name ~= "" then
+		table.insert(parts, title.name)
 	end
 	return table.concat(parts, "   ")
 end

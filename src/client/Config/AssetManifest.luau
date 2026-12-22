@@ -94,6 +94,7 @@ AssetManifest.SOUNDS = table.freeze({
 	WorldLaunch = "", -- [MISSING] a wind pad throwing a fighter
 	WorldAirJump = "", -- [MISSING] the second jump, in the air
 	WorldTreasure = "", -- [MISSING] an XP treasure collected
+	LevelUp = "", -- [MISSING] a level gained: two notes rising, warm
 	KoImpact = "", -- [MISSING] a body going down: deep, short, final
 	RingOutWind = "", -- [MISSING] wind whistling past a long fall
 	-- One voice for each new class (Audio/ClassVoice); the Inferno Brawler keeps the cues above

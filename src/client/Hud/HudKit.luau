@@ -8,6 +8,7 @@
 local TweenService = game:GetService("TweenService")
 
 local Palette = require("./Palette")
+local Tokens = require("./Tokens")
 
 local HudKit = {}
 
@@ -36,7 +37,7 @@ end
 
 function HudKit.corner(parent: Instance, pixels: number)
 	local made = Instance.new("UICorner")
-	made.CornerRadius = UDim.new(0, pixels)
+	made.CornerRadius = UDim.new(0, Tokens.radius(pixels))
 	made.Parent = parent
 end
 
@@ -52,7 +53,7 @@ end
 function HudKit.hairline(parent: Instance, color: Color3, rotation: number?): UIStroke
 	local made = Instance.new("UIStroke")
 	made.Color = color
-	made.Thickness = 1
+	made.Thickness = Tokens.STROKE
 	made.Transparency = 0.25
 	made.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	made.Parent = parent

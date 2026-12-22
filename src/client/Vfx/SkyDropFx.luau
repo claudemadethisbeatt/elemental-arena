@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
 local SpawnDropRules = require(ReplicatedStorage.Shared.SpawnDropRules)
 
@@ -50,6 +51,7 @@ local localDive: { conn: RBXScriptConnection, gui: ScreenGui? }? = nil
 -- there at contact instead of waiting for the server's "Landed"; this remembers which drop already did.
 local predictedLanding: { [Model]: number } = {}
 local PREDICT_LEAD_SECONDS = 0.05
+local fallClipOf: (Player?) -> string
 local landLocally: (Player?, Model) -> () = function(_player: Player?, _character: Model) end
 
 local function anchorPart(position: Vector3, life: number): Part
@@ -286,7 +288,11 @@ local function stopLocalDive(handoff: boolean?)
 	end
 	CameraFx.setFovBias(0)
 	SfxController.stopCue("DiveWind", 0.2) -- the wind ends with the dive, however the dive ends
-	ProceduralAnimator.stopClip("SkyDive")
+	for _, fall in Cosmetics.list("fall") do
+		if fall.clip then
+			ProceduralAnimator.stopClip(fall.clip)
+		end
+	end
 	-- touchdown blends the drop camera back into gameplay; every other end (death, reset, leaving) cuts clean
 	if handoff then
 		DropCamera.release()
@@ -327,7 +333,7 @@ local function startLocalDive(character: Model)
 	if not (humanoid and root and root:IsA("BasePart")) then
 		return
 	end
-	ProceduralAnimator.play("SkyDive")
+	ProceduralAnimator.play(fallClipOf(Players.LocalPlayer))
 	SfxController.play("DiveWind")
 	DropCamera.start(character)
 	local gui = speedLines()
@@ -385,8 +391,17 @@ local function startLocalDive(character: Model)
 	localDive = { conn = conn, gui = gui }
 end
 
+-- The fall this player wears (Config/Cosmetics `FALLS`), as a clip.
+local function fallClip(player: Player?): string
+	local id = if player then player:GetAttribute("Fall") else nil
+	local fall = if type(id) == "string" then Cosmetics.item("fall", id) else nil
+	return if fall and fall.clip then fall.clip else "SkyDive"
+end
+
+fallClipOf = fallClip
+
 local function onDiving(player: Player?, character: Model)
-	local tint = FxTint.forPlayer(player)
+	local tint = FxTint.forDrop(player)
 	endDive(character)
 	local made: { Instance } = {}
 	for _, name in { "LeftHand", "RightHand", "LeftFoot", "RightFoot" } do
@@ -442,7 +457,7 @@ local function onDiving(player: Player?, character: Model)
 	if player == Players.LocalPlayer then
 		startLocalDive(character)
 	else
-		RemotePoser.play(character, "SkyDive", SpawnDropRules.DIVE_TIMEOUT_SECONDS)
+		RemotePoser.play(character, fallClip(player), SpawnDropRules.DIVE_TIMEOUT_SECONDS)
 	end
 	-- safety: remove the effects even if "Landed" never arrives
 	task.delay(SpawnDropRules.DIVE_TIMEOUT_SECONDS + 2, function()
@@ -457,7 +472,7 @@ end
 --------------------------------------------------------------------------------
 
 local function onLanded(player: Player?, character: Model)
-	local tint = FxTint.forPlayer(player)
+	local tint = FxTint.forDrop(player)
 	endDive(character)
 	RemotePoser.stop(character)
 	local root = character:FindFirstChild("HumanoidRootPart")

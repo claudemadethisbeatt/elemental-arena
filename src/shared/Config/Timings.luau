@@ -22,6 +22,11 @@ return table.freeze({
 	-- Combat lock: no fast travel and no photo mode until this long after the last blow given or taken
 	outOfCombatMs = 6000,
 
+	classSwitchMs = 3000,
+	levelToastMs = 2600,
+	loadingMostMs = 25000,
+	loadingFadeMs = 420,
+
 	-- a knockout
 	koWindowMs = 5000, -- the last exchange: what the card sums up, and how long a blow keeps the credit
 	respawnMs = 4500,

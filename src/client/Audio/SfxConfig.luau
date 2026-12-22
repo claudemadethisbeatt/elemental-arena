@@ -565,6 +565,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 	WorldLaunch = cue("WorldLaunch", "World", 0.55, 1, 0.06, 9, 90),
 	WorldAirJump = cue("WorldAirJump", "Movement", 0.5, 1, 0.08, 9, 70),
 	WorldTreasure = cue("WorldTreasure", "World", 0.55, 1, 0.02, 14, 60),
+	LevelUp = cue("LevelUp", "UI", 0.42, 1, 0.01, 9, 80),
 	KoImpact = cue("KoImpact", "Combat", 0.95, 1, 0.03, 36, 130, 0.45, 0.45),
 	RingOutWind = cue("RingOutWind", "Movement", 0.6, 1, 0.03, 15),
 	-- The voices of the three new classes (Audio/ClassVoice says which general cue each answers)
@@ -769,6 +770,7 @@ local POOLS: { [string]: Pool } = {
 	WorldLaunch = standIn(WIND, 1.1, 1, 700),
 	WorldAirJump = standIn(WIND, 1.55, 1, 300),
 	WorldTreasure = standIn(HUM, 1.35, 1, 1400),
+	LevelUp = standIn(HUM, 1.1, 1, 1300),
 	KoImpact = standIn(LANDING, 0.72, 0.95, 1100),
 	RingOutWind = standIn(WIND, 1.35, 1, 1500),
 	-- Classes: metal, high and very short, for lightning; the same metal lower and longer for ice; hums for the sun

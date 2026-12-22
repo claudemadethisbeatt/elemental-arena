@@ -161,6 +161,28 @@ local function validateTravel(payload: unknown): boolean
 	return type(shrine) == "string" and #shrine >= 1 and #shrine <= 32
 end
 
+-- ClassRequest names a class; WearRequest names a kind of thing and the thing. Whether they may is the server's to say.
+local function shortText(value: unknown): boolean
+	return type(value) == "string" and #value >= 1 and #value <= 48
+end
+local CLASS_KEYS: { [string]: boolean } = table.freeze({ classId = true })
+local WEAR_KEYS: { [string]: boolean } = table.freeze({ kind = true, id = true })
+local WEAR_KINDS: { [string]: boolean } =
+	table.freeze({ look = true, aura = true, fall = true, burst = true, title = true })
+
+local function validateClass(payload: unknown): boolean
+	return Check.hasOnlyKeys(payload, CLASS_KEYS)
+		and shortText((payload :: { [string]: unknown }).classId)
+end
+
+local function validateWear(payload: unknown): boolean
+	if not Check.hasOnlyKeys(payload, WEAR_KEYS) then
+		return false
+	end
+	local request = payload :: { [string]: unknown }
+	return Check.isOneOf(request.kind, WEAR_KINDS) and shortText(request.id)
+end
+
 -- SkyDropRequest and DropBlastRequest carry nothing (or an empty table): the server reads everything itself
 local function validateEmpty(payload: unknown): boolean
 	return payload == nil or Check.hasOnlyKeys(payload, {})
@@ -235,6 +257,20 @@ local remotes: { [string]: Remote } = {
 		perSecond = 1,
 		burst = 2,
 		validate = validateTravel,
+	},
+	ClassRequest = {
+		name = "ClassRequest",
+		direction = "ClientToServer",
+		perSecond = 1,
+		burst = 3,
+		validate = validateClass,
+	},
+	WearRequest = {
+		name = "WearRequest",
+		direction = "ClientToServer",
+		perSecond = 4,
+		burst = 6,
+		validate = validateWear,
 	},
 	-- Server to ONE client: that player's saved settings and progression, on arrival and after every change.
 	ProfileChanged = {

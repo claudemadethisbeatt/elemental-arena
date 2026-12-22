@@ -23,6 +23,8 @@ local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ClassSlot = require(ReplicatedStorage.Shared.ClassSlot)
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local LevelCurve = require(ReplicatedStorage.Shared.LevelCurve)
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Network = require(script.Parent.Network)
@@ -83,8 +85,50 @@ local function sortedKeys(claims: ProfileSchema.Claims): { string }
 	return list
 end
 
+-- The save of the class being played: XP, looks, stats and layout are its own.
+local function slotOf(session: Session): ClassSlot.Slot
+	return ProfileSchema.slot(session.profile)
+end
+
 local function levelOf(session: Session): number
-	return session.preview or LevelCurve.levelFor(session.profile.xp)
+	return session.preview or LevelCurve.levelFor(slotOf(session).xp)
+end
+
+-- Every worn thing as an attribute on the Player: how everybody draws them.
+local WORN_ATTRIBUTES: { [string]: string } =
+	{ look = "Look", aura = "Aura", fall = "Fall", burst = "Burst", title = "Title" }
+
+local function showWorn(player: Player, session: Session): { [string]: string }
+	local slot = slotOf(session)
+	local worn = Cosmetics.worn(
+		slot.worn,
+		ProfileSchema.classOf(session.profile),
+		levelOf(session),
+		slot.titles
+	)
+	for kind, attribute in WORN_ATTRIBUTES do
+		if player:GetAttribute(attribute) ~= worn[kind] then
+			player:SetAttribute(attribute, worn[kind])
+		end
+	end
+	return worn
+end
+
+type Gain = { levels: number, opened: { string }? }
+
+-- Add XP to the class being played, and say what that opened.
+local function gain(session: Session, amount: number): Gain
+	local slot = slotOf(session)
+	local before = LevelCurve.levelFor(slot.xp)
+	slot.xp = LevelCurve.clampXp(slot.xp + math.max(0, amount))
+	local after = LevelCurve.levelFor(slot.xp)
+	if after == before then
+		return { levels = 0 }
+	end
+	return {
+		levels = after - before,
+		opened = Cosmetics.opened(ProfileSchema.classOf(session.profile), before, after),
+	}
 end
 
 -- Tell the player, and everyone who shows their level. `event` names what just happened, for a banner.
@@ -99,17 +143,34 @@ local function publish(player: Player, event: { [string]: any }?)
 	if character then
 		PlayerLevel.set(character, level)
 	end
-	local progress = LevelCurve.progress(session.profile.xp)
+	local slot = slotOf(session)
+	local progress = LevelCurve.progress(slot.xp)
+	local worn = showWorn(player, session)
+	local others: { [string]: { level: number, xp: number, kos: number } } = {}
+	for id, other in session.profile.slots do
+		others[id] = {
+			level = LevelCurve.levelFor(other.xp),
+			xp = other.xp,
+			kos = other.stats.kos,
+		}
+	end
 	Network.send("ProfileChanged", player, {
 		level = level,
-		xp = session.profile.xp,
+		xp = slot.xp,
+		classId = ProfileSchema.classOf(session.profile),
+		chosen = session.profile.active ~= nil,
+		slots = others,
+		worn = worn,
+		titles = sortedKeys(slot.titles),
+		stats = slot.stats,
+		runs = slot.runs,
 		into = progress.into,
 		needed = progress.needed,
 		treasures = sortedKeys(session.profile.treasures),
 		shrines = sortedKeys(session.profile.shrines),
 		settings = session.profile.settings,
 		keybinds = session.profile.keybinds,
-		layout = session.profile.layout,
+		layout = slot.layout,
 		saved = session.canSave,
 		event = event,
 	})
@@ -211,12 +272,16 @@ function ProfileService.addXp(player: Player, amount: number, reason: string): n
 	if not session or not (amount > 0) then
 		return 0
 	end
-	local before = LevelCurve.levelFor(session.profile.xp)
-	session.profile.xp = LevelCurve.clampXp(session.profile.xp + amount)
+	local gained = gain(session, amount)
 	touch(session)
-	local gained = LevelCurve.levelFor(session.profile.xp) - before
-	publish(player, { kind = "xp", amount = amount, reason = reason, levels = gained })
-	return gained
+	publish(player, {
+		kind = "xp",
+		amount = amount,
+		reason = reason,
+		levels = gained.levels,
+		opened = gained.opened,
+	})
+	return gained.levels
 end
 
 function ProfileService.hasTreasure(player: Player, id: string): boolean
@@ -237,15 +302,15 @@ function ProfileService.claimTreasure(
 	end
 	local session = sessions[player]
 	session.profile.treasures[id] = true
-	local before = LevelCurve.levelFor(session.profile.xp)
-	session.profile.xp = LevelCurve.clampXp(session.profile.xp + math.max(0, xp))
+	local gained = gain(session, xp)
 	touch(session)
 	publish(player, {
 		kind = "treasure",
 		id = id,
 		title = title,
 		amount = xp,
-		levels = LevelCurve.levelFor(session.profile.xp) - before,
+		levels = gained.levels,
+		opened = gained.opened,
 	})
 	return true
 end
@@ -267,10 +332,100 @@ function ProfileService.discoverShrine(
 		return false
 	end
 	session.profile.shrines[id] = true
-	session.profile.xp = LevelCurve.clampXp(session.profile.xp + math.max(0, xp))
+	local gained = gain(session, xp)
 	touch(session)
-	publish(player, { kind = "shrine", id = id, title = title, amount = xp })
+	publish(player, {
+		kind = "shrine",
+		id = id,
+		title = title,
+		amount = xp,
+		levels = gained.levels,
+		opened = gained.opened,
+	})
 	return true
+end
+
+-- Whether the save was read (or could not be, and the player plays on defaults).
+function ProfileService.isLoaded(player: Player): boolean
+	local session = sessions[player]
+	return session ~= nil and session.loaded
+end
+
+-- Whether this player has ever chosen a class.
+function ProfileService.hasChosen(player: Player): boolean
+	local session = sessions[player]
+	return session ~= nil and session.profile.active ~= nil
+end
+
+function ProfileService.classOf(player: Player): string
+	local session = sessions[player]
+	return if session then ProfileSchema.classOf(session.profile) else "InfernoBrawler"
+end
+
+-- Play another class, on its own save. Server/ClassService decides whether it may happen now.
+function ProfileService.setClass(player: Player, classId: string)
+	local session = sessions[player]
+	if session and session.loaded and ProfileSchema.isClass(classId) then
+		session.profile.active = classId
+		ProfileSchema.slot(session.profile, classId)
+		touch(session)
+		publish(player, { kind = "class", id = classId })
+	end
+end
+
+-- Wear something, if this class may. Returns whether it is worn now.
+function ProfileService.wear(player: Player, kind: any, id: string): boolean
+	local session = sessions[player]
+	if not session or not session.loaded then
+		return false
+	end
+	local slot = slotOf(session)
+	local classId = ProfileSchema.classOf(session.profile)
+	if not Cosmetics.owns(kind, id, classId, levelOf(session), slot.titles) then
+		return false
+	end
+	slot.worn[kind] = id
+	touch(session)
+	publish(player, { kind = "worn", id = id })
+	return true
+end
+
+-- A title earned by doing something, once for good. Returns whether it was new.
+function ProfileService.grantTitle(player: Player, id: string): boolean
+	local session = sessions[player]
+	local item = Cosmetics.item("title", id)
+	if not session or not session.loaded or not item or slotOf(session).titles[id] then
+		return false
+	end
+	slotOf(session).titles[id] = true
+	touch(session)
+	publish(player, { kind = "title", id = id, title = item.name })
+	return true
+end
+
+-- Change the class's stats through `change`, and tell the player.
+function ProfileService.updateStats(player: Player, change: (ClassSlot.Stats) -> ())
+	local session = sessions[player]
+	if session and session.loaded then
+		change(slotOf(session).stats)
+		touch(session)
+		publish(player)
+	end
+end
+
+-- A finished run of a parkour course. Returns whether it is this class's best, and the best before it.
+function ProfileService.recordRun(player: Player, course: string, ms: number): (boolean, number?)
+	local session = sessions[player]
+	if not session or not session.loaded or not (ms > 0) then
+		return false, nil
+	end
+	local slot = slotOf(session)
+	local before = slot.runs[course]
+	local best = ClassSlot.faster(before, math.floor(ms))
+	slot.runs[course] = best
+	touch(session)
+	publish(player)
+	return best ~= before, before
 end
 
 function ProfileService.registerShrines(ids: { string })
@@ -321,7 +476,7 @@ local function onSettings(player: Player, payload: any)
 		session.profile.keybinds = SettingsRules.sanitizeKeybinds(payload.keybinds)
 	end
 	if payload.layout then
-		session.profile.layout = payload.layout
+		slotOf(session).layout = payload.layout
 	end
 	touch(session)
 end

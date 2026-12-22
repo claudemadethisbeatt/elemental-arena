@@ -74,6 +74,12 @@ end
 function Play.start(g: Game)
 	Play.click(Play.find(g.player.screen, "PlayButton"))
 	g.engine.advance(0.3)
+	-- a new player chooses a class first
+	local card = Play.find(g.player.screen, "Card_InfernoBrawler")
+	if card then
+		Play.click(card:FindFirstChild("Pick"))
+		g.engine.advance(0.3)
+	end
 	Play.land(g.engine, g.player)
 end
 

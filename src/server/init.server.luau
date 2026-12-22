@@ -10,6 +10,7 @@ local Features = require(ReplicatedStorage.Shared.Config.Features)
 
 local Actions = require(script.Actions)
 local AirJumpService = require(script.AirJumpService)
+local ClassService = require(script.ClassService)
 local Combat = require(script.Combat)
 local DropBlastService = require(script.DropBlastService)
 local KoService = require(script.KoService)
@@ -28,6 +29,7 @@ if Features.world then
 end
 -- nobody spawns before there is a body to spawn as and ground to stand on
 RigLock.start(World.whenReady)
+ClassService.start()
 ProfileService.start()
 Combat.start()
 KoService.start()

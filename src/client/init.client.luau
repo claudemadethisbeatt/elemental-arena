@@ -15,13 +15,17 @@ local RunService = game:GetService("RunService")
 
 local Beds = require(script.Audio.Beds)
 local Clarity = require(script.Settings.Clarity)
+local ClassPicker = require(script.Menu.ClassPicker)
 local CombatActions = require(script.CombatActions)
 local DeviceClass = require(script.DeviceClass)
+local Dressing = require(script.Cosmetics.Dressing)
 local FeedbackController = require(script.Feedback.FeedbackController)
 local Footsteps = require(script.Audio.Footsteps)
 local Graphics = require(script.World.Graphics)
 local Hud = require(script.Hud.Hud)
 local Input = require(script.Input)
+local LevelFx = require(script.Vfx.LevelFx)
+local LoadingScreen = require(script.Menu.LoadingScreen)
 local LocalFighter = require(script.LocalFighter)
 local Mixer = require(script.Audio.Mixer)
 local NametagController = require(script.Hud.NametagController)
@@ -77,6 +81,8 @@ Mixer.start()
 Graphics.start()
 FeedbackController.start(remotes:FindFirstChild("CombatHappened") :: RemoteEvent)
 LocalFighter.start()
+Dressing.start()
+LevelFx.start()
 CombatActions.start()
 TargetOutline.start()
 Footsteps.start()
@@ -181,7 +187,22 @@ if Features.startMenu then
 			table.insert(parts, keyOf(entry[1]) .. " " .. entry[2])
 		end
 		return table.concat(parts, "   ") .. "   SPACE twice leaps"
+	end, function(go)
+		-- somebody who has never chosen a class does so now, before the first drop
+		local state = Profile.get()
+		local playerGui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+		if state == nil or state.chosen ~= false or playerGui == nil then
+			go()
+			return
+		end
+		ClassPicker.open(playerGui, {
+			first = true,
+			done = function()
+				go()
+			end,
+		})
 	end)
+	task.spawn(LoadingScreen.run)
 else
 	play((DeviceClass.current()) ~= "Desktop")
 end

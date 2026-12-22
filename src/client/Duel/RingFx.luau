@@ -1,7 +1,7 @@
 --!strict
 --[[
 	The arena while two fight in it: the ember border that closes in when a round runs long, the light that tightens with
-	it, and scars that stay on the floor for as long as the duel does. One set of border parts, moved, never made anew.
+	it, and scars that stay on the floor until the round is over. One set of border parts, moved, never made anew.
 ]]
 
 local Lighting = game:GetService("Lighting")
@@ -99,21 +99,27 @@ function RingFx.start()
 	DuelShots.onWatch(function(duel)
 		watched = if duel then duel.id else nil
 	end)
-	-- scars stay while a duel lasts, and go with it
-	local kept: { [number]: () -> () } = {}
+	-- the scars of a round stay until it is over: the next one begins on a clean floor
+	local kept: { [number]: { round: number, free: () -> () } } = {}
 	DuelState.onChanged(function(state)
 		local seen: { [number]: boolean } = {}
 		for _, duel in state.duels do
 			seen[duel.id] = true
-			if not kept[duel.id] then
-				kept[duel.id] =
-					GroundScars.keep(Vector3.new(duel.x, duel.y, duel.z), duel.radius + 6)
+			local before = kept[duel.id]
+			if before == nil or before.round ~= duel.round then
+				if before then
+					before.free()
+				end
+				kept[duel.id] = {
+					round = duel.round,
+					free = GroundScars.keep(Vector3.new(duel.x, duel.y, duel.z), duel.radius + 6),
+				}
 			end
 		end
-		for id, free in kept do
+		for id, item in kept do
 			if not seen[id] then
 				kept[id] = nil
-				free()
+				item.free()
 			end
 		end
 	end)

@@ -24,9 +24,12 @@ export type Preset = {
 	emitterRate: number,
 	ambientParticles: boolean,
 	trails: boolean, -- double jump streaks
+	rim: number, -- fighters lit from behind; 0 also stills the runes
+	water: number, -- how much of the sky lies on it, 0..1
+	deepWeather: boolean, -- a second, further layer of what drifts
 }
 
-export type Guard = { low: number, high: number, level: number }
+export type Guard = { low: number, high: number, level: number, relief: number }
 
 local QualityPresets = {}
 
@@ -52,6 +55,9 @@ local PRESETS: { [string]: Preset } = {
 		emitterRate = 0.25,
 		ambientParticles = false,
 		trails = false,
+		rim = 0,
+		water = 0.15,
+		deepWeather = false,
 	},
 	Medium = {
 		name = "Medium",
@@ -71,6 +77,9 @@ local PRESETS: { [string]: Preset } = {
 		emitterRate = 0.6,
 		ambientParticles = true,
 		trails = true,
+		rim = 1,
+		water = 0.4,
+		deepWeather = false,
 	},
 	High = {
 		name = "High",
@@ -90,6 +99,9 @@ local PRESETS: { [string]: Preset } = {
 		emitterRate = 1,
 		ambientParticles = true,
 		trails = true,
+		rim = 2,
+		water = 0.7,
+		deepWeather = true,
 	},
 	Ultra = {
 		name = "Ultra",
@@ -109,6 +121,9 @@ local PRESETS: { [string]: Preset } = {
 		emitterRate = 1.45,
 		ambientParticles = true,
 		trails = true,
+		rim = 3,
+		water = 1,
+		deepWeather = true,
 	},
 }
 for _, preset in PRESETS do
@@ -129,16 +144,18 @@ function QualityPresets.after(name: string): string
 	return QualityPresets.ORDER[index % #QualityPresets.ORDER + 1]
 end
 
--- The guard looks at one averaged frame rate per second. Six slow seconds in a row step the preset down;
--- thirty comfortable ones step it back up, never above what the player chose. Slow to rise on purpose, so it
--- cannot flicker between two presets.
+-- The guard looks at one averaged frame rate per second. Slow seconds in a row first thin what is only decoration
+-- (`relief`: after two, and again after four), and only at six step the preset down. Thirty comfortable ones give one step
+-- back, the preset before the decoration, never above what the player chose. Slow to rise on purpose, so it cannot flicker.
 QualityPresets.GUARD_LOW_FPS = 42
 QualityPresets.GUARD_HIGH_FPS = 57
 QualityPresets.GUARD_LOW_SECONDS = 6
+QualityPresets.RELIEF_SECONDS = 2
+QualityPresets.RELIEF_MOST = 2
 QualityPresets.GUARD_HIGH_SECONDS = 30
 
 function QualityPresets.newGuard(chosen: string): Guard
-	return { low = 0, high = 0, level = QualityPresets.indexOf(chosen) }
+	return { low = 0, high = 0, level = QualityPresets.indexOf(chosen), relief = 0 }
 end
 
 -- Feed one second of measured fps; returns the preset the guard wants now. Mutates `guard`.
@@ -155,11 +172,17 @@ function QualityPresets.guardStep(guard: Guard, fps: number, chosen: string): st
 		guard.low = 0
 		guard.high = 0
 	end
+	if guard.low > 0 and guard.low % QualityPresets.RELIEF_SECONDS == 0 then
+		guard.relief = math.min(QualityPresets.RELIEF_MOST, guard.relief + 1)
+	end
 	if guard.low >= QualityPresets.GUARD_LOW_SECONDS and guard.level > 1 then
 		guard.level -= 1
 		guard.low = 0
 	elseif guard.high >= QualityPresets.GUARD_HIGH_SECONDS and guard.level < ceiling then
 		guard.level += 1
+		guard.high = 0
+	elseif guard.high >= QualityPresets.GUARD_HIGH_SECONDS and guard.relief > 0 then
+		guard.relief -= 1
 		guard.high = 0
 	end
 	return QualityPresets.ORDER[guard.level]

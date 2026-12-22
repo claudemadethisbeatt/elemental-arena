@@ -27,7 +27,7 @@ type Slot = { part: Part, spec: Spec?, bornAt: number }
 
 local FxParts = {}
 
-local MOST = 160
+FxParts.MOST = 220 -- a burst of moves and the ghosts of two dashes together
 local AWAY = CFrame.new(0, -900, 0)
 
 local folder: Folder? = nil
@@ -103,7 +103,7 @@ local function make(): Slot
 end
 
 local function limit(): number
-	return math.floor(MOST * math.clamp(Quality.preset.emitterRate, 0.35, 1))
+	return math.floor(FxParts.MOST * math.clamp(Quality.preset.emitterRate, 0.35, 1))
 end
 
 function FxParts.show(spec: Spec)

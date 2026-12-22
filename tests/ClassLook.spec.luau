@@ -138,7 +138,10 @@ suite["a class fights with its own kit and shapes, seen and heard"] = function()
 		engine.advance(3)
 	end
 	local made, busy = engine.client("Vfx/FxParts").counts()
-	TestKit.truthy(made > 0 and made <= 160, "a bounded ring of parts: " .. made)
+	TestKit.truthy(
+		made > 0 and made <= engine.client("Vfx/FxParts").MOST,
+		"a bounded ring of parts: " .. made
+	)
 	TestKit.equal(busy, 0, "all at rest")
 	for _, line in engine.warnings do
 		if not string.find(line, "StudioPreview", 1, true) then

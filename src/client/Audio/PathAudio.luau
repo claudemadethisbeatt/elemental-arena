@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 
 local BiomeController = require("../World/BiomeController")
 local Biomes = require(ReplicatedStorage.Shared.World.Biomes)
+local Cleanup = require(ReplicatedStorage.Shared.Cleanup)
 local FootstepModel = require("./FootstepModel")
 local Mixer = require("./Mixer")
 local Ms = require(ReplicatedStorage.Shared.Ms)
@@ -40,7 +41,7 @@ local windAhead: number? = nil
 local rushed = false
 local waited = 0
 local looks = 0
-local stepping: RBXScriptConnection? = nil
+local lifetime = Cleanup.new()
 local params: RaycastParams
 
 -- The surface under the next footfall, or nil when nothing recent is known.
@@ -107,7 +108,9 @@ end
 
 local function step(dt: number)
 	waited += dt
-	local every = if Quality.preset.ambientParticles then LOOK_EVERY_MS else LOOK_EVERY_LOW_MS
+	local every = if Quality.preset.ambientParticles and Quality.relief == 0
+		then LOOK_EVERY_MS
+		else LOOK_EVERY_LOW_MS
 	if waited < Ms.seconds(every) then
 		return
 	end
@@ -151,21 +154,18 @@ function PathAudio.onEvent(event: Presentation.Event, characterOf: (id: number) 
 end
 
 function PathAudio.start()
-	if stepping then
+	if lifetime.count() > 0 then
 		return
 	end
 	params = RaycastParams.new()
 	params.FilterType = Enum.RaycastFilterType.Exclude
 	params.IgnoreWater = false
 	params.RespectCanCollide = true
-	stepping = RunService.Heartbeat:Connect(step)
+	lifetime.add(RunService.Heartbeat:Connect(step))
 end
 
 function PathAudio.stop()
-	if stepping then
-		stepping:Disconnect()
-		stepping = nil
-	end
+	lifetime.clean()
 	surface, windAhead = nil, nil
 end
 

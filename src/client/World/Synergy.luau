@@ -12,6 +12,7 @@ local FxParts = require("../Vfx/FxParts")
 local FxPool = require("./FxPool")
 local Palette = require("../Hud/Palette")
 local Quality = require("./Quality")
+local Ring = require("../Vfx/Ring")
 
 type Mark = { part: Part, age: number, life: number, alpha: number, live: boolean }
 
@@ -27,8 +28,17 @@ local HARD: { [string]: boolean } = { Stone = true, Metal = true }
 local GREEN: { [string]: boolean } = { Grass = true, Wood = true, Mud = true }
 
 local parent: Instance? = nil
-local marks: { Mark } = {}
-local nextMark, side = 0, 1
+local side = 1
+
+local marks = Ring.new(function()
+	return math.max(8, MOST * math.min(1, Quality.preset.maxScars / 24) * Quality.extra())
+end, function(): Mark
+	local part = FxPool.plain("GroundMark")
+	part.Parent = parent
+	return { part = part, age = 0, life = 1, alpha = 1, live = false }
+end, function(item: Mark)
+	item.part:Destroy()
+end)
 
 function Synergy.start(effects: Instance)
 	parent = effects
@@ -36,27 +46,17 @@ end
 
 function Synergy.count(): number
 	local n = 0
-	for _, mark in marks do
-		n += if mark.live then 1 else 0
-	end
+	marks.each(function(item)
+		n += if item.live then 1 else 0
+	end)
 	return n
 end
 
 local function mark(frame: CFrame, size: Vector3, color: Color3, alpha: number, life: number)
-	local home = parent
-	if not home then
+	if not parent then
 		return
 	end
-	local limit = math.max(8, math.floor(MOST * math.min(1, Quality.preset.maxScars / 24)))
-	nextMark = nextMark % limit + 1
-	local slot: Mark? = marks[nextMark]
-	if slot == nil then
-		local part = FxPool.plain("GroundMark")
-		part.Parent = home
-		slot = { part = part, age = 0, life = 1, alpha = 1, live = false }
-		marks[nextMark] = slot :: Mark
-	end
-	local used = slot :: Mark
+	local used = marks.take()
 	used.part.Size, used.part.CFrame, used.part.Color, used.part.Transparency =
 		size, frame, color, alpha
 	used.part.Material = Enum.Material.SmoothPlastic
@@ -145,7 +145,7 @@ function Synergy.print(at: Vector3, along: Vector3, surface: FootstepModel.Surfa
 end
 
 function Synergy.step(dt: number)
-	for _, item in marks do
+	marks.each(function(item)
 		if item.live then
 			item.age += dt
 			local gone = item.age / item.life
@@ -157,7 +157,7 @@ function Synergy.step(dt: number)
 				item.part.Transparency = item.alpha + (1 - item.alpha) * (gone - 0.6) / 0.4
 			end
 		end
-	end
+	end)
 end
 
 return Synergy

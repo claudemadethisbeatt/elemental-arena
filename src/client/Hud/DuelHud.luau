@@ -49,6 +49,7 @@ local function under(card: DuelState.Card): string
 	return table.concat(parts, "   ")
 end
 
+local CALL_MS = 800
 local RIBBON_REST = UDim2.new(0.5, 0, 0, 282) -- clear of the scoreboard
 
 local HOW: { [string]: string } =
@@ -364,7 +365,7 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		call.TextTransparency = 0
 		call.TextSize = if ConserveMotion.isOn() then 64 else 84
 		HudKit.tween(call, Ms.seconds(Timings.panelOpenMs), { TextSize = 64 })
-		task.delay(0.8, function()
+		task.delay(Ms.seconds(CALL_MS), function()
 			if call.Text == text then
 				HudKit.tween(call, Ms.seconds(Timings.discoveryFadeMs), { TextTransparency = 1 })
 			end

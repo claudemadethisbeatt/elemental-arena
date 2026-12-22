@@ -23,6 +23,7 @@ local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 local DuelFx = {}
 
 local NEAR = 170
+local ARRIVE_MS, HANDOVER_MS = 350, 450 -- the shot begins once they stand there, and ends before the bell
 
 local function inView(duel: DuelState.Duel): boolean
 	local camera = workspace.CurrentCamera
@@ -38,8 +39,8 @@ local function onPhase(duel: DuelState.Duel, _before: string?)
 	end
 	if duel.phase == "Intro" and duel.round == 1 and mine then
 		-- the bodies arrive a moment after the word does
-		task.wait(0.35)
-		DuelShots.intro(duel, Ms.seconds(Timings.duelIntroMs) - 0.8)
+		task.wait(Ms.seconds(ARRIVE_MS))
+		DuelShots.intro(duel, Ms.seconds(Timings.duelIntroMs - ARRIVE_MS - HANDOVER_MS))
 	elseif duel.phase == "Fight" then
 		EmoteFx.cancelAll()
 		if mine then

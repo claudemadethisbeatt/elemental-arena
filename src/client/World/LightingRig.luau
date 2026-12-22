@@ -94,6 +94,13 @@ function LightingRig.apply(mood: Biomes.Mood, preset: QualityPresets.Preset)
 	focus.FocusDistance = FOCUS_DISTANCE
 	focus.InFocusRadius = FOCUS_RADIUS
 
+	-- the sky lies on the water as far as the preset lets it, and the wind roughens it
+	local terrain = workspace.Terrain
+	terrain.WaterReflectance = 0.1 + 0.75 * preset.water
+	terrain.WaterTransparency = 0.45 + 0.3 * preset.water
+	terrain.WaterWaveSize = math.clamp(0.04 + mood.wind * 0.1, 0.04, 0.24)
+	terrain.WaterWaveSpeed = 6 + 8 * math.clamp(mood.wind, 0, 2)
+
 	local clouds: Clouds = effect("Clouds", workspace.Terrain, true)
 	clouds.Cover = mood.cloudCover * (0.5 + 0.5 * preset.cloudCover / 0.65)
 	clouds.Density = mood.cloudDensity

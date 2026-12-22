@@ -12,7 +12,13 @@ local RunService = game:GetService("RunService")
 local Quality = require("./Quality")
 local QualityPresets = require(ReplicatedStorage.Shared.World.QualityPresets)
 
-export type Status = { chosen: string, active: string, guard: boolean, fps: number }
+export type Status = {
+	chosen: string,
+	active: string,
+	guard: boolean,
+	relief: number,
+	fps: number,
+}
 
 local Graphics = {}
 
@@ -24,6 +30,12 @@ local fps = 60
 local frames, elapsed = 0, 0
 local started = false
 
+-- A new guard starts with everything drawn.
+local function renew()
+	guard = QualityPresets.newGuard(chosen)
+	Quality.relief = 0
+end
+
 local function activate(name: string)
 	active = name
 	Quality.preset = QualityPresets.get(name)
@@ -34,7 +46,7 @@ function Graphics.setPreset(name: string)
 		return
 	end
 	chosen = name
-	guard = QualityPresets.newGuard(name)
+	renew()
 	activate(name)
 end
 
@@ -43,14 +55,20 @@ function Graphics.setGuard(on: boolean)
 		return
 	end
 	guarding = on
-	guard = QualityPresets.newGuard(chosen)
+	renew()
 	if active ~= chosen then
 		activate(chosen)
 	end
 end
 
 function Graphics.status(): Status
-	return { chosen = chosen, active = active, guard = guarding, fps = fps }
+	return {
+		chosen = chosen,
+		active = active,
+		guard = guarding,
+		relief = Quality.relief,
+		fps = fps,
+	}
 end
 
 function Graphics.start()
@@ -68,6 +86,7 @@ function Graphics.start()
 		frames, elapsed = 0, 0
 		if guarding then
 			local wanted = QualityPresets.guardStep(guard, fps, chosen)
+			Quality.relief = guard.relief
 			if wanted ~= active then
 				activate(wanted)
 			end

@@ -31,6 +31,7 @@ local CrowdFx = {}
 
 local ARENA_FAR = 150
 local WALK_FAR = 170
+local WALK_NEAR = 75
 local SEATS: { [string]: number } = { Low = 10, Medium = 22, High = 40, Ultra = 54 }
 local WALKERS: { [string]: number } = { Low = 2, Medium = 4, High = 7, Ultra = 9 }
 local REVIEW_MS = 400
@@ -100,7 +101,7 @@ local function review()
 	local wanted: { Seat } = {}
 	if busy then
 		local middle = Vector3.new(busy.x, busy.y, busy.z)
-		local most = SEATS[Quality.preset.name] or 22
+		local most = (SEATS[Quality.preset.name] or 22) * Quality.extra()
 		for _, seat in seats do
 			if (seat.frame.Position - middle).Magnitude < 90 and seat.order % 54 < most then
 				table.insert(wanted, seat)
@@ -146,7 +147,9 @@ local function review()
 	end
 
 	local near = #path >= 3 and (path[1] - eye).Magnitude < WALK_FAR + 80
-	local many = if near then WALKERS[Quality.preset.name] or 4 else 0
+	local many = if near
+		then math.ceil((WALKERS[Quality.preset.name] or 4) * Quality.extra())
+		else 0
 	while #walkers > many do
 		Figures.give((table.remove(walkers) :: Walker).figure)
 	end
@@ -169,12 +172,18 @@ local function place(at: number): (Vector3, Vector3)
 end
 
 local function moveWalkers(dt: number, still: boolean)
-	for _, walker in walkers do
+	local camera = workspace.CurrentCamera
+	local eye = if camera then camera.CFrame.Position else Vector3.zero
+	for i, walker in walkers do
 		local reacting = clock < walker.reactUntil
 		if not reacting then
 			walker.at = (walker.at + walker.speed * dt) % #path
 		end
 		local spot, along = place(walker.at)
+		-- somebody far away is drawn a quarter as often: nobody can tell
+		if (spot - eye).Magnitude > WALK_NEAR and (frame // 2 + i) % 4 ~= 0 then
+			continue
+		end
 		if walker.speed < 0 then
 			along = -along
 		end

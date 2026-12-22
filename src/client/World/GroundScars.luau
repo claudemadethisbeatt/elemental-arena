@@ -25,6 +25,7 @@ type Slot = {
 	glows: { Part },
 	rubble: { Part },
 	age: number,
+	bornAt: number,
 	live: boolean,
 	heat: number,
 	lift: number,
@@ -63,6 +64,7 @@ local function newSlot(index: number): Slot
 		glows = {},
 		rubble = {},
 		age = 0,
+		bornAt = 0,
 		live = false,
 		heat = 0,
 		lift = 0.05 + (index % 8) * 0.024,
@@ -87,22 +89,23 @@ local function newSlot(index: number): Slot
 end
 
 -- Places where scars stay for as long as somebody keeps them (a duel's floor).
-local keeping: { [{}]: { at: Vector3, radius: number } } = {}
+local keeping: { [{}]: { at: Vector3, radius: number, since: number } } = {}
 
 local function kept(slot: Slot): boolean
 	local at = slot.core.CFrame.Position
 	for _, place in keeping do
-		if (at - place.at).Magnitude < place.radius then
+		if slot.bornAt >= place.since and (at - place.at).Magnitude < place.radius then
 			return true
 		end
 	end
 	return false
 end
 
--- Keep every scar within `radius` of `at` until the returned function is called; then they fade like the rest.
+-- Keep every scar made from now on within `radius` of `at` until the returned function is called; then they fade like
+-- the rest.
 function GroundScars.keep(at: Vector3, radius: number): () -> ()
 	local key = {}
-	keeping[key] = { at = at, radius = radius }
+	keeping[key] = { at = at, radius = radius, since = os.clock() }
 	return function()
 		keeping[key] = nil
 	end
@@ -147,6 +150,7 @@ function GroundScars.stamp(
 	end
 	local slot = take()
 	slot.age = 0
+	slot.bornAt = os.clock()
 	slot.live = true
 	slot.heat = heat
 	local up = hit.Normal

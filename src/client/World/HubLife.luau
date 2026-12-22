@@ -318,7 +318,7 @@ local function stepBirds(dt: number)
 end
 
 local function stepRibbons(own: Vector3)
-	if clock - ribbonAt < 0.35 or ConserveMotion.isOn() then
+	if clock - ribbonAt < 0.35 / Quality.extra() or ConserveMotion.isOn() then
 		return
 	end
 	ribbonAt = clock

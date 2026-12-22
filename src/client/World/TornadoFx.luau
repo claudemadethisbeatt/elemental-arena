@@ -165,7 +165,7 @@ function TornadoFx.step(dt: number)
 	centre = Vector3.new(x, floorY, z)
 	local risen = math.clamp((now - path.startedAt) / 3, 0, 1)
 	local still = ConserveMotion.isOn()
-	local thin = Quality.preset.name == "Low"
+	local thin = Quality.preset.name == "Low" or Quality.relief > 1
 	table.clear(parts)
 	table.clear(frames)
 	for i, band in bands do

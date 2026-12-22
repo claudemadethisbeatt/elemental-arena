@@ -16,6 +16,7 @@ local DebrisPool = require(script.DebrisPool)
 local DoubleJumpController = require(script.DoubleJumpController)
 local FoliageSway = require(script.FoliageSway)
 local FxPool = require(script.FxPool)
+local Glow = require(script.Glow)
 local GroundScars = require(script.GroundScars)
 local HubLife = require(script.HubLife)
 local InteractFx = require(script.InteractFx)
@@ -30,7 +31,11 @@ local WeatherFx = require(script.WeatherFx)
 local Wetness = require(script.Wetness)
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 
+local Cleanup = require(ReplicatedStorage.Shared.Cleanup)
+
 local World = {}
+
+local lifetime = Cleanup.new() -- everything that must end with the world
 
 World.BiomeController = BiomeController
 
@@ -47,6 +52,7 @@ local function begin(world: Instance)
 	Wetness.start()
 	TornadoFx.start(effects)
 	Synergy.start(effects)
+	Glow.start(world, effects)
 	AdminCommands.start()
 	RingOutFx.start()
 	TreasureFx.start()
@@ -60,7 +66,15 @@ local function begin(world: Instance)
 	end
 	CrowdFx.start(world)
 	HubLife.start(world)
-	RunService.Heartbeat:Connect(function(dt)
+	lifetime.add(function()
+		running = false
+		CrowdFx.clearAll()
+		Wetness.clearAll()
+	end)
+	lifetime.add(world.Destroying:Once(function()
+		task.defer(World.stop)
+	end))
+	lifetime.add(RunService.Heartbeat:Connect(function(dt)
 		CrowdFx.step(dt)
 		HubLife.step(dt)
 		RingFx.step(dt)
@@ -70,6 +84,7 @@ local function begin(world: Instance)
 		Wetness.step(dt, WeatherFx.sheltered())
 		TornadoFx.step(dt)
 		Synergy.step(dt)
+		Glow.step(dt)
 		Resonance.step(dt)
 		ReactiveEnvironmentClient.step(dt)
 		DoubleJumpController.step()
@@ -80,7 +95,12 @@ local function begin(world: Instance)
 		GroundScars.step(dt)
 		DebrisPool.step(dt)
 		FxPool.step(dt)
-	end)
+	end))
+end
+
+-- End the loop and everything it kept. Runs by itself when the world is destroyed.
+function World.stop()
+	lifetime.clean()
 end
 
 -- What the server says this player has claimed, and what was found just now (ProfileChanged).

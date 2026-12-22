@@ -93,6 +93,10 @@ function DoubleJumpController.show(root: BasePart, velocity: Vector3, cue: strin
 		if known == nil then
 			known = { list = { trail(root, -1), trail(root, 1) }, untilTime = 0 }
 			trails[root] = known
+			local body = root.Parent or root
+			body.Destroying:Once(function()
+				trails[root] = nil
+			end)
 		end
 		known.untilTime = os.clock() + Ms.seconds(TRAIL_MS)
 		for _, streak in known.list do

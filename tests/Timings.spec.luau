@@ -35,6 +35,23 @@ local FOLLOWS = {
 	"src/client/Hud/TravelPanel.luau",
 	"src/client/Hud/Widgets",
 	"src/server/MotionGuard.luau",
+	"src/server/AdminService.luau",
+	"src/server/ClashService.luau",
+	"src/server/ClassService.luau",
+	"src/server/DuelService.luau",
+	"src/server/HubService.luau",
+	"src/server/KoService.luau",
+	"src/server/Ragdoll.luau",
+	"src/server/Respawn.luau",
+	"src/server/StatsService.luau",
+	"src/client/Audio/MusicDirector.luau",
+	"src/client/Audio/PathAudio.luau",
+	"src/client/Duel",
+	"src/client/Feedback/ClashFx.luau",
+	"src/client/Feedback/FlourishFx.luau",
+	"src/client/Hud/DuelHud.luau",
+	"src/client/Hud/HubHud.luau",
+	"src/client/Hud/KoScreen.luau",
 }
 
 local PATTERNS = {

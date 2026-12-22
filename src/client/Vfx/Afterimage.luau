@@ -1,31 +1,29 @@
 --!strict
 --[[
 	Speed-trail ghosts: translucent neon copies of a character's body parts left behind while it moves
-	fast (dashes, MeleeHit4 finishers, the sky-drop dive). Pure parts, no assets. A budget of live ghost
-	parts keeps it cheap; every ghost fades and is destroyed by its own timer, and a trail stops when its
-	time is up or the character goes away.
+	fast (dashes, MeleeHit4 finishers, the sky-drop dive). The copies are the shared ring of parts
+	(Vfx/FxParts): none is made or destroyed for a trail. A budget of live ghost parts keeps a crowd of
+	dashes from taking every part of the ring, and a trail stops when its time is up or the character goes away.
 ]]
 
-local TweenService = game:GetService("TweenService")
+local FxParts = require("./FxParts")
+local Quality = require("../World/Quality")
 
 local MAX_LIVE_PARTS = 80
 local GHOST_TRANSPARENCY = 0.55
 
 local Afterimage = {}
 
-local folder: Folder? = nil
-local live = 0
+local ends: { number } = {} -- when each live ghost part is gone, oldest first
 local trails: { [Model]: number } = {} -- character -> trail token
 
-local function container(): Folder
-	if folder and folder.Parent then
-		return folder
+local function liveParts(now: number): number
+	for i = #ends, 1, -1 do
+		if ends[i] <= now then
+			table.remove(ends, i)
+		end
 	end
-	local f = Instance.new("Folder")
-	f.Name = "ElementalAfterimages"
-	f.Parent = workspace
-	folder = f
-	return f
+	return #ends
 end
 
 -- One ghost of the whole body, fading over `lifetime` seconds
@@ -41,31 +39,21 @@ function Afterimage.snap(character: Model, color: Color3, lifetime: number?)
 			table.insert(parts, child)
 		end
 	end
-	if live + #parts > MAX_LIVE_PARTS then
+	local now = os.clock()
+	if liveParts(now) + #parts > MAX_LIVE_PARTS * Quality.extra() then
 		return
 	end
 	for _, source in parts do
-		local ghost = Instance.new("Part")
-		ghost.Name = "Ghost"
-		ghost.Anchored, ghost.CanCollide, ghost.CanQuery, ghost.CanTouch, ghost.CastShadow =
-			true, false, false, false, false
-		ghost.Material = Enum.Material.Neon
-		ghost.Color = color
-		ghost.Transparency = GHOST_TRANSPARENCY
-		ghost.Size = source.Size
-		ghost.CFrame = source.CFrame
-		ghost.Parent = container()
-		live += 1
-		TweenService
-			:Create(ghost, TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-				Transparency = 1,
-				Size = source.Size * 0.85,
-			})
-			:Play()
-		task.delay(life + 0.05, function()
-			live = math.max(0, live - 1)
-			ghost:Destroy()
-		end)
+		FxParts.show({
+			shape = "Block",
+			color = color,
+			from = source.CFrame,
+			size = source.Size,
+			grow = source.Size * 0.85,
+			alpha = GHOST_TRANSPARENCY,
+			ms = life * 1000,
+		})
+		table.insert(ends, now + life)
 	end
 end
 
@@ -92,11 +80,7 @@ end
 
 function Afterimage.clearAll()
 	table.clear(trails)
-	if folder then
-		folder:Destroy()
-		folder = nil
-	end
-	live = 0
+	table.clear(ends)
 end
 
 return Afterimage

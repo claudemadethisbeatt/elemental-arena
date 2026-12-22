@@ -4,7 +4,7 @@
 	Features:
 	- Clean no-op when a SoundId is nil or empty ("[MISSING]") so gameplay/testing never warns.
 	- Same-frame cue deduplication (0.04 s) so Anim + VFX hooks firing FireCast together play once.
-	- Per-play pitch and volume jitter, priority-based ducking, and hard 16-voice cap eviction.
+	- Per-play pitch and volume jitter, priority-based ducking, and hard voice cap eviction (SfxConfig.MAX_ACTIVE_VOICES).
 	- Every play is its own Sound instance, so playing a cue again (or picking a different sound from its
 	  reported pool) never touches one that is still sounding. A voice ends on Ended, Stopped, AND
 	  AncestryChanged (e.g. parent BasePart destroyed), and a Sound that never loads (a private, moderated or

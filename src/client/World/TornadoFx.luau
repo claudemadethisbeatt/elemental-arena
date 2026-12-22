@@ -34,6 +34,7 @@ local parts: { BasePart } = {}
 local frames: { CFrame } = {}
 local clock, dustAt, flashAt, shakeAt = 0, 0, 0, 0
 local up = false
+local flash: ColorCorrectionEffect? = nil
 local centre = Vector3.zero
 
 function TornadoFx.start(effects: Instance)
@@ -138,10 +139,14 @@ local function near(dt: number)
 	if flashAt <= 0 then
 		flashAt = 4 + math.random() * 7
 		if not ConserveMotion.isOn() and Quality.preset.name ~= "Low" then
-			local before = Lighting.ExposureCompensation
-			Lighting.ExposureCompensation = before + 0.16
+			-- an effect of its own: the scene's light has one writer (LightingRig)
+			local breath = flash or Instance.new("ColorCorrectionEffect")
+			flash = breath
+			breath.Name = "TornadoFlash"
+			breath.Brightness = 0.07
+			breath.Parent = Lighting
 			task.delay(Ms.seconds(FLASH_MS), function()
-				Lighting.ExposureCompensation = before
+				breath.Brightness = 0
 			end)
 		end
 	end

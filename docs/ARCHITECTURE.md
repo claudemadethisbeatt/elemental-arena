@@ -513,7 +513,7 @@ which draw. `AdminRequest` carries the command; `Server/AdminService` decides by
 | Ground marks and footprints | 64 | `World/Synergy` |
 | Scars; debris | 6 to 40; 12 to 80, by preset | `World/GroundScars`; `World/DebrisPool` |
 | Bursts; rings | 4 emitters a kind; 10 | `World/FxPool` |
-| Voices | 16 | `Audio/SfxEngine` |
+| Voices | 24 | `Audio/SfxEngine` |
 | Spectators; walkers | 10 to 54; 2 to 9, by preset | `World/CrowdFx` |
 
 The frame-rate guard first thins decoration (`Quality.relief`, after two and four slow seconds) and lowers the preset only

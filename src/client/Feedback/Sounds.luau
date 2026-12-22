@@ -28,6 +28,7 @@ local Style = require(ReplicatedStorage.Shared.Config.Style)
 local StyleCues = require(ReplicatedStorage.Shared.StyleCues)
 
 local Fighters = require(script.Parent.Fighters)
+local Mixer = require(script.Parent.Parent.Audio.Mixer)
 local Rig = require(script.Parent.Rig)
 local SfxController = require(script.Parent.Parent.Audio.SfxController)
 
@@ -58,7 +59,14 @@ end
 
 -- A sound for `def` on its body point, not yet playing; nil with no id or no such point.
 local function make(character: Model, def: Style.SoundDef): Sound?
-	if def.id == nil then
+	-- a held sound with no id of its own loops the cue it names, like the beds do
+	local id, pitch, volume = def.id, 1, def.volume
+	if id == nil and def.cue ~= nil then
+		local reported, pitchScale, volumeScale = SfxController.resolve(def.cue)
+		id, pitch, volume =
+			if reported ~= "" then reported else nil, pitchScale, volume * volumeScale
+	end
+	if id == nil then
 		return nil
 	end
 	local point = Rig.point(character, def.limb)
@@ -67,8 +75,10 @@ local function make(character: Model, def: Style.SoundDef): Sound?
 	end
 	local sound = Instance.new("Sound")
 	sound.Name = NAME
-	sound.SoundId = def.id
-	sound.Volume = def.volume
+	sound.SoundId = id
+	sound.PlaybackSpeed = pitch
+	sound.Volume = volume
+	sound.SoundGroup = Mixer.group("SFX")
 	sound.Parent = point
 	return sound
 end

@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local CharacterWatch = require("../Vfx/CharacterWatch")
 local FootstepModel = require("./FootstepModel")
 local OwnerLook = require("../Vfx/OwnerLook")
+local PathAudio = require("./PathAudio")
 local SfxController = require("./SfxController")
 local Synergy = require("../World/Synergy")
 local DROP_STATE = "SpawnDropState"
@@ -50,7 +51,8 @@ end
 
 local function play(at: Vector3, surface: FootstepModel.Surface, speed: number, own: boolean)
 	local voice = FootstepModel.voice(surface, speed, math.random() * 2 - 1, own)
-	SfxController.playAtPosition("Footstep", at, { pitch = voice.pitch, volume = voice.volume })
+	local cue = if speed > SPRINT then "SprintStep" else "Footstep"
+	SfxController.playAtPosition(cue, at, { pitch = voice.pitch, volume = voice.volume })
 	if voice.layer and voice.layerVolume > 0 then
 		SfxController.playAtPosition(voice.layer, at, { volume = voice.layerVolume })
 	end
@@ -101,6 +103,9 @@ local function step(dt: number)
 		local wet = hit.Material == Enum.Material.Water
 			or (level ~= nil and hit.Position.Y < level and root.Position.Y - level < 4)
 		local surface: FootstepModel.Surface = FootstepModel.surface(hit.Material.Name, wet)
+		if character == mine and not walker.airborne then
+			surface = PathAudio.nextSurface() or surface -- the ground the foot comes down on
+		end
 		if walker.airborne then
 			walker.airborne = false
 			if walker.fall > LANDING_FALL then

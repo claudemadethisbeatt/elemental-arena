@@ -366,7 +366,8 @@ end
 suite["SfxEngine enforces missing-ID silence, same-frame dedupe, voice-cap eviction, and ducking"] = function()
 	local eng = SfxEngine.new()
 
-	-- Default [MISSING] SoundIds are silent no-ops
+	-- a cue with no sound at all is a silent no-op (every shipped cue has a stand-in: empty one here)
+	SfxEngine.applyManifest(eng, { MusicCombat = "" })
 	local silent = SfxEngine.acquire(eng, "MusicCombat", 1.0, 0, 0)
 	TestKit.falsy(silent.accepted, "missing SoundId must not allocate a voice")
 	TestKit.equal(silent.reason, "missing_id")

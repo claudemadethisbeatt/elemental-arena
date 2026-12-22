@@ -183,7 +183,7 @@ local inferno: StyleProfile = {
 		Awaken = sound(0.9, "Chest", nil, nil, "AwakeningActivate"),
 		AwakenExpire = sound(0.6, "Chest", "AwakeningExpire", true),
 		ChargeStart = sound(0.5, "Chest", "FireCast"),
-		ChargeLoop = sound(0.5, "Chest"),
+		ChargeLoop = sound(0.5, "Chest", "ChargeHum"),
 		ChargeFull = sound(0.7, "Chest", "WorldFlare"),
 	}),
 	effects = table.freeze({

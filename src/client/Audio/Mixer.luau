@@ -25,6 +25,8 @@ local groups: { [string]: SoundGroup } = {}
 local filters: { [string]: EqualizerSoundEffect } = {}
 local levels: { [string]: number } = { Master = 1, SFX = 1, UI = 1, Ambience = 1, Music = 1 }
 local heat, duck = 0, 0
+local bracedUntil = 0
+local BRACE = 0.6 -- of a full duck
 local stepping: RBXScriptConnection? = nil
 
 local function build()
@@ -85,13 +87,11 @@ end
 local function step(dt: number)
 	heat = MixerModel.cool(heat, dt, Timings.comboWindowMs)
 	local before = duck
-	duck = MixerModel.duck(
-		duck,
-		MixerModel.wanted(heat, awakenedNow()),
-		dt,
-		Timings.duckAttackMs,
-		Timings.duckReleaseMs
-	)
+	local wanted = MixerModel.wanted(heat, awakenedNow())
+	if os.clock() < bracedUntil then
+		wanted = math.max(wanted, BRACE)
+	end
+	duck = MixerModel.duck(duck, wanted, dt, Timings.duckAttackMs, Timings.duckReleaseMs)
 	if duck == before then
 		return
 	end
@@ -110,6 +110,16 @@ function Mixer.onEvent(event: Presentation.Event)
 	if event.kind == "Hit" and (event.who == me or event.by == me) then
 		heat = MixerModel.heat(heat, (event.amount or 0) >= 9 or event.guard ~= nil)
 	end
+end
+
+-- How hot the exchange around the local fighter is, 0 to 1.
+function Mixer.heat(): number
+	return heat
+end
+
+-- Something loud is about to happen: the beds begin to step back now (Audio/PathAudio).
+function Mixer.brace(ms: number)
+	bracedUntil = math.max(bracedUntil, os.clock() + ms / 1000)
 end
 
 function Mixer.start()

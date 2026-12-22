@@ -38,6 +38,7 @@ local Imbue = require(script.Parent.Imbue)
 local KoFx = require(script.Parent.KoFx)
 local Mixer = require(script.Parent.Parent.Audio.Mixer)
 local MoveFeedback = require(script.Parent.Parent.Vfx.MoveFeedback)
+local PathAudio = require(script.Parent.Parent.Audio.PathAudio)
 local RemoteAnimator = require(script.Parent.Parent.Animation.RemoteAnimator)
 local Sounds = require(script.Parent.Sounds)
 
@@ -588,6 +589,7 @@ function FeedbackController.start(remote: RemoteEvent)
 		Mixer.onEvent(event :: Presentation.Event)
 		MoveFeedback.onEvent(event :: Presentation.Event, characterOf)
 		FlourishFx.onEvent(event :: Presentation.Event, characterOf)
+		PathAudio.onEvent(event :: Presentation.Event, characterOf)
 		RemoteAnimator.onEvent(event :: Presentation.Event, characterOf)
 		-- Last: it builds and destroys instances, so a fault in it must not take the sound, the animation and
 		-- the camera of this event down with it.

@@ -80,7 +80,8 @@ suite["the engine picks from the pool per play, returns it without storing it, a
 	SfxEngine.applyManifest(engine, { SkyDropImpact = "rbxassetid://424242" })
 	local bound = SfxEngine.acquire(engine, "SkyDropImpact", 4, 0, 0, 0.99, 0.5)
 	TestKit.equal(bound.soundId, "rbxassetid://424242", "a bound id beats the pool")
-	-- a cue without a pool stays silent
+	-- a cue emptied on purpose stays silent, pool or not
+	SfxEngine.applyManifest(engine, { MusicExplore = "" })
 	TestKit.equal(SfxEngine.acquire(engine, "MusicExplore", 5, 0, 0, 0, 0).reason, "missing_id")
 end
 

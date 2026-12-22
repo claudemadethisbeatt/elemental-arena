@@ -71,6 +71,7 @@ or heard through something else, `silent` has nothing.
 | AwakeningExpire | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AwakeningExpire` |
 | BlockClang | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.BlockClang` |
 | BlockParry | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.BlockParry` |
+| ChargeHum | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ChargeHum` |
 | ClashBreak | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ClashBreak` |
 | ClashLock | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ClashLock` |
 | ClashSpark | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ClashSpark` |
@@ -108,14 +109,18 @@ or heard through something else, `silent` has nothing.
 | ImpactBass | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ImpactBass` |
 | JumpBurst | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.JumpBurst` |
 | KoImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.KoImpact` |
+| LandingRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LandingRush` |
 | LevelUp | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LevelUp` |
 | LowHealthCue | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LowHealthCue` |
 | MeleeWhoosh1 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh1` |
 | MeleeWhoosh2 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh2` |
 | MeleeWhoosh3 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh3` |
 | MeleeWhoosh4 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh4` |
-| MusicCombat | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.MusicCombat` |
-| MusicExplore | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.MusicExplore` |
+| MusicCombat | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MusicCombat` |
+| MusicDrum | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MusicDrum` |
+| MusicExplore | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MusicExplore` |
+| MusicSudden | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MusicSudden` |
+| MusicTick | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MusicTick` |
 | PerfectDodge | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.PerfectDodge` |
 | RimeAwaken | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeAwaken` |
 | RimeCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeCast` |
@@ -129,7 +134,7 @@ or heard through something else, `silent` has nothing.
 | SkyDropImpact | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.SkyDropImpact` |
 | SprintStep | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.SprintStep` |
 | StaggerHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerHeavy` |
-| StaggerLight | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerLight` |
+| StaggerLight | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerLight` |
 | SteamHiss | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.SteamHiss` |
 | UiClick | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiClick` |
 | UiConfirm | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiConfirm` |
@@ -165,7 +170,7 @@ or heard through something else, `silent` has nothing.
 | Style CastIgnitionFist | covered | cue FireCast | `src/shared/Config/Style.luau, sounds.CastIgnitionFist.id` |
 | Style CastInfernalRoar | covered | cue FireCast | `src/shared/Config/Style.luau, sounds.CastInfernalRoar.id` |
 | Style ChargeFull | covered | cue WorldFlare | `src/shared/Config/Style.luau, sounds.ChargeFull.id` |
-| Style ChargeLoop | silent | nothing | `src/shared/Config/Style.luau, sounds.ChargeLoop.id` |
+| Style ChargeLoop | covered | cue ChargeHum | `src/shared/Config/Style.luau, sounds.ChargeLoop.id` |
 | Style ChargeStart | covered | cue FireCast | `src/shared/Config/Style.luau, sounds.ChargeStart.id` |
 | Style Dash | covered | DashBurst | `src/shared/Config/Style.luau, sounds.Dash.id` |
 | Style Fizzle | covered | cue UiDenied | `src/shared/Config/Style.luau, sounds.Fizzle.id` |

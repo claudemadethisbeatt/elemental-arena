@@ -3672,3 +3672,51 @@ corner drops while the frame rate is low and recovers afterwards.
 Walk on stone, wood, grass, sand, snow, metal, mud and shallow water: each sounds different, and a sprint is heavier.
 Trade several blows: ambience and music sink and come back. One blow alone does not do this. Move each volume slider to
 0. Then read the client Output: one single line about waiting asset slots, not one per slot.
+
+
+
+## S32. Knockouts, falls and coming back (D-030, never run in Studio)
+
+| Do, with two players | Expect |
+|---|---|
+| Knock the other out with a light combo, an ability, and Burning | The body falls the moment the blow lands, on both screens. One card each, same numbers. |
+| Watch the fallen player | They stay down until the wait ends or RESPAWN is pressed, then dive in. Never two bodies, never none. |
+| Jump off the edge of the world | Wind, a wipe, then a shrine. No death, no lost XP. |
+| Reset from the Roblox menu, and leave while down | Nothing errors on the server. |
+
+## S33. Classes, saves and looks (D-030, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Join with a new profile | The class picker opens once, before the first dive. |
+| Play each class for a minute | Its own stance, run, strikes, guard, sounds, landing and Awakening. No joint bends the wrong way. |
+| Look at another player doing the same | Their body moves too, not only their effects. |
+| J: switch class out of combat, then in combat | It switches and shows that class's level; in combat it is refused. |
+| B and N: wear armour, an aura and a title, leave, come back | They are still worn, per class. Damage numbers are the same with and without. |
+| V: first person, then back | No head or torso in view, the reticle shows, the zoom comes back as it was. |
+
+## S34. Duels, clashes and the shrine (D-030, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Two players stand on a pad | Intro shot, count, best of three, a pose for the winner, the offer to go again. |
+| Both press the rush (2) toward each other at once | A lock, a prompt; the one who strikes on time pushes the other back. No damage. |
+| Let a round run past a minute | The border closes, the drum quickens. Leaving the ring loses the round. |
+| Leave the game in the middle of a duel | The other wins and goes home. |
+| K, or WATCH on the board, as a third player | A view of the ring that ends with the duel. |
+| Chalk ring, training floor, gong, bell, H for gestures | Each answers. People nearby react to a gesture. |
+| Settings, Reduced motion on, and repeat | No zoom, slow motion, impact frames or sign. Everything still readable. |
+
+## S35. Weather and the tornado (D-030, never run in Studio)
+
+Needs a real UserId in `Server/AdminConfig`. In a published test place, `/tornado` typed by anybody else does nothing.
+As an operator: `/tornado` pulls and throws, thrown players come back from outside the world, a duel is not touched;
+`/tornado stop` ends it and the sky returns; `/tornado duels` reaches a duel. Without one, wait for each weather (or set the
+Workspace attribute `Weather` on the server to `Ember`, `Drizzle`, `Fog`, `Squall`): fighters stay readable in all of them.
+
+## S36. Sound and long sessions (D-030, never run in Studio)
+
+Turn Studio's own sound on. Go through [AUDIO_AUDIT.md](AUDIO_AUDIT.md): a stand-in that sounds wrong is a line to fill. The
+music must rise in a fight and fall after it. Play 20 minutes with several people and watch Instances and memory in the
+Developer Console: both must level off. On a weak device, turn on the frame-rate guard and see that crowds and prints
+thin first.

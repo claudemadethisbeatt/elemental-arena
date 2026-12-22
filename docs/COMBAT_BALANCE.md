@@ -86,3 +86,30 @@ check reads positions when its far end arrives; a stun cancels a cast and refund
 
 The old design target of "roughly 10 s of kill pressure" ([DECISIONS.md](DECISIONS.md) D-022) is a target, not a criterion.
 Against a passive victim the paper kit is faster than that; a victim who fights back or blocks is slower.
+
+
+
+## The other three classes (`Config/ClassKits`, D-030, Provisional, never played)
+
+Configured only: no Studio or Sim numbers exist. `tests/ClassBalance.spec` holds damage over time, burst and guard damage of
+each class near the Inferno Brawler's; whether it feels even is for people to say. A quick class hits for less, a slow
+one for more. Nothing here depends on a level.
+
+| Light combo | Damage, 1 to 4 | Startup, s | Reach, studs |
+|---|---|---|---|
+| Inferno Brawler | 6 / 6 / 7 / 10 | 0.10 / 0.10 / 0.12 / 0.16 | 6.5 / 6.5 / 7 / 7.5 |
+| Volt Herald | 5 / 5 / 5 / 9 | 0.08 / 0.08 / 0.09 / 0.14 | 6.2 / 6.2 / 6.6 / 7 |
+| Rime Warden | 6 / 6 / 8 / 11 | 0.12 / 0.12 / 0.14 / 0.18 | 7.4 / 7.4 / 7.8 / 8.4 |
+| Dawn Templar | 8 / 8 / 9 / 12 | 0.15 / 0.15 / 0.17 / 0.22 | 7.4 / 7.4 / 7.8 / 8.2 |
+
+| Ability | Damage | Cast / recovery, s | Cooldown, s | Stun, s | Status |
+|---|---|---|---|---|---|
+| Volt 1 Arc Lash | 8 | 0.20 / 0.20 | 4 | 0.2 | Shocked |
+| Volt 2 Skybolt Step | 7 | 0.20 / 0.28 | 7 | 0.3 | Shocked |
+| Volt 3 Thunder Bell | 14 | 0.35 / 0.35 | 11 | 0.5 | Shocked |
+| Rime 1 Frost Fang | 10 | 0.26 / 0.22 | 4.5 | 0.35 | Chilled |
+| Rime 2 Glacial Lance | 13 | 0.30 / 0.30 | 7.5 | 0.25 | Chilled |
+| Rime 3 Shatter Nova | 15 | 0.40 / 0.40 | 11.5 | 0.65 | Chilled |
+| Dawn 1 Dawn Cleave | 11 | 0.30 / 0.25 | 5 | 0.3 | Dazzled |
+| Dawn 2 Sun Charge | 10 | 0.26 / 0.30 | 8.5 | 0.45 | Dazzled |
+| Dawn 3 Daybreak Pillar | 18 | 0.45 / 0.40 | 12 | 0.55 | Dazzled |

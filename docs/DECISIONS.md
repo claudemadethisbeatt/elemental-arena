@@ -341,3 +341,27 @@ for; every number is **Provisional** and nothing has been played. Both developer
   - Workspace streaming properties are owned by `default.project.json`.
   - Volt Herald, Rime Warden and Dawn Templar are looks only, reached with `/class` in Studio.
 - This work covers ground that the roadmap puts in later phases (arenas, progression). The roadmap is not edited here.
+
+
+
+### D-030 Classes, duels, weather and a living shrine (2026-12-21)
+
+Requested in writing by the human developer who runs this branch (`dev2/classes-duels-polish`, on top of D-029's). Every
+number is **Provisional** and nothing has been played. Both developers should confirm it before a merge.
+
+- **Requested.** Four classes, balanced at every level, each with its own save, clips, sounds, landing and wardrobe; a
+  knockout everybody sees at once; duels, clashes, crowds; weather; an operator's tornado; music that follows the fight;
+  first person; an audit of every sound; bounded pools. No level, look or title changes a combat number.
+- **Replaces part of D-029.** "Only shrines and treasures give XP" no longer holds: a knockout of another player gives 40, a
+  duel won 240, one lost 90, each halved for every repeat against the same person within 15 minutes (`Shared/XpRules`).
+  Volt Herald, Rime Warden and Dawn Templar are real kits now, no longer looks.
+- **Agent choices, to confirm or change:**
+  - `Server/Respawn` alone brings a player back; `CharacterAutoLoads` stays false. The body that falls stays until then.
+  - A profile holds one save per class (schema 3). Everything saved before belongs to the Inferno Brawler.
+  - A clash (two rushes, or two heavy abilities, meeting within 240 ms) hurts nobody: whoever answers better pushes.
+  - Duels are best of three in one of four sky arenas; a round longer than 60 s closes in. A crash or a leave is a loss.
+  - Weather never moves the sun's clock, so "moonlit" is a colour (`docs/CONFLUENCE_LIGHTING.md` holds).
+  - `/tornado` is for the UserIds in `Server/AdminConfig` and nobody else, Studio included. It ships with none.
+  - A tornado passes over people in a duel unless it is called with `/tornado duels`. It does no damage.
+  - Music has no tracks yet: its layers are pads made of sounds already reported, with a drum the game strikes.
+- This covers ground of later roadmap phases (arenas, progression, more kits). The roadmap is not edited here.

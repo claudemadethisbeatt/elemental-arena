@@ -20,6 +20,7 @@ local RunService = game:GetService("RunService")
 local ClipFamilies = require("./ClipFamilies")
 local ClipLibrary = require("./ClipLibrary")
 local PoseBuilder = require("./PoseBuilder")
+local Tempo = require("./Tempo")
 
 type JointKey = PoseBuilder.JointKey
 type Pose = PoseBuilder.Pose
@@ -316,7 +317,7 @@ local function update(frameSeconds: number)
 	if halted or character == nil or not character.Parent then
 		return
 	end
-	local dt = if os.clock() < frozenUntil then 0 else frameSeconds
+	local dt = if os.clock() < frozenUntil then 0 else frameSeconds * Tempo.scale()
 
 	local pose: Pose
 	local clip = activeClip

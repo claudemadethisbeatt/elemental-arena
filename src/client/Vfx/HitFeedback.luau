@@ -22,6 +22,7 @@ local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local ActionAnimator = require("../Animation/ActionAnimator")
 local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
+local Cinema = require("./Cinema")
 local Clarity = require("../Settings/Clarity")
 local ClassFx = require("./ClassFx")
 local FxTint = require("./FxTint")
@@ -195,6 +196,12 @@ local function playHit(
 	end
 
 	local localCharacter = Players.LocalPlayer.Character
+	-- the heaviest blows of a fight this screen is part of
+	if (attacker == localCharacter or target == localCharacter) and killed then
+		Cinema.impact()
+	elseif attacker == localCharacter and finisher and damage >= 9 then
+		Cinema.zoom(0.6)
+	end
 	if attacker == localCharacter then
 		-- attacker: the weight of the connect
 		if Clarity.hitstop then

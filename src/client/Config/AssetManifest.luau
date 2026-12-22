@@ -95,6 +95,17 @@ AssetManifest.SOUNDS = table.freeze({
 	WorldAirJump = "", -- [MISSING] the second jump, in the air
 	WorldTreasure = "", -- [MISSING] an XP treasure collected
 	LevelUp = "", -- [MISSING] a level gained: two notes rising, warm
+	ClashLock = "", -- [MISSING] two blows locking: metal under strain
+	ClashSpark = "", -- [MISSING] one answer in a clash: a short spark
+	ClashBreak = "", -- [MISSING] the lock giving way
+	CrowdCheer = "", -- [MISSING] a small crowd, pleased
+	CrowdRoar = "", -- [MISSING] the same crowd on its feet
+	DuelIntro = "", -- [MISSING] two drums before a duel
+	DuelBell = "", -- [MISSING] the bell that starts a round
+	HubGong = "", -- [MISSING] a stone gong, struck
+	HubBell = "", -- [MISSING] a small bell in the air
+	HubWings = "", -- [MISSING] birds going up
+	HubSnore = "", -- [MISSING] a very small snore
 	KoImpact = "", -- [MISSING] a body going down: deep, short, final
 	RingOutWind = "", -- [MISSING] wind whistling past a long fall
 	-- One voice for each new class (Audio/ClassVoice); the Inferno Brawler keeps the cues above

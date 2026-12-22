@@ -86,6 +86,28 @@ local function newSlot(index: number): Slot
 	return slot
 end
 
+-- Places where scars stay for as long as somebody keeps them (a duel's floor).
+local keeping: { [{}]: { at: Vector3, radius: number } } = {}
+
+local function kept(slot: Slot): boolean
+	local at = slot.core.CFrame.Position
+	for _, place in keeping do
+		if (at - place.at).Magnitude < place.radius then
+			return true
+		end
+	end
+	return false
+end
+
+-- Keep every scar within `radius` of `at` until the returned function is called; then they fade like the rest.
+function GroundScars.keep(at: Vector3, radius: number): () -> ()
+	local key = {}
+	keeping[key] = { at = at, radius = radius }
+	return function()
+		keeping[key] = nil
+	end
+end
+
 local function take(): Slot
 	local cap = Quality.preset.maxScars
 	local oldest: Slot? = nil
@@ -178,6 +200,9 @@ function GroundScars.step(dt: number)
 	for _, slot in slots do
 		if slot.live then
 			slot.age += passed
+			if next(keeping) and slot.age > LIFE - FADE and kept(slot) then
+				slot.age = LIFE - FADE -- cooled, but not going
+			end
 			local cooled = math.clamp(slot.age / GLOW, 0, 1)
 			local gone = math.clamp((slot.age - (LIFE - FADE)) / FADE, 0, 1)
 			if slot.heat > 0 and slot.age < GLOW + 0.3 then

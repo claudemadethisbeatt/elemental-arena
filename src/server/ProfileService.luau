@@ -403,6 +403,12 @@ function ProfileService.grantTitle(player: Player, id: string): boolean
 	return true
 end
 
+-- The titles this class has earned by deeds.
+function ProfileService.titlesOf(player: Player): { string }
+	local session = sessions[player]
+	return if session then sortedKeys(slotOf(session).titles) else {}
+end
+
 -- Change the class's stats through `change`, and tell the player.
 function ProfileService.updateStats(player: Player, change: (ClassSlot.Stats) -> ())
 	local session = sessions[player]

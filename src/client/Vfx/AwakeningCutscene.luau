@@ -54,9 +54,10 @@ end
 -- cutscene with its own keyframes: the slam still lands at 0.2 s, then the head-down hold slowly deepens
 -- until just before the release, the snap-up lands exactly ON the release, the flare holds until the
 -- camera hands back, and it eases into the guard at the end. Built once from the library's clip.
-local function registerLongClip()
-	local base = ClipFamilies.CLIPS.AwakeningSlam
-	if not base or ClipLibrary.CLIPS[LONG_CLIP] then
+-- `prefix` is "" for the library's own and "<Class>." for a class that has another (ClassClips).
+local function registerLongClip(prefix: string)
+	local base = ClipFamilies.CLIPS[prefix .. "AwakeningSlam"]
+	if not base or ClipLibrary.CLIPS[prefix .. LONG_CLIP] then
 		return
 	end
 	-- original time -> stretched time, piecewise linear between these anchors
@@ -82,7 +83,7 @@ local function registerLongClip()
 	for _, k in base.keyframes do
 		table.insert(frames, { time = remap(k.time), pose = k.pose, ease = k.ease })
 	end
-	ClipLibrary.CLIPS[LONG_CLIP] = ClipLibrary.freeClip(total, frames)
+	ClipLibrary.CLIPS[prefix .. LONG_CLIP] = ClipLibrary.freeClip(total, frames)
 end
 
 -- Where the camera sits at time t (seconds), as a CFrame looking at the fighter, and the FOV.
@@ -145,7 +146,9 @@ function AwakeningCutscene.play(character: Model): boolean
 	if class.ult.weight ~= "Heavy" then
 		return false
 	end
-	registerLongClip()
+	for _, prefix in { "", "VoltHerald.", "RimeWarden.", "DawnTemplar." } do
+		registerLongClip(prefix)
+	end
 	AwakeningCutscene.clearAll()
 	token += 1
 	local myToken = token

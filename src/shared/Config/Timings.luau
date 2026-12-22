@@ -27,6 +27,20 @@ return table.freeze({
 	loadingMostMs = 25000,
 	loadingFadeMs = 420,
 
+	-- duels
+	duelIntroMs = 3600,
+	duelRoundIntroMs = 1800,
+	duelRoundEndMs = 2400,
+	duelVictoryMs = 3400,
+	duelDecisionMs = 10000, -- how long the rematch is on offer
+	duelSuddenMs = 60000, -- a round older than this closes in
+	duelShrinkMs = 25000,
+	duelTradeMs = 180, -- two who fall this close together both fell
+	clashWindowMs = 240, -- how close together two rushes must begin to lock
+	clashMs = 1500,
+	emoteEveryMs = 900,
+	chimeEveryMs = 4000, -- a gong cannot be hammered
+
 	-- a knockout
 	koWindowMs = 5000, -- the last exchange: what the card sums up, and how long a blow keeps the credit
 	respawnMs = 4500,

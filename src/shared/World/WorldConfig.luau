@@ -11,7 +11,7 @@ local WorldConfig = {}
 
 WorldConfig.WORLD_NAME = "Valley"
 -- Raise it whenever the builder makes something different: a baked copy with another number is built anew.
-WorldConfig.VERSION = 1
+WorldConfig.VERSION = 2
 -- Where a server puts whatever stood in the valley's place (an old arena, a baseplate) for its session.
 WorldConfig.ASIDE_NAME = "ReplacedByValley"
 -- every Lighting effect and Clouds object this system creates starts with this, so removal finds exactly those
@@ -31,6 +31,16 @@ WorldConfig.TAGS = table.freeze({
 	light = "ValleyLight", -- distance-culled PointLight
 	emitter = "ValleyEmitter", -- distance-culled ambient ParticleEmitter
 	falls = "ValleyFalls", -- waterfall sheet, animated by the client (Part)
+	duelArena = "ValleyDuelArena", -- a ring for two, high over the valley (Model)
+	queuePad = "ValleyQueuePad", -- stand here to wait for an opponent (Model)
+	duelBoard = "ValleyDuelBoard", -- shows who fights now (Model)
+	sparRing = "ValleySparRing", -- a chalk ring for a friendly bout (Model)
+	dojo = "ValleyDojo", -- the training floor (Model)
+	chime = "ValleyChime", -- a gong or a bell (Model)
+	seat = "ValleySeat", -- where a spectator stands (Part)
+	path = "ValleyPath", -- one point of a walk round the shrine (Part)
+	perch = "ValleyPerch", -- where birds sit (Part)
+	secret = "ValleySecret", -- a small thing to find (Model)
 	detail = "ValleyDetail", -- one map cell of small trim, drawn only when it is near (Folder)
 })
 

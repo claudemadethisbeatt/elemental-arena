@@ -79,6 +79,12 @@ local InputConfig: InputConfig = {
 		Leaders = table.freeze({
 			table.freeze({ device = "Keyboard", code = "L" } :: Binding),
 		}),
+		Emotes = table.freeze({
+			table.freeze({ device = "Keyboard", code = "H" } :: Binding),
+		}),
+		Spectate = table.freeze({
+			table.freeze({ device = "Keyboard", code = "K" } :: Binding),
+		}),
 		-- The number row, Provisional (decision sheet row 4).
 		Ability1 = table.freeze({
 			table.freeze({ device = "Keyboard", code = "One" } :: Binding),
@@ -106,6 +112,8 @@ local InputConfig: InputConfig = {
 		View = table.freeze({ ui = true } :: Requests),
 		Lock = table.freeze({ ui = true } :: Requests),
 		Leaders = table.freeze({ ui = true } :: Requests),
+		Emotes = table.freeze({ ui = true } :: Requests),
+		Spectate = table.freeze({ ui = true } :: Requests),
 		Ability1 = table.freeze({ press = "Ability" } :: Requests),
 		Ability2 = table.freeze({ press = "Ability" } :: Requests),
 		Ability3 = table.freeze({ press = "Ability" } :: Requests),
@@ -130,6 +138,8 @@ local InputConfig: InputConfig = {
 		{ action = "View", label = "First or third person" },
 		{ action = "Lock", label = "Hold on to a target" },
 		{ action = "Leaders", label = "Leaderboard" },
+		{ action = "Emotes", label = "Gestures" },
+		{ action = "Spectate", label = "Watch a duel" },
 	}),
 }
 

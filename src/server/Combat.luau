@@ -1356,6 +1356,60 @@ function Combat.observe(listener: (Presentation.Event) -> ())
 	table.insert(observers, listener)
 end
 
+-- A practice dummy that stays: an ordinary fighter to every rule here, back at `home` a moment after each defeat. Returns
+-- its fighter id. The body takes a moment to build.
+function Combat.addDummy(home: CFrame): number
+	local id = nextDummyId
+	nextDummyId -= 1
+	dummies[id] = { home = home, guard = false, model = nil, respawn = nil }
+	liveDummy(id)
+	return id
+end
+
+-- Have a dummy throw its next light attack, if it can.
+function Combat.dummyStrike(id: number): boolean
+	local dummy = dummies[id]
+	local entry = if dummy and dummy.model then entries[dummy.model] else nil
+	if not entry then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local outcome =
+		LightCombo.request(entry.slot.fighter, entry.slot.combo, styleOf(entry).combo, now)
+	settle()
+	return outcome ~= "refused"
+end
+
+-- Throw a fighter back from a point by up to `studs`, stunned for a moment: no damage and no block. For a clash.
+function Combat.shove(id: number, from: Vector3, studs: number, stunSeconds: number)
+	local entry = entryById(id)
+	if not entry or not isFiniteVector(from) then
+		return
+	end
+	local now = os.clock()
+	sync(now)
+	if Fighter.stun(entry.slot.fighter, stunSeconds, now) then
+		LightCombo.interrupt(entry.slot.combo)
+		interruptCast(entry)
+		Elemental.cancelCast(entry.elemental)
+		world.push(id, toVec(from), { knockbackStuds = studs } :: any)
+	end
+	settle()
+end
+
+-- End whatever a fighter is doing (a cast, a combo) without hurting it. The caller holds it still.
+function Combat.breakOff(id: number)
+	local entry = entryById(id)
+	if entry then
+		sync(os.clock())
+		LightCombo.interrupt(entry.slot.combo)
+		interruptCast(entry)
+		Elemental.cancelCast(entry.elemental)
+		settle()
+	end
+end
+
 -- Who is listening, for a test that wants to tell them something.
 function Combat.observers(): { (Presentation.Event) -> () }
 	return table.clone(observers)

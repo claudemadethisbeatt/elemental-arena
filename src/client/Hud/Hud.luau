@@ -17,15 +17,21 @@ local UserInputService = game:GetService("UserInputService")
 local AbilityBar = require("./Widgets/AbilityBar")
 local AwakeningMeter = require("./Widgets/AwakeningMeter")
 local Banner = require("./Widgets/Banner")
+local ClashFx = require("../Feedback/ClashFx")
 local ClassPicker = require("../Menu/ClassPicker")
 local CombatActions = require("../CombatActions")
 local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local Compass = require("./Widgets/Compass")
+local CrowdFx = require("../World/CrowdFx")
 local DeviceClass = require("../DeviceClass")
+local DuelHud = require("./DuelHud")
+local DuelShots = require("../Duel/DuelShots")
 local EyeOverlay = require("./EyeOverlay")
 local Features = require(ReplicatedStorage.Shared.Config.Features)
 local Fighters = require("../Feedback/Fighters")
 local FirstPerson = require("../Feedback/FirstPerson")
+local HubHud = require("./HubHud")
+local HubLife = require("../World/HubLife")
 local HudKit = require("./HudKit")
 local HudLayoutModel = require("./HudLayoutModel")
 local Input = require("../Input")
@@ -366,6 +372,7 @@ function Hud.start(options: Options): boolean
 		item("Slots", "Fighters", "Slots"),
 		item("View", "First person", "View"),
 		item("Leaders", "Leaderboard", "Leaders"),
+		item("Spectate", "Watch a duel", "Spectate"),
 		item("Audio", "Audio", "Audio"),
 		item("Settings", "Settings", "Settings"),
 	})
@@ -386,11 +393,29 @@ function Hud.start(options: Options): boolean
 		end
 	end)
 	table.insert(steps, Reticle.build(screen))
+	ClashFx.build(screen)
+	table.insert(steps, DuelHud.build(screen).step)
+	local hub = HubHud.build(screen)
+	table.insert(steps, hub.step)
+	opens.Emotes = hub.toggleEmotes
+	opens.Spectate = function()
+		Panel.closeAll()
+		if DuelShots.isWatching() then
+			DuelShots.leave()
+		elseif #DuelHud.state().duels > 0 then
+			DuelShots.next()
+		else
+			notices.show({ title = "Nobody is fighting", color = Palette.EMBER, holdMs = 900 })
+		end
+	end
 	local eyes = HudKit.screen(playerGui, "ElementalEyes", 3, false)
 	local overlay = EyeOverlay.build(eyes)
 	table.insert(steps, overlay.step)
 	options.listen("CombatHappened", function(event)
 		overlay.onEvent(event, Fighters.characterOf)
+		CrowdFx.onEvent(event, Fighters.characterOf)
+		HubLife.onEvent(event, Fighters.characterOf)
+		hub.onEvent(event)
 	end)
 	opens.Audio = function()
 		settings.open()

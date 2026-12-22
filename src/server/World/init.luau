@@ -126,6 +126,16 @@ local function isLost(at: Vector3): boolean
 		or WorldShape.reach(x, z) > WorldShape.PLAY_RADIUS + WorldConfig.BEYOND
 end
 
+-- Told once the ground stands, with the world itself; at once when it already does.
+local readyListeners: { (world: Instance) -> () } = {}
+local standing: Instance? = nil
+function World.onReady(listener: (world: Instance) -> ())
+	table.insert(readyListeners, listener)
+	if standing then
+		listener(standing)
+	end
+end
+
 -- Somebody who answers for a player that leaves the ring (a duel): true means no rescue is wanted.
 local ringOut: ((player: Player) -> boolean)? = nil
 function World.onRingOut(handler: (player: Player) -> boolean)
@@ -246,6 +256,10 @@ function World.start()
 			ShrineService.start(world)
 			TreasureService.start(world)
 			WindService.start(world)
+			standing = world
+			for _, listener in readyListeners do
+				listener(world)
+			end
 			run()
 		end, function(reason: any)
 			return debug.traceback(tostring(reason))

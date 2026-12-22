@@ -20,9 +20,11 @@ local ActionAnimator = require("./Animation/ActionAnimator")
 local Afterimage = require("./Vfx/Afterimage")
 local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local CameraFx = require("./Vfx/CameraFx")
+local ClashFx = require("./Feedback/ClashFx")
 local ClassFx = require("./Vfx/ClassFx")
 local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
 local DropCamera = require("./Vfx/DropCamera")
+local DuelShots = require("./Duel/DuelShots")
 local Energy = require(ReplicatedStorage.Shared.Energy)
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
 local FxTint = require("./Vfx/FxTint")
@@ -390,10 +392,15 @@ end
 --------------------------------------------------------------------------------
 
 function CombatActions.press(action: string)
+	local striking: boolean = action == "LightAttack"
+	if striking and ClashFx.tap() then
+		return -- locked in a clash: every strike is an answer to it
+	end
 	-- a fighter who wants to act has seen enough of the arrival: the shot gives way to the ordinary camera
-	if action ~= "LightAttack" then
+	if not striking then
 		DropCamera.release()
 	end
+	DuelShots.skip()
 	if action == "Block" then
 		guardHeld = true
 		local me = facts()

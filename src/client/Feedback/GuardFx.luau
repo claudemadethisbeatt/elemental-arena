@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CameraFx = require("../Vfx/CameraFx")
+local Cinema = require("../Vfx/Cinema")
 local Clarity = require("../Settings/Clarity")
 local FxTint = require("../Vfx/FxTint")
 local InfernoAscension = require("../Vfx/InfernoAscension")
@@ -248,6 +249,9 @@ function GuardFx.onEvent(event: Presentation.Event, characterOf: (id: number) ->
 	local look, color, cue = HELD, tint.glow, "BlockClang"
 	if event.guard == "Parry" then
 		look, color, cue = PARRY, Color3.new(1, 1, 1):Lerp(tint.core, 0.35), "BlockParry"
+		if mine or theirs then
+			Cinema.zoom()
+		end
 	elseif event.guard == "Break" then
 		look, color, cue = BREAK, tint.accent, "GuardBreak"
 	end

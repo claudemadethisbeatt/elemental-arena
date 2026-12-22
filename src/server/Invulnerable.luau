@@ -27,6 +27,11 @@ function Invulnerable.set(character: Model, seconds: number)
 		return
 	end
 	local endsAt = os.clock() + seconds
+	if windows[character] == nil then
+		character.Destroying:Once(function()
+			windows[character] = nil -- a window must not outlive its body
+		end)
+	end
 	windows[character] = endsAt
 	character:SetAttribute("Invulnerable", true)
 	task.delay(seconds, function()

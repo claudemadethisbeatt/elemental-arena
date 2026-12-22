@@ -183,6 +183,33 @@ local function validateWear(payload: unknown): boolean
 	return Check.isOneOf(request.kind, WEAR_KINDS) and shortText(request.id)
 end
 
+local DUEL_KEYS: { [string]: boolean } = table.freeze({ action = true })
+local DUEL_ACTIONS: { [string]: boolean } = table.freeze({ Rematch = true, Leave = true })
+
+local function validateDuel(payload: unknown): boolean
+	return Check.hasOnlyKeys(payload, DUEL_KEYS)
+		and Check.isOneOf((payload :: { [string]: unknown }).action, DUEL_ACTIONS)
+end
+
+local HUB_KEYS: { [string]: boolean } = table.freeze({ action = true, id = true })
+local HUB_ACTIONS: { [string]: boolean } = table.freeze({
+	Emote = true,
+	Spar = true,
+	DojoRecord = true,
+	DojoPlay = true,
+	DojoStop = true,
+})
+
+local function validateHub(payload: unknown): boolean
+	if not Check.hasOnlyKeys(payload, HUB_KEYS) then
+		return false
+	end
+	local request = payload :: { [string]: unknown }
+	return Check.isOneOf(request.action, HUB_ACTIONS)
+		and (request.action == "Emote") == (request.id ~= nil)
+		and (request.id == nil or shortText(request.id))
+end
+
 -- SkyDropRequest and DropBlastRequest carry nothing (or an empty table): the server reads everything itself
 local function validateEmpty(payload: unknown): boolean
 	return payload == nil or Check.hasOnlyKeys(payload, {})
@@ -257,6 +284,40 @@ local remotes: { [string]: Remote } = {
 		perSecond = 1,
 		burst = 2,
 		validate = validateTravel,
+	},
+	-- In a duel: ask for a rematch, or give up. Waiting for one is done by standing on a pad.
+	DuelRequest = {
+		name = "DuelRequest",
+		direction = "ClientToServer",
+		perSecond = 2,
+		burst = 4,
+		validate = validateDuel,
+	},
+	-- At the shrine: a gesture, a yes to a friendly bout, the recorder of the training floor (Server/HubService).
+	HubRequest = {
+		name = "HubRequest",
+		direction = "ClientToServer",
+		perSecond = 3,
+		burst = 5,
+		validate = validateHub,
+	},
+	-- One answer to the prompt of a clash. How many count is the server's to say (Shared/ClashRules).
+	ClashRequest = {
+		name = "ClashRequest",
+		direction = "ClientToServer",
+		perSecond = 14,
+		burst = 6,
+		validate = validateEmpty,
+	},
+	-- Server to every client: how every duel stands (Server/DuelService).
+	DuelChanged = {
+		name = "DuelChanged",
+		direction = "ServerToClient",
+	},
+	-- Server to every client: two attacks locked, or came apart (Server/ClashService).
+	ClashHappened = {
+		name = "ClashHappened",
+		direction = "ServerToClient",
 	},
 	ClassRequest = {
 		name = "ClassRequest",

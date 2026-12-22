@@ -20,6 +20,7 @@ local PoseBuilder = require("./PoseBuilder")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local RemotePoser = require("./RemotePoser")
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
+local Tempo = require("./Tempo")
 
 local NEAR, FAR = 90, 240 -- studs from the camera
 local ABILITY_CLIPS = { "Fire1EmberBurst", "Fire2BrawlerRush", "Fire3FlameUpper" }
@@ -143,7 +144,7 @@ local function step(dt: number)
 		then
 			continue
 		end
-		pose(character, body, math.min(body.owed, 0.1))
+		pose(character, body, math.min(body.owed, 0.1) * Tempo.scale())
 		body.owed = 0
 		local blocking = character:GetAttribute("CombatState") == "Blocking"
 		if blocking ~= body.blocking then

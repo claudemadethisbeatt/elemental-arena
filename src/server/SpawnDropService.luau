@@ -33,6 +33,7 @@ local CLEARANCE_PROBE = 220
 local DIVE_ACCELERATION = 450 -- studs/s^2 the dive may push with: gravity (196) plus a fast ramp to speed
 local entered: { [Player]: boolean } = {}
 local pending: { [Player]: Model } = {} -- the first-life character waiting for PLAY
+local skipping: { [Player]: boolean } = {} -- the next life arrives without a drop (a duel round)
 local spawnedAt: { [Player]: Vector3 } = {} -- where that character stands once Roblox has placed it
 local seq = 0
 local started = false
@@ -272,12 +273,21 @@ local function onCharacter(player: Player, character: Model)
 		return
 	end
 	local spawnPosition = root.Position
+	if skipping[player] then
+		skipping[player] = nil
+		return
+	end
 	-- the first life waits for PLAY; every respawn after that drops immediately
 	if entered[player] then
 		task.spawn(drop, player, character, spawnPosition)
 	else
 		waitForPlay(player, character, root)
 	end
+end
+
+-- The next body of this player is put somewhere by somebody else: no drop for it.
+function SpawnDropService.skipNext(player: Player)
+	skipping[player] = true
 end
 
 function SpawnDropService.start()
@@ -315,6 +325,7 @@ function SpawnDropService.start()
 	Players.PlayerAdded:Connect(hook)
 	Players.PlayerRemoving:Connect(function(player)
 		entered[player] = nil
+		skipping[player] = nil
 		pending[player] = nil
 		spawnedAt[player] = nil
 	end)

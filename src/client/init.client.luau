@@ -15,10 +15,14 @@ local RunService = game:GetService("RunService")
 
 local Beds = require(script.Audio.Beds)
 local Clarity = require(script.Settings.Clarity)
+local ClashFx = require(script.Feedback.ClashFx)
 local ClassPicker = require(script.Menu.ClassPicker)
 local CombatActions = require(script.CombatActions)
 local DeviceClass = require(script.DeviceClass)
 local Dressing = require(script.Cosmetics.Dressing)
+local DuelFx = require(script.Duel.DuelFx)
+local DuelState = require(script.Duel.DuelState)
+local EmoteFx = require(script.Duel.EmoteFx)
 local FeedbackController = require(script.Feedback.FeedbackController)
 local Footsteps = require(script.Audio.Footsteps)
 local Graphics = require(script.World.Graphics)
@@ -96,6 +100,14 @@ local function listen(name: string, handler: (any) -> ())
 		end
 	end)
 end
+
+DuelFx.start()
+EmoteFx.start()
+listen("DuelChanged", DuelState.receive)
+listen("ClashHappened", function(clash)
+	ClashFx.receive(clash)
+	DuelFx.clash(clash.phase)
+end)
 
 -- Bindings: the shipped ones with the player's on top, rebuilt whenever they change.
 local map = InputMap.new(InputConfig)

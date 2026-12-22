@@ -19,7 +19,8 @@ local XpRules = require(ReplicatedStorage.Shared.XpRules)
 local StatsService = {}
 
 local parries: { [Player]: number } = {}
-local ledgers: { [Player]: XpRules.Ledger } = {}
+-- one ledger per reason: the knockouts inside a duel must not eat the duel's own reward
+local ledgers: { [Player]: { [string]: XpRules.Ledger } } = {}
 local listeners: { (player: Player, run: number) -> () } = {}
 local started = false
 
@@ -57,8 +58,10 @@ end
 
 -- XP for beating `foe`, by how often that happened lately. `base` 0 gives nothing.
 function StatsService.reward(player: Player, foe: Player, base: number, reason: string)
-	local ledger = ledgers[player] or XpRules.new()
-	ledgers[player] = ledger
+	local own = ledgers[player] or {}
+	ledgers[player] = own
+	local ledger = own[reason] or XpRules.new()
+	own[reason] = ledger
 	local amount = XpRules.reward(ledger, foe.UserId, base, os.clock())
 	if amount > 0 then
 		ProfileService.addXp(player, amount, reason)

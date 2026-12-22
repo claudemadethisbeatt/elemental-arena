@@ -33,6 +33,14 @@ suite["the valley holds what it promises, inside its part budget"] = function()
 			ValleyLaunchPad = 3,
 			ValleySway = 300,
 			ValleyFalls = 10,
+			ValleyDuelArena = 4,
+			ValleyQueuePad = 2,
+			ValleySparRing = 2,
+			ValleyDojo = 1,
+			ValleyChime = 2,
+			ValleySeat = 80,
+			ValleyPath = 20,
+			ValleySecret = 6,
 		}
 	do
 		TestKit.truthy(#tagged(tag) >= least, tag .. ": " .. #tagged(tag))

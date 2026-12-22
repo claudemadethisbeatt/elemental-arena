@@ -16,6 +16,7 @@ local Props = require("./Props")
 local TerrainBuilder = require("./TerrainBuilder")
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 
+local Arenas = require("./Zones/Arenas")
 local Caldera = require("./Zones/Caldera")
 local Cascades = require("./Zones/Cascades")
 local Colosseum = require("./Zones/Colosseum")
@@ -26,6 +27,7 @@ local Frostveil = require("./Zones/Frostveil")
 local Hollowroot = require("./Zones/Hollowroot")
 local Hub = require("./Zones/Hub")
 local Skybreak = require("./Zones/Skybreak")
+local Social = require("./Zones/Social")
 local Treasury = require("./Zones/Treasury")
 
 export type Stats = { parts: number, trim: number, props: number, voxels: number, seconds: number }
@@ -36,6 +38,11 @@ local Main = {}
 local PERSISTENT: { [string]: boolean } = {
 	ConfluenceShrine = true,
 	AshenColosseum = true,
+	-- a duelist arrives in one step: the floor must already be there
+	SkybridgeEast = true,
+	SkybridgeWest = true,
+	CalderaNorth = true,
+	CalderaSouth = true,
 	Containment = true,
 	Vistas = true,
 }
@@ -86,6 +93,8 @@ function Main.build(terrain: Terrain, wanted: Vector3): (Folder, Stats)
 			Hollowroot.build,
 			Treasury.build,
 			Frontier.build,
+			Social.build,
+			Arenas.build,
 		}
 	do
 		build(root)

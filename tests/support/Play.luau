@@ -57,6 +57,13 @@ function Play.click(button: any)
 	Engine.signalOf(button, "MouseButton1Click"):Fire()
 end
 
+-- Put a player somewhere as the server would: the movement check lets it stand.
+function Play.go(engine: any, player: any, at: any)
+	player.Character:SetAttribute("TeleportedAt", engine.now())
+	player.place(at)
+	engine.advance(0.4)
+end
+
 -- Bring a diving player down to the floor and let the landing pass.
 function Play.land(engine: any, player: any, at: any?)
 	for _ = 1, 200 do

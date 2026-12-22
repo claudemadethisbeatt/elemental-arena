@@ -16,6 +16,7 @@ export type Facts = {
 	combatState: string?,
 	dropState: string?,
 	alive: boolean,
+	duel: boolean?,
 }
 
 local CombatLock = {}
@@ -26,6 +27,9 @@ CombatLock.ATTRIBUTE = "InCombatUntil"
 function CombatLock.reason(facts: Facts): string?
 	if not facts.alive then
 		return "You are down"
+	end
+	if facts.duel then
+		return "Not during a duel"
 	end
 	if facts.dropState == "Diving" then
 		return "Still falling"
@@ -66,6 +70,7 @@ function CombatLock.read(character: Instance, alive: boolean, now: number): Fact
 		combatState = text("CombatState"),
 		dropState = text("SpawnDropState"),
 		alive = alive,
+		duel = character:GetAttribute("InDuel") == true,
 	}
 end
 

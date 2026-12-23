@@ -151,12 +151,13 @@ end
 local function recoverDash()
 	local s = fresh()
 	Fighter.start(s.fighter, DASH, 0)
-	return at(s, 0.3) -- Recovering from 0.25 to 0.40
+	return at(s, DASH.activeSeconds + DASH.recoverySeconds / 2)
 end
 local function idleDashCooldown()
 	local s = fresh()
 	Fighter.start(s.fighter, DASH, 0)
-	return at(s, 0.42) -- Idle again from 0.40, cooldown to 0.45
+	-- Idle again, and the cooldown not over
+	return at(s, (DASH.activeSeconds + DASH.recoverySeconds + (DASH.cooldownSeconds :: number)) / 2)
 end
 local function blocking()
 	local s = fresh()

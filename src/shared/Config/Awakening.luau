@@ -22,7 +22,7 @@ export type AwakeningConfig = {
 	-- What an Awakened fighter's hits do: damage times this, and Burning lasts this much longer.
 	damageMultiplier: number,
 	burnMultiplier: number,
-	-- Other fighters see the meter in steps of this much.
+	-- The meter is published in steps of this much: what a charge adds in between, clients work out (Shared/Energy).
 	publicStep: number,
 	-- A Hook Roar pulls a fighter toward where the Roar left, unless it is already this close.
 	hookStopStuds: number,
@@ -40,7 +40,7 @@ return table.freeze({
 	durationSeconds = 20,
 	damageMultiplier = 1.1,
 	burnMultiplier = 1.5,
-	publicStep = 10,
+	publicStep = 1,
 	hookStopStuds = 2,
 	cast = table.freeze({
 		id = "Awaken",

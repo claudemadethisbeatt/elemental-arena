@@ -73,14 +73,16 @@ function Energy.isCharging(energy: Energy): boolean
 	return energy.chargingSince ~= nil
 end
 
--- Begin charging. False (and nothing changes) if already charging or already full.
+-- Begin charging. False (and nothing changes) if already charging, or already full unless `evenFull`: a full bar may still
+-- have an Awakening meter to feed.
 function Energy.startCharging(
 	energy: Energy,
 	config: EnergyConfig.EnergyConfig,
-	now: number
+	now: number,
+	evenFull: boolean?
 ): boolean
 	Energy.update(energy, config, now)
-	if energy.chargingSince ~= nil or energy.value >= config.max then
+	if energy.chargingSince ~= nil or (energy.value >= config.max and not evenFull) then
 		return false
 	end
 	energy.chargingSince = energy.at
@@ -133,6 +135,47 @@ function Energy.fullAt(energy: Energy, config: EnergyConfig.EnergyConfig): numbe
 	end
 	local from = math.max(energy.at, since + config.chargeStartupSeconds)
 	return from + math.max(0, config.max - energy.value) / config.chargePerSecond
+end
+
+-- When a charge in progress fills an Awakening meter that stood at `meter` of `most` when it began. nil when not charging.
+function Energy.meterFullAt(
+	energy: Energy,
+	config: EnergyConfig.EnergyConfig,
+	meter: number,
+	most: number
+): number?
+	local since = energy.chargingSince
+	return if since
+		then since
+			+ config.chargeStartupSeconds
+			+ math.max(0, most - meter) / config.chargeMeterPerSecond
+		else nil
+end
+
+-- The Awakening meter the charge that ended last has earned.
+function Energy.meterEarned(energy: Energy, config: EnergyConfig.EnergyConfig): number
+	local last = energy.lastCharge
+	return if last
+		then math.max(0, last.stoppedAt - last.since - config.chargeStartupSeconds)
+			* config.chargeMeterPerSecond
+		else 0
+end
+
+-- The Awakening meter to show while `gainAt` (the server time a charge starts to give) says a charge is going on.
+function Energy.predictMeter(
+	config: EnergyConfig.EnergyConfig,
+	meter: unknown,
+	most: number,
+	gainAt: unknown,
+	now: number
+): number
+	if not isFinite(meter) then
+		return 0
+	end
+	local gained = if isFinite(gainAt)
+		then math.max(0, now - (gainAt :: number)) * config.chargeMeterPerSecond
+		else 0
+	return math.clamp((meter :: number) + gained, 0, most)
 end
 
 -- What ability `abilityId` costs. Unlisted abilities cost nothing.
@@ -217,6 +260,10 @@ function Energy.check(config: EnergyConfig.EnergyConfig)
 	)
 	assert(isFinite(config.passivePerSecond) and config.passivePerSecond >= 0, "passive >= 0")
 	assert(isFinite(config.chargePerSecond) and config.chargePerSecond > 0, "charging rate > 0")
+	assert(
+		isFinite(config.chargeMeterPerSecond) and config.chargeMeterPerSecond > 0,
+		"meter rate > 0"
+	)
 	assert(
 		isFinite(config.chargeStartupSeconds) and config.chargeStartupSeconds >= 0,
 		"startup >= 0"

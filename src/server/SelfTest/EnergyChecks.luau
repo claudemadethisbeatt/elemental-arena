@@ -175,14 +175,15 @@ local tests: { Fixture.Test } = {
 	},
 	{
 		id = "S19-3",
-		title = "A charge stops by itself at a full bar, and a full bar refuses one (one player)",
+		title = "A charge stops by itself with the bar and the meter full, and is refused while both are (one player)",
 		players = 1,
 		run = function(ctx: Fixture.Context)
 			prepare(ctx)
 			local a = ctx.players[1]
 			local ca = ctx.fresh(a, true)
 			task.wait(0.5)
-			local refused = ctx.invoke("charge", a.Name) -- a new life is full
+			ctx.invoke("awakening", a.Name, 100) -- or the charge would go on, to fill the meter
+			local refused = ctx.invoke("charge", a.Name) -- a new life has a full bar
 			ctx.invoke("energy", a.Name, Config.max - 5)
 			local began = ctx.invoke("charge", a.Name)
 			task.wait(Config.chargeStartupSeconds + 5 / Config.chargePerSecond + 0.5)

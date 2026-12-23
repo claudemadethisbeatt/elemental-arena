@@ -81,6 +81,20 @@ function Awakening.gain(state: State, amount: number, now: number, config: Confi
 	return added
 end
 
+-- Meter from standing and charging (Config/Energy), which nothing caps but the top: time is its price. Returns what was added.
+function Awakening.focus(state: State, amount: number, now: number, config: Config): number
+	if not (finite(amount) and amount > 0) or Awakening.isActive(state, now) then
+		return 0
+	end
+	local before = state.meter
+	state.meter = math.min(config.meterMax, before + amount)
+	-- a full charge ends at the very top: no float dust may keep the last point back
+	if config.meterMax - state.meter < 1e-6 then
+		state.meter = config.meterMax
+	end
+	return state.meter - before
+end
+
 function Awakening.canActivate(state: State, now: number, config: Config): boolean
 	return state.meter >= config.meterMax and not Awakening.isActive(state, now)
 end

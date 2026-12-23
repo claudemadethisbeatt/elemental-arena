@@ -94,6 +94,9 @@ return table.freeze({
 	-- Audio
 	duckAttackMs = 90,
 	duckReleaseMs = 900,
+	chargeRiseMs = 5000, -- how long the hum of a charge climbs
+	focusInMs = 450, -- the world stepping back round a fighter who is awakened or badly hurt
+	focusOutMs = 1600,
 	comboWindowMs = 2500, -- landed or taken blows this close together count as one heavy exchange
 	ambienceFadeMs = 1600,
 })

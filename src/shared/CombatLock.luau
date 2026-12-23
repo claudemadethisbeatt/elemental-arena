@@ -52,6 +52,12 @@ function CombatLock.leftMs(facts: Facts): number
 	return if untilTime then math.max(0, (untilTime - facts.now) * 1000) else 0
 end
 
+-- Has nobody given or taken a blow here lately? For what is only for show: a fighter left in peace.
+function CombatLock.isPeaceful(character: Instance, now: number): boolean
+	local untilTime = character:GetAttribute(CombatLock.ATTRIBUTE)
+	return not (type(untilTime) == "number" and untilTime > now)
+end
+
 -- The facts, read from a character's published attributes.
 function CombatLock.read(character: Instance, alive: boolean, now: number): Facts
 	local function number(name: string): number?

@@ -314,6 +314,23 @@ local refresh: () -> ()
 local STEAM = Reactions.Steam
 local steam = SteamField.new()
 
+-- When the charge in progress has nothing left to give: the energy bar is full, and the Awakening meter too for a fighter
+-- who has one to fill. nil when not charging.
+local function chargeFullAt(entry: Entry): number?
+	local full = Energy.fullAt(entry.energy, EnergyConfig)
+	local state = awakening[entry.slot.id]
+	if full and state and canAwaken(entry) and not Awakening.isActive(state, os.clock()) then
+		local meterAt = Energy.meterFullAt(
+			entry.energy,
+			EnergyConfig,
+			state.meter,
+			AwakeningConfig.meterMax
+		) :: number
+		return math.max(full, meterAt)
+	end
+	return full
+end
+
 -- Arm the timer for the soonest moment anything about any fighter is due.
 local function rearm()
 	if timer then
@@ -330,7 +347,7 @@ local function rearm()
 		if elementalDue ~= nil and (soonest == nil or elementalDue < soonest) then
 			soonest = elementalDue
 		end
-		local full = Energy.fullAt(entry.energy, EnergyConfig)
+		local full = chargeFullAt(entry)
 		if full ~= nil and (soonest == nil or full < soonest) then
 			soonest = full
 		end
@@ -476,21 +493,38 @@ local function settleCharge(entry: Entry, now: number)
 	if fighter.state ~= "Charging" then
 		reason = entry.chargeEnd
 			or (if fighter.state == "Recovering" then "Released" else "Interrupted")
-	elseif Energy.get(energy, EnergyConfig, now) >= EnergyConfig.max then
-		Fighter.release(fighter, now, "Charging")
-		reason = "Full"
+	else
+		local full = chargeFullAt(entry)
+		if full and now >= full - 1e-6 then
+			Fighter.release(fighter, now, "Charging")
+			reason = "Full"
+		end
 	end
 	if reason == nil then
 		return
 	end
 	Energy.stopCharging(energy, EnergyConfig, now)
 	entry.chargeEnd = nil
+	-- what the charge gave the Awakening meter, up to the moment it ended
+	local state = awakening[entry.slot.id]
+	if state and fighter.state ~= "Dead" and canAwaken(entry) then
+		Awakening.focus(state, Energy.meterEarned(energy, EnergyConfig), now, AwakeningConfig)
+	end
 	-- The charge's own recovery is a real punish window: a light attack may not cut it (D-021 lets one cut a dash's
 	-- or an ability's recovery, not this one).
 	entry.chargeRecoveryUntil = if fighter.state == "Recovering" then fighter.stateEndsAt else nil
 	unplant(entry)
 	entry.energyVersion += 1
 	emit(Presentation.chargeEnd(entry.slot.id, reason :: string))
+end
+
+-- A fighter who dashes, strikes, guards or casts out of a charge leaves it for that at once. A hit still catches it: the
+-- recovery after letting go, and after a blow, is unchanged.
+local function leaveCharge(entry: Entry, now: number)
+	if entry.slot.fighter.state == "Charging" and Fighter.breakCharge(entry.slot.fighter, now) then
+		entry.chargeEnd = "Released"
+		settleCharge(entry, now)
+	end
 end
 
 -- Defeat ends Awakening and caps the meter (idempotent: a defeat is reported more than once).
@@ -1539,6 +1573,7 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 			end
 		end
 	end
+	leaveCharge(entry, now)
 	-- Ignition Fist may also start out of the recovery of a light attack that connected (D-022); the rest need Idle.
 	local began = if def.cancelsRecovery
 			and LightCombo.cancelRecovery(fighter, entry.slot.combo, spec, now)
@@ -1588,6 +1623,7 @@ function Combat.awaken(player: Player): boolean
 		settle()
 		return false
 	end
+	leaveCharge(entry, now) -- the meter it has given so far counts
 	local fighter = entry.slot.fighter
 	local def = AwakeningConfig.cast
 	if not Awakening.canActivate(state, now, AwakeningConfig) then
@@ -1669,6 +1705,7 @@ function Combat.lightAttack(player: Player): boolean
 		settle()
 		return false
 	end
+	leaveCharge(entry, now)
 	local outcome = LightCombo.request(slot.fighter, slot.combo, styleOf(entry).combo, now)
 	settle()
 	return outcome ~= "refused"
@@ -1688,6 +1725,7 @@ function Combat.blockStart(player: Player): boolean
 		settle()
 		return false
 	end
+	leaveCharge(entry, now)
 	local raised = Stamina.canGuard(entry.stamina, StaminaConfig, now)
 		and BlockRules.raise(entry.slot.fighter, entry.slot.combo, BlockConfig, now)
 	if raised then
@@ -1717,8 +1755,9 @@ function Combat.blockEnd(player: Player): boolean
 	return lowered
 end
 
--- The charge: an action like a block (held, from Idle, ended by letting go), with no cooldown. It ends by itself
--- at a full bar or after chargeMaxSeconds, and a damaging hit ends it. Refused at full energy.
+-- The charge: an action like a block (held, from Idle, ended by letting go), with no cooldown. It gives energy and
+-- Awakening meter, ends by itself when neither has room or after chargeMaxSeconds, and a damaging hit ends it. Refused
+-- when there is nothing to fill.
 local CHARGE_SPEC: Fighter.ActionSpec = {
 	state = "Charging" :: Fighter.State,
 	activeSeconds = EnergyConfig.chargeMaxSeconds,
@@ -1741,10 +1780,17 @@ function Combat.chargeStart(player: Player): boolean
 		return false
 	end
 	local fighter = entry.slot.fighter
-	local began = Energy.get(entry.energy, EnergyConfig, now) < EnergyConfig.max
-		and Fighter.start(fighter, CHARGE_SPEC, now)
+	local state = awakeningOf(player.UserId)
+	local room = Energy.get(entry.energy, EnergyConfig, now) < EnergyConfig.max
+		or (
+			state ~= nil
+			and canAwaken(entry)
+			and not Awakening.isActive(state, now)
+			and state.meter < AwakeningConfig.meterMax
+		)
+	local began = room and Fighter.start(fighter, CHARGE_SPEC, now)
 	if began then
-		Energy.startCharging(entry.energy, EnergyConfig, fighter.at)
+		Energy.startCharging(entry.energy, EnergyConfig, fighter.at, true)
 		LightCombo.interrupt(entry.slot.combo)
 		entry.dashDirection = nil
 		entry.chargeWalk = entry.humanoid.WalkSpeed
@@ -1795,6 +1841,7 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 		return false
 	end
 	local dashed = false
+	leaveCharge(entry, now)
 	local fighter = entry.slot.fighter
 	local spec = DashRules.spec(DashConfig)
 	local root = rootOf(entry)
@@ -1808,6 +1855,10 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 		if x ~= nil and z ~= nil and isFiniteVector(origin) and isFiniteVector(look) then
 			local clear = Movement.clearDistance(entry.character, root, x, z, DashConfig)
 			local plan = if clear ~= nil then DashRules.plan(DashConfig, clear) else nil
+			if plan then
+				plan =
+					Movement.footing(entry.character, entry.humanoid, root, x, z, plan, DashConfig)
+			end
 			local run = if plan then Movement.prepare(root, x, z, plan, DashConfig) else nil
 			if run then
 				if Fighter.start(fighter, spec, now) then

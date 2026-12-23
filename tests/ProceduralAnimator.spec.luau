@@ -227,6 +227,12 @@ local function makeFullRig(name: string)
 		Name = "HumanoidRootPart",
 		Parent = true,
 		AssemblyLinearVelocity = { X = 0, Y = 0, Z = 0 },
+		CFrame = {
+			LookVector = { X = 0, Y = 0, Z = -1 },
+			VectorToObjectSpace = function(_self: any, v: any)
+				return v
+			end,
+		},
 		IsA = function(_self: any, cls: string)
 			return cls == "BasePart"
 		end,
@@ -491,21 +497,23 @@ suite["startup diagnostic is a single line naming rig type and bound joints"] = 
 	TestKit.equal(#h.warns, 0, "no warnings on a healthy rig")
 end
 
-suite["Died and unbind restore the exact rest transform"] = function()
+suite["Died holds the last pose for the fall, and unbind restores the exact rest transform"] = function()
 	local h = createHarness()
 	local rig, motors, _, died = makeFullRig("Brawler")
 	h.animator.bindCharacter(rig)
 	h.animator.play("MeleeHit4")
 	stepFor(h, 0.25)
 	TestKit.truthy(motors.Waist.Transform ~= IDENTITY, "clip is posing the rig")
+	local last = motors.Waist.Transform
 	died:Fire()
-	for _, jointName in R15_JOINTS do
-		TestKit.equal(motors[jointName].Transform, IDENTITY, jointName .. " restored on Died")
-	end
+	TestKit.equal(motors.Waist.Transform, last, "a defeated body does not stand up again first")
 	stepFor(h, 0.5)
-	TestKit.equal(motors.Waist.Transform, IDENTITY, "nothing writes after death")
+	TestKit.equal(motors.Waist.Transform, last, "nothing writes after death")
 	TestKit.falsy(h.animator.play("MeleeHit1"), "no clips on a dead rig")
 	h.animator.unbind()
+	for _, jointName in R15_JOINTS do
+		TestKit.equal(motors[jointName].Transform, IDENTITY, jointName .. " restored on unbind")
+	end
 	TestKit.equal(h.animator.getBoundJointCount(), 0, "unbind clears joints")
 end
 

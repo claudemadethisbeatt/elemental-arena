@@ -20,14 +20,19 @@
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local FeedbackLook = require(ReplicatedStorage.Shared.FeedbackLook)
+local Ms = require(ReplicatedStorage.Shared.Ms)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Style = require(ReplicatedStorage.Shared.Config.Style)
 local StyleCues = require(ReplicatedStorage.Shared.StyleCues)
+local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 
 local Fighters = require(script.Parent.Fighters)
+local Mixer = require(script.Parent.Parent.Audio.Mixer)
+local OwnerLook = require(script.Parent.Parent.Vfx.OwnerLook)
 local Rig = require(script.Parent.Rig)
 local SfxController = require(script.Parent.Parent.Audio.SfxController)
 
@@ -58,7 +63,14 @@ end
 
 -- A sound for `def` on its body point, not yet playing; nil with no id or no such point.
 local function make(character: Model, def: Style.SoundDef): Sound?
-	if def.id == nil then
+	-- a held sound with no id of its own loops the cue it names, like the beds do
+	local id, pitch, volume = def.id, 1, def.volume
+	if id == nil and def.cue ~= nil then
+		local reported, pitchScale, volumeScale = SfxController.resolve(def.cue)
+		id, pitch, volume =
+			if reported ~= "" then reported else nil, pitchScale, volume * volumeScale
+	end
+	if id == nil then
 		return nil
 	end
 	local point = Rig.point(character, def.limb)
@@ -67,8 +79,15 @@ local function make(character: Model, def: Style.SoundDef): Sound?
 	end
 	local sound = Instance.new("Sound")
 	sound.Name = NAME
-	sound.SoundId = def.id
-	sound.Volume = def.volume
+	sound.SoundId = id
+	sound.PlaybackSpeed = pitch
+	sound.Volume = volume
+	sound.RollOffMode = Enum.RollOffMode.InverseTapered
+	sound.RollOffMinDistance = 8
+	sound.RollOffMaxDistance = 70
+	sound.SoundGroup = Mixer.group(
+		if character == Players.LocalPlayer.Character then "CharacterLocal" else "CharacterRemote"
+	)
 	sound.Parent = point
 	return sound
 end
@@ -77,7 +96,8 @@ local function playOnce(character: Model, def: Style.SoundDef)
 	if def.id == nil and def.cue ~= nil then
 		local point = Rig.point(character, def.limb)
 		if point and not (def.predicted and character == Players.LocalPlayer.Character) then
-			SfxController.playAtPosition(def.cue, point.WorldPosition)
+			-- in the voice of whoever makes it (Audio/ClassVoice)
+			SfxController.at(character, def.limb, OwnerLook.of(character).cue(def.cue))
 		end
 		return
 	end
@@ -135,7 +155,19 @@ local function startLoop(character: Model)
 			stopLoop(character)
 		end)
 	)
+	sound.Volume *= 0.5
+	sound.PlaybackSpeed *= 0.8
 	sound:Play()
+	-- it climbs while the power gathers, and arrives with the last of it (Vfx/ChargeFx quickens to the same clock)
+	TweenService:Create(
+		sound,
+		TweenInfo.new(
+			Ms.seconds(Timings.chargeRiseMs),
+			Enum.EasingStyle.Sine,
+			Enum.EasingDirection.In
+		),
+		{ Volume = sound.Volume * 2, PlaybackSpeed = sound.PlaybackSpeed * 1.7 }
+	):Play()
 end
 
 -- Play the profile's sound `key` from `character` (for a moment no event marks: Imbue's AwakenExpire).

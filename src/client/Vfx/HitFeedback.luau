@@ -22,10 +22,12 @@ local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local ActionAnimator = require("../Animation/ActionAnimator")
 local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
+local Cinema = require("./Cinema")
 local Clarity = require("../Settings/Clarity")
+local ClassFx = require("./ClassFx")
+local DamageNumbers = require("./DamageNumbers")
 local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
-local HudThemeModel = require("../Hud/HudThemeModel")
 local InfernoAscension = require("./InfernoAscension")
 local InfernoMoves = require("./InfernoMoves")
 local InfernoVfx = require("./InfernoVfx")
@@ -69,87 +71,6 @@ local function flash(target: Model, color: Color3)
 	end)
 end
 
-local function damageNumber(
-	root: BasePart,
-	amount: number,
-	stage: number,
-	killed: boolean,
-	color: Color3
-)
-	local style = HudThemeModel.damageStyle(amount, stage, killed)
-	local anchor = Instance.new("Part")
-	anchor.Name = "DamageNumber"
-	anchor.Anchored, anchor.CanCollide, anchor.CanQuery, anchor.CanTouch = true, false, false, false
-	anchor.Transparency = 1
-	anchor.Size = Vector3.one
-	local jitter = Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * 2.5
-	anchor.Position = root.Position + Vector3.new(0, 3.2, 0) + jitter
-	anchor.Parent = workspace
-
-	local gui = Instance.new("BillboardGui")
-	gui.Size = UDim2.fromOffset(style.size * 3.2, style.size * 1.3)
-	gui.AlwaysOnTop = true
-	gui.LightInfluence = 0
-	gui.Parent = anchor
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.GothamBlack
-	label.TextScaled = true
-	label.Text = tostring(math.floor(amount + 0.5))
-	label.TextColor3 = Color3.new(1, 1, 1)
-	label.TextStrokeColor3 = Color3.fromHex(style.strokeHex):Lerp(color, 0.25)
-	label.TextStrokeTransparency = 0
-	label.Parent = gui
-	-- hot top-to-bottom gradient, a heavy dark outline, and a scale-in pop that settles
-	local heat = Instance.new("UIGradient")
-	heat.Color = ColorSequence.new(Color3.fromHex(style.colorHex), Color3.fromHex(style.edgeHex))
-	heat.Rotation = 90
-	heat.Parent = label
-	local outline = Instance.new("UIStroke")
-	outline.Color = Color3.fromHex(style.strokeHex)
-	outline.Thickness = 3
-	outline.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
-	outline.Parent = label
-	local popScale = Instance.new("UIScale")
-	popScale.Scale = 0.3
-	popScale.Parent = label
-	local popIn = TweenService:Create(
-		popScale,
-		TweenInfo.new(0.09, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-		{ Scale = 1 + style.pop }
-	)
-	popIn.Completed:Once(function()
-		TweenService:Create(
-			popScale,
-			TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Scale = 1 }
-		):Play()
-	end)
-	popIn:Play()
-	TweenService:Create(
-		outline,
-		TweenInfo.new(style.seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-		{ Transparency = 1 }
-	):Play()
-
-	local rise = TweenInfo.new(style.seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-	TweenService
-		:Create(anchor, rise, { Position = anchor.Position + Vector3.new(0, style.rise, 0) })
-		:Play()
-	TweenService
-		:Create(
-			label,
-			TweenInfo.new(style.seconds, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
-			{
-				TextTransparency = 1,
-				TextStrokeTransparency = 1,
-			}
-		)
-		:Play()
-	Debris:AddItem(anchor, style.seconds + 0.1)
-end
-
 -- One landed hit, as the server announced it. `ability` is the loadout slot (1-3) of an ability hit, nil for melee.
 local function playHit(
 	attacker: Model,
@@ -157,7 +78,7 @@ local function playHit(
 	stage: number,
 	damage: number,
 	ability: number?,
-	killed: boolean
+	killed: boolean -- the server's word (Hit.lethal), never this client's own reading of Health
 )
 	local targetRoot = rootOf(target)
 	if not targetRoot then
@@ -169,19 +90,21 @@ local function playHit(
 	local tint = FxTint.forPlayer(player)
 	local weight = STAGE_WEIGHT[stageIndex]
 
-	-- everyone sees the impact
+	-- everyone sees the impact, in the attacker's way: his class's own, or the library's fire
 	local hitCFrame = targetRoot.CFrame
-	InfernoVfx.playMeleeHit(hitCFrame, stageIndex, target)
-	InfernoVfx.playImpactKick(hitCFrame, weight, target)
-	InfernoVfx.playHitReact(hitCFrame, finisher or killed, target)
+	if not ClassFx.hit(attacker, targetRoot.Position, stageIndex, ability ~= nil) then
+		InfernoVfx.playMeleeHit(hitCFrame, stageIndex, attacker)
+		InfernoVfx.playImpactKick(hitCFrame, weight, attacker)
+	end
+	InfernoVfx.playHitReact(hitCFrame, finisher or killed, attacker)
 	flash(target, tint.glow)
 	if Clarity.damageNumbers then
-		damageNumber(targetRoot, damage, stageIndex, killed, tint.glow)
+		DamageNumbers.show(targetRoot.Position, damage, stageIndex, killed, tint.glow)
 	end
 	if finisher or killed then
 		GroundFx.crack(targetRoot.Position, if finisher then 1 else 0.8, tint.glow)
 	end
-	do
+	if not ClassFx.has(attacker) then
 		local showcase = InfernoMoves.showcase(attacker)
 		if ability == 1 or ability == 2 then
 			-- contact-only: the radial eruption exists only where the server confirmed the hit
@@ -193,6 +116,12 @@ local function playHit(
 	end
 
 	local localCharacter = Players.LocalPlayer.Character
+	-- the heaviest blows of a fight this screen is part of
+	if (attacker == localCharacter or target == localCharacter) and killed then
+		Cinema.impact()
+	elseif attacker == localCharacter and finisher and damage >= 9 then
+		Cinema.zoom(0.6)
+	end
 	if attacker == localCharacter then
 		-- attacker: the weight of the connect
 		if Clarity.hitstop then
@@ -213,7 +142,7 @@ local function playHit(
 		-- victim: flinch and the clamped server-computed push
 		local root = rootOf(target)
 		local humanoid = target:FindFirstChildOfClass("Humanoid")
-		if root and humanoid and humanoid.Health > 0 then
+		if root and humanoid and humanoid.Health > 0 and not killed then
 			-- a guarded hit is Feedback/GuardFx. Any push is the server's (Movement), never written here.
 			ProceduralAnimator.play(if finisher then "HitHeavy" else "HitLight")
 			CameraFx.shake(0.2 * weight, 0.2)
@@ -237,6 +166,11 @@ function HitFeedback.onEvent(event: Presentation.Event, characterOf: (id: number
 	if event.kind == "Swing" then
 		local swinger = characterOf(event.who :: number)
 		if swinger then
+			if lastStage[swinger] == nil then
+				swinger.Destroying:Once(function()
+					lastStage[swinger] = nil -- one body a life: an evening of them must not pile up here
+				end)
+			end
 			lastStage[swinger] = event.stage :: number
 		end
 		return
@@ -249,10 +183,9 @@ function HitFeedback.onEvent(event: Presentation.Event, characterOf: (id: number
 	if not target or not attacker or not (amount > 0) then
 		return
 	end
-	local humanoid = target:FindFirstChildOfClass("Humanoid")
 	local ability = if type(event.ability) == "string" then ABILITY_SLOTS[event.ability] else nil
 	local stage = if ability then 1 else lastStage[attacker] or 1
-	playHit(attacker, target, stage, amount, ability, humanoid ~= nil and humanoid.Health <= 0)
+	playHit(attacker, target, stage, amount, ability, event.lethal == true)
 end
 
 function HitFeedback.clearAll()
@@ -261,6 +194,7 @@ function HitFeedback.clearAll()
 		flashing[model] = nil
 	end
 	table.clear(lastStage)
+	DamageNumbers.clearAll()
 end
 
 return HitFeedback

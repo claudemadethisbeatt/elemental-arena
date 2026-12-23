@@ -193,15 +193,17 @@ function Buildings.pavilion(parent: Instance, frame: CFrame, spec: PavilionSpec)
 	})
 end
 
--- A far-off pagoda: storeys that shrink as they climb, warm windows, a bronze mast. Scenery only.
+-- A pagoda: storeys that shrink as they climb, warm windows, a bronze mast. The far ones are scenery only; a `solid`
+-- one can be walked up to and climbed.
 function Buildings.pagoda(
 	parent: Instance,
 	frame: CFrame,
 	width: number,
 	storeys: number,
-	tile: Kit.Skin
+	tile: Kit.Skin,
+	solid: boolean?
 )
-	local quiet = { solid = false, shadow = true } :: Kit.Options
+	local quiet = { solid = solid == true, shadow = true } :: Kit.Options
 	box(parent, "PagodaBase", frame, 0, 0, 0, width * 1.5, 12, width * 1.5, SKIN.stoneDark, quiet)
 	local y = 6
 	for storey = 0, storeys - 1 do

@@ -48,7 +48,7 @@ function WaterFx.step(player: Player, body: Vector3, velocity: Vector3, now: num
 	if surface and not wade.inside then
 		local plunge = math.clamp(-velocity.Y / 60, 0, 1.4)
 		if plunge > 0.35 then
-			FxPool.burst("WorldSplash", surface, 14 + 22 * plunge, FOAM)
+			FxPool.burst("Splash", surface, 14 + 22 * plunge, FOAM)
 			ripple(surface, 6 + 6 * plunge, 900)
 			SfxController.playAtPosition("WorldBigSplash", surface, { volume = 0.5 + plunge * 0.5 })
 		end
@@ -60,14 +60,14 @@ function WaterFx.step(player: Player, body: Vector3, velocity: Vector3, now: num
 		wade.rippleAt = now + Ms.seconds(300 - 160 * fast)
 		ripple(surface, 2.6 + 4 * fast, 700)
 		local back = Vector3.new(-velocity.X, speed * 1.2, -velocity.Z)
-		FxPool.burst("WorldSplash", surface, 4 + 16 * fast, FOAM, back)
+		FxPool.burst("Splash", surface, 4 + 16 * fast, FOAM, back)
 		SfxController.playAtPosition("WorldSplash", surface, { volume = 0.4 + 0.6 * fast })
 	end
 end
 
 -- A shockwave over water throws up a crown of spray instead of a crater.
 function WaterFx.crown(at: Vector3, radius: number)
-	FxPool.burst("WorldSplash", at, 44, FOAM)
+	FxPool.burst("Splash", at, 44, FOAM)
 	ripple(at, radius * 1.2, 1100)
 	ripple(at, radius * 0.7, 800)
 	SfxController.playAtPosition("WorldBigSplash", at)

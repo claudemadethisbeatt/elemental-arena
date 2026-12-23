@@ -68,6 +68,7 @@ function CanonicalRig.build(name: string): (Model, Humanoid)
 	model:SetAttribute(RigRules.MARK, true)
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	assert(humanoid, "a humanoid model has a Humanoid")
+	humanoid.BreakJointsOnDeath = false -- a defeated body falls (Server/Ragdoll), it does not come apart
 	assert(model:FindFirstChild("HumanoidRootPart"), "a humanoid model has a HumanoidRootPart")
 	return model, humanoid
 end

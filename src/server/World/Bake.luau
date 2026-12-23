@@ -1,7 +1,8 @@
 --!strict
 --[[
-	Saves the valley into the place, so that servers start with it instead of building it (about as long as a server start
-	takes otherwise). Run it from the Command Bar in EDIT mode, with the project synced:
+	Saves the valley, terrain and all, into the place that is open, so that servers start with it instead of building it. A
+	place made by `lune run build` has it already; this is for a development place kept in Studio, and it has to be run
+	again whenever WorldConfig.VERSION goes up. Run it from the Command Bar in EDIT mode, with the project synced:
 
 		require(game.ServerScriptService.Server.World.Bake).bake()
 		require(game.ServerScriptService.Server.World.Bake).remove()
@@ -12,6 +13,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerStorage = game:GetService("ServerStorage")
 
 local Builder = require("./Builder/Main")
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
@@ -44,6 +46,11 @@ local function removeOld()
 	local old = workspace:FindFirstChild(WorldConfig.WORLD_NAME)
 	if old then
 		old:Destroy()
+	end
+	-- the survey `lune run build` left: the terrain itself is saved from here on
+	local land = ServerStorage:FindFirstChild(WorldConfig.LAND_NAME)
+	if land then
+		land:Destroy()
 	end
 end
 

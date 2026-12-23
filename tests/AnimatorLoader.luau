@@ -1,6 +1,6 @@
 --!strict
 -- Loads src/client/Animation modules under a mocked Roblox environment (no Studio needed).
--- Relative requires ("./X") resolve to sibling files in src/client/Animation. Not a spec.
+-- Relative requires ("./X" and "../Folder/X") resolve to files beside src/client/Animation. Not a spec.
 
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -18,7 +18,7 @@ function AnimatorLoader.load(env: { [string]: any }, entry: string?): any
 		local source = fs.readFile(DIR .. name .. ".luau")
 		local moduleEnv = table.clone(env)
 		moduleEnv.require = function(path: string)
-			local sibling = string.match(path, "^%./(%w+)$")
+			local sibling = string.match(path, "^%./(%w+)$") or string.match(path, "^%.%./%w+/%w+$")
 			assert(sibling ~= nil, "unsupported require in test harness: " .. path)
 			return loadModule(sibling)
 		end

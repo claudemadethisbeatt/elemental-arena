@@ -144,6 +144,9 @@ return table.freeze({
 	tints = table.freeze({
 		Fire = tints("#FFB627", "#FF6A1A", "#D7263D"),
 		Water = tints("#7FEBFF", "#22A8E8", "#1E6FD9"),
+		Lightning = tints("#EFFDFF", "#22D8FF", "#8B46FF"),
+		Ice = tints("#F4FAFF", "#A9CBFF", "#37409E"),
+		Light = tints("#FFFDF3", "#FFD66B", "#B8862B"),
 	}),
 	neutral = tints("#FFE1BE", "#FFE1BE", "#C89A78"),
 	lightLimbs = table.freeze({ RightHand = true, LeftHand = true, Chest = true }),

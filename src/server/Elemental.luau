@@ -47,7 +47,7 @@ export type State = {
 	statuses: Status.Set,
 	casting: Casting?,
 	effects: { Effect },
-	burnNextAt: number?, -- the next Burning tick, while Burning runs
+	tickNextAt: { [string]: number }, -- by status, the next tick of each that hurts over time (Burning, Shocked...)
 }
 
 export type Launch = { origin: AbilitySweep.Vec, direction: AbilitySweep.Vec, freeStuds: number }
@@ -107,7 +107,7 @@ local NOWHERE: AbilitySweep.Vec = { x = 0, y = 0, z = 0 }
 local TICK_SLACK_SECONDS = 1e-6
 
 function Elemental.new(): State
-	return { statuses = Status.new(), casting = nil, effects = {}, burnNextAt = nil }
+	return { statuses = Status.new(), casting = nil, effects = {}, tickNextAt = {} }
 end
 
 -- The fighter began casting `def` at `now`. The Fighter's own state decided that it may.
@@ -120,11 +120,11 @@ function Elemental.cancelCast(state: State)
 	state.casting = nil
 end
 
--- The fighter died: no cast, no Burning ticks. Statuses stay readable so a hit that lands at the same
+-- The fighter died: no cast, no ticks. Statuses stay readable so a hit that lands at the same
 -- moment still reacts (a lethal hit on a Soaked fighter still makes Steam); the entry is dropped with them.
 function Elemental.onDeath(state: State)
 	state.casting = nil
-	state.burnNextAt = nil
+	table.clear(state.tickNextAt)
 end
 
 -- The soonest moment something here is due, or nil.
@@ -144,37 +144,45 @@ function Elemental.nextEventAt(state: State): number?
 			consider(effect.launchAt + slice.afterSeconds)
 		end
 	end
-	consider(state.burnNextAt)
+	for _, at in state.tickNextAt do
+		consider(at)
+	end
 	return soonest
 end
 
-local tickBurning: (State, number, World, number) -> ()
+local tickStatuses: (State, number, World, number) -> ()
 
--- What a landed hit does to the victim's statuses, and the Burning clock that follows from it.
+-- What a landed hit does to the victim's statuses, and the tick clock of the one it leaves.
 local function applyHit(
 	victim: State,
 	def: Source,
 	survives: boolean,
 	at: number
 ): ReactionRules.Outcome
-	if not Status.isActive(victim.statuses, "Burning", at) then
-		victim.burnNextAt = nil -- the last tick of an ended burn must not time the next one
+	for kind in victim.tickNextAt do
+		if not Status.isActive(victim.statuses, kind, at) then
+			victim.tickNextAt[kind] = nil -- the last tick of an ended burn must not time the next one
+		end
 	end
 	local outcome =
 		ReactionRules.applyHit(victim.statuses, Statuses, def.element, def.status, survives, at)
-	if outcome.consumed == "Burning" then
-		victim.burnNextAt = nil
-	elseif outcome.applied == "Burning" and victim.burnNextAt == nil then
-		local burning = Statuses.Burning
-		victim.burnNextAt = at + (burning.tickSeconds or burning.seconds)
+	if outcome.consumed then
+		victim.tickNextAt[outcome.consumed] = nil
+	end
+	local applied = outcome.applied
+	if applied and victim.tickNextAt[applied] == nil then
+		local tickSeconds = Statuses[applied].tickSeconds
+		if tickSeconds then
+			victim.tickNextAt[applied] = at + tickSeconds
+		end
 	end
 	return outcome
 end
 
--- Burning ticks due before a hit belong to the old burn: settle them first, so a stale tick time never
+-- Ticks due before a hit belong to the old burn: settle them first, so a stale tick time never
 -- carries over into a burn the hit starts. Call before the hit's damage.
 function Elemental.settle(victim: State, id: number, world: World, at: number)
-	tickBurning(victim, id, world, at)
+	tickStatuses(victim, id, world, at)
 end
 
 -- What a hit does after its damage: the victim's statuses, and the reaction if there is one. A hit that
@@ -190,9 +198,13 @@ function Elemental.landed(
 )
 	if struck.survives or struck.applied > 0 then
 		local outcome = applyHit(victim, source, struck.survives, at)
-		local longer = if outcome.applied == "Burning" then world.burnScale(owner, at) else 1
-		if longer ~= 1 then
-			Status.apply(victim.statuses, "Burning", at, Statuses.Burning.seconds * longer)
+		-- an Awakened hit leaves its mark for longer: any that hurts over time, whatever the element
+		local mark = outcome.applied
+		if mark and Statuses[mark].tickDamage then
+			local longer = world.burnScale(owner, at)
+			if longer ~= 1 then
+				Status.apply(victim.statuses, mark, at, Statuses[mark].seconds * longer)
+			end
 		end
 		if outcome.reaction then
 			world.reacted(owner, id, outcome.reaction, at)
@@ -308,27 +320,78 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 	end
 end
 
-function tickBurning(state: State, id: number, world: World, now: number)
-	local burning = Statuses.Burning
-	local tickSeconds, tickDamage = burning.tickSeconds, burning.tickDamage
-	assert(tickSeconds and tickDamage, "Burning is damage over time")
-	while state.burnNextAt ~= nil and state.burnNextAt <= now do
-		local at = state.burnNextAt
-		local endsAt = Status.endsAt(state.statuses, "Burning")
-		if endsAt == nil or at > endsAt + TICK_SLACK_SECONDS then
-			state.burnNextAt = nil -- it ended, or was used up by a reaction
+-- Take what `state` has in flight within `radius` of `centre` out of the air, and give it back turned round: the same thing,
+-- from where it was met, along the way it came, for `owner`. A strike is an arm and not a thing in flight: it stays.
+function Elemental.turnBack(
+	state: State,
+	centre: AbilitySweep.Vec,
+	radius: number,
+	owner: number,
+	now: number
+): { Effect }
+	local kept: { Effect }, turned: { Effect } = {}, {}
+	for _, effect in state.effects do
+		local def = effect.def
+		local speed = def.speedStudsPerSecond
+		local far = if speed then (now - effect.launchAt) * speed else 0
+		local x = effect.origin.x + effect.direction.x * far
+		local z = effect.origin.z + effect.direction.z * far
+		local dx, dz = x - centre.x, z - centre.z
+		if
+			speed
+			and def.shape ~= "Strike"
+			and math.sqrt(dx * dx + dz * dz) <= radius + def.widthStuds / 2
+			and math.abs(effect.origin.y - centre.y) <= AbilitiesConfig.heightStuds
+		then
+			table.insert(turned, {
+				def = def,
+				owner = owner,
+				origin = { x = x, y = effect.origin.y, z = z },
+				direction = { x = -effect.direction.x, y = 0, z = -effect.direction.z },
+				launchAt = now,
+				slices = AbilitySweep.plan(def.rangeStuds, speed, def.slices :: number),
+				index = 1,
+				hit = {},
+			})
+		else
+			table.insert(kept, effect)
+		end
+	end
+	state.effects = kept
+	return turned
+end
+
+-- The tick that is due first by `now`, of any status; equal moments go by name so every run is the same.
+local function soonestTick(state: State, now: number): (string?, number)
+	local kind: string?, at = nil, math.huge
+	for name, due in state.tickNextAt do
+		if due <= now and (due < at or (due == at and kind ~= nil and name < kind)) then
+			kind, at = name, due
+		end
+	end
+	return kind, at
+end
+
+function tickStatuses(state: State, id: number, world: World, now: number)
+	while true do
+		local kind, at = soonestTick(state, now)
+		if kind == nil then
 			return
+		end
+		local def = Statuses[kind]
+		local tickSeconds, tickDamage = def.tickSeconds, def.tickDamage
+		assert(tickSeconds and tickDamage, kind .. " is damage over time")
+		local endsAt = Status.endsAt(state.statuses, kind)
+		if endsAt == nil or at > endsAt + TICK_SLACK_SECONDS then
+			state.tickNextAt[kind] = nil -- it ended, or was used up by a reaction
+			continue
 		end
 		local result = world.strike(id, NOWHERE, tickDamage, 0, at, false, nil)
-		if result == nil then
-			state.burnNextAt = nil -- the victim is gone
+		if result == nil or not result.survives then
+			table.clear(state.tickNextAt) -- the victim is gone, or this tick was the last it felt
 			return
 		end
-		if not result.survives then
-			state.burnNextAt = nil -- a lethal tick: nothing burns after death
-			return
-		end
-		state.burnNextAt = at + tickSeconds
+		state.tickNextAt[kind] = at + tickSeconds
 	end
 end
 
@@ -343,7 +406,7 @@ function Elemental.advance(state: State, id: number, world: World, now: number)
 		end
 	end
 	state.effects = kept
-	tickBurning(state, id, world, now)
+	tickStatuses(state, id, world, now)
 end
 
 return Elemental

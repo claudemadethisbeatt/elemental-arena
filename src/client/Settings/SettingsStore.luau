@@ -25,6 +25,7 @@ local layout: { [string]: any } = {}
 local touched: { [string]: boolean } = {} -- changed here before the save arrived
 local listeners: { Listener } = {}
 local sendToken = 0
+local classId: string? = nil -- whose layout this is: each class keeps its own
 local started = false
 
 local function announce(changed: string?)
@@ -127,8 +128,15 @@ function SettingsStore.start()
 	end
 	started = true
 	Profile.onChanged(function(state, first)
+		local other = classId ~= nil and state.classId ~= classId
+		classId = state.classId
 		if not first then
-			return -- later messages only echo what this client sent
+			-- later messages only echo what this client sent, but another class brings its own layout
+			if other then
+				layout = if type(state.layout) == "table" then state.layout else {}
+				announce("layout")
+			end
+			return
 		end
 		local saved = SettingsRules.sanitize(state.settings)
 		for key, value in saved do

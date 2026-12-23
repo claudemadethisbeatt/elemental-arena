@@ -17,32 +17,59 @@ local UserInputService = game:GetService("UserInputService")
 local AbilityBar = require("./Widgets/AbilityBar")
 local AwakeningMeter = require("./Widgets/AwakeningMeter")
 local Banner = require("./Widgets/Banner")
+local ClashFx = require("../Feedback/ClashFx")
+local ClassPicker = require("../Menu/ClassPicker")
 local CombatActions = require("../CombatActions")
+local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local Compass = require("./Widgets/Compass")
+local CrowdFx = require("../World/CrowdFx")
 local DeviceClass = require("../DeviceClass")
+local DuelHud = require("./DuelHud")
+local DuelShots = require("../Duel/DuelShots")
+local DuelState = require("../Duel/DuelState")
+local EyeOverlay = require("./EyeOverlay")
 local Features = require(ReplicatedStorage.Shared.Config.Features)
+local Fighters = require("../Feedback/Fighters")
+local FirstPerson = require("../Feedback/FirstPerson")
+local HubHud = require("./HubHud")
+local HubLife = require("../World/HubLife")
 local HudKit = require("./HudKit")
 local HudLayoutModel = require("./HudLayoutModel")
 local Input = require("../Input")
+local KoFx = require("../Feedback/KoFx")
+local KoScreen = require("./KoScreen")
 local LayoutEditor = require("./LayoutEditor")
+local LeadersPanel = require("./LeadersPanel")
+local LevelToast = require("./LevelToast")
+local Ms = require(ReplicatedStorage.Shared.Ms)
 local NametagController = require("./NametagController")
 local Palette = require("./Palette")
 local Panel = require("./Panel")
 local PhotoMode = require("./PhotoMode")
 local Profile = require("../Profile")
+local ProfilePanel = require("./ProfilePanel")
+local Rail = require("./Rail")
+local Requests = require("../Requests")
+local Reticle = require("./Reticle")
 local SettingsPanel = require("../Settings/SettingsPanel")
 local SettingsStore = require("../Settings/SettingsStore")
 local SfxController = require("../Audio/SfxController")
+local SoftTarget = require("../Feedback/SoftTarget")
 local Telemetry = require("./Widgets/Telemetry")
+local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 local TouchControls = require("./TouchControls")
 local TravelPanel = require("./TravelPanel")
+local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 local Vitals = require("./Widgets/Vitals")
+local WardrobePanel = require("./WardrobePanel")
 local World = require("../World")
 
 export type Options = {
 	touch: boolean, -- the player chose touch controls (or has nothing else)
 	controls: Input.Controls,
 	keyOf: (action: string) -> string,
+	-- hear a server-to-client remote of Net/Contract
+	listen: (remote: string, handler: (any) -> ()) -> (),
 }
 
 local Hud = {}
@@ -55,10 +82,13 @@ local startingPreset: HudLayoutModel.PresetName = "Desktop"
 local settingsPanel: Panel.Panel? = nil
 local travel: TravelPanel.Travel? = nil
 local banner: Banner.Banner? = nil
+local specialKey = "Awakening" -- what the player calls the key of the special
 local abilityBar: AbilityBar.AbilityBar? = nil
 local meter: AwakeningMeter.Meter? = nil
 local keyOf: ((action: string) -> string)? = nil
 local menuScreen: ScreenGui? = nil
+local levelToast: ((number, number, { string }) -> ())? = nil
+local opens: { [string]: () -> () } = {} -- what each menu action opens, beside the older ones below
 local touchControls = false
 
 local function viewport(): Vector2
@@ -119,11 +149,24 @@ local function announce(state: Profile.State, first: boolean)
 		})
 	end
 	if (event.levels or 0) > 0 then
+		if levelToast then
+			levelToast(state.level, event.levels or 0, event.opened or {})
+		end
+	end
+	if event.kind == "run" then
 		show.show({
-			title = "LEVEL " .. state.level,
-			line = "Titles and looks only: every level fights the same",
-			color = Palette.GOLD,
+			title = ProfilePanel.time(event.amount),
+			line = if event.best then "Your best yet" else "Course finished",
+			color = if event.best then Palette.GOLD else Palette.EMBER,
 			cue = "UiConfirm",
+		})
+	end
+	if event.kind == "title" then
+		show.show({
+			title = event.title or "",
+			line = "A new title, for the wardrobe",
+			color = Palette.GOLD,
+			cue = "UiDiscover",
 		})
 	end
 end
@@ -160,12 +203,26 @@ function Hud.menu(action: string)
 		settingsPanel.toggle()
 	elseif action == "Travel" and travel then
 		travel.panel.toggle()
+	elseif opens[action] then
+		opens[action]()
 	end
+end
+
+-- Why nothing about the fighter may be changed right now, in words, or nil.
+local function busy(): string?
+	local character = Players.LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	if not (character and humanoid) then
+		return "You are down"
+	end
+	return CombatLock.reason(
+		CombatLock.read(character, humanoid.Health > 0, workspace:GetServerTimeNow())
+	)
 end
 
 -- Does something else have the player's hands: the layout editor or photo mode? Then no key fights.
 function Hud.holdsInput(): boolean
-	return LayoutEditor.isOpen() or PhotoMode.isOpen()
+	return LayoutEditor.isOpen() or PhotoMode.isOpen() or ClassPicker.isOpen()
 end
 
 -- Read bindings again, after one changed.
@@ -173,6 +230,8 @@ function Hud.refreshKeys()
 	local names = keyOf
 	if names and abilityBar and meter then
 		abilityBar.setKeys(names)
+		local named = names("Awaken")
+		specialKey = if named ~= "" then named else "Awakening"
 		meter.setKey(if touchControls then "" else names("Awaken"))
 	end
 end
@@ -223,6 +282,9 @@ function Hud.start(options: Options): boolean
 		end
 	end
 
+	local ko = KoScreen.build(menus)
+	table.insert(steps, ko.step)
+	options.listen("KoHappened", ko.show)
 	local compassFrame =
 		HudKit.frame(screen, "Compass", UDim2.new(0.5, 0, 0, 6), UDim2.new(0.34, 0, 0, 46))
 	compassFrame.AnchorPoint = Vector2.new(0.5, 0)
@@ -235,6 +297,38 @@ function Hud.start(options: Options): boolean
 	bannerFrame.AnchorPoint = Vector2.new(0.5, 0)
 	local notices = Banner.build(bannerFrame)
 	banner = notices
+	options.listen("ClassRefusalHappened", function(answer)
+		SfxController.play("UiDenied")
+		notices.show({
+			title = "Not now",
+			line = tostring(answer.reason),
+			color = Palette.CRIMSON,
+			holdMs = 1400,
+		})
+	end)
+	-- a new way of moving is announced with how to use it (Config/UltModes)
+	local ridden: unknown = nil
+	table.insert(steps, function()
+		local character = Players.LocalPlayer.Character
+		local id = if character then character:GetAttribute(UltModeRules.MODE) else nil
+		if id ~= ridden then
+			ridden = id
+			if id then
+				local mode = UltModeRules.modeOf(Players.LocalPlayer:GetAttribute("ClassId"))
+				notices.show({
+					title = mode.name,
+					line = string.format(mode.hint, specialKey),
+					color = Palette.GOLD,
+					holdMs = 3200,
+				})
+			end
+		end
+	end)
+	CombatActions.onDenied(function(action)
+		if action == "Charge" then
+			notices.show({ title = "Fully charged", color = Palette.GOLD, holdMs = 700 })
+		end
+	end)
 
 	local curtainScreen = HudKit.screen(playerGui, "ElementalCurtain", 90, false)
 	local curtain = HudKit.frame(
@@ -252,12 +346,13 @@ function Hud.start(options: Options): boolean
 		travel = shrines
 		table.insert(steps, shrines.step)
 		World.BiomeController.onEnter(function(name, title)
-			if name ~= "Vista" and name ~= "Valley" then
+			-- a duel names its own ring
+			if name ~= "Vista" and name ~= "Valley" and not DuelState.mine() then
 				notices.show({ title = string.upper(title), color = Palette.EMBER })
 			end
 		end)
 	end
-	local settings = SettingsPanel.build(menus, {
+	local settings, turnTo = SettingsPanel.build(menus, {
 		keyOf = options.keyOf,
 		touch = options.touch,
 		resetLayout = resetLayout,
@@ -284,6 +379,108 @@ function Hud.start(options: Options): boolean
 		end,
 	})
 	settingsPanel = settings
+
+	levelToast = LevelToast.build(screen)
+	local wardrobe = WardrobePanel.build(menus)
+	table.insert(steps, wardrobe.step)
+	local profile = ProfilePanel.build(menus)
+	opens.Wardrobe = wardrobe.panel.toggle
+	opens.Profile = profile.toggle
+	opens.Slots = function()
+		if ClassPicker.isOpen() then
+			ClassPicker.close()
+			return
+		end
+		Panel.closeAll()
+		CombatActions.releaseAll()
+		ClassPicker.open(playerGui, { first = false, blocked = busy, done = function() end })
+	end
+	local function item(icon: string, name: string, action: string): Rail.Entry
+		return {
+			icon = icon,
+			name = name,
+			press = function()
+				Hud.menu(action)
+			end,
+			key = function()
+				return if options.touch then "" else options.keyOf(action)
+			end,
+		}
+	end
+	local rail = Rail.build(screen, {
+		item("Profile", "Profile", "Profile"),
+		item("Wardrobe", "Wardrobe", "Wardrobe"),
+		item("Slots", "Fighters", "Slots"),
+		item("View", "First person", "View"),
+		item("Leaders", "Leaderboard", "Leaders"),
+		item("Spectate", "Watch a duel", "Spectate"),
+		item("Audio", "Audio", "Audio"),
+		item("Settings", "Settings", "Settings"),
+	})
+	local leaders = LeadersPanel.build(menus)
+	table.insert(steps, leaders.step)
+	opens.Leaders = leaders.panel.toggle
+	opens.View = FirstPerson.toggle
+	opens.Lock = function()
+		SfxController.play(if SoftTarget.toggle() then "UiConfirm" else "UiToggle")
+	end
+	FirstPerson.onChanged(function(on)
+		rail.mark("First person", on)
+	end)
+	FirstPerson.start()
+	KoFx.onCollapse(function(_, own)
+		if own then
+			FirstPerson.suspend("Fall", true) -- a fall is seen from outside, until the next life
+		end
+	end)
+	table.insert(steps, Reticle.build(screen))
+	ClashFx.build(screen)
+	table.insert(steps, DuelHud.build(screen).step)
+	local hub = HubHud.build(screen)
+	table.insert(steps, hub.step)
+	opens.Emotes = hub.toggleEmotes
+	opens.Spectate = function()
+		Panel.closeAll()
+		local character = Players.LocalPlayer.Character
+		if character and character:GetAttribute("OnRim") ~= nil then
+			Requests.fire("HubRequest", { action = "Home" })
+		elseif DuelShots.isWatching() then
+			DuelShots.leave()
+		elseif #DuelHud.state().duels > 0 and busy() == nil and DuelState.mine() == nil then
+			-- to a gallery over the ring, in the flesh; in the middle of something, only through the camera
+			Requests.fire("HubRequest", { action = "Rim" })
+			task.delay(Ms.seconds(Timings.rimAnswerMs), function()
+				local body = Players.LocalPlayer.Character
+				if body and body:GetAttribute("OnRim") ~= nil then
+					notices.show({
+						title = "The gallery",
+						line = "Cheer with a gesture; press again to go home",
+						color = Palette.GOLD,
+						holdMs = 1800,
+					})
+				elseif not DuelShots.isWatching() then
+					DuelShots.next() -- no gallery to be had: through the camera, then
+				end
+			end)
+		elseif #DuelHud.state().duels > 0 then
+			DuelShots.next()
+		else
+			notices.show({ title = "Nobody is fighting", color = Palette.EMBER, holdMs = 900 })
+		end
+	end
+	local eyes = HudKit.screen(playerGui, "ElementalEyes", 3, false)
+	local overlay = EyeOverlay.build(eyes)
+	table.insert(steps, overlay.step)
+	options.listen("CombatHappened", function(event)
+		overlay.onEvent(event, Fighters.characterOf)
+		CrowdFx.onEvent(event, Fighters.characterOf)
+		HubLife.onEvent(event, Fighters.characterOf)
+		hub.onEvent(event)
+	end)
+	opens.Audio = function()
+		turnTo("Audio")
+		settings.open()
+	end
 
 	if options.touch then
 		-- no keys to open the menus with
@@ -324,12 +521,21 @@ function Hud.start(options: Options): boolean
 		if travel then
 			travel.panel.fit(now)
 		end
+		wardrobe.panel.fit(now)
+		profile.fit(now)
+		leaders.panel.fit(now)
 	end
 	if camera then
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
 	end
 	UserInputService.WindowFocusReleased:Connect(CombatActions.releaseAll)
-	SettingsStore.onChanged(function(values)
+	SettingsStore.onChanged(function(values, changed)
+		if changed == "layout" then
+			local now = viewport()
+			layout = (
+				HudLayoutModel.deserialize(SettingsStore.layout(), now.X, now.Y, startingPreset)
+			)
+		end
 		telemetryFrame.Visible = values.telemetry
 		compassFrame.Visible = values.compass
 		apply()

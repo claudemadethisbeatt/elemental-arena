@@ -8,6 +8,7 @@
 local TweenService = game:GetService("TweenService")
 
 local Palette = require("./Palette")
+local Tokens = require("./Tokens")
 
 local HudKit = {}
 
@@ -36,7 +37,7 @@ end
 
 function HudKit.corner(parent: Instance, pixels: number)
 	local made = Instance.new("UICorner")
-	made.CornerRadius = UDim.new(0, pixels)
+	made.CornerRadius = UDim.new(0, Tokens.radius(pixels))
 	made.Parent = parent
 end
 
@@ -52,7 +53,7 @@ end
 function HudKit.hairline(parent: Instance, color: Color3, rotation: number?): UIStroke
 	local made = Instance.new("UIStroke")
 	made.Color = color
-	made.Thickness = 1
+	made.Thickness = Tokens.STROKE
 	made.Transparency = 0.25
 	made.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	made.Parent = parent
@@ -74,6 +75,77 @@ function HudKit.plate(parent: Instance, name: string, position: UDim2, size: UDi
 	HudKit.gradient(made, Palette.COAL, Palette.INK, 90)
 	HudKit.hairline(made, Palette.EMBER, 0)
 	return made
+end
+
+-- A white sheet, for what must be read over anything behind it (Palette.PAPER). Works on a CanvasGroup too: `dress` it.
+function HudKit.paper(made: GuiObject)
+	made.BackgroundColor3 = Color3.new(1, 1, 1)
+	made.BackgroundTransparency = Palette.PAPER.CLEAR
+	made.BorderSizePixel = 0
+	HudKit.corner(made, 8)
+	HudKit.gradient(made, Palette.PAPER.SHEET, Palette.PAPER.SHEET_LOW, 90)
+	HudKit.hairline(made, Palette.PAPER.EMBER, 0)
+end
+
+function HudKit.sheet(parent: Instance, name: string, position: UDim2, size: UDim2): Frame
+	local made = HudKit.frame(parent, name, position, size, Color3.new(1, 1, 1), 0)
+	HudKit.paper(made)
+	return made
+end
+
+-- A soft edge of dark behind a sheet, so that it lifts off whatever is under it. It stands beside the sheet, not in it:
+-- a CanvasGroup cuts off what leaves it.
+function HudKit.shadow(parent: Instance, name: string, sheet: GuiObject): Frame
+	local made = HudKit.frame(
+		parent,
+		name,
+		sheet.Position + UDim2.fromOffset(0, 4),
+		UDim2.new(),
+		Palette.INK,
+		0.72
+	)
+	made.AnchorPoint = sheet.AnchorPoint
+	made.Size = sheet.Size + UDim2.fromOffset(14, 14)
+	made.Visible = sheet.Visible
+	made.ZIndex = 1
+	HudKit.corner(made, 8)
+	return made
+end
+
+-- A row or field on a white sheet; `lit` for the one that is chosen.
+function HudKit.cell(
+	parent: Instance,
+	name: string,
+	position: UDim2,
+	size: UDim2,
+	lit: boolean?
+): Frame
+	local made = HudKit.frame(
+		parent,
+		name,
+		position,
+		size,
+		if lit then Palette.PAPER.CELL_LIT else Palette.PAPER.CELL,
+		0
+	)
+	HudKit.corner(made, 4)
+	return made
+end
+
+-- Keeps something `size` pixels large inside the screen: call the result now and then (it only works when the screen
+-- has changed). `room` is what must stay free, across and down.
+function HudKit.fitted(parent: Instance, size: Vector2, room: Vector2): () -> ()
+	local scale = HudKit.scale(parent)
+	local last: Vector2? = nil
+	return function()
+		local camera = workspace.CurrentCamera
+		local view = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+		if view ~= last then
+			last = view
+			scale.Scale =
+				math.clamp(math.min((view.X - room.X) / size.X, (view.Y - room.Y) / size.Y), 0.4, 1)
+		end
+	end
 end
 
 function HudKit.label(
@@ -177,35 +249,43 @@ function HudKit.scale(parent: Instance): UIScale
 	return made
 end
 
--- A flat text button that answers the pointer at once. `onPress` runs on release over it; the caller debounces.
+-- A flat text button that answers the pointer at once. `onPress` runs on release over it; the caller debounces. On a white
+-- sheet it is "plain" (a field with dark words) or "primary" (gold with dark words).
 function HudKit.button(
 	parent: Instance,
 	name: string,
 	text: string,
 	position: UDim2,
 	size: UDim2,
-	onPress: () -> ()
+	onPress: () -> (),
+	paper: ("plain" | "primary")?
 ): TextButton
+	local rest, lit, words = Palette.COAL, Palette.ASH, Palette.TEXT
+	if paper == "primary" then
+		rest, lit, words = Palette.PAPER.BUTTON, Palette.PAPER.BUTTON_LIT, Palette.PAPER.TEXT
+	elseif paper then
+		rest, lit, words = Palette.PAPER.CELL, Palette.PAPER.CELL_LIT, Palette.PAPER.TEXT
+	end
 	local made = Instance.new("TextButton")
 	made.Name = name
 	made.Position = position
 	made.Size = size
 	made.AutoButtonColor = false
-	made.BackgroundColor3 = Palette.COAL
-	made.BackgroundTransparency = 0.1
+	made.BackgroundColor3 = rest
+	made.BackgroundTransparency = if paper then 0 else 0.1
 	made.BorderSizePixel = 0
 	made.Font = HudKit.STRONG
 	made.TextSize = 13
-	made.TextColor3 = Palette.TEXT
+	made.TextColor3 = words
 	made.Text = text
 	made.Parent = parent
 	HudKit.corner(made, 4)
-	HudKit.hairline(made, Palette.EMBER, 0)
+	HudKit.hairline(made, if paper then Palette.PAPER.EMBER else Palette.EMBER, 0)
 	made.MouseEnter:Connect(function()
-		made.BackgroundColor3 = Palette.ASH
+		made.BackgroundColor3 = lit
 	end)
 	made.MouseLeave:Connect(function()
-		made.BackgroundColor3 = Palette.COAL
+		made.BackgroundColor3 = rest
 	end)
 	made.Activated:Connect(onPress)
 	return made

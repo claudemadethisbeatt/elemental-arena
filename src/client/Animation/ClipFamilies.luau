@@ -19,6 +19,8 @@
 	lock are identical to the core clips. No clip uses vibration: weight comes from clean recoil.
 ]]
 
+local ClassClips = require("./ClassClips")
+local ClassMoves = require("./ClassMoves")
 local ClipLibrary = require("./ClipLibrary")
 local PoseBuilder = require("./PoseBuilder")
 
@@ -245,6 +247,11 @@ end
 --------------------------------------------------------------------------------
 -- Small authoring helpers for the remaining families
 --------------------------------------------------------------------------------
+
+ClassMoves.registerAll(register :: any)
+ClassClips.registerAll(register :: any, function(def, hit, tier): StrikeDef
+	return patchDef(def, TIER_PATCHES[tier], STRIKER[hit])
+end)
 
 type Beat = { any }
 
@@ -896,6 +903,64 @@ do
 			},
 			{ 0.38, fists, "snap" },
 			{ 1.2, withSpec(fists, { hp = -4, wp = -2 }), "hold" },
+		}),
+		{ family = "Emote" }
+	)
+
+	-- Both arms up, twice, on the toes for the second
+	local up = G({
+		drop = 0.06,
+		wp = 8,
+		hp = 12,
+		lax = 166,
+		laz = -18,
+		le = 14,
+		rax = 172,
+		raz = 14,
+		re = 10,
+		llx = 10,
+		rlx = -6,
+	})
+	register(
+		"EmoteCheer",
+		seq(1.7, {
+			{
+				0.18,
+				G({ drop = 0.42, wp = -14, lax = 60, le = 120, rax = 60, re = 120 }),
+				"windup",
+			},
+			{ 0.32, up, "snap" },
+			{ 0.62, withSpec(up, { drop = 0.3, wp = -2, le = 60, re = 60 }), "settle" },
+			{ 0.8, withSpec(up, { wp = 12, hp = 16 }), "snap" },
+			{ 1.25, up, "hold" },
+		}),
+		{ family = "Emote" }
+	)
+	-- One arm straight up with something in the hand, the other shading the eyes to watch it go
+	local aloft = G({
+		drop = 0.08,
+		ry = 12,
+		wp = 6,
+		hp = 26,
+		rax = 178,
+		raz = 6,
+		re = 2,
+		lax = 112,
+		laz = 16,
+		le = 118,
+		llx = 12,
+		rlx = -10,
+	})
+	register(
+		"EmoteFlare",
+		seq(2.2, {
+			{
+				0.24,
+				G({ drop = 0.34, ry = -16, wp = -10, rax = 20, re = 60, lax = 30, le = 40 }),
+				"windup",
+			},
+			{ 0.4, aloft, "snap" },
+			{ 1.7, withSpec(aloft, { hp = 38, wp = 9 }), "smooth" },
 		}),
 		{ family = "Emote" }
 	)
@@ -2060,6 +2125,14 @@ function ClipFamilies.resolveName(name: string, ctx: Context?): string
 		local moves = CLASS_MOVES[class] or CLASS_MOVES.InfernoBrawler
 		return moves[requested] or CLASS_MOVES.InfernoBrawler[requested]
 	end
+	-- a class's own clip of that name, and for its strikes the one for its health
+	if ctx then
+		local own = ctx.class .. "." .. requested
+		if CLIPS[own] then
+			local hurt = own .. "." .. ctx.tier
+			return if CLIPS[hurt] then hurt else own
+		end
+	end
 	if STRIKER[requested] and ctx then
 		local key = variantKey(requested, ctx.style, ctx.tier)
 		if CLIPS[key] then
@@ -2125,6 +2198,21 @@ end
 
 function ClipFamilies.getStancePatch(class: string): Spec?
 	return CLASS_STANCES[class]
+end
+
+-- Picks the dash clip from the move direction in character space (x = right, z = back).
+function ClipFamilies.dashClipFor(localX: number, localZ: number): string
+	if math.abs(localX) < 0.1 and math.abs(localZ) < 0.1 then
+		return "DirectionalDash"
+	end
+	if math.abs(localZ) >= math.abs(localX) then
+		return if localZ < 0 then "DirectionalDash" else "DashBack"
+	end
+	return if localX > 0 then "DashRight" else "DashLeft"
+end
+
+function ClipFamilies.getGait(class: string): ClassClips.Gait?
+	return ClassClips.GAITS[class]
 end
 
 function ClipFamilies.hasStyle(style: string): boolean

@@ -9,7 +9,8 @@
 	moment too early is kept for BUFFER_MS and tried again.
 
 	Held actions. A guard whose raise was refused (mid-swing, stunned) goes up by itself as soon as it may while the key
-	is still down. Sprint is asked for only while the fighter is moving. A release the server never got is sent again.
+	is still down, and so does a charge; dashing, striking, casting or guarding ends one at once, on the server and here.
+	Sprint is asked for only while the fighter is moving. A release the server never got is sent again.
 ]]
 
 local Players = game:GetService("Players")
@@ -20,7 +21,12 @@ local ActionAnimator = require("./Animation/ActionAnimator")
 local Afterimage = require("./Vfx/Afterimage")
 local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local CameraFx = require("./Vfx/CameraFx")
+local ChargeFx = require("./Vfx/ChargeFx")
+local ClashFx = require("./Feedback/ClashFx")
+local ClassFx = require("./Vfx/ClassFx")
 local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
+local DropCamera = require("./Vfx/DropCamera")
+local DuelShots = require("./Duel/DuelShots")
 local Energy = require(ReplicatedStorage.Shared.Energy)
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
 local FxTint = require("./Vfx/FxTint")
@@ -33,14 +39,19 @@ local ProceduralAnimator = require("./Animation/ProceduralAnimator")
 local Requests = require("./Requests")
 local SfxController = require("./Audio/SfxController")
 local SlotModel = require("./Hud/SlotModel")
+local SoftTarget = require("./Feedback/SoftTarget")
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local StaminaConfig = require(ReplicatedStorage.Shared.Config.Stamina)
+local StyleRules = require(ReplicatedStorage.Shared.Styles)
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
+local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 
 local BUFFER_MS = 140
-local LIGHT_EVERY_MS = 280 -- between two swings drawn ahead of the server's word
+local LIGHT_LEAST_MS = 170 -- between two swings drawn ahead of the server's word, whatever the class
 local COMBO_RESET_MS = 950
 local GUARD_RETRY_MS = 160
+local CHARGE_RETRY_MS = 200
+local CHARGE_SHOWN_MS = 450 -- shown ahead of the server's word for this long at most
 local RELEASE_RETRY_MS = 400
 local RELEASE_RETRIES = 3
 local AWAKEN_EVERY_MS = 1000
@@ -72,8 +83,11 @@ local awakenAt = -math.huge
 local buffered: { action: string, untilTime: number }? = nil
 local guardHeld, guardShown = false, false
 local guardAskedAt = -math.huge
+local chargeHeld, chargeShown = false, false
+local chargeAskedAt = -math.huge
 local sprintHeld, sprintSent = false, false
 local releases: { [string]: number } = { ChargeEnd = 0, BlockEnd = 0 }
+local steering: { [string]: boolean } = {} -- "Rise", "Sink": held, and told to the server
 
 -- The local fighter if it can act at all, else nil.
 local function facts(): Facts?
@@ -153,6 +167,19 @@ local function energy(character: Model): number
 	)
 end
 
+-- The Awakening meter now, with what a charge has added since the server last said (0 to AwakeningConfig.meterMax).
+function CombatActions.meter(character: Model?): number
+	return if character
+		then Energy.predictMeter(
+			EnergyConfig,
+			character:GetAttribute(Presentation.awakeningMeterAttribute()),
+			AwakeningConfig.meterMax,
+			character:GetAttribute(Presentation.chargeGainAtAttribute()),
+			workspace:GetServerTimeNow()
+		)
+		else 0
+end
+
 local function tell(list: { (string) -> () }, action: string)
 	for _, listener in list do
 		listener(action)
@@ -165,7 +192,12 @@ local function moveAim(humanoid: Humanoid): Vector3?
 end
 
 -- Where the camera looks, level with the ground.
+-- Toward the fighter held on to, if there is one (Feedback/SoftTarget).
 local function lookAim(): Vector3?
+	local held = SoftTarget.aim()
+	if held then
+		return held
+	end
 	local camera = workspace.CurrentCamera
 	if camera then
 		local flat = camera.CFrame.LookVector * Vector3.new(1, 0, 1)
@@ -181,6 +213,13 @@ end
 -- when it is refused for good.
 --------------------------------------------------------------------------------
 
+-- How long the swing of `stage` keeps the arm busy, by the class's own combo (Config/Styles), in seconds.
+local function swingSeconds(character: Model, stage: number): number
+	local stages = StyleRules.comboOf(character:GetAttribute(Presentation.styleAttribute())).stages
+	local def = stages[math.clamp(stage, 1, #stages)]
+	return math.max(Ms.seconds(LIGHT_LEAST_MS), def.startupSeconds + def.activeSeconds)
+end
+
 local function light(me: Facts): boolean?
 	-- the click in the drop window is the drop-in blast (Hud/DropBlastController), not a punch
 	if
@@ -195,7 +234,7 @@ local function light(me: Facts): boolean?
 	-- every press goes out: the server holds one pressed early for the end of the swing
 	Requests.send("LightAttack")
 	local now = os.clock()
-	if now - swungAt < Ms.seconds(LIGHT_EVERY_MS) then
+	if now - swungAt < swingSeconds(me.character, (comboStage - 2) % 4 + 1) then
 		return true
 	end
 	if now - swungAt > Ms.seconds(COMBO_RESET_MS) then
@@ -203,7 +242,11 @@ local function light(me: Facts): boolean?
 	end
 	local stage = comboStage
 	local clip = "MeleeHit" .. stage
-	if not ActionAnimator.play(clip) then
+	-- a swing may always follow a swing once its own time is up: the library's windows are the Brawler's
+	local running = ActionAnimator.getActiveAction()
+	if
+		not ActionAnimator.play(clip, running ~= nil and string.sub(running, 1, 8) == "MeleeHit")
+	then
 		return true
 	end
 	swungAt = now
@@ -211,17 +254,26 @@ local function light(me: Facts): boolean?
 	ProceduralAnimator.play(clip)
 	local weight = TIER_WEIGHT[ProceduralAnimator.getTier()] or 1
 	CameraFx.strikePunch(stage, MELEE_ARMS[stage], weight)
-	local front = me.root.CFrame * CFrame.new(0, 0, -3.5)
-	InfernoVfx.playMeleeHit(front, stage, me.character)
-	InfernoVfx.playImpactKick(front, STAGE_WEIGHT[stage] * weight, me.character)
+	-- a class with shapes of its own draws those and nothing of the Brawler's
+	if not ClassFx.swing(me.character, stage) then
+		local front = me.root.CFrame * CFrame.new(0, 0, -3.5)
+		InfernoVfx.playMeleeHit(front, stage, me.character)
+		InfernoVfx.playImpactKick(front, STAGE_WEIGHT[stage] * weight, me.character)
+		InfernoMoves.swing(me.character, stage)
+	end
 	if stage == 4 then
 		Afterimage.snap(me.character, FxTint.forPlayer(Players.LocalPlayer).glow, 0.3)
 	end
-	InfernoMoves.swing(me.character, stage)
 	return true
 end
 
 local function dash(me: Facts): boolean?
+	if me.character:GetAttribute(UltModeRules.ALOFT) == true then
+		-- in the air it is a boost: no stamina, and the server says when it may be had again
+		Requests.send("Dash", moveAim(me.humanoid))
+		ProceduralAnimator.play("UltBoost")
+		return true
+	end
 	local affordable = CombatActions.stamina(me.character) >= CombatActions.dashCost()
 	if not affordable then
 		return nil
@@ -243,9 +295,11 @@ local function dash(me: Facts): boolean?
 	local along = me.root.CFrame:VectorToObjectSpace(me.humanoid.MoveDirection)
 	ProceduralAnimator.play(ProceduralAnimator.dashClipFor(along.X, along.Z))
 	local direction = moveAim(me.humanoid) or me.root.CFrame.LookVector
-	InfernoVfx.playDashBurst(me.root.CFrame, direction, me.character)
 	Afterimage.trail(me.character, FxTint.forPlayer(Players.LocalPlayer).glow, 0.35, 0.06)
-	InfernoMoves.dash(me.character)
+	if not ClassFx.dash(me.character, direction) then
+		InfernoVfx.playDashBurst(me.root.CFrame, direction, me.character)
+		InfernoMoves.dash(me.character)
+	end
 	return true
 end
 
@@ -265,12 +319,42 @@ local function ability(me: Facts, slot: number): boolean?
 	end
 	Requests.send("Ability", lookAim(), slot)
 	ProceduralAnimator.play(ABILITY_CLIPS[slot])
-	InfernoMoves.play(me.character, slot)
+	local awakenedUntil = number(me.character, Presentation.awakeningUntilAttribute(), 0)
+	if not ClassFx.ability(me.character, slot, awakenedUntil > me.serverNow) then
+		InfernoMoves.play(me.character, slot)
+	end
 	return true
 end
 
+-- The class's special, on the key that lit the Awakening.
+local function special(me: Facts): boolean?
+	if not SlotModel.canAsk(me.character:GetAttribute(UltModeRules.READY), me.serverNow, true) then
+		return nil
+	end
+	Requests.send("Special", lookAim())
+	local mode = UltModeRules.modeOf(Players.LocalPlayer:GetAttribute("ClassId"))
+	if mode.id ~= "Skate" or ActionAnimator.getActiveAction() == nil then
+		ProceduralAnimator.play("UltSpecial")
+	end
+	return true
+end
+
+-- Up and down in flight: held, like a guard. Everything held is let go when the flight is over.
+local function steer(action: "Rise" | "Sink", on: boolean)
+	local character = Players.LocalPlayer.Character
+	local flying = character ~= nil and character:GetAttribute(UltModeRules.MODE) == "Flight"
+	if on and not flying or (steering[action] == true) == on then
+		return
+	end
+	steering[action] = on
+	Requests.send(action .. (if on then "Start" else "End"))
+end
+
 local function awaken(me: Facts): boolean?
-	local meter = number(me.character, Presentation.awakeningMeterAttribute(), 0)
+	if me.character:GetAttribute(UltModeRules.MODE) ~= nil then
+		return special(me)
+	end
+	local meter = CombatActions.meter(me.character)
 	local now = os.clock()
 	if meter < AwakeningConfig.meterMax or now - awakenAt < Ms.seconds(AWAKEN_EVERY_MS) then
 		return nil
@@ -313,6 +397,37 @@ local function guard(me: Facts): boolean?
 		GuardFx.raise(me.character)
 	end
 	return true
+end
+
+local function hideCharge()
+	if chargeShown then
+		chargeShown = false
+		ProceduralAnimator.stopClip("EnergyCharge")
+		local character = Players.LocalPlayer.Character
+		if character then
+			ChargeFx.finish(character, false)
+		end
+	end
+end
+
+-- Is there anything for a charge to fill?
+local function chargeRoom(me: Facts): boolean
+	return energy(me.character) < EnergyConfig.max
+		or (
+			number(me.character, Presentation.awakeningUntilAttribute(), 0) <= me.serverNow
+			and CombatActions.meter(me.character) < AwakeningConfig.meterMax
+		)
+end
+
+local function charge(me: Facts)
+	chargeAskedAt = os.clock()
+	releases.ChargeEnd += 1 -- a retry of an older release must not end this charge
+	Requests.send("ChargeStart")
+	if not chargeShown and me.state == "Idle" then
+		chargeShown = true
+		ProceduralAnimator.play("EnergyCharge")
+		ChargeFx.begin(me.character)
+	end
 end
 
 -- Send a release, and again while the server still shows the held state: a lost one would leave a guard up.
@@ -364,22 +479,67 @@ end
 --------------------------------------------------------------------------------
 
 function CombatActions.press(action: string)
+	local striking: boolean = action == "LightAttack"
+	if striking and ClashFx.tap() then
+		return -- locked in a clash: every strike is an answer to it
+	end
+	-- a fighter who wants to act has seen enough of the arrival: the shot gives way to the ordinary camera
+	if not striking then
+		DropCamera.release()
+	end
+	DuelShots.skip()
 	if action == "Block" then
 		guardHeld = true
+		local charging = chargeHeld
+		chargeHeld = false
+		hideCharge()
 		local me = facts()
 		if me and not isBlockedState(me) then
 			guard(me)
+		end
+		if charging then
+			-- after the guard, which goes straight up out of a charge: but it may be on its cooldown and have asked for
+			-- nothing, and the charge ends all the same
+			release("ChargeEnd", "Charging")
 		end
 		return
 	elseif action == "Sprint" then
 		sprintHeld = true
 		return
-	elseif action == "Charge" then
-		releases.ChargeEnd += 1
-		Requests.send("ChargeStart")
+	elseif action == "Rise" or action == "Sink" then
+		steer(action :: any, true)
+		return
+	elseif action == "Jump" or action == "Charge" then
+		-- on a screen without those keys the jump button rises and the charge button sinks
+		local character = Players.LocalPlayer.Character
+		if character and character:GetAttribute(UltModeRules.MODE) == "Flight" then
+			steer(if action == "Jump" then "Rise" else "Sink", true)
+			return
+		end
+	end
+	if action == "Charge" then
+		local me = facts()
+		if me and not isBlockedState(me) then
+			if chargeRoom(me) then
+				chargeHeld = true
+				charge(me)
+			else
+				SfxController.play("UiDenied")
+				tell(denied, action)
+			end
+		end
 		return
 	end
 	local done = perform(action)
+	if done == true and chargeHeld then
+		-- out of the charge and into this: the key has to come up and go down again
+		chargeHeld, chargeShown = false, false
+		local character = Players.LocalPlayer.Character
+		if character then
+			ChargeFx.finish(character, false)
+		end
+		release("ChargeEnd", "Charging") -- should the server refuse the move, the charge still ends
+	end
 	if done == true then
 		buffered = nil
 		tell(used, action)
@@ -392,6 +552,9 @@ function CombatActions.press(action: string)
 end
 
 function CombatActions.release(action: string)
+	if action == "LightAttack" then
+		ClashFx.letGo()
+	end
 	if action == "Block" then
 		if guardHeld then
 			guardHeld = false
@@ -401,15 +564,28 @@ function CombatActions.release(action: string)
 	elseif action == "Sprint" then
 		sprintHeld = false
 		endSprint()
+	elseif action == "Rise" or action == "Sink" then
+		steer(action :: any, false)
+	elseif action == "Jump" then
+		steer("Rise", false)
 	elseif action == "Charge" then
-		release("ChargeEnd", "Charging")
+		steer("Sink", false)
+		if chargeHeld then
+			chargeHeld = false
+			hideCharge()
+			release("ChargeEnd", "Charging")
+		end
 	end
 end
 
 -- Let go of everything held: a menu opened, the window lost focus.
 function CombatActions.releaseAll()
+	ClashFx.letGo()
 	CombatActions.release("Block")
 	CombatActions.release("Sprint")
+	CombatActions.release("Charge")
+	steer("Rise", false)
+	steer("Sink", false)
 	buffered = nil
 end
 
@@ -446,8 +622,12 @@ local function step()
 		end
 	end
 	local me = facts()
+	if next(steering) and (not me or me.character:GetAttribute(UltModeRules.MODE) == nil) then
+		table.clear(steering) -- the flight is over, and the server let go of these itself
+	end
 	if not me then
 		hideGuard()
+		hideCharge()
 		sprintSent = false
 		return
 	end
@@ -462,6 +642,21 @@ local function step()
 		then
 			hideGuard()
 		end
+	end
+	local asked = os.clock() - chargeAskedAt
+	if chargeHeld and me.state == "Idle" and asked > Ms.seconds(CHARGE_RETRY_MS) then
+		if chargeRoom(me) then
+			charge(me) -- refused before (mid-swing, landing) or knocked out of it: again, while the key is down
+		else
+			chargeHeld = false -- it ended because everything is full
+		end
+	end
+	if
+		chargeShown
+		and me.state ~= "Charging"
+		and (not chargeHeld or asked > Ms.seconds(CHARGE_SHOWN_MS))
+	then
+		hideCharge()
 	end
 	local moving = me.humanoid.MoveDirection.Magnitude > 0.1
 	if sprintHeld and moving and not sprintSent then
@@ -490,6 +685,7 @@ function CombatActions.start()
 			dashBurst, awakenAt = 0, -math.huge
 			buffered = nil
 			guardShown, sprintSent = false, false
+			chargeHeld, chargeShown = false, false
 		end)
 	)
 end
@@ -501,6 +697,7 @@ function CombatActions.stop()
 	table.clear(connections)
 	started = false
 	guardHeld, guardShown, sprintHeld, sprintSent = false, false, false, false
+	chargeHeld, chargeShown = false, false
 	buffered = nil
 end
 

@@ -9,8 +9,8 @@
 
 	Environment tiers (by caster level)
 	  Local   1-99    local aura, ground ring, brief micro-tint near the caster
-	  Sky     100-249 sky shift (amber/ember) without touching the map
-	  Domain  250+    blood-red sky AND environment takeover for everyone inside the radius
+	  Sky     100-249 the horizon takes the class's colour, without touching the map
+	  Domain  250+    the class's whole sky and its weather, for everyone inside the radius
 	Light ults never open a Domain: they cap at Sky with reduced strength.
 ]]
 
@@ -32,7 +32,7 @@ UltRules.SKY_LEVEL = SKY_LEVEL
 UltRules.DOMAIN_LEVEL = DOMAIN_LEVEL
 
 -- How long the Inferno Awakening transformation lasts, counted from the cast: the HUD timer, every
--- client's Inferno Ascension overlay and the Level 250+ crimson Domain sky all run for exactly this long.
+-- client's awakened form and the Level 250+ Domain sky all end with it.
 UltRules.AWAKENED_SECONDS = AwakeningConfig.durationSeconds
 -- Heavy ult choreography (seconds from the cast): the cutscene ends one second BEFORE the beam stops, so the
 -- player has their camera back while the last second of the beam still roars into the sky.

@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CameraFx = require("../Vfx/CameraFx")
+local Cinema = require("../Vfx/Cinema")
 local Clarity = require("../Settings/Clarity")
 local FxTint = require("../Vfx/FxTint")
 local InfernoAscension = require("../Vfx/InfernoAscension")
@@ -203,7 +204,7 @@ function GuardFx.raise(character: Model)
 	local root = rootOf(character)
 	if root then
 		show(facing(root, nil), RAISE, FxTint.forCharacter(character).glow, 1)
-		SfxController.playAtPosition("GuardRaise", root.Position)
+		SfxController.at(character, nil, "GuardRaise")
 	end
 end
 
@@ -212,7 +213,8 @@ end
 function GuardFx.watch(character: Model)
 	local posed = false
 	local function follow()
-		if character == Players.LocalPlayer.Character then
+		-- a player's guard is Animation/RemoteAnimator's; a dummy has nobody else
+		if Players:GetPlayerFromCharacter(character) then
 			return
 		end
 		local up = character:GetAttribute("CombatState") == "Blocking"
@@ -247,11 +249,15 @@ function GuardFx.onEvent(event: Presentation.Event, characterOf: (id: number) ->
 	local look, color, cue = HELD, tint.glow, "BlockClang"
 	if event.guard == "Parry" then
 		look, color, cue = PARRY, Color3.new(1, 1, 1):Lerp(tint.core, 0.35), "BlockParry"
+		if mine or theirs then
+			Cinema.zoom()
+			Cinema.edge(0.6, 0.22) -- the edges only, for as long as the hold below
+		end
 	elseif event.guard == "Break" then
 		look, color, cue = BREAK, tint.accent, "GuardBreak"
 	end
 	show(at, look, color, opacity)
-	SfxController.playAtPosition(cue, at.Position)
+	SfxController.at(defender, nil, cue)
 
 	if mine then
 		CameraFx.push(at.LookVector * -1, look.shake)

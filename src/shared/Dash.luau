@@ -18,13 +18,15 @@ export type Config = DashData.DashConfig
 export type Vec = { x: number, y: number, z: number }
 
 -- How far the dash goes and how fast it must move to cover that in its duration.
-export type Plan = { distance: number, speed: number }
+-- `grade`: the rise per stud along the way, for a dash that stays on the ground; nil in the air and for a leap off an edge.
+export type Plan = { distance: number, speed: number, grade: number? }
 
 local Dash = {}
 
 local COOLDOWN_KEY = "Dash"
 -- An aim shorter than this is no aim: the stick is at rest, or the client sent nothing useful.
 local MIN_AIM = 0.1
+local MOST_GRADE = 1.2 -- steeper than this is a wall or a fall, not a slope to follow
 -- A horizontal facing shorter than this is straight up or down.
 local MIN_FACING = 1e-6
 -- The most WorldRoot:Blockcast takes, from Roblox's documentation: a side of the shape, and the length of
@@ -104,6 +106,21 @@ function Dash.check(config: Config)
 		"overshootToleranceStuds must be >= 0"
 	)
 	assert(
+		isFinite(config.edgeKeepStuds) and config.edgeKeepStuds >= 0,
+		"edgeKeepStuds must be >= 0"
+	)
+	assert(isFinite(config.edgeDropStuds) and config.edgeDropStuds > 0, "edgeDropStuds must be > 0")
+	assert(
+		isFinite(config.groundStepStuds) and config.groundStepStuds >= 0.5,
+		"groundStepStuds must be at least half a stud"
+	)
+	assert(
+		isFinite(config.holdPerMass)
+			and config.holdPerMass >= 0
+			and config.holdPerMass <= MAX_FORCE_PER_MASS,
+		"holdPerMass is not a usable number"
+	)
+	assert(
 		config.bodyWidthStuds <= MAX_SHAPE_STUDS and config.bodyHeightStuds <= MAX_SHAPE_STUDS,
 		"the sweep box is larger than Blockcast takes"
 	)
@@ -171,6 +188,36 @@ function Dash.plan(config: Config, clearDistance: number): Plan?
 	return {
 		distance = distance,
 		speed = distance / (config.durationSeconds - config.exitSeconds / 2),
+	}
+end
+
+-- Fit a plan to the ground under it. `ground(d)` is the height of the ground `d` studs along the way, or nil where there is
+-- none in reach. A dash that starts in the air, or that carries well past an edge, is left as it is; one that would end just
+-- past an edge stops on it; and one that stays on the ground gets the grade it runs along.
+function Dash.footing(config: Config, plan: Plan, ground: (d: number) -> number?): Plan
+	local from = ground(0)
+	if from == nil then
+		return plan
+	end
+	local reached, last = 0, from
+	while reached < plan.distance do
+		local at = math.min(plan.distance, reached + config.groundStepStuds)
+		local height = ground(at)
+		if height == nil or last - height > config.edgeDropStuds then
+			if
+				plan.distance - reached > config.edgeKeepStuds
+				or reached < config.minDistanceStuds
+			then
+				return plan
+			end
+			break
+		end
+		reached, last = at, height
+	end
+	return {
+		distance = reached,
+		speed = reached / (config.durationSeconds - config.exitSeconds / 2),
+		grade = math.clamp((last - from) / reached, -MOST_GRADE, MOST_GRADE),
 	}
 end
 

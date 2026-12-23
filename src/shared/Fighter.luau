@@ -202,6 +202,17 @@ function Fighter.release(fighter: Fighter, now: number, state: State?): boolean
 	return true
 end
 
+-- Leave a charge at once, with no recovery: the fighter does something else instead. Returns whether it was charging.
+function Fighter.breakCharge(fighter: Fighter, now: number): boolean
+	Fighter.update(fighter, now)
+	if fighter.state ~= "Charging" then
+		return false
+	end
+	fighter.state = "Idle"
+	fighter.stateEndsAt = nil
+	return true
+end
+
 -- Interrupt into Stunned for `seconds`. Cancels the current action and its recovery. A stun on an
 -- already stunned fighter extends it and never shortens it. Returns false when the state model
 -- does not allow it (a dodge cannot be stunned, and the dead stay dead).

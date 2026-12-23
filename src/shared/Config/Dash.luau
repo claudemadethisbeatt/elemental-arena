@@ -30,22 +30,34 @@ export type DashConfig = {
 	-- The force that drives the dash is bounded to mass * speed / this: reaching full speed takes at least
 	-- this long, and nothing is ever pushed with more.
 	forceRampSeconds: number,
+	-- A dash that would end past an edge no more than this far stops on it instead; one that goes well past is a leap.
+	edgeKeepStuds: number,
+	-- Ground that falls away by more than this within one look ahead (groundStepStuds) is an edge.
+	edgeDropStuds: number,
+	groundStepStuds: number,
+	-- A dash on the ground is held to the slope it runs along by up to this much force for each unit of the body's mass,
+	-- so a rise cannot throw it into the air.
+	holdPerMass: number,
 	-- The server pulls a character back if it ended farther than the dash allowed plus this.
 	overshootToleranceStuds: number,
 }
 
 local DashConfig: DashConfig = {
-	distanceStuds = 14,
-	durationSeconds = 0.25,
-	exitSeconds = 0.08,
-	recoverySeconds = 0.15,
+	distanceStuds = 22,
+	durationSeconds = 0.32,
+	exitSeconds = 0.07, -- short: it stops, it does not coast
+	recoverySeconds = 0.12,
 	-- short on purpose: what limits a chain of dashes is its rising stamina cost (Config/Stamina)
-	cooldownSeconds = 0.45,
+	cooldownSeconds = 0.55,
 	minDistanceStuds = 1.5,
 	wallSkinStuds = 0.5,
 	bodyWidthStuds = 2.4,
 	bodyHeightStuds = 4,
-	forceRampSeconds = 0.05,
+	forceRampSeconds = 0.04,
+	edgeKeepStuds = 7,
+	edgeDropStuds = 5,
+	groundStepStuds = 2,
+	holdPerMass = 360,
 	overshootToleranceStuds = 4,
 }
 

@@ -1,6 +1,6 @@
 --!strict
 --[[
-	The world leans in when somebody nearby Awakens: more embers, stronger wind, a warmer, tenser grade. It reads
+	The world leans in when somebody nearby Awakens: more embers, stronger wind, a slightly tenser grade. It reads
 	CombatAwakeningUntil and UltDomainActive and writes neither. The grade is this module's own effect, kept
 	slight, because the game's own domains already repaint Lighting while they run.
 ]]
@@ -70,9 +70,10 @@ function Resonance.step(dt: number)
 		effect.Parent = Lighting
 		grade = effect
 	end
-	effect.Contrast = 0.06 * level
-	effect.Saturation = 0.05 * level
-	effect.TintColor = Color3.new(1, 1, 1):Lerp(Color3.fromRGB(255, 232, 220), level)
+	-- no tint: the colour of the moment is the class's own sky (Vfx/DomainModel), and two tints on top of each other
+	-- are more than either was allowed
+	effect.Contrast = 0.03 * level
+	effect.Saturation = 0.04 * level
 end
 
 return Resonance

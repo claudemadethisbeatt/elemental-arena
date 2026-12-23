@@ -1,6 +1,7 @@
 --!strict
 --[[
-	Jagged golden lightning: the Lightning-Fire contrast of the Level 250 / awakened Inferno Brawler.
+	Jagged lightning: golden for the Lightning-Fire contrast of the Level 250 / awakened Inferno Brawler, in whatever
+	two colours the caller gives for anybody else's.
 	A bolt is a handful of thin neon segments between jittered points, flickered out in well under half a
 	second. Parts only (no assets). A live-part budget drops new bolts when the screen is already busy, and
 	every bolt destroys itself on a timer.
@@ -38,14 +39,17 @@ local function randomPerpendicular(direction: Vector3): Vector3
 	return u * math.cos(angle) + v * math.sin(angle)
 end
 
--- One bolt from a to b. jitter is the sideways wobble in studs, segments how many pieces.
+-- One bolt from a to b. jitter is the sideways wobble in studs, segments how many pieces. `hot` is the core's colour
+-- and `glow` the light round it; the Brawler's golds when they are left out.
 function LightningFx.bolt(
 	a: Vector3,
 	b: Vector3,
 	thickness: number?,
 	segments: number?,
 	jitter: number?,
-	life: number?
+	life: number?,
+	hot: Color3?,
+	glow: Color3?
 )
 	local delta = b - a
 	local length = delta.Magnitude
@@ -77,7 +81,9 @@ function LightningFx.bolt(
 				seg.Anchored, seg.CanCollide, seg.CanQuery, seg.CanTouch, seg.CastShadow =
 					true, false, false, false, false
 				seg.Material = Enum.Material.Neon
-				seg.Color = if layer == 1 then LightningFx.WHITE_GOLD else LightningFx.GOLD
+				seg.Color = if layer == 1
+					then hot or LightningFx.WHITE_GOLD
+					else glow or LightningFx.GOLD
 				seg.Transparency = if layer == 1 then 0 else 0.45
 				local w = if layer == 1 then thick * 0.45 else thick
 				seg.Size = Vector3.new(w, w, len + 0.05)

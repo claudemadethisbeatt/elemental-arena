@@ -8,8 +8,9 @@
 	write positions or velocities every frame (they would be overwritten). It creates one LinearVelocity
 	constraint on the character's root; the constraint replicates and the owner's physics honours it, with
 	collisions, so walls and floors still stop the character. The constraint is bounded on purpose: its
-	force is limited to mass * (the full dash's speed) / forceRampSeconds on the horizontal axes only, so a dash can never
-	push with more than it needs, never lifts anything, and leaves gravity and jumping alone. It runs at a
+	force is limited to mass * (the full dash's speed) / forceRampSeconds along the ground, so a dash can never push with
+	more than it needs. In the air it leaves gravity and jumping alone; on the ground it is also held to the slope it runs
+	along (`footing`), so that the top of a rise does not throw the body into the air. It runs at a
 	constant target speed, eases the target to zero over the last exitSeconds, and is destroyed at the end of
 	the dash: nothing is left pushing. The character's real speed follows the target within the force
 	bound, so the timings are targets: a late scheduler or a resisting wall can delay the actual stop. The sweep is made first, so a dash toward a wall is shortened to stop before it, and
@@ -123,6 +124,35 @@ function Movement.clearDistance(
 	return math.huge
 end
 
+-- The plan of a dash fitted to the ground under it (Shared/Dash.footing).
+function Movement.footing(
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	x: number,
+	z: number,
+	plan: Dash.Plan,
+	config: Dash.Config
+): Dash.Plan
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	params.FilterDescendantsInstances = { character }
+	local feet = humanoid.HipHeight + root.Size.Y / 2
+	local origin = root.Position
+	local above = config.bodyHeightStuds / 2
+	return Dash.footing(config, plan, function(d)
+		-- where it stands now must be right under it; ahead, a slope may have taken the ground some way up or down
+		local fall = if d == 0 then 1.5 else d + config.edgeDropStuds
+		local hit = workspace:Raycast(
+			origin + Vector3.new(x * d, above, z * d),
+			Vector3.new(0, -(above + feet + fall), 0),
+			params
+		)
+		return if hit then hit.Position.Y else nil
+	end)
+end
+
 -- Tear a run down. The constraint is told to stop pushing before it goes, the check at the end runs, and
 -- anything that could still fire is cancelled.
 local function finish(character: Model, run: Run)
@@ -213,10 +243,12 @@ function Movement.prepare(
 		velocity.Attachment0 = attachment
 		velocity.RelativeTo = Enum.ActuatorRelativeTo.World
 		velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
-		velocity.VectorVelocity = Vector3.new(x, 0, z) * plan.speed
+		local grade = plan.grade
+		velocity.VectorVelocity = Vector3.new(x, grade or 0, z) * plan.speed
 		velocity.ForceLimitsEnabled = true
 		velocity.ForceLimitMode = Enum.ForceLimitMode.PerAxis
-		velocity.MaxAxesForce = Vector3.new(force, 0, force)
+		velocity.MaxAxesForce =
+			Vector3.new(force, if grade then mass * config.holdPerMass else 0, force)
 		-- Vector3 holds single-precision numbers: a finite force or speed can still overflow to infinity,
 		-- which would leave the limit unbounded. Check what the engine actually holds.
 		local limit, target = velocity.MaxAxesForce, velocity.VectorVelocity

@@ -17,6 +17,7 @@ MixerModel.HEAT_HEAVY = 0.3 -- more for a heavy or a guard broken
 MixerModel.BED_DUCK = 0.55 -- of a bed's volume, at full duck
 MixerModel.MUFFLE_HZ = { open = 20000, shut = 1400 } -- the low-pass on the beds
 MixerModel.AWAKENED = 0.85 -- how much an Awakening or a domain ducks by itself
+MixerModel.LOW_HEALTH = 0.3 -- of a fighter's health: from here down the mix gathers round them
 
 -- A slider is a feeling, not a gain: squared, so its middle sounds like half.
 function MixerModel.gain(slider: number): number
@@ -29,9 +30,14 @@ function MixerModel.buses(sliders: Sliders): { [string]: number }
 		Master = MixerModel.gain(sliders.master),
 		SFX = MixerModel.gain(sliders.sfx),
 		UI = MixerModel.gain(sliders.ui),
-		Ambience = MixerModel.gain(sliders.ambience),
+		WorldAmbient = MixerModel.gain(sliders.ambience),
 		Music = MixerModel.gain(sliders.music),
 	}
+end
+
+-- Is this little enough health to be a warning? Nobody left standing at nothing is one.
+function MixerModel.isLow(health: number, most: number): boolean
+	return most > 0 and health > 0 and health / most <= MixerModel.LOW_HEALTH
 end
 
 -- A blow landed or taken: how hot the exchange is afterwards.

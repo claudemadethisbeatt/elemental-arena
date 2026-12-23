@@ -41,7 +41,7 @@ function Telemetry.build(frame: Frame): Telemetry
 				status.fps,
 				math.floor(ping + 0.5),
 				status.active,
-				if status.active ~= status.chosen then " (guard)" else ""
+				if status.active ~= status.chosen or status.relief > 0 then " (guard)" else ""
 			)
 		end,
 	}

@@ -64,13 +64,36 @@ or heard through something else, `silent` has nothing.
 | Slot | Status | Now | Where the id goes |
 |---|---|---|---|
 | AmbienceCavern | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AmbienceCavern` |
+| AmbienceRain | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AmbienceRain` |
+| AmbienceTornado | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AmbienceTornado` |
 | AmbienceWind | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AmbienceWind` |
 | AwakeningActivate | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.AwakeningActivate` |
 | AwakeningExpire | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.AwakeningExpire` |
 | BlockClang | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.BlockClang` |
 | BlockParry | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.BlockParry` |
+| ChargeHum | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ChargeHum` |
+| ClashBreak | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ClashBreak` |
+| ClashLock | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ClashLock` |
+| ClashSpark | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ClashSpark` |
+| CrowdCheer | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.CrowdCheer` |
+| CrowdRoar | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.CrowdRoar` |
 | DashBurst | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DashBurst` |
+| DawnAwaken | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnAwaken` |
+| DawnCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnCast` |
+| DawnDash | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnDash` |
+| DawnFinish | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnFinish` |
+| DawnHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnHeavy` |
+| DawnHit | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnHit` |
+| DawnIdle | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnIdle` |
+| DawnImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnImpact` |
+| DawnLand | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnLand` |
+| DawnRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnRush` |
+| DawnSwing | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnSwing` |
+| DawnUlt | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnUlt` |
+| DistantThunder | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DistantThunder` |
 | DiveWind | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.DiveWind` |
+| DuelBell | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DuelBell` |
+| DuelIntro | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DuelIntro` |
 | EvolvedFireCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedFireCast` |
 | EvolvedFireImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedFireImpact` |
 | EvolvedRoarCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedRoarCast` |
@@ -85,28 +108,76 @@ or heard through something else, `silent` has nothing.
 | HaloHum | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.HaloHum` |
 | HitConfirm | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HitConfirm` |
 | HitConfirmHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HitConfirmHeavy` |
+| HubBell | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HubBell` |
+| HubGong | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HubGong` |
+| HubSnore | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HubSnore` |
+| HubWings | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HubWings` |
+| IdleVoice | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.IdleVoice` |
 | ImpactBass | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ImpactBass` |
 | JumpBurst | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.JumpBurst` |
+| KoImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.KoImpact` |
+| LandingRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LandingRush` |
+| LevelUp | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LevelUp` |
 | LowHealthCue | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LowHealthCue` |
 | MeleeWhoosh1 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh1` |
 | MeleeWhoosh2 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh2` |
 | MeleeWhoosh3 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh3` |
 | MeleeWhoosh4 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh4` |
-| MusicCombat | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.MusicCombat` |
-| MusicExplore | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.MusicExplore` |
+| MusicCombat | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MusicCombat` |
+| MusicDrum | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MusicDrum` |
+| MusicExplore | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MusicExplore` |
+| MusicSudden | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MusicSudden` |
+| MusicTick | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MusicTick` |
+| PerfectDodge | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.PerfectDodge` |
+| RimeAwaken | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeAwaken` |
+| RimeCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeCast` |
+| RimeDash | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeDash` |
+| RimeFinish | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeFinish` |
+| RimeHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeHeavy` |
+| RimeHit | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeHit` |
+| RimeIdle | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeIdle` |
+| RimeImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeImpact` |
+| RimeLand | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeLand` |
+| RimeRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeRush` |
+| RimeSwing | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeSwing` |
+| RimeUlt | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeUlt` |
+| RingOutWind | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RingOutWind` |
+| RoarCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RoarCast` |
+| RushCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RushCast` |
 | ShockBrace | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.ShockBrace` |
 | SkyDropImpact | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.SkyDropImpact` |
 | SprintStep | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.SprintStep` |
 | StaggerHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerHeavy` |
-| StaggerLight | silent | nothing | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerLight` |
+| StaggerLight | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerLight` |
 | SteamHiss | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.SteamHiss` |
+| TideChime | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.TideChime` |
 | UiClick | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiClick` |
 | UiConfirm | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiConfirm` |
 | UiDenied | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiDenied` |
 | UiDiscover | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiDiscover` |
 | UiHover | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiHover` |
 | UiToggle | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiToggle` |
+| UltBeat | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UltBeat` |
+| UltChime | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UltChime` |
+| UltDive | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UltDive` |
+| UltFlight | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UltFlight` |
 | UltRumble | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.UltRumble` |
+| UltSignal | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UltSignal` |
+| UltSkate | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UltSkate` |
+| UltVigil | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UltVigil` |
+| VoltAwaken | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltAwaken` |
+| VoltCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltCast` |
+| VoltDash | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltDash` |
+| VoltFinish | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltFinish` |
+| VoltHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltHeavy` |
+| VoltHit | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltHit` |
+| VoltIdle | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltIdle` |
+| VoltImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltImpact` |
+| VoltLand | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltLand` |
+| VoltRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltRush` |
+| VoltSwing | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltSwing` |
+| VoltUlt | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltUlt` |
+| WayHum | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WayHum` |
 | WorldAirJump | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldAirJump` |
 | WorldBigSplash | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldBigSplash` |
 | WorldCrack | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldCrack` |
@@ -123,11 +194,11 @@ or heard through something else, `silent` has nothing.
 | Style Awaken | covered | AwakeningActivate | `src/shared/Config/Style.luau, sounds.Awaken.id` |
 | Style AwakenExpire | covered | cue AwakeningExpire | `src/shared/Config/Style.luau, sounds.AwakenExpire.id` |
 | Style CastAwaken | covered | cue ShockBrace | `src/shared/Config/Style.luau, sounds.CastAwaken.id` |
-| Style CastCrimsonRush | covered | cue FireCast | `src/shared/Config/Style.luau, sounds.CastCrimsonRush.id` |
+| Style CastCrimsonRush | covered | cue RushCast | `src/shared/Config/Style.luau, sounds.CastCrimsonRush.id` |
 | Style CastIgnitionFist | covered | cue FireCast | `src/shared/Config/Style.luau, sounds.CastIgnitionFist.id` |
-| Style CastInfernalRoar | covered | cue FireCast | `src/shared/Config/Style.luau, sounds.CastInfernalRoar.id` |
+| Style CastInfernalRoar | covered | cue RoarCast | `src/shared/Config/Style.luau, sounds.CastInfernalRoar.id` |
 | Style ChargeFull | covered | cue WorldFlare | `src/shared/Config/Style.luau, sounds.ChargeFull.id` |
-| Style ChargeLoop | silent | nothing | `src/shared/Config/Style.luau, sounds.ChargeLoop.id` |
+| Style ChargeLoop | covered | cue ChargeHum | `src/shared/Config/Style.luau, sounds.ChargeLoop.id` |
 | Style ChargeStart | covered | cue FireCast | `src/shared/Config/Style.luau, sounds.ChargeStart.id` |
 | Style Dash | covered | DashBurst | `src/shared/Config/Style.luau, sounds.Dash.id` |
 | Style Fizzle | covered | cue UiDenied | `src/shared/Config/Style.luau, sounds.Fizzle.id` |

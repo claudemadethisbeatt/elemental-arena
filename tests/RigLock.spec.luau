@@ -39,7 +39,7 @@ suite["nobody spawns before the world is ready, and then everybody wears the tem
 	TestKit.equal(waiting.Character, nil, "no body without a floor")
 	open = true
 	engine.advance(0.5)
-	TestKit.equal(engine.Players.CharacterAutoLoads, true, "respawns are the engine's again")
+	TestKit.equal(engine.Players.CharacterAutoLoads, false, "respawns stay with Server/Respawn")
 	for _, player in { early, waiting } do
 		TestKit.equal(player.Character:GetAttribute(RigRules.MARK), true, player.Name)
 	end

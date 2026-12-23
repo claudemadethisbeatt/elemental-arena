@@ -14,15 +14,19 @@ local RunService = game:GetService("RunService")
 local ActionAnimator = require("./Animation/ActionAnimator")
 local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local AwakeningCutscene = require("./Vfx/AwakeningCutscene")
+local ClassFx = require("./Vfx/ClassFx")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
+local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local InfernoAscension = require("./Vfx/InfernoAscension")
 local InfernoMoves = require("./Vfx/InfernoMoves")
 local InfernoVfx = require("./Vfx/InfernoVfx")
 local Ms = require(ReplicatedStorage.Shared.Ms)
+local OwnerLook = require("./Vfx/OwnerLook")
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local ProceduralAnimator = require("./Animation/ProceduralAnimator")
 local SfxController = require("./Audio/SfxController")
+local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 local UltPresentation = require("./Vfx/UltPresentation")
 
 local FRESH_WINDOW_MS = 3000 -- an Awakening published with this much already gone had begun before we looked
@@ -67,7 +71,8 @@ local function ignite(character: Model, seconds: number)
 		ProceduralAnimator.play("AwakeningSlam")
 		InfernoAscension.activate(character, seconds)
 	end
-	SfxController.play("AwakeningActivate", rootOf(character))
+	ClassFx.awaken(character)
+	SfxController.at(character, "Chest", OwnerLook.of(character).cue("AwakeningActivate"))
 end
 
 local function bind(character: Model)
@@ -89,7 +94,7 @@ local function bind(character: Model)
 					if new == Enum.HumanoidStateType.Jumping then
 						ProceduralAnimator.play("Jump")
 						InfernoMoves.jump(character)
-						SfxController.play("JumpBurst", rootOf(character))
+						SfxController.at(character, nil, "JumpBurst")
 					end
 				end)
 			)
@@ -119,6 +124,11 @@ local function step()
 	if type(health) == "number" and type(most) == "number" and most > 0 then
 		ProceduralAnimator.setHealthFraction(health / most)
 	end
+	ProceduralAnimator.setAtEase(
+		character:GetAttribute("CombatState") == "Idle"
+			and CombatLock.isPeaceful(character, workspace:GetServerTimeNow())
+	)
+	ProceduralAnimator.setMode(UltModeRules.stanceOf(character))
 	-- how far big hats or wings push the guard hands out, 0 to 1
 	local clearance = character:GetAttribute("AnimClearance")
 	if type(clearance) == "number" and clearance ~= lastClearance then
@@ -143,7 +153,7 @@ local function step()
 		published = on
 		ProceduralAnimator.setEmpowered(on)
 		if not on then
-			SfxController.play("AwakeningExpire", rootOf(character))
+			SfxController.at(character, nil, "AwakeningExpire")
 		elseif left > AwakeningConfig.durationSeconds - Ms.seconds(FRESH_WINDOW_MS) then
 			ignite(character, left)
 		end
@@ -160,7 +170,9 @@ local function step()
 		local root = rootOf(character)
 		if root then
 			wispAt = now
-			InfernoVfx.playChargeWisp(root.CFrame, character)
+			if not ClassFx.wisp(character) then
+				InfernoVfx.playChargeWisp(root.CFrame, character)
+			end
 		end
 	end
 end
@@ -177,7 +189,7 @@ function LocalFighter.debugAwaken(): boolean
 	ProceduralAnimator.setEmpowered(true)
 	ignite(character, AwakeningConfig.durationSeconds)
 	local root = rootOf(character)
-	if root then
+	if root and not ClassFx.has(character) then
 		InfernoVfx.playAwakeningBurst(root.CFrame * CFrame.new(0, -2.5, 0), character)
 	end
 	local classId = player:GetAttribute("ClassId")

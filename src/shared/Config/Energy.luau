@@ -15,11 +15,13 @@ export type EnergyConfig = {
 	passivePerSecond: number,
 	-- Charging gives this per second once its startup is over; passive regeneration stops while charging.
 	chargePerSecond: number,
+	-- And this much Awakening meter (Shared/Awakening), once the startup is over: the way to an ult without a blow.
+	chargeMeterPerSecond: number,
 	-- From pressing R to the first energy, and from letting go to being able to act.
 	chargeStartupSeconds: number,
 	chargeRecoverySeconds: number,
 	-- The longest a charge is held before it ends by itself (a release that never arrives must not lock a
-	-- fighter); far longer than filling the bar from empty takes.
+	-- fighter); longer than filling the bar and the meter from empty takes.
 	chargeMaxSeconds: number,
 	-- What a light combo hit that lands and does damage gives, by stage (1 up).
 	meleeRewards: { number },
@@ -33,9 +35,10 @@ local EnergyConfig: EnergyConfig = {
 	spawn = 100,
 	passivePerSecond = 2,
 	chargePerSecond = 15,
+	chargeMeterPerSecond = 4,
 	chargeStartupSeconds = 0.35,
 	chargeRecoverySeconds = 0.2,
-	chargeMaxSeconds = 10,
+	chargeMaxSeconds = 30, -- an empty Awakening meter takes 25
 	meleeRewards = table.freeze({ 2, 2, 2, 4 }),
 	costs = table.freeze({
 		IgnitionFist = 15,
@@ -44,6 +47,16 @@ local EnergyConfig: EnergyConfig = {
 		TidalLance = 12,
 		CurrentShift = 20,
 		CrushingWave = 30,
+		-- slot for slot the Brawler's prices
+		ArcLash = 15,
+		SkyboltStep = 20,
+		ThunderBell = 30,
+		FrostFang = 15,
+		GlacialLance = 20,
+		ShatterNova = 30,
+		DawnCleave = 15,
+		SunCharge = 20,
+		DaybreakPillar = 30,
 	}),
 }
 

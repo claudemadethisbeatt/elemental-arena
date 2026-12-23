@@ -11,34 +11,78 @@
 	CameraFx, which already pulls it wider while you fall.
 ]]
 
-local Debris = game:GetService("Debris")
-local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
 local SpawnDropRules = require(ReplicatedStorage.Shared.SpawnDropRules)
 
 local AwakeningCutscene = require("./AwakeningCutscene")
 local CameraFeel = require("../Feedback/CameraFeel")
+local Cinema = require("./Cinema")
+local ConserveMotion = require("../Settings/ConserveMotion")
+local OwnerLook = require("./OwnerLook")
 
 local DropCamera = {}
 
 local MAX_SECONDS = 7 -- failsafe: the server's own dive limit is 9 s, the shot never outlives this
 local SHOT_SECONDS = 2.2 -- the orbit completes in this long; later it just holds the final framing
 local BLEND_SECONDS = 0.4
-local ORBIT_START = math.rad(215)
-local ORBIT_SWEEP = math.rad(105)
+-- Each class arrives in its own shot: where the orbit starts and how far it goes, how near, how low, how long.
+type Framing = {
+	start: number,
+	sweep: number,
+	near: number,
+	low: number,
+	seconds: number,
+	sway: number,
+}
+local FRAMINGS: { [string]: Framing } = {
+	InfernoBrawler = {
+		start = math.rad(215),
+		sweep = math.rad(105),
+		near = 15,
+		low = -5,
+		seconds = SHOT_SECONDS,
+		sway = 1.2,
+	},
+	-- quick and close, whipping round
+	VoltHerald = {
+		start = math.rad(160),
+		sweep = math.rad(190),
+		near = 12,
+		low = -2,
+		seconds = 1.5,
+		sway = 2.2,
+	},
+	-- slow, level and still
+	RimeWarden = {
+		start = math.rad(200),
+		sweep = math.rad(40),
+		near = 18,
+		low = -7,
+		seconds = 2.6,
+		sway = 0.3,
+	},
+	-- from far below, the light coming down
+	DawnTemplar = {
+		start = math.rad(190),
+		sweep = math.rad(70),
+		near = 21,
+		low = -11,
+		seconds = 2.4,
+		sway = 0.6,
+	},
+}
 
 type Session = {
 	root: BasePart,
 	focus: Vector3,
 	embers: ParticleEmitter,
 	touchedDown: boolean,
+	framing: Framing,
 	release: () -> (),
 }
 
 local session: Session? = nil
-local flashEffect: ColorCorrectionEffect? = nil
 
 local function ease(t: number): number
 	local x = math.clamp(t, 0, 1)
@@ -46,20 +90,24 @@ local function ease(t: number): number
 end
 
 local function shot(s: Session, t: number): CFrame
-	local p = ease(t / SHOT_SECONDS)
-	local angle = ORBIT_START - ORBIT_SWEEP * p
+	local f = s.framing
+	local p = ease(t / f.seconds)
+	local angle = f.start - f.sweep * p
 	-- the final acceleration pushes the shot in tight and tips it toward the ground it is about to hit
 	local slam = SpawnDropRules.slamAmount(-s.root.AssemblyLinearVelocity.Y)
-	local radius = 15 - 5 * p - 4 * slam
-	local height = -5 + 6.5 * p + 1.5 * slam -- starts below the diver looking up, finishes just above
+	local radius = f.near * (1 - p / 3) - 4 * slam
+	local height = f.low + (1.5 - f.low) * p + 1.5 * slam -- starts below the diver looking up, finishes just above
 	local offset = Vector3.new(math.sin(angle) * radius, height, math.cos(angle) * radius)
 	local target = s.focus + Vector3.new(0, 0.5 - 2.5 * slam, 0)
-	local sway = math.sin(t * 7) * math.rad(1.2 + 3 * slam)
+	local sway = math.sin(t * 7) * math.rad(f.sway + 3 * slam)
 	return CFrame.lookAt(target + offset, target) * CFrame.Angles(0, 0, sway)
 end
 
 function DropCamera.start(character: Model): boolean
 	DropCamera.clearAll()
+	if ConserveMotion.isOn() then
+		return false -- the ordinary camera follows the fall
+	end
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not humanoid or not (root and root:IsA("BasePart")) or humanoid.Health <= 0 then
@@ -91,6 +139,7 @@ function DropCamera.start(character: Model): boolean
 		focus = root.Position,
 		embers = embers,
 		touchedDown = false,
+		framing = FRAMINGS[OwnerLook.classOf(character) or ""] or FRAMINGS.InfernoBrawler,
 		release = function() end,
 	}
 	local release = CameraFeel.play({
@@ -135,30 +184,11 @@ function DropCamera.flash(strength: number)
 		return
 	end
 	local s = if strength == strength then math.clamp(strength, 0, 1) else 0
-	if flashEffect then
-		flashEffect:Destroy()
-	end
-	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Name = "DropImpactFlash"
-	cc.Brightness = 0.2 + 0.35 * s
-	cc.Contrast = 0.15 + 0.3 * s
-	cc.TintColor = Color3.fromRGB(255, 236, 205)
-	cc.Parent = Lighting
-	flashEffect = cc
-	TweenService:Create(
-		cc,
-		TweenInfo.new(0.1 + 0.2 * s, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Brightness = 0, Contrast = 0, TintColor = Color3.new(1, 1, 1) }
-	):Play()
-	Debris:AddItem(cc, 0.6)
+	Cinema.edge(0.7 * s, 0.2 + 0.25 * s)
 end
 
 -- Immediate cleanup for death, reset, leaving, teardown: ends the shot now and restores the camera
 function DropCamera.clearAll()
-	if flashEffect then
-		flashEffect:Destroy()
-		flashEffect = nil
-	end
 	local s = session
 	if s then
 		session = nil

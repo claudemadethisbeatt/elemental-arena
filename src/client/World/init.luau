@@ -7,21 +7,38 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local AdminCommands = require(script.AdminCommands)
 local AmbientCulling = require(script.AmbientCulling)
 local BiomeController = require(script.BiomeController)
+local ClashFx = require(script.Parent.Feedback.ClashFx)
+local CrowdFx = require(script.CrowdFx)
 local DebrisPool = require(script.DebrisPool)
 local DoubleJumpController = require(script.DoubleJumpController)
 local FoliageSway = require(script.FoliageSway)
 local FxPool = require(script.FxPool)
+local Glow = require(script.Glow)
 local GroundScars = require(script.GroundScars)
+local HubLife = require(script.HubLife)
 local InteractFx = require(script.InteractFx)
+local MicroWeather = require(script.MicroWeather)
 local ReactiveEnvironmentClient = require(script.ReactiveEnvironmentClient)
 local Resonance = require(script.Resonance)
+local RingFx = require(script.Parent.Duel.RingFx)
+local RingOutFx = require(script.RingOutFx)
+local Synergy = require(script.Synergy)
+local TornadoFx = require(script.TornadoFx)
 local TreasureFx = require(script.TreasureFx)
+local WayFx = require(script.WayFx)
 local WeatherFx = require(script.WeatherFx)
+local Wetness = require(script.Wetness)
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
+local ZoneReactions = require(script.ZoneReactions)
+
+local Cleanup = require(ReplicatedStorage.Shared.Cleanup)
 
 local World = {}
+
+local lifetime = Cleanup.new() -- everything that must end with the world
 
 World.BiomeController = BiomeController
 
@@ -35,6 +52,12 @@ local function begin(world: Instance)
 	GroundScars.start(effects)
 	InteractFx.start(effects)
 	WeatherFx.start(effects)
+	Wetness.start()
+	TornadoFx.start(effects)
+	Synergy.start(effects)
+	Glow.start(world, effects)
+	AdminCommands.start()
+	RingOutFx.start()
 	TreasureFx.start()
 	FoliageSway.start()
 	AmbientCulling.start()
@@ -44,9 +67,33 @@ local function begin(world: Instance)
 		TreasureFx.setClaimed(waiting.claimed, waiting.fresh)
 		waiting = nil
 	end
-	RunService.Heartbeat:Connect(function(dt)
+	CrowdFx.start(world)
+	HubLife.start(world)
+	MicroWeather.start(effects)
+	WayFx.start(world)
+	local origin = world:GetAttribute("Origin")
+	ZoneReactions.start(if typeof(origin) == "Vector3" then origin else Vector3.zero)
+	lifetime.add(function()
+		running = false
+		CrowdFx.clearAll()
+		Wetness.clearAll()
+	end)
+	lifetime.add(world.Destroying:Once(function()
+		task.defer(World.stop)
+	end))
+	lifetime.add(RunService.Heartbeat:Connect(function(dt)
+		CrowdFx.step(dt)
+		HubLife.step(dt)
+		RingFx.step(dt)
+		ClashFx.step(dt)
 		BiomeController.step(dt)
 		WeatherFx.step(dt)
+		MicroWeather.step(dt)
+		WayFx.step(dt)
+		Wetness.step(dt, WeatherFx.sheltered())
+		TornadoFx.step(dt)
+		Synergy.step(dt)
+		Glow.step(dt)
 		Resonance.step(dt)
 		ReactiveEnvironmentClient.step(dt)
 		DoubleJumpController.step()
@@ -57,7 +104,12 @@ local function begin(world: Instance)
 		GroundScars.step(dt)
 		DebrisPool.step(dt)
 		FxPool.step(dt)
-	end)
+	end))
+end
+
+-- End the loop and everything it kept. Runs by itself when the world is destroyed.
+function World.stop()
+	lifetime.clean()
 end
 
 -- What the server says this player has claimed, and what was found just now (ProfileChanged).
@@ -74,11 +126,15 @@ function World.setProfile(treasures: { string }, event: { [string]: any }?)
 	end
 end
 
--- Does not yield. A server that builds its world takes a while: nothing happens here until it is there.
+-- Does not yield. Nothing happens here until the server says its world stands and all of it has arrived: the word can
+-- come first, because the valley is downloaded whole.
 function World.start()
 	task.spawn(function()
 		while workspace:GetAttribute("WorldReady") == nil do
 			workspace:GetAttributeChangedSignal("WorldReady"):Wait()
+		end
+		if not game:IsLoaded() then
+			game.Loaded:Wait()
 		end
 		local world = workspace:FindFirstChild(WorldConfig.WORLD_NAME)
 		if world then

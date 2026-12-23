@@ -41,6 +41,9 @@ export type RingSpec = {
 
 local Kit = {}
 
+-- The shadow of anything shorter than this is lost under it, and costs as much as a wall's.
+local SHADOW_LEAST = 2.65
+
 local origin = CFrame.new()
 local rng = Random.new(7)
 local count = 0
@@ -152,7 +155,7 @@ end
 
 function Kit.tag(instance: Instance, name: string)
 	if instance:IsA("Model") then
-		-- with StreamingEnabled a model must reach a client whole, or its script there finds no parts in it
+		-- in a place where streaming was left on, a model must still reach a client whole
 		instance.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	end
 	CollectionService:AddTag(instance, name)
@@ -165,7 +168,10 @@ function Kit.folder(parent: Instance, name: string): Folder
 	return folder
 end
 
--- A model that streams in whole, so the runtime never sees half a lantern.
+-- A folder inside a zone, for parts that belong together and move apart from nothing.
+Kit.group = Kit.folder
+
+-- A model that would stream in whole, so the runtime never sees half a lantern.
 function Kit.model(parent: Instance, name: string): Model
 	local model = Instance.new("Model")
 	model.Name = name
@@ -216,7 +222,8 @@ function Kit.part(
 	made.CanCollide = solid
 	made.CanTouch = false
 	made.CanQuery = solid
-	made.CastShadow = if opts.shadow ~= nil then opts.shadow else solid
+	made.CastShadow = (if opts.shadow ~= nil then opts.shadow else solid)
+		and math.max(size.X, size.Y, size.Z) >= SHADOW_LEAST
 	made.Parent = parent
 	count += 1
 	return made

@@ -28,6 +28,7 @@ local Combat = require(script.Parent.Combat)
 local Invulnerable = require(script.Parent.Invulnerable)
 local Network = require(script.Parent.Network)
 local ProfileService = require(script.Parent.ProfileService)
+local Respawn = require(script.Parent.Respawn)
 local Teleport = require(script.Parent.Teleport)
 
 local SpawnDropService = {}
@@ -37,6 +38,7 @@ local SHELTER_SECONDS = 1 -- how long the menu shelter lasts without a refresh
 local DIVE_ACCELERATION = 450 -- studs/s^2 the dive may push with: gravity (196) plus a fast ramp to speed
 local entered: { [Player]: boolean } = {}
 local pending: { [Player]: Model } = {} -- the first-life character waiting for PLAY
+local skipping: { [Player]: boolean } = {} -- the next life arrives without a drop (a duel round)
 local spawnedAt: { [Player]: Vector3 } = {} -- where that character stands once Roblox has placed it
 local sheltered: { [Model]: boolean } = {}
 local seq = 0
@@ -196,7 +198,7 @@ local function waitForPlay(player: Player, character: Model, root: BasePart)
 		end
 		killSwitch:Disconnect()
 		sheltered[character] = nil -- a character that left mid-wait; its window lapses by itself
-		if player.Parent == nil then
+		if pending[player] == character then
 			pending[player] = nil
 			spawnedAt[player] = nil
 		end
@@ -274,7 +276,26 @@ local function drop(player: Player, character: Model, spawnPosition: Vector3)
 	attachment:Destroy()
 	if character.Parent and humanoid.Health > 0 then
 		land(character, token)
+	elseif character.Parent then
+		character:SetAttribute("SpawnDropState", nil) -- died on the way down: there is no landing to come
 	end
+end
+
+-- A later life drops by itself, once its body stands on its spawn. Until then nobody can touch it.
+local function dropOnArrival(player: Player, character: Model)
+	Invulnerable.set(character, SpawnDropRules.INVULNERABLE_DIVE_SECONDS)
+	local _, root = parts(character)
+	if not (Respawn.arrived(player, character) and root) then
+		if character.Parent then
+			Invulnerable.set(character, 0) -- it came too late to drop: an ordinary body
+		end
+		return
+	end
+	if workspace:GetAttribute("SkyDropEnabled") == false then
+		Invulnerable.set(character, 0)
+		return
+	end
+	drop(player, character, root.Position)
 end
 
 local function onCharacter(player: Player, character: Model)
@@ -285,13 +306,21 @@ local function onCharacter(player: Player, character: Model)
 	if not root or player.Parent == nil then
 		return
 	end
-	local spawnPosition = root.Position
+	if skipping[player] then
+		skipping[player] = nil
+		return
+	end
 	-- the first life waits for PLAY; every respawn after that drops immediately
 	if entered[player] then
-		task.spawn(drop, player, character, spawnPosition)
+		task.spawn(dropOnArrival, player, character)
 	else
 		waitForPlay(player, character, root)
 	end
+end
+
+-- The next body of this player is put somewhere by somebody else: no drop for it.
+function SpawnDropService.skipNext(player: Player)
+	skipping[player] = true
 end
 
 function SpawnDropService.start()
@@ -338,6 +367,7 @@ function SpawnDropService.start()
 	Players.PlayerAdded:Connect(hook)
 	Players.PlayerRemoving:Connect(function(player)
 		entered[player] = nil
+		skipping[player] = nil
 		pending[player] = nil
 		spawnedAt[player] = nil
 	end)

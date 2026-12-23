@@ -64,7 +64,7 @@ suite["what is really silent is known by name"] = function()
 	table.sort(silent)
 	TestKit.equal(
 		table.concat(silent, " "),
-		"MusicCombat MusicExplore StaggerLight Style ChargeLoop",
+		"",
 		"new silent slots need a stand-in or a place on this list"
 	)
 end

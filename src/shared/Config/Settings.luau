@@ -104,6 +104,20 @@ local FIELDS: { Field } = {
 	number("screenShake", "Screen shake", "Clarity", 100, 0, 100, 10),
 	toggle("hitstop", "Hitstop", "Clarity", true),
 	toggle("damageNumbers", "Damage numbers", "Clarity", true),
+	toggle(
+		"reticle",
+		"Target reticle",
+		"Clarity",
+		false,
+		"Corners round the fighter ahead; the lock key holds on to one"
+	),
+	toggle(
+		"impactFrames",
+		"Impact frames",
+		"Clarity",
+		true,
+		"Two black and white frames on the heaviest blows"
+	),
 	choice(
 		"outline",
 		"Target outline",

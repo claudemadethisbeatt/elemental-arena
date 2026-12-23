@@ -14,9 +14,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AirJumpRules = require(ReplicatedStorage.Shared.World.AirJumpRules)
 local Contract = require(ReplicatedStorage.Shared.Net.Contract)
 local FighterSensor = require(ReplicatedStorage.Shared.World.FighterSensor)
+local Invulnerable = require(script.Parent.Invulnerable)
 local MotionGuard = require(script.Parent.MotionGuard)
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
+local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 
 local AirJumpService = {}
 
@@ -71,6 +73,8 @@ function AirJumpService.request(player: Player, payload: Contract.ActionPayload)
 	end
 	if
 		seen.grounded
+		or Invulnerable.isOn(character) -- sheltered: a spectator, somebody mid-change
+		or character:GetAttribute(UltModeRules.ALOFT) == true -- he is flying: up is held, not leapt
 		or spent[root]
 		or seen.dropState == "Diving"
 		or (seen.combatState ~= nil and AirJumpRules.BLOCKED[seen.combatState])

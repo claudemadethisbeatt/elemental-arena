@@ -297,7 +297,10 @@ function Hollowroot.build(root: Instance)
 	for i = 0, 29 do
 		local angle, out = i * 2.399, 70 + i * 2.2
 		local x, z = -322 + math.cos(angle) * out, -322 + math.sin(angle) * out
-		if WorldShape.isOpenGround(x, z, 2) and WorldShape.reach(x, z) < 374 then
+		if
+			WorldShape.isOpenGround(x, z, 2)
+			and WorldShape.reach(x, z) < WorldShape.PLAY_RADIUS - 10
+		then
 			if i % 3 == 0 then
 				Flora.shrub(folder, x, z, Kit.random(3, 5.5), Flora.ELDER)
 			else

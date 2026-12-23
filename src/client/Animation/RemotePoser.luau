@@ -24,6 +24,7 @@ type Entry = {
 	joints: { [JointKey]: any },
 	clip: ClipDef,
 	clipStart: number,
+	leaving: boolean, -- let go of: only blending out
 	startedAt: number,
 	endsAt: number,
 	chain: string?,
@@ -52,6 +53,9 @@ local MAX_SECONDS = 12
 
 local RemotePoser = {}
 
+-- True while Animation/RemoteAnimator poses these bodies and calls `step` itself, after its own work.
+RemotePoser.driven = false
+
 local active: { [Model]: Entry } = {}
 local stepConn: RBXScriptConnection? = nil
 
@@ -68,6 +72,8 @@ local function captureJoints(character: Model): { [JointKey]: any }
 	end
 	return joints
 end
+
+RemotePoser.jointsOf = captureJoints
 
 local function release(character: Model)
 	local entry = active[character]
@@ -89,7 +95,11 @@ end
 local function step()
 	local now = os.clock()
 	for character, entry in active do
-		if now >= entry.endsAt or not character.Parent then
+		if
+			now >= entry.endsAt
+			or not character.Parent
+			or character:GetAttribute("RagdollSeq") ~= nil
+		then
 			release(character)
 		else
 			local clip = entry.clip
@@ -121,6 +131,12 @@ local function step()
 	end
 end
 
+function RemotePoser.step()
+	if next(active) ~= nil then
+		step()
+	end
+end
+
 -- Pose `character` with the named clip for `seconds` (looped clips hold for the whole time).
 function RemotePoser.play(character: Model, clipName: string, seconds: number): boolean
 	local clip = ClipFamilies.CLIPS[clipName]
@@ -140,20 +156,31 @@ function RemotePoser.play(character: Model, clipName: string, seconds: number): 
 		startedAt = now,
 		endsAt = now + math.clamp(seconds, 0.1, MAX_SECONDS),
 		chain = ClipFamilies.CHAINS[clipName],
+		leaving = false,
 		ancestry = character.AncestryChanged:Connect(function()
 			if not character:IsDescendantOf(game) then
 				release(character)
 			end
 		end),
 	}
-	if not stepConn then
+	if not stepConn and not RemotePoser.driven then
 		stepConn = RunService.PreSimulation:Connect(step)
 	end
 	return true
 end
 
+function RemotePoser.isPlaying(character: Model): boolean
+	local entry = active[character]
+	return entry ~= nil and not entry.leaving
+end
+
+-- Let go of a body, blending out of the pose it holds.
 function RemotePoser.stop(character: Model)
-	release(character)
+	local entry = active[character]
+	if entry then
+		entry.endsAt = math.min(entry.endsAt, os.clock() + BLEND_OUT)
+		entry.leaving = true
+	end
 end
 
 function RemotePoser.clearAll()

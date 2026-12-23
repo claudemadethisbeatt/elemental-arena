@@ -52,6 +52,13 @@ local InputConfig: InputConfig = {
 		Sprint = table.freeze({
 			table.freeze({ device = "Keyboard", code = "LeftShift" } :: Binding),
 		}),
+		-- Awakened flight only (Config/UltModes): the way up is Roblox's own jump key, and does nothing else here.
+		Rise = table.freeze({
+			table.freeze({ device = "Keyboard", code = "Space" } :: Binding),
+		}),
+		Sink = table.freeze({
+			table.freeze({ device = "Keyboard", code = "LeftControl" } :: Binding),
+		}),
 		Travel = table.freeze({
 			table.freeze({ device = "Keyboard", code = "M" } :: Binding),
 		}),
@@ -60,6 +67,30 @@ local InputConfig: InputConfig = {
 		}),
 		Photo = table.freeze({
 			table.freeze({ device = "Keyboard", code = "P" } :: Binding),
+		}),
+		Profile = table.freeze({
+			table.freeze({ device = "Keyboard", code = "B" } :: Binding),
+		}),
+		Wardrobe = table.freeze({
+			table.freeze({ device = "Keyboard", code = "N" } :: Binding),
+		}),
+		Slots = table.freeze({
+			table.freeze({ device = "Keyboard", code = "J" } :: Binding),
+		}),
+		View = table.freeze({
+			table.freeze({ device = "Keyboard", code = "V" } :: Binding),
+		}),
+		Lock = table.freeze({
+			table.freeze({ device = "Keyboard", code = "T" } :: Binding),
+		}),
+		Leaders = table.freeze({
+			table.freeze({ device = "Keyboard", code = "L" } :: Binding),
+		}),
+		Emotes = table.freeze({
+			table.freeze({ device = "Keyboard", code = "H" } :: Binding),
+		}),
+		Spectate = table.freeze({
+			table.freeze({ device = "Keyboard", code = "K" } :: Binding),
 		}),
 		-- The number row, Provisional (decision sheet row 4).
 		Ability1 = table.freeze({
@@ -79,9 +110,19 @@ local InputConfig: InputConfig = {
 		Awaken = table.freeze({ press = "Awaken" } :: Requests),
 		Charge = table.freeze({ press = "ChargeStart", release = "ChargeEnd" } :: Requests),
 		Sprint = table.freeze({ press = "SprintStart", release = "SprintEnd" } :: Requests),
+		Rise = table.freeze({ press = "RiseStart", release = "RiseEnd" } :: Requests),
+		Sink = table.freeze({ press = "SinkStart", release = "SinkEnd" } :: Requests),
 		Travel = table.freeze({ ui = true } :: Requests),
 		Settings = table.freeze({ ui = true } :: Requests),
 		Photo = table.freeze({ ui = true } :: Requests),
+		Profile = table.freeze({ ui = true } :: Requests),
+		Wardrobe = table.freeze({ ui = true } :: Requests),
+		Slots = table.freeze({ ui = true } :: Requests),
+		View = table.freeze({ ui = true } :: Requests),
+		Lock = table.freeze({ ui = true } :: Requests),
+		Leaders = table.freeze({ ui = true } :: Requests),
+		Emotes = table.freeze({ ui = true } :: Requests),
+		Spectate = table.freeze({ ui = true } :: Requests),
 		Ability1 = table.freeze({ press = "Ability" } :: Requests),
 		Ability2 = table.freeze({ press = "Ability" } :: Requests),
 		Ability3 = table.freeze({ press = "Ability" } :: Requests),
@@ -97,9 +138,19 @@ local InputConfig: InputConfig = {
 		{ action = "Ability3", label = "Ability 3" },
 		{ action = "Awaken", label = "Awakening" },
 		{ action = "Charge", label = "Charge energy" },
+		{ action = "Rise", label = "Fly up (Awakened)" },
+		{ action = "Sink", label = "Fly down (Awakened)" },
 		{ action = "Travel", label = "Shrines and travel" },
 		{ action = "Settings", label = "Settings" },
 		{ action = "Photo", label = "Photo mode" },
+		{ action = "Profile", label = "Profile" },
+		{ action = "Wardrobe", label = "Wardrobe" },
+		{ action = "Slots", label = "Fighters and saves" },
+		{ action = "View", label = "First or third person" },
+		{ action = "Lock", label = "Hold on to a target" },
+		{ action = "Leaders", label = "Leaderboard" },
+		{ action = "Emotes", label = "Gestures" },
+		{ action = "Spectate", label = "Watch a duel" },
 	}),
 }
 

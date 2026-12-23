@@ -4,8 +4,8 @@
 	that depends on the engine's physics: the character must be unanchored, on open flat ground with 20 studs
 	free on every side (an empty baseplate), and nothing may touch it while a test runs.
 
-	The numbers are the Temporary values of Shared/Config/Dash: 14 studs in 0.25 s (the last 0.08 s easing to a
-	stop), 0.15 s recovery, 0.45 s cooldown from the start, at least 1.5 studs of room, 0.5 stud short of a wall.
+	The numbers are the Temporary values of Shared/Config/Dash: 22 studs in 0.32 s (the last 0.07 s easing to a
+	stop), 0.12 s recovery, 0.55 s cooldown from the start, at least 1.5 studs of room, 0.5 stud short of a wall.
 	Distances allow 3 studs either way for the engine and replication, as the plan does; every check puts the
 	numbers it saw in its detail, because they decide the tuning.
 
@@ -54,8 +54,8 @@ local STAND_HOLD = 0.4
 local VARIABILITY_RUNS = 12
 local DASH_COOLDOWN_WAIT = 0.4
 
--- Config/Dash durationSeconds (Temporary).
-local DASH_WINDOW = 0.25
+-- How long a dash lasts.
+local DASH_WINDOW = DashConfig.durationSeconds
 
 local function flat(v: Vector3): Vector3
 	return Vector3.new(v.X, 0, v.Z)
@@ -214,7 +214,7 @@ local function obstructed(ctx: Fixture.Context, wallDistance: number?)
 				startA + forward * (wallDistance + 0.5),
 				startA + forward * (wallDistance + 1.5)
 			),
-			Vector3.new(14, 12, 1)
+			Vector3.new(22, 12, 1)
 		)
 	end
 	-- Where B stands relative to A's dash line right now, not where it was put: it may have moved.
@@ -881,7 +881,7 @@ local tests: { Fixture.Test } = {
 				local centre = case.distance + (if case.distance < 0 then -0.5 else 0.5)
 				local wall = ctx.wall(
 					CFrame.lookAt(start + forward * centre, start + forward * (centre + 1)),
-					Vector3.new(14, 12, 1)
+					Vector3.new(22, 12, 1)
 				)
 				local started = ctx.invoke("dash", a.Name)
 				local trace: { Sample } = {}
@@ -938,7 +938,7 @@ local tests: { Fixture.Test } = {
 			-- { lean in degrees, c: the face's perpendicular distance from the character's centre line at the start }.
 			-- `overlap` is whether the pulled-back box must overlap the wall (the case this test is about);
 			-- `least` and `most` bound how far the dash may go when the plan says so: the parallel wall allows
-			-- the planned 14 studs (about 12 are delivered, DC-1), and the 10 degree wall is an ordinary wall
+			-- the planned distance, and the 10 degree wall is an ordinary wall
 			-- the sweep sees (refused or shortened).
 			local cases: { LeanCase } = {
 				{ lean = 0, c = 1.1, overlap = true, least = 10 },

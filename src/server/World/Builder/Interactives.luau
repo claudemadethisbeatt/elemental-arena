@@ -31,7 +31,7 @@ function Interactives.engrave(slab: BasePart, name: string, text: string, color:
 	words.Name = "Words"
 	words.Size = UDim2.fromScale(1, 1)
 	words.BackgroundTransparency = 1
-	words.Font = Enum.Font.Fondamento
+	words.FontFace = Font.fromEnum(Enum.Font.Fondamento)
 	words.TextScaled = true
 	words.TextColor3 = color
 	words.Text = text

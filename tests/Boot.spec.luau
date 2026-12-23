@@ -5,73 +5,16 @@
 	it looks, sounds or feels is for a human in Studio.
 ]]
 local Engine = require("./support/Engine")
-local SmallWorld = require("./support/SmallWorld")
+local Play = require("./support/Play")
 local TestKit = require("./TestKit")
 local suite: TestKit.Suite = {}
 
 local Enum = Engine.roblox.Enum
 local Vector3 = Engine.roblox.Vector3
-local FAR = SmallWorld.FAR
+local FAR = Play.FAR
 
-type Game = { engine: any, player: any }
-
--- Start both halves; what the client sends arrives at the server, and the other way round.
-local function boot(options: any?): Game
-	local engine = SmallWorld.engine(options or { raw = true, studio = false })
-	local player = engine.join("A", FAR)
-	engine.startServer()
-	engine.advance(0.5)
-	engine.wire(player)
-	engine.startClient()
-	engine.advance(0.5)
-	return { engine = engine, player = player }
-end
-
-local function press(engine: any, key: string, kind: string?)
-	local input = {
-		UserInputType = Enum.UserInputType[kind or "Keyboard"],
-		KeyCode = if kind then nil else Enum.KeyCode[key],
-		Position = Vector3.new(0, 0, 0),
-	}
-	engine.input.InputBegan:Fire(input, false)
-	return input
-end
-
-local function release(engine: any, input: any)
-	engine.input.InputEnded:Fire(input, false)
-end
-
-local function tap(engine: any, key: string, kind: string?)
-	local input = press(engine, key, kind)
-	engine.advance(0.05)
-	release(engine, input)
-end
-
-local function find(root: any, name: string): any
-	return root:FindFirstChild(name, true)
-end
-
-local function click(button: any)
-	assert(button, "no such button")
-	Engine.signalOf(button, "Activated"):Fire()
-	Engine.signalOf(button, "MouseButton1Click"):Fire()
-end
-
-local function play(g: Game)
-	click(find(g.player.screen, "PlayButton"))
-	g.engine.advance(0.3)
-	-- the first drop is a dive: let it land
-	for _ = 1, 200 do
-		if g.player.Character:GetAttribute("SpawnDropState") ~= "Diving" then
-			break
-		end
-		local at = g.player.root.Position
-		g.player.place(Vector3.new(at.X, math.max(3, at.Y - 6), at.Z), Vector3.new(0, -60, 0))
-		g.engine.advance(0.05)
-	end
-	g.player.place(FAR)
-	g.engine.advance(4)
-end
+local boot, press, release, tap, find, click, play =
+	Play.boot, Play.press, Play.release, Play.tap, Play.find, Play.click, Play.start
 
 suite["it boots, PLAY gives a HUD with bottom-left health, and nothing errors or warns"] = function()
 	local g = boot()
@@ -114,10 +57,15 @@ suite["behind the menu nobody can be hit, and PLAY drops over the spawn however 
 		engine.advance(0.3)
 	end
 	TestKit.equal(player.Character:GetAttribute("Invulnerable"), true, "for as long as it takes")
-	TestKit.equal(#combat.fightersExcept(nil), 0, "and no target")
+	-- the training floor's dummy is a fighter too, and stays one
+	for _, target in combat.fightersExcept(nil) do
+		TestKit.truthy(target.id ~= player.UserId, "and no target")
+	end
+	combat.areaHit(player, player.UserId, FAR, 500, 0)
+	TestKit.equal(player.Character:GetAttribute("CombatHealth"), 100, "whatever is aimed at them")
 	TestKit.equal(player.Character:GetAttribute("TeleportedAt"), nil)
-	click(find(player.screen, "PlayButton"))
-	engine.advance(0.3)
+	Play.enter(g)
+	TestKit.equal(player.Character:GetAttribute("SpawnDropState"), "Diving")
 	local at = player.root.Position
 	TestKit.truthy(
 		math.abs(at.X - FAR.X) < 1 and math.abs(at.Z - FAR.Z) < 1,

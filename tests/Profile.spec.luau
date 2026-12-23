@@ -31,12 +31,20 @@ suite["a save without a version keeps its level, whatever name the level had"] =
 	for _, key in { "level", "Level", "PlayerLevel" } do
 		for _, level in { 1, 17, 250 } do
 			local profile = ProfileSchema.migrate({ [key] = level })
-			TestKit.equal(LevelCurve.levelFor(profile.xp), level, key .. " " .. level)
+			TestKit.equal(
+				LevelCurve.levelFor(ProfileSchema.slot(profile).xp),
+				level,
+				key .. " " .. level
+			)
 		end
 	end
 	local with =
 		ProfileSchema.migrate({ level = 40, xp = 100, equippedBannerId = "ember_initiate" })
-	TestKit.equal(with.xp, LevelCurve.totalFor(40) + 100, "XP inside the level is kept")
+	TestKit.equal(
+		ProfileSchema.slot(with).xp,
+		LevelCurve.totalFor(40) + 100,
+		"XP inside the level is kept"
+	)
 	TestKit.equal(with.extra.equippedBannerId, "ember_initiate", "an unknown field is carried")
 	TestKit.equal(
 		ProfileSchema.serialize(with).equippedBannerId,
@@ -44,7 +52,11 @@ suite["a save without a version keeps its level, whatever name the level had"] =
 		"and written back"
 	)
 	local huge = ProfileSchema.migrate({ level = 12, xp = 1e9 })
-	TestKit.equal(LevelCurve.levelFor(huge.xp), 12, "old in-level XP never jumps a level")
+	TestKit.equal(
+		LevelCurve.levelFor(ProfileSchema.slot(huge).xp),
+		12,
+		"old in-level XP never jumps a level"
+	)
 end
 
 suite["no stored value makes migration error, and every result is complete"] = function()
@@ -64,7 +76,7 @@ suite["no stored value makes migration error, and every result is complete"] = f
 		} :: { any }
 	do
 		local profile = ProfileSchema.migrate(raw)
-		TestKit.equal(type(profile.xp), "number", "xp")
+		TestKit.equal(type(ProfileSchema.slot(profile).xp), "number", "xp")
 		TestKit.equal(type(profile.treasures), "table", "treasures")
 		TestKit.equal(type(profile.shrines), "table", "shrines")
 		TestKit.equal(profile.settings.hudScale, 100, "settings have their defaults")
@@ -76,12 +88,12 @@ end
 
 suite["merging two copies keeps every claim and the higher XP"] = function()
 	local a, b = ProfileSchema.new(), ProfileSchema.new()
-	a.xp, b.xp = 900, 400
+	ProfileSchema.slot(a).xp, ProfileSchema.slot(b).xp = 900, 400
 	a.treasures.one, b.treasures.two = true, true
 	a.shrines.north = true
 	b.settings.hudScale = 120
 	local merged = ProfileSchema.merge(a, b)
-	TestKit.equal(merged.xp, 900)
+	TestKit.equal(ProfileSchema.slot(merged).xp, 900)
 	TestKit.truthy(merged.treasures.one and merged.treasures.two, "both treasures")
 	TestKit.truthy(merged.shrines.north, "the shrine")
 	TestKit.equal(merged.settings.hudScale, 120, "the session's settings are the newer ones")
@@ -112,7 +124,7 @@ suite["the service loads an old save, saves on leaving, and hands a treasure out
 	engine.advance(0.1)
 	local stored = engine.stores[STORE].player_1
 	TestKit.equal(stored.version, ProfileSchema.VERSION)
-	TestKit.equal(stored.xp, LevelCurve.totalFor(30) + 550)
+	TestKit.equal(stored.slots.InfernoBrawler.xp, LevelCurve.totalFor(30) + 550)
 	TestKit.truthy(stored.treasures["hollow-1"], "the claim is stored")
 	TestKit.equal(stored.note, "kept", "a field nobody knows survives")
 end
@@ -179,8 +191,8 @@ suite["a closing server saves everyone, and a preview level is never saved"] = f
 	TestKit.equal(PlayerLevel.get(a), 500, "shown")
 	engine.task.spawn(engine.onClose)
 	engine.advance(0.2)
-	TestKit.equal(engine.stores[STORE].player_1.xp, 200, "the real XP")
-	TestKit.equal(engine.stores[STORE].player_2.xp, 300)
+	TestKit.equal(engine.stores[STORE].player_1.slots.InfernoBrawler.xp, 200, "the real XP")
+	TestKit.equal(engine.stores[STORE].player_2.slots.InfernoBrawler.xp, 300)
 end
 
 suite["settings from a client are cleaned before they are stored"] = function()
@@ -206,6 +218,59 @@ suite["settings from a client are cleaned before they are stored"] = function()
 		bound += 1
 	end
 	TestKit.equal(bound, 1, "one of two actions on one key, and no unknown action")
+end
+
+suite["every class has its own save: level, looks, stats and layout, and merging keeps the best of each"] = function()
+	local old = ProfileSchema.migrate({
+		version = 2,
+		xp = LevelCurve.totalFor(60),
+		layout = { preset = "Desktop" },
+	})
+	TestKit.equal(old.active, "InfernoBrawler", "an old player is not asked to choose again")
+	TestKit.truthy(ProfileSchema.slot(old).layout, "their layout came along")
+	TestKit.equal(
+		ProfileSchema.slot(old, "VoltHerald").xp,
+		0,
+		"a new class starts at the beginning"
+	)
+	TestKit.equal(ProfileSchema.migrate({}).active, nil, "a new player has chosen nothing")
+	TestKit.equal(
+		ProfileSchema.migrate({ version = 3, active = "StoneWarden" }).active,
+		nil,
+		"a preview is no choice"
+	)
+	local a = ProfileSchema.migrate(ProfileSchema.serialize(old))
+	local b = ProfileSchema.migrate(ProfileSchema.serialize(old))
+	ProfileSchema.slot(a, "RimeWarden").xp = 700
+	ProfileSchema.slot(a).stats.fastestWinMs = 41000
+	ProfileSchema.slot(b).stats.fastestWinMs = 38000
+	ProfileSchema.slot(b).stats.kos = 9
+	ProfileSchema.slot(a).titles.IronWill = true
+	b.active = "RimeWarden"
+	local merged = ProfileSchema.merge(a, b)
+	TestKit.equal(ProfileSchema.slot(merged, "RimeWarden").xp, 700, "a slot only one copy has")
+	TestKit.equal(
+		ProfileSchema.slot(merged, "InfernoBrawler").stats.fastestWinMs,
+		38000,
+		"the faster win"
+	)
+	TestKit.equal(ProfileSchema.slot(merged, "InfernoBrawler").stats.kos, 9)
+	TestKit.truthy(
+		ProfileSchema.slot(merged, "InfernoBrawler").titles.IronWill,
+		"earned titles stay earned"
+	)
+	TestKit.equal(merged.active, "RimeWarden", "the newer choice")
+	for _, junk in
+		{
+			5,
+			"x",
+			{ VoltHerald = 9 },
+			{ VoltHerald = { xp = {}, worn = 1, stats = "no", runs = { a = -5 } } },
+		} :: { any }
+	do
+		local safe = ProfileSchema.migrate({ version = 3, slots = junk })
+		TestKit.equal(ProfileSchema.slot(safe, "VoltHerald").xp, 0)
+	end
 end
 
 return suite

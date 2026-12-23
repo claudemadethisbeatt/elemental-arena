@@ -1,9 +1,10 @@
 --!strict
 --[[
-	What OTHER fighters' moves look like: the swing's burning fists, the wind-up and release of an ability, the
-	dash trail, the Awakening burst and the charge wisp, drawn from the server's CombatHappened events (Feedback/
-	FeedbackController is the one router). The local fighter's own moves are drawn the moment the button
-	is pressed (CombatActions), so this skips it; a landed hit is Vfx/HitFeedback.
+	What OTHER fighters' moves look like: the swing, the wind-up and release of an ability, the dash trail, the Awakening
+	burst and the charge (Vfx/ChargeFx), drawn from the server's CombatHappened events (Feedback/FeedbackController is the one
+	router). A class with shapes and a voice of its own (Vfx/ClassFx) uses those; the rest use the library's. The local
+	fighter's own moves are drawn the moment the button is pressed (CombatActions), so this skips it; a landed hit is
+	Vfx/HitFeedback.
 
 	Before the Phase 2 merge a second server runtime published AbilitySeq / AbilitySlot attributes for this; the
 	events carry the same moments now, so every move a fighter makes reaches every client the same way.
@@ -17,6 +18,8 @@ local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Styles = require(ReplicatedStorage.Shared.Config.Styles)
 
 local Afterimage = require("./Afterimage")
+local ChargeFx = require("./ChargeFx")
+local ClassFx = require("./ClassFx")
 local FxTint = require("./FxTint")
 local InfernoMoves = require("./InfernoMoves")
 local InfernoVfx = require("./InfernoVfx")
@@ -40,11 +43,16 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 			or kind == "Dash"
 			or kind == "Awakened"
 			or kind == "ChargeStart"
+			or kind == "ChargeEnd"
 		)
 	then
 		return
 	end
 	local character = characterOf(who)
+	if character and kind == "ChargeEnd" then
+		ChargeFx.finish(character, event.reason == "Full") -- our own too: only the server knows it is full
+		return
+	end
 	if character == nil or character == Players.LocalPlayer.Character then
 		return
 	end
@@ -56,34 +64,43 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 	if kind == "Swing" then
 		local stage = event.stage :: number
 		local tint = FxTint.forPlayer(Players:GetPlayerFromCharacter(character))
-		InfernoVfx.playMeleeHit(root.CFrame * CFrame.new(0, 0, -3.5), stage, character)
 		if stage == 4 then
 			Afterimage.snap(character, tint.glow, 0.3)
 		end
-		InfernoMoves.swing(character, stage)
+		if not ClassFx.swing(character, stage) then
+			InfernoVfx.playMeleeHit(root.CFrame * CFrame.new(0, 0, -3.5), stage, character)
+			InfernoMoves.swing(character, stage)
+		end
 	elseif kind == "Cast" then
-		-- one set of shapes for every kit, in the caster's own colours (Vfx/OwnerLook)
+		local untilTime = character:GetAttribute(Presentation.awakeningUntilAttribute())
+		local awake = type(untilTime) == "number" and untilTime > workspace:GetServerTimeNow()
 		for _, style in Styles.defs do
 			local slot = table.find(style.loadout, event.ability :: string)
 			if slot then
-				InfernoMoves.play(character, slot)
+				if not ClassFx.ability(character, slot, awake) then
+					InfernoMoves.play(character, slot)
+				end
 				break
 			end
 		end
 	elseif kind == "Dash" then
 		local direction = Vector3.new(event.dx :: number, 0, event.dz :: number)
-		InfernoVfx.playDashBurst(root.CFrame, direction, character)
 		Afterimage.trail(
 			character,
 			FxTint.forPlayer(Players:GetPlayerFromCharacter(character)).glow,
 			0.35,
 			0.06
 		)
-		InfernoMoves.dash(character)
+		if not ClassFx.dash(character, direction) then
+			InfernoVfx.playDashBurst(root.CFrame, direction, character)
+			InfernoMoves.dash(character)
+		end
 	elseif kind == "Awakened" then
-		InfernoVfx.playAwakeningBurst(root.CFrame * CFrame.new(0, -2.5, 0), character)
+		if not ClassFx.awaken(character) then
+			InfernoVfx.playAwakeningBurst(root.CFrame * CFrame.new(0, -2.5, 0), character)
+		end
 	else
-		InfernoVfx.playChargeWisp(root.CFrame, character)
+		ChargeFx.begin(character)
 	end
 end
 

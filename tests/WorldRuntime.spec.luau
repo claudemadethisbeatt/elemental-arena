@@ -152,7 +152,7 @@ suite["out of the world, below or over the side, means back to the nearest shrin
 	local player = engine.join("A", FAR)
 	SmallWorld.startServer(engine)
 	player.place(Vector3.new(-90, -90, -60), Vector3.new(0, -200, 0))
-	engine.advance(0.2)
+	engine.advance(0.7) -- the wipe first, then the move
 	TestKit.truthy(
 		(player.root.Position - Vector3.new(-60, 3, -47)).Magnitude < 4,
 		"beside the nearest shrine: " .. tostring(player.root.Position)
@@ -161,7 +161,7 @@ suite["out of the world, below or over the side, means back to the nearest shrin
 	TestKit.truthy(player.Character:GetAttribute("TeleportedAt"), "marked as the server's own move")
 	engine.advance(2)
 	player.place(Vector3.new(900, 40, 0))
-	engine.advance(0.2)
+	engine.advance(0.7)
 	TestKit.truthy(player.root.Position.X < 60, "over the side, past a hidden shrine")
 end
 
@@ -275,6 +275,94 @@ suite["a baked world is adopted, and one from another version is replaced"] = fu
 	baked.Parent = again.workspace
 	SmallWorld.startServer(again)
 	TestKit.equal(again.workspace:FindFirstChild("Valley"), baked, "a current one is kept")
+end
+
+suite["a place that carries its land lays it once; one whose land is damaged builds the world anew"] = function()
+	for _, whole in { true, false } do
+		local engine = SmallWorld.engine()
+		local config = engine.shared("World/WorldConfig")
+		local laid, built = 0, 0
+		engine.replace("src/server/World/Builder/Main", {
+			lay = function(_, _, packed)
+				TestKit.equal(packed.Name, config.LAND_NAME, "the pack")
+				laid += 1
+				return whole
+			end,
+			build = function()
+				built += 1
+				local made = Engine.roblox.Instance.new("Folder")
+				made.Name = config.WORLD_NAME
+				return made, { parts = 0, trim = 0, props = 0, voxels = 0, seconds = 0 }
+			end,
+		})
+		local baked = Engine.roblox.Instance.new("Folder")
+		baked.Name = config.WORLD_NAME
+		baked:SetAttribute("Version", config.VERSION)
+		baked:SetAttribute("Packed", true)
+		baked.Parent = engine.workspace
+		local land = Engine.roblox.Instance.new("Folder")
+		land.Name = config.LAND_NAME
+		land.Parent = engine.game:GetService("ServerStorage")
+		local world = SmallWorld.startServer(engine)
+		TestKit.equal(laid, 1, "the land is read once")
+		TestKit.equal(built, if whole then 0 else 1, "built only when it has to be")
+		TestKit.equal(world == baked, whole, "the baked parts are used as they are")
+		TestKit.equal(
+			engine.game:GetService("ServerStorage"):FindFirstChild(config.LAND_NAME),
+			nil,
+			"nothing keeps the pack in memory"
+		)
+		TestKit.equal(engine.workspace:GetAttribute("WorldReady"), true, "and it is ready")
+	end
+end
+
+suite["the client's half waits until the whole valley has been downloaded"] = function()
+	local engine = SmallWorld.engine()
+	engine.join("A", FAR)
+	engine.arrived = false
+	local world = SmallWorld.startServer(engine)
+	TestKit.equal(engine.workspace:GetAttribute("WorldReady"), true, "the server is done")
+	SmallWorld.startClient(engine)
+	engine.advance(1)
+	TestKit.falsy(world:FindFirstChild("ClientEffects"), "but not everything is here yet")
+	engine.arrive()
+	engine.advance(0.1)
+	TestKit.truthy(world:FindFirstChild("ClientEffects"), "now it is")
+end
+
+suite["small trim far away is taken out a little at a time, and put back when somebody comes"] = function()
+	local engine = SmallWorld.engine()
+	engine.join("A", FAR)
+	local culling = engine.client("World/AmbientCulling")
+	local tag = engine.shared("World/WorldConfig").TAGS.detail
+	local holder = Engine.roblox.Instance.new("Folder")
+	holder.Parent = engine.workspace
+	local cells = {}
+	for i = 1, 40 do
+		local cell = Engine.roblox.Instance.new("Folder")
+		cell:SetAttribute("Centre", Vector3.new(3000, 0, i))
+		cell:SetAttribute("Reach", 68)
+		cell.Parent = holder
+		cell:AddTag(tag)
+		cells[i] = cell
+	end
+	local function shown(): number
+		return #holder:GetChildren()
+	end
+	culling.start()
+	local before = shown()
+	for _ = 1, 60 do
+		culling.step(1 / 60)
+		TestKit.truthy(before - shown() <= 2, "never more than two in a frame")
+		before = shown()
+	end
+	TestKit.equal(shown(), 0, "all of it is out of the way")
+	engine.workspace.CurrentCamera.CFrame = CFrame.new(3000, 5, 20)
+	for _ = 1, 60 do
+		culling.step(1 / 60)
+	end
+	TestKit.equal(shown(), 40, "and back")
+	TestKit.equal(cells[1].Parent, holder, "where it was")
 end
 
 suite["minutes of fighting on the client: no script error, and every pool stays inside its cap"] = function()

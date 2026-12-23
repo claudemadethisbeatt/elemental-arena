@@ -10,8 +10,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Clarity = require("../Settings/Clarity")
-local Fighters = require("./Fighters")
 local Ms = require(ReplicatedStorage.Shared.Ms)
+local SoftTarget = require("./SoftTarget")
 
 type Look = { line: Color3, low: Color3, fill: number }
 
@@ -34,7 +34,6 @@ local LOOKS: { [string]: Look } = {
 		fill = 0.82,
 	},
 }
-local RANGE, CONE = 45, math.cos(math.rad(24))
 local EVERY_MS = 100
 
 local TargetOutline = {}
@@ -43,32 +42,6 @@ local highlight: Highlight? = nil
 local stepping: RBXScriptConnection? = nil
 local waited = 0
 
-local function pick(): Model?
-	local camera = workspace.CurrentCamera
-	local mine = Players.LocalPlayer.Character
-	if not camera or not mine then
-		return nil
-	end
-	local eye, look = camera.CFrame.Position, camera.CFrame.LookVector
-	local own = mine:GetPivot().Position
-	local best: Model? = nil
-	local bestScore = -math.huge
-	for _, character in Fighters.all() do
-		if character ~= mine and character:GetAttribute("CombatState") ~= "Dead" then
-			local at = character:GetPivot().Position
-			local distance = (at - own).Magnitude
-			local facing = (at - eye).Unit:Dot(look)
-			if distance < RANGE and facing > CONE then
-				local score = facing * 2 - distance / RANGE
-				if score > bestScore then
-					best, bestScore = character, score
-				end
-			end
-		end
-	end
-	return best
-end
-
 local function step(dt: number)
 	waited += dt
 	if waited < Ms.seconds(EVERY_MS) then
@@ -76,7 +49,7 @@ local function step(dt: number)
 	end
 	waited = 0
 	local look = LOOKS[Clarity.outline]
-	local target = if look then pick() else nil
+	local target = if look then SoftTarget.locked() or SoftTarget.pick() else nil
 	if not (look and target) then
 		if highlight then
 			highlight.Enabled = false

@@ -1379,7 +1379,7 @@ Click once in the game view and wait 2 s before the first read, so the baseline 
    pulling you back if the check at the end fired: report that exactly), and any difference between a run in
    Studio's local server and one with 2 players.
 
-Failure: a dash that goes much farther than 14 studs, flings the character, lifts it or leaves it moving after
+Failure: a dash that goes much farther than the planned 22 studs (`Config/Dash`), flings the character, lifts it or leaves it moving after
 the end; a dash through a wall; a queued dash after an attack; rubber-banding at every dash.
 
 **S10-6. A dash in the air (a recorder, then real keys in one client window, about 3 min).**
@@ -3625,7 +3625,7 @@ By script: run the self-test (section SA says how) and read S26-1, S26-2 and S26
 
 ## S27. World and walk-in arena (D-029, never run in Studio)
 
-Set `Workspace.StreamingEnabled` on by hand first if live sync did not.
+Turn `Workspace.StreamingEnabled` off by hand first: live sync cannot (the server warns while it is on).
 
 | Do | Expect |
 |---|---|
@@ -3673,3 +3673,138 @@ corner drops while the frame rate is low and recovers afterwards.
 Walk on stone, wood, grass, sand, snow, metal, mud and shallow water: each sounds different, and a sprint is heavier.
 Trade several blows: ambience and music sink and come back. One blow alone does not do this. Move each volume slider to
 0. Then read the client Output: one single line about waiting asset slots, not one per slot.
+
+
+
+## S32. Knockouts, falls and coming back (D-030, never run in Studio)
+
+| Do, with two players | Expect |
+|---|---|
+| Knock the other out with a light combo, an ability, and Burning | The body falls the moment the blow lands, on both screens. One card each, same numbers. |
+| Watch the fallen player | They stay down until the wait ends or RESPAWN is pressed, then dive in. Never two bodies, never none. |
+| Jump off the edge of the world | Wind, a wipe, then a shrine. No death, no lost XP. |
+| Reset from the Roblox menu, and leave while down | Nothing errors on the server. |
+
+## S33. Classes, saves and looks (D-030, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Join with a new profile | The class picker opens once, before the first dive. |
+| Play each class for a minute | Its own stance, run, strikes, guard, sounds, landing and Awakening. No joint bends the wrong way. |
+| Look at another player doing the same | Their body moves too, not only their effects. |
+| J: switch class out of combat, then in combat | It switches and shows that class's level; in combat it is refused. |
+| B and N: wear armour, an aura and a title, leave, come back | They are still worn, per class. Damage numbers are the same with and without. |
+| V: first person, then back | No head or torso in view, the reticle shows, the zoom comes back as it was. |
+
+## S34. Duels, clashes and the shrine (D-030, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Two players stand on a pad | Intro shot, count, best of three, a pose for the winner, the offer to go again. |
+| Both press the rush (2) toward each other at once | A lock, a prompt; the one who strikes on time pushes the other back. No damage. |
+| Let a round run past a minute | The border closes, the drum quickens. Leaving the ring loses the round. |
+| Leave the game in the middle of a duel | The other wins and goes home. |
+| K, or WATCH on the board, as a third player | A view of the ring that ends with the duel. |
+| Chalk ring, training floor, gong, bell, H for gestures | Each answers. People nearby react to a gesture. |
+| Settings, Reduced motion on, and repeat | No zoom, slow motion, impact frames or sign. Everything still readable. |
+
+## S35. Weather and the tornado (D-030, never run in Studio)
+
+Needs a real UserId in `Server/AdminConfig`. In a published test place, `/tornado` typed by anybody else does nothing.
+As an operator: `/tornado` pulls and throws, thrown players come back from outside the world, a duel is not touched;
+`/tornado stop` ends it and the sky returns; `/tornado duels` reaches a duel. Without one, wait for each weather (or set the
+Workspace attribute `Weather` on the server to `Ember`, `Drizzle`, `Fog`, `Squall`): fighters stay readable in all of them.
+
+## S36. Sound and long sessions (D-030, never run in Studio)
+
+Turn Studio's own sound on. Go through [AUDIO_AUDIT.md](AUDIO_AUDIT.md): a stand-in that sounds wrong is a line to fill. The
+music must rise in a fight and fall after it. Play 20 minutes with several people and watch Instances and memory in the
+Developer Console: both must level off. On a weak device, turn on the frame-rate guard and see that crowds and prints
+thin first.
+
+## S37. Two players hurt each other in the open world (D-031, never run in Studio)
+
+Test, *Clients and Servers*, 2 players. No duel in any row but the last.
+
+| Do | Expect |
+|---|---|
+| Client 1 presses PLAY and lands. Client 2 stays behind the menu | Client 1's blows do nothing to client 2. |
+| Client 2 presses PLAY and lands; wait two seconds; client 1 strikes, then client 2 strikes | Both lose health, on both screens: light combo, abilities 1 to 3, the Awakening's shockwave. |
+| Client 1 knocks client 2 out; client 2 comes back and lands; both strike again | Damage both ways again. **This is the row that used to fail.** |
+| Client 2 knocks client 1 out and it goes round the other way | The same. |
+| Switch client 2's class out of combat, then strike it | Damage. |
+| Fight a duel to the end, go home, strike each other outside | Damage both ways. |
+| On the server, select each character after it lands | `SpawnDropState` is `Landed` (never still `Diving`) and `Invulnerable` is off within two seconds. |
+
+## S38. The four Awakenings and the light (D-031, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Awaken as each class at levels 1, 100, 250 and 500, by day in the shrine, the Frostveil and the cavern | Its own nine-second scene, colours, sky and form. Both fighters stay easy to see all the way through. |
+| Watch another player do it | Their body plays the scene, their sky opens for you when near, and your camera is left alone. |
+| Infernal Roar, held at a wall and at a fighter in front of you | Fire goes forward from the mouth. The screen does not turn red. |
+| Close your eyes while each class attacks | You can tell the classes apart. |
+| Settings, Reduced motion | No flashes from the sky. |
+
+## S39. White sheets (D-031, never run in Studio)
+
+Win a duel, lose one, be knocked out, open the Profile (desktop, tablet and phone in the device emulator): white panels, dark
+words, nothing cut off, the rematch buttons can be pressed.
+
+## S40. The larger valley, stored in the place (D-031, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Open `build/place.rbxl` in Studio, before Play | The valley's stonework stands in Workspace. (Its ground is written when a server starts.) |
+| Play it | Output: `[World] baked world adopted, ground laid in ... s`. Note the time. The loading screen goes only when everything is there. |
+| In the development place: Edit mode, run `World/Bake`, save, Play | No `[World] built in` line, and no wait. |
+| Run the ring road all the way round, once | Moor, Mere, Vale and Flats; no gate, wall or tree blocks the road; nothing pops into being ahead of you. |
+| Take each wind pad and updraft in the outlands | You land where the chevrons point. Two more pads take you back up. |
+| Find the eight new shrines (two on each outland, one of each pair hidden) and twelve new chests | Each opens once. Four chests lie behind the corner biomes, where no road goes. |
+| Walk into the mountains all the way round | You are stopped before the slopes; you never see the edge of the land. |
+| Settings, *FPS and ping*, on Low and High, from the shrine and from the top of Galewatch Tor | Note the numbers and the client's memory. |
+
+## S41. Charge, dash and sound (D-032, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Hold R with a full energy bar, as each class | The class's own stance, power drawn in from the ground, a hum that climbs, the Awakening percentage rising. Letting go, Q, a strike, F or a blow ends it at once. |
+| Hold R until the meter is full, then press it again | It lets go by itself; then "Fully charged". |
+| Q on the flat, up a slope, off the top of one, toward a ledge, at a wall | About 22 studs; no lift-off at the top; it stops on a ledge it would only just pass; it stops at the wall. Note the distance travelled. |
+| Walk, sprint, stop, turn on the spot, jump, on stone, grass, wood, in the mere and on the Glass Flats | One quiet step at a time, on the foot that lands, different on each ground; none in the air or standing. A long fall lands heavier. |
+| Have a second player run round you with headphones on | Their steps and blows come from where their feet and hands are. |
+| Awaken, or drop under 30 health | The wind and the distant fight draw back; they return slowly. |
+
+## S42. Who they are, and how they move awakened (D-032, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Stand still for three seconds out of combat as each class | Four different people. Any key takes them out of it at once. |
+| Awaken as the Inferno Brawler; WASD, jump, Left Ctrl, Q, G | Flight, up, down, boost, and a dive on the ring you marked. No jitter. Note the delay you feel when you turn. |
+| Volt Herald, G at a fighter and at a lantern | He is there. Lanterns fail on his beat, on every screen at the same time. |
+| Rime Warden, skate in circles round somebody, then G | They are slowed on the ice and hurt when it breaks. |
+| Dawn Templar, stand before a Tidal Lance or an Infernal Roar | On a chime it goes back the way it came. |
+| Let each run out in the air, on the ground, in a duel and at the edge of a ring | Everything is given back: pace, height, jump. |
+
+## S43. Changing class, clashing, dodging (D-032, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Change class in the open, watched by a second player, in every combination | An exit and an entrance on both screens; the body is hidden between them and comes back whole, hats and all. |
+| Try it within six seconds of a blow | "Not now", and the seconds left. |
+| Two players loose their third abilities at each other at once | About three seconds of pushing; the loser is hurt and thrown. Tap, then try holding. |
+| The same, and one of them leaves or resets | The other is free at once. |
+| Dash through a blow as it lands | A short hold, dark edges, a pale copy left behind, one clear ring. |
+
+## S44. The valley (D-032, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| In the development place: run `World/Bake` again and save (`WorldConfig.VERSION` is 4) | No `[World] built in` line on Play. |
+| Walk every paved place: shrine, courts, bridges, gate feet, the outlands | No grass through stone, no shimmering floors, nothing floating. |
+| Ult and slam in the Vale, on the Flats, by the mere and on the Moor, as each class | Four answers; four kinds of scar, gone in fifteen seconds; a little weather that lifts after you. |
+| Dash through crates, cairns and small lanterns | They break, and are back after a minute. |
+| Follow a chime tower and the stones in the ring road | You reach a shrine without opening a menu. |
+| While two others duel, press K; then H and *Cheer* or *Flare*; then K | A gallery over the ring, small plates over both fighters, no way down into it, and home again. |
+| Stand in the far shallows of Mirrormere | Something is there. |
+| *FPS and ping* on Low and High, in the Vale and during two ults at once | Note the numbers. |

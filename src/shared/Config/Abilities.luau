@@ -16,6 +16,7 @@
 
 ]]
 
+local ClassKits = require("./ClassKits")
 local Elements = require("./Elements")
 
 export type AbilityDef = {
@@ -215,6 +216,10 @@ local defs: { [string]: AbilityDef } = {
 for _, def in defs do
 	table.freeze(def)
 end
+-- the Volt Herald's, the Rime Warden's and the Dawn Templar's
+for id, def in ClassKits.abilities :: { [string]: AbilityDef } do
+	defs[id] = def
+end
 
 -- The base ability with `changes`, frozen. Same id on purpose (see `awakened` above).
 local function variant(base: AbilityDef, changes: { [string]: any }): AbilityDef
@@ -230,7 +235,7 @@ end
 -- pushing, and Rebound Rush is the cheap data-only form of the design (a longer, wider punch, no second lunge).
 -- Phase 2.6 (docs/PHASE2_6_INFERNO_REDESIGN.md): the transformation exaggerates each one, never replaces it. The
 -- Fist's eruption and the Rush's impact are larger, and the Roar's torrent is wider and longer.
-local awakened = {
+local awakened: { [string]: AbilityDef } = {
 	IgnitionFist = variant(defs.IgnitionFist, {
 		displayName = "Breaker Fist",
 		castSeconds = 0.32,
@@ -250,6 +255,9 @@ local awakened = {
 		knockbackToward = true,
 	}),
 }
+for id, def in ClassKits.awakened :: { [string]: AbilityDef } do
+	awakened[id] = def
+end
 
 return table.freeze({
 	defs = table.freeze(defs),

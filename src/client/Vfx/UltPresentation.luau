@@ -1,10 +1,11 @@
 --!strict
 --[[
-	Presentation for ultimates: sky-piercing beam, rising spiral rings, ground crater and shockwaves,
-	camera shake (felt in the menu too), the level-scaling environment, and shock-reaction poses.
+	Presentation of ultimates: the frame every class's show runs in. It opens the sky (Vfx/DomainEnvironment), starts the
+	class's own show (Vfx/UltShows) at the cast and at the release, shakes the camera by distance, sounds the class's voice
+	(Audio/ClassVoice), and ends all of it on time.
 
 	Purely visual: the server stays the authority on damage, cooldowns and who is hit. Other players'
-	casts arrive as character attributes the server should publish when an ult fires:
+	casts arrive as character attributes the server publishes when an ult fires (Server/UltBroadcast):
 	    UltCastSeq   number, incremented per cast (the change is the trigger)
 	    UltWeight    "Light" | "Heavy"
 	    CasterLevel  number (missing -> level 1)
@@ -12,7 +13,6 @@
 	The local player's own cast calls castLocal() for zero-latency feedback; the matching attribute change
 	from the server inside DEDUPE_SECONDS is ignored so it never plays twice.
 
-	Heavy ults are multi-stage (charge, release, sustain, aftershock); Light ults are one short burst.
 	Everything created here lives in one folder, is tracked per cast, and is destroyed on end, caster
 	death or clearAll().
 ]]
@@ -30,7 +30,10 @@ local CharacterWatch = require("./CharacterWatch")
 local DomainEnvironment = require("./DomainEnvironment")
 local GroundFx = require("./GroundFx")
 local LightningFx = require("./LightningFx")
+local OwnerLook = require("./OwnerLook")
+local Quality = require("../World/Quality")
 local SfxController = require("../Audio/SfxController")
+local UltShows = require("./UltShows")
 
 export type CastParams = {
 	caster: Model?,
@@ -39,16 +42,6 @@ export type CastParams = {
 	level: number?,
 	classId: string?,
 	paletteId: string?,
-}
-
-type EmitterSpec = {
-	name: string,
-	from: Color3,
-	to: Color3,
-	size: number,
-	glow: number,
-	speed: NumberRange,
-	rate: number,
 }
 
 local DEDUPE_SECONDS = 2.0
@@ -161,44 +154,6 @@ local function palette(params: CastParams): (Color3, Color3, Color3)
 	return Color3.fromHex(colors.core), Color3.fromHex(colors.glow), Color3.fromHex(colors.accent)
 end
 
--- A ring lying flat on the ground (cylinder axis is local X, so rotate it onto Y).
-local function flatRing(
-	cast: Cast,
-	name: string,
-	ground: Vector3,
-	diameter: number,
-	color: Color3,
-	transparency: number
-): Part
-	return part(
-		cast,
-		name,
-		Enum.PartType.Cylinder,
-		Vector3.new(0.3, diameter, diameter),
-		CFrame.new(ground + Vector3.new(0, 0.2, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-		color,
-		transparency
-	)
-end
-
-local function shockwave(
-	cast: Cast,
-	ground: Vector3,
-	color: Color3,
-	toDiameter: number,
-	seconds: number,
-	name: string
-)
-	local ring = flatRing(cast, name, ground, 4, color, 0.25)
-	tween(
-		cast,
-		ring,
-		seconds,
-		Enum.EasingStyle.Exponential,
-		{ Size = Vector3.new(0.2, toDiameter, toDiameter), Transparency = 1 }
-	)
-end
-
 local function referencePosition(): Vector3?
 	local cam = workspace.CurrentCamera
 	local character = Players.LocalPlayer and Players.LocalPlayer.Character
@@ -226,7 +181,10 @@ function UltPresentation.cast(params: CastParams)
 	local core, glow, accent = palette(params)
 	local origin = params.origin
 	local ground = Vector3.new(origin.Position.X, origin.Position.Y - 2.9, origin.Position.Z)
-	local up = Vector3.new(0, 1, 0)
+	local look = origin.LookVector * Vector3.new(1, 0, 1)
+	local facing = if look.Magnitude > 0.05
+		then CFrame.lookAt(origin.Position, origin.Position + look.Unit)
+		else CFrame.new(origin.Position)
 
 	local cast: Cast = {
 		container = Instance.new("Folder"),
@@ -252,45 +210,99 @@ function UltPresentation.cast(params: CastParams)
 		end)
 	end
 
-	local t = UltRules.levelFraction(level)
 	local chargeTime = UltRules.chargeSeconds(weight)
 	local domain = tier == "Domain"
-	-- Domain: the beam is taller, fatter and lasts longer so it reads as splitting the red sky
-	local height = if domain then 900 elseif heavy then 520 else 150
-	local width = (if heavy then 3.2 else 1.6) * (1 + 0.6 * t) * (if domain then 1.5 else 1)
-	-- A Heavy beam stands until BEAM_STOP_SECONDS after the cast (one second after the cutscene ends), then
+	-- A Heavy show stands until BEAM_STOP_SECONDS after the cast (one second after the cutscene ends), then
 	-- shuts off over BEAM_FADE_SECONDS; it never runs for the whole Awakening.
 	local hold = UltRules.beamHoldSeconds(weight, tier)
-	local beamFade = if heavy then UltRules.BEAM_FADE_SECONDS else 0.9
+	local fade = if heavy then UltRules.BEAM_FADE_SECONDS else 0.9
 	local radius = plan.radius
 
 	-- Environment first so the sky starts shifting while the charge gathers
 	local env: DomainEnvironment.BeginParams = {
 		tier = tier,
+		class = params.classId,
 		center = ground,
 		radius = radius,
 		duration = plan.duration,
-		-- the Domain sky stays fully red for the whole Awakening (plan.duration = AWAKENED_SECONDS), then fades
+		-- the Domain sky stands for the whole Awakening (plan.duration = AWAKENED_SECONDS), then fades
 		holdFull = domain,
 		strength = strength,
 		caster = params.caster,
 	}
 	cast.envId = DomainEnvironment.begin(env)
 
-	-- Stage 1: charge. Contracting rings pull in, a low shake builds.
-	local rings = if heavy then 3 else 1
-	for i = 1, rings do
-		after(cast, (i - 1) * 0.14, function()
-			local ring = flatRing(cast, "ChargeRing" .. i, ground, 30 + i * 6, glow, 0.7)
-			tween(
+	local stage: UltShows.Stage = {
+		ground = ground,
+		facing = facing,
+		ink = { core = core, glow = glow, accent = accent },
+		heavy = heavy,
+		domain = domain,
+		size = UltRules.levelFraction(level),
+		chargeSeconds = chargeTime,
+		hold = hold,
+		fade = fade,
+		part = function(name, shape, size, at, color, transparency, material)
+			return part(
 				cast,
-				ring,
-				chargeTime,
-				Enum.EasingStyle.Quad,
-				{ Size = Vector3.new(0.2, 3, 3), Transparency = 0.1 }
+				name,
+				(Enum.PartType :: any)[shape],
+				size,
+				at,
+				color,
+				transparency,
+				material
 			)
-		end)
-	end
+		end,
+		tween = function(target, seconds, goal, style)
+			if target.Parent then
+				tween(cast, target, seconds, style or Enum.EasingStyle.Quad, goal)
+			end
+		end,
+		after = function(seconds, work)
+			after(cast, seconds, work)
+		end,
+		bolt = function(from, to, thick, segments, wild, life)
+			LightningFx.bolt(from, to, thick, segments, wild, life, core, glow)
+		end,
+		crack = function(at, scale)
+			GroundFx.crack(at, scale, glow)
+		end,
+		embers = function(at, width, from, to, options)
+			local bed = part(
+				cast,
+				"Embers",
+				Enum.PartType.Block,
+				Vector3.new(width, 1, width),
+				CFrame.new(at),
+				accent,
+				1
+			)
+			local e = Instance.new("ParticleEmitter")
+			e.Color = ColorSequence.new(from, to)
+			e.Size = NumberSequence.new(options.size, options.size * 0.3)
+			e.LightEmission = options.glow
+			e.Lifetime = NumberRange.new(2.2, 3.6)
+			e.Speed = NumberRange.new(options.from, options.to)
+			e.EmissionDirection = Enum.NormalId.Top
+			e.SpreadAngle = Vector2.new(options.spread, options.spread)
+			e.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 0.1),
+				NumberSequenceKeypoint.new(0.7, 0.5),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			e.Rate = Quality.count(options.rate)
+			e.Parent = bed
+			after(cast, hold, function()
+				e.Rate = 0
+			end)
+		end,
+	}
+	local show = UltShows.of(params.classId)
+	local voice = OwnerLook.voiceOf(params.classId)
+
+	-- Stage 1: charge. The class gathers its power, a low shake builds.
+	show.charge(stage)
 	local pos = referencePosition()
 	local distance = if pos then (pos - ground).Magnitude else 0
 	local shake = UltRules.shakeIntensity(weight, level, distance)
@@ -298,200 +310,10 @@ function UltPresentation.cast(params: CastParams)
 		CameraFx.shake(shake * 0.35, chargeTime + 0.2)
 	end
 
-	-- Stage 2: release. The beam erupts upward, flash, crater, first shockwave, heavy camera hit.
+	-- Stage 2: release. The class's show, the first shockwave of sound, a heavy camera hit.
 	after(cast, chargeTime, function()
-		-- scorch and glowing fissures where the blast detonates (auto-cleaned, capped in GroundFx)
-		GroundFx.crack(ground, if heavy then 2.6 else 1.4, glow)
-		if domain then
-			-- Level 250+: golden-yellow lightning crackles up the blood-red beam for as long as it burns
-			for k = 0, math.floor(hold / 0.18) do
-				after(cast, k * 0.18, function()
-					LightningFx.column(ground, math.min(height, 320), width * 2.2, 3)
-				end)
-			end
-		end
-		local mid = CFrame.new(ground + up * (height / 2)) * CFrame.Angles(0, 0, math.rad(90))
-		local low = CFrame.new(ground + up * 4) * CFrame.Angles(0, 0, math.rad(90))
-		local beamCore = part(
-			cast,
-			"BeamCore",
-			Enum.PartType.Cylinder,
-			Vector3.new(8, width, width),
-			low,
-			core,
-			0
-		)
-		local sleeve = part(
-			cast,
-			"BeamSleeve",
-			Enum.PartType.Cylinder,
-			Vector3.new(8, width * 2.8, width * 2.8),
-			low,
-			glow,
-			0.55
-		)
-		tween(
-			cast,
-			beamCore,
-			0.22,
-			Enum.EasingStyle.Exponential,
-			{ Size = Vector3.new(height, width, width), CFrame = mid }
-		)
-		tween(
-			cast,
-			sleeve,
-			0.3,
-			Enum.EasingStyle.Exponential,
-			{ Size = Vector3.new(height, width * 2.8, width * 2.8), CFrame = mid }
-		)
-
-		-- turbulent sleeve: slow counter-rotation plus pulsing width
-		local outer = part(
-			cast,
-			"BeamTurbulence",
-			Enum.PartType.Cylinder,
-			Vector3.new(height, width * 4.4, width * 4.4),
-			mid,
-			accent,
-			0.82
-		)
-		tween(
-			cast,
-			outer,
-			hold,
-			Enum.EasingStyle.Sine,
-			{ Size = Vector3.new(height, width * 5.6, width * 5.6) }
-		)
-
-		local flash = part(
-			cast,
-			"ReleaseFlash",
-			Enum.PartType.Ball,
-			Vector3.new(4, 4, 4),
-			CFrame.new(ground + up * 3),
-			core,
-			0.05
-		)
-		tween(
-			cast,
-			flash,
-			0.35,
-			Enum.EasingStyle.Exponential,
-			{ Size = Vector3.new(width * 8, width * 8, width * 8), Transparency = 1 }
-		)
-
-		-- crater: dark scorched disc plus a bright rim that cools
-		local crater = part(
-			cast,
-			"Crater",
-			Enum.PartType.Cylinder,
-			Vector3.new(0.1, 6, 6),
-			CFrame.new(ground + Vector3.new(0, 0.1, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-			Color3.fromRGB(20, 12, 10),
-			0.2,
-			Enum.Material.Slate
-		)
-		tween(
-			cast,
-			crater,
-			0.5,
-			Enum.EasingStyle.Exponential,
-			{ Size = Vector3.new(0.1, width * 7, width * 7) }
-		)
-		local rim = flatRing(cast, "CraterRim", ground, 6, accent, 0.1)
-		tween(
-			cast,
-			rim,
-			hold,
-			Enum.EasingStyle.Quad,
-			{ Size = Vector3.new(0.3, width * 8, width * 8), Transparency = 0.8 }
-		)
-
-		shockwave(cast, ground, core, 60 + 90 * t + (if heavy then 40 else 0), 0.8, "Shockwave1")
-		if heavy then
-			after(cast, 0.12, function()
-				shockwave(cast, ground, glow, 100 + 130 * t, 1.1, "Shockwave2")
-			end)
-		end
-
-		-- spiral rings climbing the beam
-		local spirals = if heavy then 6 else 2
-		for i = 1, spirals do
-			after(cast, i * 0.12, function()
-				local startCF = CFrame.new(ground + up * 6) * CFrame.Angles(0, 0, math.rad(90))
-				local ring = part(
-					cast,
-					"Spiral" .. i,
-					Enum.PartType.Cylinder,
-					Vector3.new(0.35, width * 3, width * 3),
-					startCF,
-					glow,
-					0.3
-				)
-				local spin = CFrame.Angles(math.rad(180 + i * 30), 0, 0)
-				tween(cast, ring, 1.3, Enum.EasingStyle.Quad, {
-					CFrame = CFrame.new(ground + up * (height * 0.7))
-						* CFrame.Angles(0, 0, math.rad(90))
-						* spin,
-					Size = Vector3.new(0.35, width * 6.5, width * 6.5),
-					Transparency = 1,
-				})
-			end)
-		end
-
-		-- upward ember/ash column rising out of the crater for as long as the beam stands
-		local column = part(
-			cast,
-			"EmberColumn",
-			Enum.PartType.Block,
-			Vector3.new(width * 2.5, 1, width * 2.5),
-			CFrame.new(ground + Vector3.new(0, 1, 0)),
-			accent,
-			1
-		)
-		local emitters: { EmitterSpec } = {
-			{
-				name = "Embers",
-				from = core,
-				to = glow,
-				size = 0.7,
-				glow = 0.9,
-				speed = NumberRange.new(55, 95),
-				rate = if heavy then 90 else 30,
-			},
-			{
-				name = "Ash",
-				from = Color3.fromRGB(70, 60, 58),
-				to = Color3.fromRGB(28, 24, 24),
-				size = 1.4,
-				glow = 0.15,
-				speed = NumberRange.new(30, 60),
-				rate = if heavy then 50 else 12,
-			},
-		}
-		for _, spec in emitters do
-			local e = Instance.new("ParticleEmitter")
-			e.Name = spec.name
-			e.Color = ColorSequence.new(spec.from, spec.to)
-			e.Size = NumberSequence.new(spec.size, spec.size * 0.3)
-			e.LightEmission = spec.glow
-			e.Lifetime = NumberRange.new(2.2, 3.6)
-			e.Speed = spec.speed
-			e.EmissionDirection = Enum.NormalId.Top
-			e.SpreadAngle = Vector2.new(9, 9)
-			e.Transparency = NumberSequence.new({
-				NumberSequenceKeypoint.new(0, 0.1),
-				NumberSequenceKeypoint.new(0.7, 0.5),
-				NumberSequenceKeypoint.new(1, 1),
-			})
-			e.Rate = spec.rate
-			e.Parent = column
-			after(cast, hold, function()
-				e.Rate = 0
-			end)
-		end
-
-		-- camera: heavy impact kick now, then a sustained low rumble for as long as the beam stands
+		show.release(stage)
+		-- camera: heavy impact kick now, then a sustained low rumble for as long as the show stands
 		if shake > 0.02 then
 			CameraFx.impact(math.clamp(shake, 0.3, 1.8))
 			CameraFx.shake(shake, math.max(UltRules.shakeSeconds(weight), hold + 0.6))
@@ -501,29 +323,12 @@ function UltPresentation.cast(params: CastParams)
 				end)
 			end
 		end
-		SfxController.playAtPosition("UltRumble", ground)
-		SfxController.playAtPosition("ImpactBass", ground)
-
-		-- Stage 4: aftershock (heavy only), then fade
-		if heavy then
-			after(cast, hold * 0.45, function()
-				shockwave(cast, ground, accent, 140 + 160 * t, 1.4, "Aftershock")
-				if shake > 0.02 then
-					CameraFx.shake(shake * 0.5, 1.2)
-				end
-			end)
+		local rumble = voice("UltRumble")
+		SfxController.playAtPosition(rumble, ground, { owner = caster })
+		if rumble == "UltRumble" then
+			SfxController.playAtPosition("ImpactBass", ground, { owner = caster }) -- the Brawler's thump under his roar
 		end
-		after(cast, hold, function()
-			for _, p in { beamCore, sleeve, outer } do
-				if p.Parent then
-					tween(cast, p, beamFade, Enum.EasingStyle.Quad, {
-						Transparency = 1,
-						Size = Vector3.new(height, width * 0.2, width * 0.2),
-					})
-				end
-			end
-		end)
-		after(cast, hold + beamFade + 0.3, function()
+		after(cast, hold + fade + 0.3, function()
 			-- the environment fades on its own timeline; only the visuals are removed here
 			if diedConn then
 				diedConn:Disconnect()

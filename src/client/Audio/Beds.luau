@@ -10,24 +10,36 @@ local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 
 local BiomeController = require("../World/BiomeController")
-local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local Mixer = require("./Mixer")
 local Ms = require(ReplicatedStorage.Shared.Ms)
+local MusicDirector = require("./MusicDirector")
+local PathAudio = require("./PathAudio")
 local Players = game:GetService("Players")
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local SfxConfig = require("./SfxConfig")
 local SfxController = require("./SfxController")
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
+local TornadoFx = require("../World/TornadoFx")
+local WeatherFx = require("../World/WeatherFx")
 
-type Bed = { cue: string, sound: Sound, full: number, level: number, wanted: () -> number }
+type Bed = {
+	cue: string,
+	sound: Sound,
+	full: number,
+	level: number,
+	pitch: number,
+	tuned: boolean, -- follows the biome's tuning (Audio/MusicModel)
+	wanted: () -> number,
+}
 
 local Beds = {}
 
 local beds: { Bed } = {}
 local stepping: RBXScriptConnection? = nil
 
-local function inCombat(): boolean
+local function awakened(): boolean
 	local character = Players.LocalPlayer.Character
-	local untilTime = character and character:GetAttribute(CombatLock.ATTRIBUTE)
+	local untilTime = character and character:GetAttribute(Presentation.awakeningUntilAttribute())
 	return type(untilTime) == "number" and untilTime > workspace:GetServerTimeNow()
 end
 
@@ -50,17 +62,23 @@ local function add(cue: string, wanted: () -> number)
 		sound = sound,
 		full = entry.volume * volume,
 		level = 0,
+		pitch = entry.pitch * pitch,
+		tuned = entry.category == "Music",
 		wanted = wanted,
 	})
 end
 
 local function step(dt: number)
+	MusicDirector.step(dt)
 	local most = dt / Ms.seconds(Timings.ambienceFadeMs)
 	for _, bed in beds do
 		local wanted = math.clamp(bed.wanted(), 0, 1)
 		if wanted ~= bed.level then
 			bed.level += math.clamp(wanted - bed.level, -most, most)
 			bed.sound.Volume = bed.full * bed.level
+		end
+		if bed.tuned and bed.level > 0 then
+			bed.sound.PlaybackSpeed = bed.pitch * MusicDirector.tuning()
 		end
 		-- a silent loop costs a voice: stop it, and start it again when it is wanted
 		if bed.level > 0 and not bed.sound.IsPlaying then
@@ -76,21 +94,35 @@ function Beds.start()
 		return
 	end
 	add("AmbienceWind", function()
-		return BiomeController.current.windSound
+		-- the wind of the next place begins before its border (Audio/PathAudio)
+		local here, ahead = BiomeController.current.windSound, PathAudio.windAhead()
+		return if ahead then here + (ahead - here) * 0.35 else here
 	end)
+	add("AmbienceRain", function()
+		return BiomeController.current.drizzle * (if WeatherFx.sheltered() then 0.45 else 1)
+	end)
+	add("AmbienceTornado", TornadoFx.loudness)
 	add("AmbienceCavern", function()
 		return BiomeController.current.cavernSound
 	end)
 	add("MusicExplore", function()
-		return if inCombat() then 0 else 1
+		return MusicDirector.layers.explore
 	end)
 	add("MusicCombat", function()
-		return if inCombat() then 1 else 0
+		return MusicDirector.layers.combat
 	end)
+	add("MusicSudden", function()
+		return MusicDirector.layers.sudden
+	end)
+	add("HaloHum", function()
+		return if awakened() then 1 else 0
+	end)
+	PathAudio.start()
 	stepping = RunService.Heartbeat:Connect(step)
 end
 
 function Beds.stop()
+	PathAudio.stop()
 	if stepping then
 		stepping:Disconnect()
 		stepping = nil

@@ -80,6 +80,32 @@ local RECIPES: { [string]: Recipe } = {
 		falls = false,
 		stretch = 0,
 	},
+	embers = {
+		texture = "fire_main.dds",
+		color = Color3.fromRGB(255, 150, 74),
+		size = 0.16,
+		alpha = 0.1,
+		life = 5,
+		speed = 3,
+		rate = 34,
+		glow = 1,
+		gust = 3,
+		falls = false,
+		stretch = 0,
+	},
+	leaves = {
+		texture = "sparkles_main.dds",
+		color = Color3.fromRGB(214, 150, 96),
+		size = 0.34,
+		alpha = 0.1,
+		life = 3,
+		speed = 5,
+		rate = 42,
+		glow = 0,
+		gust = 17,
+		falls = false,
+		stretch = 0.5,
+	},
 	motes = {
 		texture = "sparkles_main.dds",
 		color = Color3.fromRGB(246, 240, 206),
@@ -103,6 +129,9 @@ local WeatherFx = {}
 local sky: Part? = nil
 local air: Part? = nil
 local emitters: { [string]: ParticleEmitter } = {}
+local far: Part? = nil -- the second layer: the same drift, larger and further away, so the air has depth
+local deep: { [string]: ParticleEmitter } = {}
+local DEEP = { "snow", "ash", "embers", "leaves" }
 local covered = false
 local looked = math.huge
 local params: RaycastParams
@@ -147,6 +176,14 @@ function WeatherFx.start(parent: Instance)
 		emitter.Parent = if recipe.falls then above else around
 		emitters[kind] = emitter
 	end
+	local beyond = plate(parent, "WeatherFar", Vector3.new(190, 44, 190))
+	far = beyond
+	for _, kind in DEEP do
+		local copy = emitters[kind]:Clone()
+		copy.Size = NumberSequence.new(RECIPES[kind].size * 2)
+		copy.Parent = beyond
+		deep[kind] = copy
+	end
 end
 
 function WeatherFx.step(dt: number)
@@ -158,6 +195,9 @@ function WeatherFx.step(dt: number)
 	local eye = camera.CFrame.Position
 	above.CFrame = CFrame.new(eye + Vector3.new(0, SKY_HEIGHT, 0) - WIND * 8)
 	around.CFrame = CFrame.new(eye + camera.CFrame.LookVector * 14)
+	if far then
+		far.CFrame = CFrame.new(eye + camera.CFrame.LookVector * 90 + Vector3.new(0, 14, 0))
+	end
 	looked += dt
 	if looked < Ms.seconds(Timings.biomeSampleMs) then
 		return
@@ -165,7 +205,8 @@ function WeatherFx.step(dt: number)
 	looked = 0
 	covered = workspace:Raycast(eye, Vector3.new(0, 60, 0), params) ~= nil
 	local mood = BiomeController.current :: any
-	local budget = Quality.preset.emitterRate
+	local budget = Quality.preset.emitterRate * Quality.extra()
+	workspace.GlobalWind = WIND * mood.wind * 12 -- leaves, clouds and smoke lean with it
 	for kind, recipe in RECIPES do
 		local emitter = emitters[kind]
 		local share = if covered and recipe.falls then 0 else mood[kind] * budget
@@ -175,7 +216,18 @@ function WeatherFx.step(dt: number)
 		emitter.Rate = recipe.rate * share
 		emitter.Enabled = share > 0.01
 		emitter.Acceleration = WIND * recipe.gust * mood.wind
+		local copy = deep[kind]
+		if copy then
+			copy.Rate = emitter.Rate * 0.5
+			copy.Enabled = emitter.Enabled and Quality.preset.deepWeather and Quality.relief == 0
+			copy.Acceleration = emitter.Acceleration
+		end
 	end
+end
+
+-- Is there a roof over the camera?
+function WeatherFx.sheltered(): boolean
+	return covered
 end
 
 return WeatherFx

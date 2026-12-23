@@ -647,7 +647,12 @@ end
 
 -- `onPlay` is called once, when PLAY is pressed and the menu is gone, with whether the player chose touch controls.
 -- `hint` gives the line of keys shown for a while on a desk, from the player's own bindings.
-function StartMenuController.start(onPlay: (touch: boolean) -> (), hint: () -> string): boolean
+-- `before` runs after the menu is gone and before the drop, and calls `go` when the drop may begin (the class picker).
+function StartMenuController.start(
+	onPlay: (touch: boolean) -> (),
+	hint: () -> string,
+	before: ((go: () -> ()) -> ())?
+): boolean
 	if started then
 		return true
 	end
@@ -791,20 +796,27 @@ function StartMenuController.start(onPlay: (touch: boolean) -> (), hint: () -> s
 		SfxController.play("UiToggle")
 		local mode = selectedPlatform
 		teardownMenu() -- disconnects every connection and tween, destroys the whole menu
-		stopCameraPan()
+		local function drop()
+			stopCameraPan()
 
-		-- The first sky-drop begins now (respawns drop by themselves). It is requested BEFORE the HUD is built so
-		-- nothing in the HUD setup can stop the dive; the server checks it and answers with SpawnDropState.
-		if Features.skyDrop and not Requests.fire("SkyDropRequest") then
-			warn("[StartMenu] SkyDropRequest remote not found; no sky-drop will start")
+			-- The first sky-drop begins now (respawns drop by themselves). It is requested BEFORE the HUD is built so
+			-- nothing in the HUD setup can stop the dive; the server checks it and answers with SpawnDropState.
+			if Features.skyDrop and not Requests.fire("SkyDropRequest") then
+				warn("[StartMenu] SkyDropRequest remote not found; no sky-drop will start")
+			end
+			local touch = mode ~= "Desktop" or touchOnly
+			onPlay(touch)
+			if Features.skyDrop then
+				DropBlastController.start()
+			end
+			if not touch then
+				showDesktopControlsStrip(playerGui, hint())
+			end
 		end
-		local touch = mode ~= "Desktop" or touchOnly
-		onPlay(touch)
-		if Features.skyDrop then
-			DropBlastController.start()
-		end
-		if not touch then
-			showDesktopControlsStrip(playerGui, hint())
+		if before then
+			before(drop)
+		else
+			drop()
 		end
 	end))
 

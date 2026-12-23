@@ -23,6 +23,8 @@ local function build(engine: any): any
 	local stone = engine.server("World/Builder/Architecture").SHRINE
 	local flora = engine.server("World/Builder/Flora")
 	local glow = kit.SKIN.warmGlow
+	local social = engine.server("World/Builder/Zones/Social")
+	local arenas = engine.server("World/Builder/Zones/Arenas")
 	kit.begin(Vector3.zero)
 	props.pillar(folder, CFrame.new(-30, 0, 0), 8, 2.4, stone)
 	props.barrel(folder, CFrame.new(-30, 0, 20), 1)
@@ -41,6 +43,12 @@ local function build(engine: any): any
 	make.updraft(folder, 70, 0, 0, 5, 40, 56)
 	make.launchPad(folder, 90, 0, 20, Vector3.new(90, 0, -30), 9)
 	make.falls(folder, Vector3.new(80, 20, 60), 0, 8, 0)
+	arenas.plain(folder, Vector3.new(0, 640, 250))
+	social.pad(folder, CFrame.new(-14, 0, 30))
+	social.sparRing(folder, Vector3.new(20, 0, 60))
+	social.dojo(folder, CFrame.new(-50, 0, 60))
+	social.gong(folder, CFrame.new(-20, 0, 60))
+	social.bell(folder, Vector3.new(0, 17, 70))
 	flora.shrub(folder, 10, 8, 4, flora.JADE)
 	flora.grass(folder, 14, 8, 4, flora.JADE)
 	for _, part in Engine.baseParts(folder) do
@@ -63,7 +71,9 @@ function SmallWorld.engine(options: any?): any
 		engine.server("Network").start()
 	end
 	-- a module first loaded inside a mock thread would suspend that thread, so load them here
-	for _, name in { "Kit", "Interactives", "Props", "Architecture", "Flora" } do
+	for _, name in
+		{ "Kit", "Interactives", "Props", "Architecture", "Flora", "Zones/Social", "Zones/Arenas" }
+	do
 		engine.server("World/Builder/" .. name)
 	end
 	return engine

@@ -113,14 +113,27 @@ suite["the bonuses apply only while Awakened"] = function()
 	TestKit.equal(Awakening.damageScale(state, Config.durationSeconds, Config), 1, "over")
 end
 
-suite["other fighters see the meter in coarse steps"] = function()
+suite["the meter is published in whole steps, never more than there is"] = function()
 	local state = Awakening.new()
 	state.meter = 39.9
-	TestKit.equal(Awakening.publicMeter(state, Config), 30)
+	TestKit.equal(Awakening.publicMeter(state, Config), 39)
 	state.meter = 40
 	TestKit.equal(Awakening.publicMeter(state, Config), 40)
 	state.meter = 0
 	TestKit.equal(Awakening.publicMeter(state, Config), 0)
+end
+
+suite["charging fills the meter with no cap but the top, and does nothing while Awakened"] = function()
+	local state = Awakening.new()
+	TestKit.equal(Awakening.focus(state, 60, 0, Config), 60, "more than a window of blows gives")
+	TestKit.equal(Awakening.gain(state, 10, 0, Config), 10, "and blows still count after it")
+	TestKit.equal(Awakening.focus(state, 60, 1, Config), 30, "to the top and no further")
+	TestKit.truthy(Awakening.canActivate(state, 1, Config), "ready")
+	Awakening.activate(state, 1, Config)
+	TestKit.equal(Awakening.focus(state, 60, 2, Config), 0, "Awakened")
+	for _, bad in { 0 / 0, math.huge, -1 } do
+		TestKit.equal(Awakening.focus(Awakening.new(), bad, 0, Config), 0, tostring(bad))
+	end
 end
 
 return suite

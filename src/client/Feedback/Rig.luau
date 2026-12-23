@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Named attachment points on a fighter's body for presentation (imbuement now, Developer 2's effects later):
-	EA_RightHand, EA_LeftHand, EA_RightForearm, EA_LeftForearm, EA_Chest, EA_Root. An Attachment has no mass, no
+	EA_RightHand, EA_LeftHand, EA_RightForearm, EA_LeftForearm, EA_Chest, EA_Root, EA_LeftFoot, EA_RightFoot. An Attachment has no mass, no
 	collision and no force, so it can never change how a character moves; it follows its part through every
 	animation. Offsets are fractions of the part's own size, so a small or a large avatar gets the same place
 	(the palm end of the hand, the middle of the forearm, the front of the chest).
@@ -22,6 +22,8 @@ local SPOTS: { [string]: Spot } = {
 	LeftForearm = { parts = { "LeftLowerArm", "Left Arm" }, offset = Vector3.zero },
 	Chest = { parts = { "UpperTorso", "Torso" }, offset = Vector3.new(0, 0.1, -0.5) },
 	Root = { parts = { "HumanoidRootPart" }, offset = Vector3.new(0, -0.3, 0) },
+	LeftFoot = { parts = { "LeftFoot", "Left Leg" }, offset = Vector3.new(0, -0.5, 0) },
+	RightFoot = { parts = { "RightFoot", "Right Leg" }, offset = Vector3.new(0, -0.5, 0) },
 }
 
 local Rig = {}

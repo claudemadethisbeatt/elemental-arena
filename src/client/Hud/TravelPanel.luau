@@ -25,6 +25,7 @@ export type Travel = { panel: Panel.Panel, step: (dt: number) -> () }
 
 local TravelPanel = {}
 
+local PAPER = Palette.PAPER
 local SIZE = Vector2.new(620, 460)
 local CHECK_EVERY_MS = 250
 
@@ -36,7 +37,7 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
 	list.ScrollBarThickness = 3
-	list.ScrollBarImageColor3 = Palette.EMBER
+	list.ScrollBarImageColor3 = PAPER.EMBER
 	list.CanvasSize = UDim2.new()
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	list.Parent = panel.body
@@ -49,7 +50,7 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 		"Foot",
 		"",
 		13,
-		Palette.MUTED,
+		PAPER.MUTED,
 		UDim2.new(0, 0, 1, -24),
 		UDim2.new(1, 0, 0, 24)
 	)
@@ -84,16 +85,14 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 	end
 
 	for i, shrine in Shrines.LIST do
-		local frame =
-			HudKit.frame(list, shrine.id, UDim2.new(), UDim2.new(1, -10, 0, 40), Palette.INK, 0.55)
+		local frame = HudKit.cell(list, shrine.id, UDim2.new(), UDim2.new(1, -10, 0, 40))
 		frame.LayoutOrder = i
-		HudKit.corner(frame, 4)
 		local title = HudKit.label(
 			frame,
 			"Title",
 			"",
 			15,
-			Palette.TEXT,
+			PAPER.TEXT,
 			UDim2.fromOffset(12, 3),
 			UDim2.new(0.7, 0, 0, 20),
 			nil,
@@ -104,7 +103,7 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 			"Place",
 			"",
 			11,
-			Palette.FAINT,
+			PAPER.FAINT,
 			UDim2.fromOffset(12, 21),
 			UDim2.new(0.7, 0, 0, 15)
 		)
@@ -117,7 +116,8 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 			UDim2.fromOffset(82, 26),
 			function()
 				ask(shrine.id)
-			end
+			end,
+			"primary"
 		)
 	end
 
@@ -133,7 +133,7 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 			end
 			line.frame.Visible = known or not shrine.hidden
 			line.title.Text = if known then shrine.title else "Undiscovered"
-			line.title.TextColor3 = if known then Palette.TEXT else Palette.FAINT
+			line.title.TextColor3 = if known then PAPER.TEXT else PAPER.FAINT
 			line.place.Text = Biomes.get(shrine.biome).title
 			buttons[shrine.id].Visible = known
 		end
@@ -149,7 +149,7 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 				chests,
 				#Treasures.LIST
 			)
-		foot.TextColor3 = if blocked then Palette.EMBER else Palette.MUTED
+		foot.TextColor3 = if blocked then PAPER.CRIMSON else PAPER.MUTED
 	end
 	Profile.onChanged(refresh)
 
@@ -165,7 +165,7 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 				if reason ~= blocked then
 					blocked = reason
 					for _, button in buttons do
-						button.TextColor3 = if reason then Palette.FAINT else Palette.TEXT
+						button.TextColor3 = if reason then PAPER.FAINT else PAPER.TEXT
 					end
 					refresh()
 				end

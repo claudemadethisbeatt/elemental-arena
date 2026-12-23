@@ -41,6 +41,7 @@ export type Event = {
 	amount: number?, -- health a hit removed
 	blocked: boolean?,
 	reaction: string?,
+	lethal: boolean?, -- the hit that defeated the fighter
 	guard: string?, -- what a guard did about a blocked hit beyond stopping it: "Parry" or "Break"
 	reason: string?, -- why a charge ended: "Released", "Full" or "Interrupted"
 	id: number?, -- a cloud's id
@@ -52,6 +53,10 @@ export type Event = {
 	dx: number?, -- a unit direction on the ground plane
 	dz: number?,
 	range: number?, -- how far an effect can travel, studs (already cut short by a wall)
+	move: string?, -- which of an Awakened fighter's own moves (UltMove), and where it goes
+	tx: number?,
+	ty: number?,
+	tz: number?,
 }
 
 type Kind = { required: { string }, optional: { string } }
@@ -72,7 +77,13 @@ local KINDS: { [string]: Kind } = {
 		optional = {},
 	},
 	-- `who` was hit for `amount` (after any block) by `by`, with `ability` unless it was a melee hit.
-	Hit = { required = { "who", "amount", "blocked" }, optional = { "by", "ability", "guard" } },
+	-- `lethal` is on the blow that ended the fighter: the server's word, the same for everyone who draws it.
+	Hit = {
+		required = { "who", "amount", "blocked" },
+		optional = { "by", "ability", "guard", "lethal" },
+	},
+	-- `who` was defeated, by `by` (nil: nobody, a fall). Once per life, after the Hit that did it.
+	Defeat = { required = { "who" }, optional = { "by", "ability" } },
 	-- `by`'s hit made `reaction` on `who`, at (x, y, z).
 	Reaction = { required = { "reaction", "who", "by", "x", "y", "z" }, optional = {} },
 	-- A cloud `id` appeared at (x, y, z), made by `by`, for `seconds`.
@@ -86,6 +97,12 @@ local KINDS: { [string]: Kind } = {
 	ChargeStart = { required = { "who" }, optional = {} },
 	-- `who`'s charge ended, for `reason`.
 	ChargeEnd = { required = { "who", "reason" }, optional = {} },
+	-- An Awakened fighter's own move (Config/UltModes): "Mark", "Slam", "Boost", "Zip", "Arc", "Shatter" or "Vesper", at
+	-- (x, y, z), to (tx, ty, tz) if it goes somewhere, taking `seconds` if it takes any.
+	UltMove = {
+		required = { "who", "move", "x", "y", "z" },
+		optional = { "tx", "ty", "tz", "seconds" },
+	},
 }
 
 local NUMBER_FIELDS: { [string]: boolean } = {
@@ -101,9 +118,12 @@ local NUMBER_FIELDS: { [string]: boolean } = {
 	dx = true,
 	dz = true,
 	range = true,
+	tx = true,
+	ty = true,
+	tz = true,
 }
 local STRING_FIELDS: { [string]: boolean } =
-	{ ability = true, reaction = true, reason = true, guard = true }
+	{ ability = true, reaction = true, reason = true, guard = true, move = true }
 
 local Presentation = {}
 
@@ -227,7 +247,7 @@ function Presentation.check(value: unknown): boolean
 		end
 		if key == "kind" then
 			continue
-		elseif key == "blocked" then
+		elseif key == "blocked" or key == "lethal" then
 			if type(field) ~= "boolean" then
 				return false
 			end
@@ -290,7 +310,8 @@ function Presentation.hit(
 	ability: string?,
 	amount: number,
 	blocked: boolean,
-	guard: string?
+	guard: string?,
+	lethal: boolean?
 ): Event
 	return make("Hit", {
 		who = who,
@@ -299,7 +320,12 @@ function Presentation.hit(
 		amount = amount,
 		blocked = blocked,
 		guard = guard,
+		lethal = lethal,
 	})
+end
+
+function Presentation.defeat(who: number, by: number?, ability: string?): Event
+	return make("Defeat", { who = who, by = by, ability = ability })
 end
 
 function Presentation.reaction(
@@ -342,6 +368,30 @@ end
 
 function Presentation.chargeEnd(who: number, reason: string): Event
 	return make("ChargeEnd", { who = who, reason = reason })
+end
+
+function Presentation.ultMove(
+	who: number,
+	move: string,
+	x: number,
+	y: number,
+	z: number,
+	tx: number?,
+	ty: number?,
+	tz: number?,
+	seconds: number?
+): Event
+	return make("UltMove", {
+		who = who,
+		move = move,
+		x = x,
+		y = y,
+		z = z,
+		tx = tx,
+		ty = ty,
+		tz = tz,
+		seconds = seconds,
+	})
 end
 
 return Presentation

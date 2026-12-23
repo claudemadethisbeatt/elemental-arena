@@ -30,11 +30,31 @@ Player attributes the client reads: `PlayerLevel`, `ClassId`, `ComboStyle` (an u
 | Caster level | Tier | Effect |
 |---|---|---|
 | 1-99 | Local | Aura, ground ring, light shockwave, micro-tint near the caster |
-| 100-249 | Sky | Amber/ember sky shift, glow and glare. Map lighting is not touched |
-| 250+ (Heavy only) | Domain | Blood-red sky and map transformation, firestorm and ash, everyone inside the radius sees it |
+| 100-249 | Sky | The air and horizon take the class's colour. The light on the ground is not touched |
+| 250+ (Heavy only) | Domain | The whole sky is the class's and its weather falls; everyone inside the radius sees it |
 
 Light ults never open a Domain (they cap at Sky at reduced strength). Cooldown, charge, shake and radius
 numbers live in `UltRules`; tests in `tests/UltRules.spec.luau` pin the behaviour.
+
+## One ult per class (supersedes "blood-red sky" and the crimson overlay for everybody, below)
+
+Every class has the same timing (release 3.4 s, cutscene 9 s, beam stops at 10 s) and nothing else in common:
+
+| Class | Colours | Clip and camera | What appears | Sky (Domain) | Awakened form |
+|---|---|---|---|---|---|
+| Inferno Brawler | crimson, gold | the one-fist slam (unchanged) | fire column over a lava bed | ember red, embers rise | armour, scales, one wing |
+| Volt Herald | cyan, violet | two jolts, both fists up, struck, hangs in the air and points one finger down | a ring of cloud, strikes walking round it | violet storm, lightning | rods and circling shards |
+| Rime Warden | ice blue, indigo | bows folded, opens slowly, closes one hand, lifts the winter out of the lake; the lens is long and never shakes | crowns of ice bursting outward, a pale curtain | indigo night, slow snow | crown, plates and panes of ice |
+| Dawn Templar | gold, white | a vigil on one knee, the blade raised, two horizons cut; seen from far behind, then from the front | a sun disc and pillars of light round the ring | high gold, light motes | halo and standing blades |
+
+Tidal Vanguard has a palette, a show and a form in the same places, but it is not on the playable roster (`Config/Classes`
+gives it no `order`), so nobody can pick it. Code: `Animation/ClassMoves` (clips), `Vfx/UltCameras`, `Vfx/UltShows`,
+`Vfx/AwakenedForms`, `Vfx/DomainModel` (skies), `Audio/ClassVoice` (eleven cues for each of the three newer classes, all from sounds
+already reported). `tests/UltShow.spec` and `tests/ClassLook.spec` hold them apart.
+
+**A sky never hides the fight.** `DomainModel.readable` is the last step before Lighting is written: whatever the class, the
+level, the biome and the weather, colours on the ground keep their contrast and the lighting guide's bounds hold
+(`tests/DomainModel.spec`). The Infernal Roar no longer washes the screen: it is a cone of ember arcs and heat shimmer.
 
 ## Code map
 
@@ -233,6 +253,6 @@ never covered.
 
 ### Awakening timeline (supersedes the 2 s cutscene and 15 s numbers above)
 Seconds from the cast (`UltRules`): charge/release 3.4 (`chargeSeconds("Heavy")`), cutscene 9.0
-(`CUTSCENE_SECONDS`), beam stops 10.0 (`BEAM_STOP_SECONDS`, fade 0.5 s), Awakening and Domain sky 25
-(`AWAKENED_SECONDS`) plus the sky's 5 s dissolve. Inferno Ascension ignites at 3.4 and ends at 25. The server's shockwave
+(`CUTSCENE_SECONDS`), beam stops 10.0 (`BEAM_STOP_SECONDS`, fade 0.5 s), Awakening and Domain sky 20
+(`AWAKENED_SECONDS`) plus the sky's 5 s dissolve. The awakened form ignites at 3.4, on every screen, and ends at 20. The server's shockwave
 is delayed by the same 3.4 s, so victims brace when the beam releases.

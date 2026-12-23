@@ -51,6 +51,7 @@ Routine, reversible work inside an assigned task needs no approval.
 | Auto-format, then check | `lune run check --fix` |
 | Unit tests only | `lune run test` |
 | Build a place file | `lune run build` |
+| Rewrite the asset slot list and the audio audit after adding a sound | `lune run slots`, `lune run audio` |
 | Regenerate the asset slot list | `lune run slots` |
 
 **CI runs `lune run check` and `lune run build`. Run both before you call a change done**, and report
@@ -214,6 +215,7 @@ Keep it short and current. When you change behavior, update the doc that describ
 | Visual direction | [docs/ART_DIRECTION.md](docs/ART_DIRECTION.md) |
 | Phases and exit criteria | [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) |
 | Manual Studio checks | [docs/STUDIO_TEST_PLAN.md](docs/STUDIO_TEST_PLAN.md) |
+| Generated lists: asset slots, every sound and where it plays | [docs/ASSET_SLOTS.md](docs/ASSET_SLOTS.md), [docs/AUDIO_AUDIT.md](docs/AUDIO_AUDIT.md) |
 | Developer 2 entry point and orientation | [GEMINI.md](GEMINI.md), [docs/GEMINI_HANDOFF.md](docs/GEMINI_HANDOFF.md) |
 | Developer 2 setup, work packages, workflow, contracts | [docs/DEVELOPER2_ONBOARDING.md](docs/DEVELOPER2_ONBOARDING.md), [docs/DEVELOPER2_TASKS.md](docs/DEVELOPER2_TASKS.md), [docs/TEAM_WORKFLOW.md](docs/TEAM_WORKFLOW.md), [docs/INTEGRATION_CONTRACTS.md](docs/INTEGRATION_CONTRACTS.md) |
 | HUD mockup read element by element: data sources, gaps, questions (Proposed) | [docs/HUD_DESIGN_DETAIL.md](docs/HUD_DESIGN_DETAIL.md) |

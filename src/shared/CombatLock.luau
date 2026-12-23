@@ -16,6 +16,7 @@ export type Facts = {
 	combatState: string?,
 	dropState: string?,
 	alive: boolean,
+	duel: boolean?,
 }
 
 local CombatLock = {}
@@ -27,6 +28,9 @@ function CombatLock.reason(facts: Facts): string?
 	if not facts.alive then
 		return "You are down"
 	end
+	if facts.duel then
+		return "Not during a duel"
+	end
 	if facts.dropState == "Diving" then
 		return "Still falling"
 	end
@@ -34,7 +38,7 @@ function CombatLock.reason(facts: Facts): string?
 		return "Not while Awakened"
 	end
 	if facts.untilTime ~= nil and facts.untilTime > facts.now then
-		return "In combat"
+		return string.format("In combat: %.0f s", math.ceil(facts.untilTime - facts.now))
 	end
 	if facts.combatState ~= nil and facts.combatState ~= "Idle" then
 		return "Finish your move first"
@@ -46,6 +50,12 @@ end
 function CombatLock.leftMs(facts: Facts): number
 	local untilTime = facts.untilTime
 	return if untilTime then math.max(0, (untilTime - facts.now) * 1000) else 0
+end
+
+-- Has nobody given or taken a blow here lately? For what is only for show: a fighter left in peace.
+function CombatLock.isPeaceful(character: Instance, now: number): boolean
+	local untilTime = character:GetAttribute(CombatLock.ATTRIBUTE)
+	return not (type(untilTime) == "number" and untilTime > now)
 end
 
 -- The facts, read from a character's published attributes.
@@ -66,6 +76,7 @@ function CombatLock.read(character: Instance, alive: boolean, now: number): Fact
 		combatState = text("CombatState"),
 		dropState = text("SpawnDropState"),
 		alive = alive,
+		duel = character:GetAttribute("InDuel") == true,
 	}
 end
 

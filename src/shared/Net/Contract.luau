@@ -41,12 +41,19 @@ local ACTIONS: { [string]: boolean } = table.freeze({
 	SprintEnd = true,
 	-- A second jump in the air, toward (dx, dz) if given. The server gives the lift.
 	AirJump = true,
+	-- Awakened (Config/UltModes): the class's special toward (dx, dz), and holding the way up and the way down in flight.
+	Special = true,
+	RiseStart = true,
+	RiseEnd = true,
+	SinkStart = true,
+	SinkEnd = true,
 })
 
 -- The actions that may carry a direction.
-local AIMED: { [string]: boolean } = table.freeze({ Dash = true, Ability = true, AirJump = true })
+local AIMED: { [string]: boolean } =
+	table.freeze({ Dash = true, Ability = true, AirJump = true, Special = true })
 
--- What a validated ActionRequest holds. dx and dz travel together, and only with a Dash, an Ability or an AirJump:
+-- What a validated ActionRequest holds. dx and dz travel together, and only with an AIMED action:
 -- the direction the player is moving or aiming in the world, each from -1 to 1 (the server normalizes
 -- it). `slot` is the ability's place in the player's own list, 1 to MAX_SLOT: required on an Ability
 -- and rejected on every other action. Provisional (T1.0 decision sheet rows 4 and 13).
@@ -161,6 +168,70 @@ local function validateTravel(payload: unknown): boolean
 	return type(shrine) == "string" and #shrine >= 1 and #shrine <= 32
 end
 
+-- ClassRequest names a class; WearRequest names a kind of thing and the thing. Whether they may is the server's to say.
+local function shortText(value: unknown): boolean
+	return type(value) == "string" and #value >= 1 and #value <= 48
+end
+local CLASS_KEYS: { [string]: boolean } = table.freeze({ classId = true })
+local WEAR_KEYS: { [string]: boolean } = table.freeze({ kind = true, id = true })
+local WEAR_KINDS: { [string]: boolean } =
+	table.freeze({ look = true, aura = true, fall = true, burst = true, title = true })
+
+local function validateClass(payload: unknown): boolean
+	return Check.hasOnlyKeys(payload, CLASS_KEYS)
+		and shortText((payload :: { [string]: unknown }).classId)
+end
+
+local function validateWear(payload: unknown): boolean
+	if not Check.hasOnlyKeys(payload, WEAR_KEYS) then
+		return false
+	end
+	local request = payload :: { [string]: unknown }
+	return Check.isOneOf(request.kind, WEAR_KINDS) and shortText(request.id)
+end
+
+local DUEL_KEYS: { [string]: boolean } = table.freeze({ action = true })
+local DUEL_ACTIONS: { [string]: boolean } = table.freeze({ Rematch = true, Leave = true })
+
+local function validateDuel(payload: unknown): boolean
+	return Check.hasOnlyKeys(payload, DUEL_KEYS)
+		and Check.isOneOf((payload :: { [string]: unknown }).action, DUEL_ACTIONS)
+end
+
+local ADMIN_OPTIONS: { [string]: boolean } =
+	table.freeze({ start = true, stop = true, duels = true })
+local ADMIN_KEYS: { [string]: boolean } = table.freeze({ command = true, option = true })
+
+local function validateAdmin(payload: unknown): boolean
+	if not Check.hasOnlyKeys(payload, ADMIN_KEYS) then
+		return false
+	end
+	local request = payload :: { [string]: unknown }
+	return request.command == "tornado" and Check.isOneOf(request.option, ADMIN_OPTIONS)
+end
+
+local HUB_KEYS: { [string]: boolean } = table.freeze({ action = true, id = true })
+local HUB_ACTIONS: { [string]: boolean } = table.freeze({
+	Emote = true,
+	Spar = true,
+	DojoRecord = true,
+	DojoPlay = true,
+	DojoStop = true,
+	-- to a gallery over somebody's duel, and home from it (Server/RimService)
+	Rim = true,
+	Home = true,
+})
+
+local function validateHub(payload: unknown): boolean
+	if not Check.hasOnlyKeys(payload, HUB_KEYS) then
+		return false
+	end
+	local request = payload :: { [string]: unknown }
+	return Check.isOneOf(request.action, HUB_ACTIONS)
+		and (request.action == "Emote") == (request.id ~= nil)
+		and (request.id == nil or shortText(request.id))
+end
+
 -- SkyDropRequest and DropBlastRequest carry nothing (or an empty table): the server reads everything itself
 local function validateEmpty(payload: unknown): boolean
 	return payload == nil or Check.hasOnlyKeys(payload, {})
@@ -209,6 +280,19 @@ local remotes: { [string]: Remote } = {
 		burst = 2,
 		validate = validateEmpty,
 	},
+	-- The death screen's button: stand up now rather than at the end of the wait.
+	RespawnRequest = {
+		name = "RespawnRequest",
+		direction = "ClientToServer",
+		perSecond = 1,
+		burst = 2,
+		validate = validateEmpty,
+	},
+	-- Server to the two fighters of a knockout: what the last exchange was (Server/KoService).
+	KoHappened = {
+		name = "KoHappened",
+		direction = "ServerToClient",
+	},
 	SettingsRequest = {
 		name = "SettingsRequest",
 		direction = "ClientToServer",
@@ -222,6 +306,67 @@ local remotes: { [string]: Remote } = {
 		perSecond = 1,
 		burst = 2,
 		validate = validateTravel,
+	},
+	-- In a duel: ask for a rematch, or give up. Waiting for one is done by standing on a pad.
+	DuelRequest = {
+		name = "DuelRequest",
+		direction = "ClientToServer",
+		perSecond = 2,
+		burst = 4,
+		validate = validateDuel,
+	},
+	-- An operator's command. Anybody may send it; the server refuses everyone who is not on its list (AdminService).
+	AdminRequest = {
+		name = "AdminRequest",
+		direction = "ClientToServer",
+		perSecond = 1,
+		burst = 3,
+		validate = validateAdmin,
+	},
+	-- At the shrine: a gesture, a yes to a friendly bout, the recorder of the training floor (Server/HubService).
+	HubRequest = {
+		name = "HubRequest",
+		direction = "ClientToServer",
+		perSecond = 3,
+		burst = 5,
+		validate = validateHub,
+	},
+	-- One answer to the prompt of a clash. How many count is the server's to say (Shared/ClashRules).
+	ClashRequest = {
+		name = "ClashRequest",
+		direction = "ClientToServer",
+		perSecond = 14,
+		burst = 6,
+		validate = validateEmpty,
+	},
+	-- Server to every client: how every duel stands (Server/DuelService).
+	DuelChanged = {
+		name = "DuelChanged",
+		direction = "ServerToClient",
+	},
+	-- Server to every client: two attacks locked, or came apart (Server/ClashService).
+	ClashHappened = {
+		name = "ClashHappened",
+		direction = "ServerToClient",
+	},
+	ClassRequest = {
+		name = "ClassRequest",
+		direction = "ClientToServer",
+		perSecond = 1,
+		burst = 3,
+		validate = validateClass,
+	},
+	-- Server to one client: a change of class was refused, and why, in words for the player.
+	ClassRefusalHappened = {
+		name = "ClassRefusalHappened",
+		direction = "ServerToClient",
+	},
+	WearRequest = {
+		name = "WearRequest",
+		direction = "ClientToServer",
+		perSecond = 4,
+		burst = 6,
+		validate = validateWear,
 	},
 	-- Server to ONE client: that player's saved settings and progression, on arrival and after every change.
 	ProfileChanged = {

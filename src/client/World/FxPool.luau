@@ -178,6 +178,13 @@ local function curve(values: { number }): NumberSequence
 	})
 end
 
+local kinds: { string } = {}
+for kind in RECIPES do
+	table.insert(kinds, kind)
+end
+table.sort(kinds)
+FxPool.KINDS = table.freeze(kinds)
+
 function FxPool.start(world: Instance): Folder
 	folder = Instance.new("Folder")
 	folder.Name = "ClientEffects"

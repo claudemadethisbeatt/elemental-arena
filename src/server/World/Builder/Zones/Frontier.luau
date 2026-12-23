@@ -16,6 +16,8 @@ local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 local SKIN = Kit.SKIN
 local SHRINE = Architecture.SHRINE
 
+local WOODS = 610 -- half the side of the square the forests are sown in
+
 local Frontier = {}
 
 local function woods(folder: Instance)
@@ -29,20 +31,23 @@ local function woods(folder: Instance)
 		return true
 	end
 	local trees, tries = 0, 0
-	while trees < 74 and tries < 4000 do
+	while trees < 128 and tries < 6000 do
 		tries += 1
-		local x, z = Kit.random(-420, 420), Kit.random(-420, 420)
+		local x, z = Kit.random(-WOODS, WOODS), Kit.random(-WOODS, WOODS)
 		local realm = WorldShape.realm(x, z)
 		if
 			(realm == "Valley" or (realm == "Skybreak" and z > -200))
-			and WorldShape.reach(x, z) < 372
+			and WorldShape.reach(x, z) < WorldShape.PLAY_RADIUS - 12
 			and WorldShape.isOpenGround(x, z, 7)
 			and free(x, z, 21)
 		then
 			table.insert(placed, Vector3.new(x, 0, z))
 			trees += 1
-			if trees % 5 < 3 then
-				Flora.pine(folder, x, z, Kit.random(24, 40), if trees % 2 == 0 then 5 else 4)
+			-- out in the back woods the forest is mostly pine, and plainer: it is seen in passing
+			local far = WorldShape.reach(x, z) > 330
+			if trees % 5 < (if far then 4 else 3) then
+				local tiers = if far then 3 elseif trees % 2 == 0 then 5 else 4
+				Flora.pine(folder, x, z, Kit.random(24, 40), tiers)
 			else
 				local tone = if z < -60
 					then Flora.GINKGO
@@ -54,8 +59,8 @@ local function woods(folder: Instance)
 					height = height,
 					spread = height * 0.5,
 					tone = tone,
-					branches = 3,
-					tufts = 4,
+					branches = if far then 2 else 3,
+					tufts = if far then 3 else 4,
 					petals = trees % 3 == 0,
 				})
 			end
@@ -63,14 +68,14 @@ local function woods(folder: Instance)
 	end
 	local shrubs = 0
 	tries = 0
-	while shrubs < 70 and tries < 3000 do
+	while shrubs < 100 and tries < 4500 do
 		tries += 1
-		local x, z = Kit.random(-420, 420), Kit.random(-420, 420)
+		local x, z = Kit.random(-WOODS, WOODS), Kit.random(-WOODS, WOODS)
 		local realm = WorldShape.realm(x, z) :: string
 		if
-			WorldShape.reach(x, z) < 366
+			WorldShape.reach(x, z) < WorldShape.PLAY_RADIUS - 18
 			and WorldShape.isOpenGround(x, z, 3)
-			-- the ash and the corner biomes grow their own
+			-- the ash, the corner biomes and the outlands grow their own
 			and (
 				realm == "Valley"
 				or realm == "Cascades"
@@ -90,7 +95,8 @@ local function woods(folder: Instance)
 	end
 	-- tall grass gathers along the roads, where people run through it
 	for _, path in WorldShape.PATHS do
-		for i = 2, #path.points - 1, 2 do
+		local gap = if string.find(path.name, "Ring", 1, true) then 5 else 2
+		for i = 2, #path.points - 1, gap do
 			local a, b = path.points[i], path.points[i + 1]
 			local long = math.max(0.1, math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2))
 			for _, side in { -1, 1 } do
@@ -126,7 +132,7 @@ local function roadside(folder: Instance)
 	end
 	-- wayside ruins on the outer trail
 	for _, place in
-		{ { -146, -112, 30 }, { 140, -104, 150 }, { 122, 116, 200 }, { -142, 104, 330 } }
+		{ { -120, -112, 30 }, { 152, -114, 150 }, { 148, 112, 200 }, { -155, 114, 330 } }
 	do
 		local at = Kit.stand(place[1], place[2], place[3])
 		Architecture.pillar(
@@ -158,15 +164,46 @@ local function roadside(folder: Instance)
 	end
 end
 
+-- Four fallen watch-houses behind the corner biomes. No road leads there: each keeps a chest for whoever goes and looks.
+local function wayposts(folder: Instance)
+	for index, place in
+		{
+			{ 470, -470, Architecture.FROST },
+			{ 470, 470, Architecture.BOG },
+			{ -470, 470, Architecture.DUNE },
+			{ -470, -470, Architecture.ROOT },
+		} :: { { any } }
+	do
+		local x: number, z: number, masonry: Architecture.Masonry = place[1], place[2], place[3]
+		for i = 0, 5 do
+			local angle = math.rad(i * 60 + 30)
+			local px, pz = x + math.cos(angle) * 14, z + math.sin(angle) * 14
+			Architecture.column(
+				folder,
+				Kit.stand(px, pz, i * 60, 0.5),
+				13,
+				2.6,
+				masonry,
+				i % 3 ~= 0
+			)
+		end
+		Architecture.fallenColumn(folder, Kit.stand(x + 19, z + 6, index * 40), 12, 2.6, masonry)
+		Architecture.rubble(folder, x - 9, z + 12, Kit.ground(x - 9, z + 12), 6, 6, masonry.body)
+		Props.stoneLantern(folder, Kit.stand(x - 7, z - 2), 1.1, SKIN.warmGlow, true, masonry)
+		Props.crackedWall(folder, Kit.stand(x + 2, z - 15, index * 20, 0.5), 9, 6, masonry)
+		Props.barrel(folder, Kit.stand(x + 9, z - 3), 1)
+	end
+end
+
 local function vistas(folder: Instance)
 	local pines, tries = 0, 0
-	while pines < 170 and tries < 6000 do
+	while pines < 190 and tries < 7000 do
 		tries += 1
-		local x, z = Kit.random(-760, 760), Kit.random(-760, 760)
+		local x, z = Kit.random(-900, 900), Kit.random(-900, 900)
 		local reach = WorldShape.reach(x, z)
 		if
-			reach > 392
-			and reach < 610
+			reach > WorldShape.PLAY_RADIUS + 8
+			and reach < WorldShape.PLAY_RADIUS + 226
 			and WorldShape.height(x, z) < 170
 			and WorldShape.slope(x, z) < 1.3
 		then
@@ -176,10 +213,10 @@ local function vistas(folder: Instance)
 	end
 	for _, place in
 		{
-			{ -196, -500, 34, 5, 30 },
-			{ 508, 196, 30, 4, -60 },
-			{ -520, 190, 26, 4, 80 },
-			{ 190, 506, 28, 4, 200 },
+			{ -230, -690, 36, 5, 30 },
+			{ 700, 236, 32, 4, -60 },
+			{ -706, 230, 28, 4, 80 },
+			{ 230, 698, 30, 4, 200 },
 		}
 	do
 		Buildings.pagoda(
@@ -192,7 +229,7 @@ local function vistas(folder: Instance)
 	end
 	-- the ribs of a colossal bridge that once left the valley
 	for i = 0, 2 do
-		local x, z = 430 + i * 46, -112 - i * 40
+		local x, z = 624 + i * 46, -150 - i * 40
 		Architecture.arch(
 			folder,
 			Kit.stand(x, z, 52, 30),
@@ -207,7 +244,7 @@ local function vistas(folder: Instance)
 end
 
 local function containment(folder: Instance)
-	local count = 96 -- enough to follow the lobes at the four corners
+	local count = 128 -- enough to follow the lobes at the four corners
 	for i = 0, count - 1 do
 		local function at(index: number): Vector3
 			local angle = index / count * math.pi * 2
@@ -231,6 +268,7 @@ function Frontier.build(root: Instance)
 	local folder = Kit.folder(root, "Frontier")
 	woods(Kit.folder(folder, "Woods"))
 	roadside(Kit.folder(folder, "Roadside"))
+	wayposts(Kit.folder(folder, "Wayposts"))
 	vistas(Kit.folder(folder, "Vistas"))
 	containment(Kit.folder(folder, "Containment"))
 end

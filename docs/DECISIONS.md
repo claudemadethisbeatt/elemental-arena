@@ -341,3 +341,69 @@ for; every number is **Provisional** and nothing has been played. Both developer
   - Workspace streaming properties are owned by `default.project.json`.
   - Volt Herald, Rime Warden and Dawn Templar are looks only, reached with `/class` in Studio.
 - This work covers ground that the roadmap puts in later phases (arenas, progression). The roadmap is not edited here.
+
+
+
+### D-030 Classes, duels, weather and a living shrine (2026-12-21)
+
+Requested in writing by the human developer who runs this branch (`dev2/classes-duels-polish`, on top of D-029's). Every
+number is **Provisional** and nothing has been played. Both developers should confirm it before a merge.
+
+- **Requested.** Four classes, balanced at every level, each with its own save, clips, sounds, landing and wardrobe; a
+  knockout everybody sees at once; duels, clashes, crowds; weather; an operator's tornado; music that follows the fight;
+  first person; an audit of every sound; bounded pools. No level, look or title changes a combat number.
+- **Replaces part of D-029.** "Only shrines and treasures give XP" no longer holds: a knockout of another player gives 40, a
+  duel won 240, one lost 90, each halved for every repeat against the same person within 15 minutes (`Shared/XpRules`).
+  Volt Herald, Rime Warden and Dawn Templar are real kits now, no longer looks.
+- **Agent choices, to confirm or change:**
+  - `Server/Respawn` alone brings a player back; `CharacterAutoLoads` stays false. The body that falls stays until then.
+  - A profile holds one save per class (schema 3). Everything saved before belongs to the Inferno Brawler.
+  - A clash (two rushes, or two heavy abilities, meeting within 240 ms) hurts nobody: whoever answers better pushes.
+  - Duels are best of three in one of four sky arenas; a round longer than 60 s closes in. A crash or a leave is a loss.
+  - Weather never moves the sun's clock, so "moonlit" is a colour (`docs/CONFLUENCE_LIGHTING.md` holds).
+  - `/tornado` is for the UserIds in `Server/AdminConfig` and nobody else, Studio included. It ships with none.
+  - A tornado passes over people in a duel unless it is called with `/tornado duels`. It does no damage.
+  - Music has no tracks yet: its layers are pads made of sounds already reported, with a drum the game strikes.
+- This covers ground of later roadmap phases (arenas, progression, more kits). The roadmap is not edited here.
+
+### D-031 A world that is stored, not streamed; four outlands; an ult for each class (2026-12-23)
+
+Requested in writing by the human developer who runs `dev2/classes-duels-polish`. Every number is **Provisional** and nothing
+has been played. Both developers should confirm it before a merge.
+
+- **Requested.** The two-player damage fix; lighting that never hides a fighter; a distinct ult, kit and voice for each class;
+  white result and profile panels; a larger map, stored in the place and downloaded whole.
+- **Replaces part of D-029.** The world no longer streams (`StreamingEnabled` is false in `default.project.json`), and
+  `lune run build` puts the valley into the place file. "Not stored in the repository as a place file" still holds: `build/` is
+  ignored by Git.
+- **Agent choices, to confirm or change:**
+  - The ground is packed beside the parts and written at server start, because Terrain's saved form is not documented.
+    `World/Bake`, run once in Studio, removes that step too.
+  - The land inside the ring grew by 64 %, the parts by 22 %; the budget in `tests/WorldBuild.spec` went from 26,000 to 29,000,
+    with a second bound on parts per square stud.
+  - The ground outside the four realms and the corners is woodland on purpose, with four chests no road leads to.
+  - Awakened forms of the three newer classes changed reach, push and guard breaks, never damage (COMBAT_BALANCE).
+
+### D-032 Identity, awakened movement and a valley that answers (2026-12-23)
+
+Requested in writing by the human developer who runs `dev2/classes-duels-polish`. Every number is **Provisional** and nothing
+has been played. Both developers should confirm it before a merge.
+
+- **Requested.** White menus; ground cut from under paving; footsteps that never overlap; a charge that is seen to work; a
+  longer dash; four personalities; four awakened ways of moving; class-change scenes; clashes with a loser who is hurt; a
+  sharper perfect dodge; sounds from the body that makes them; dressing, scars, reactions, weather, wayfinding, spectators and
+  a hint of a fifth element.
+- **Replaces part of D-030.** "A clash hurts nobody" now holds for two dashes only. **Replaces part of D-023.** A full energy
+  bar no longer refuses a charge while the Awakening meter has room, and a charge may be left without recovery by acting.
+- **Agent choices, to confirm or change:**
+  - The awakened ways of moving begin after the nine-second scene and end with the Awakening, so they last eleven seconds.
+  - Only flight is moved by a constraint of the server's; the other three are a pace and a hip height, so they answer the
+    player's own controls with no delay (`Server/UltModes`).
+  - The Volt Herald's hold on the arena (failing lanterns, the beat) is for show. It changes no number of anybody else's.
+  - Two frames of black and white on a knockout, and the white flash of a landing, are gone: `Vfx/Cinema` now works only at
+    the edges of the view, and `tests/LivingWorld.spec` keeps colour grading to the scene's own light.
+  - A spectator in a gallery is untouchable, and the untouchable cannot act; the server also looks where they stand.
+  - The drowned shrine in Mirrormere says nothing about itself. No Tidal kit is on the roster.
+  - The part budget in `tests/WorldBuild.spec` went from 29,000 to 32,000, for the dressing and the galleries.
+- **Not built, on purpose:** faces. Clips and states already announce themselves (`ProceduralAnimator.isPlaying`, the
+  CombatState, UltMode and SwapPhase attributes) for whoever builds them.

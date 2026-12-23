@@ -49,13 +49,18 @@ end
 -- awakened form (a longer wind-up).
 local function defOf(ability: string, awakened: boolean): AbilitiesConfig.AbilityDef?
 	if ability == AwakeningConfig.cast.id then
-		return AwakeningConfig.cast
+		return AwakeningConfig.cast -- its element is whoever's awakens: see castElement
 	end
 	local base = AbilitiesConfig.defs[ability]
 	if base and awakened then
 		return AbilitiesConfig.awakened[ability] or base
 	end
 	return base
+end
+
+-- An ability glows in its own element, an Awakening in the element of the one who awakens.
+local function castElement(def: AbilitiesConfig.AbilityDef, style: string?): Elements.ElementId
+	return if def.id == AwakeningConfig.cast.id then Styles.element(style) else def.element
 end
 
 local function plan(
@@ -95,7 +100,7 @@ function Imbuement.forEvent(event: unknown, awakened: boolean, style: string?): 
 			return nil
 		end
 		-- The glow lasts the whole wind-up of the form the server casts.
-		return plan("Charge", cue, def.castSeconds, def.element, awakened)
+		return plan("Charge", cue, def.castSeconds, castElement(def, style), awakened)
 	elseif e.kind == "Launch" then
 		local ability = e.ability :: string
 		local cue = ImbuementConfig.releases[ability]
@@ -103,14 +108,14 @@ function Imbuement.forEvent(event: unknown, awakened: boolean, style: string?): 
 		if cue == nil or def == nil then
 			return nil
 		end
-		return plan("Release", cue, cue.seconds, def.element, awakened)
+		return plan("Release", cue, cue.seconds, castElement(def, style), awakened)
 	elseif e.kind == "Interrupted" then
 		local def = defOf(e.ability :: string, awakened)
 		local cue = ImbuementConfig.fizzle
-		return plan("Fizzle", cue, cue.seconds, if def then def.element else nil, false)
+		return plan("Fizzle", cue, cue.seconds, if def then castElement(def, style) else nil, false)
 	elseif e.kind == "Awakened" then
 		local cue = ImbuementConfig.casts[AwakeningConfig.cast.id]
-		return plan("Activate", cue, 0.5, AwakeningConfig.cast.element, false)
+		return plan("Activate", cue, 0.5, Styles.element(style), false)
 	end
 	-- Energy charging (R): the chest and hands gather for as long as the charge lasts. Its end cuts that
 	-- glow: a full bar bursts, anything else gutters out like a cancelled cast.
@@ -135,14 +140,14 @@ function Imbuement.resting(style: string?): Plan
 end
 
 -- What an Awakened fighter carries for as long as it lasts, and the flare when it runs out.
-function Imbuement.sustained(): Plan
+function Imbuement.sustained(style: string?): Plan
 	local cue = ImbuementConfig.sustained
-	return plan("Activate", cue, cue.seconds, AwakeningConfig.cast.element, false)
+	return plan("Activate", cue, cue.seconds, Styles.element(style), false)
 end
 
-function Imbuement.expired(): Plan
+function Imbuement.expired(style: string?): Plan
 	local cue = ImbuementConfig.expire
-	return plan("Fizzle", cue, cue.seconds, AwakeningConfig.cast.element, false)
+	return plan("Fizzle", cue, cue.seconds, Styles.element(style), false)
 end
 
 return table.freeze(Imbuement)

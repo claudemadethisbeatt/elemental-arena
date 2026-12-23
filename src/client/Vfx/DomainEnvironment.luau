@@ -1,30 +1,33 @@
 --!strict
 --[[
-	Applies DomainModel looks to Lighting, Atmosphere and a private ColorCorrection, per client.
+	Applies DomainModel skies to Lighting, Atmosphere and a private ColorCorrection, per client. Every class has its own
+	sky, its own weather in it and, for the Volt Herald, lightning; DomainModel.readable bounds whatever is written, so no
+	ult can hide the fight under it.
 
 	Every client evaluates its own distance to each active ult's centre, so anyone inside the radius sees
 	the takeover and anyone outside does not. The baseline is snapshotted once, when the first effect
 	starts, and written back exactly when the last one ends (also when its caster dies or leaves), so a
-	second ult never overwrites the saved baseline.
-
-	shortcut: other scripts changing Lighting during an ult are overwritten for its duration; revisit if a
-	day/night or weather system gets added (it should read the baseline from here).
+	second ult never overwrites the saved baseline. World/LightingRig stops writing while an ult holds Lighting
+	(LightingRig.isHeld) and picks up again when it lets go.
 ]]
 
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
+local ConserveMotion = require("../Settings/ConserveMotion")
 local DomainModel = require("./DomainModel")
 local LightningFx = require("./LightningFx")
+local Quality = require("../World/Quality")
 
 export type BeginParams = {
 	tier: "Local" | "Sky" | "Domain",
+	class: string?, -- whose sky (Config/Classes); the Inferno Brawler's when unknown
 	center: Vector3,
 	radius: number,
 	duration: number,
-	-- true: `duration` is the time at FULL strength and the fade-out runs after it (the Domain sky stays
-	-- fully red for the whole Awakening, then dissolves); false: the fade is inside `duration`
+	-- true: `duration` is the time at FULL strength and the fade-out runs after it (the Domain sky stands
+	-- for the whole Awakening, then dissolves); false: the fade is inside `duration`
 	holdFull: boolean?,
 	strength: number, -- 0..1, light ults stay small
 	caster: Model?,
@@ -51,14 +54,13 @@ local baseline: DomainModel.Look? = nil
 local createdAtmosphere: Atmosphere? = nil
 local atmosphere: Atmosphere? = nil
 local colorCorrection: ColorCorrectionEffect? = nil
+-- what falls or rises in the sky that holds now
 local weatherPart: Part? = nil
-local risingPart: Part? = nil
-local emberEmitter: ParticleEmitter? = nil
-local ashEmitter: ParticleEmitter? = nil
-local risingEmberEmitter: ParticleEmitter? = nil
-local risingAshEmitter: ParticleEmitter? = nil
-local nextHeatLightningAt = 0
-local lightningFlashBoost = 0
+local weatherEmitter: ParticleEmitter? = nil
+local weatherOf: string? = nil
+local nextBoltAt = 0
+local flashLeft = 0 -- 0..1 of a flash of lightning, dying away
+local steppedAt = 0
 local heartbeat: RBXScriptConnection? = nil
 
 local function rgb(c: Color3): DomainModel.Rgb
@@ -129,40 +131,16 @@ local function write(look: DomainModel.Look)
 	Lighting.ShadowSoftness = look.shadowSoftness
 end
 
-local function makeEmitter(
-	part: Part,
-	name: string,
-	c0: Color3,
-	c1: Color3,
-	size: number,
-	speed: NumberRange
-)
-	local e = Instance.new("ParticleEmitter")
-	e.Name = name
-	e.Color = ColorSequence.new(c0, c1)
-	e.LightEmission = if name == "Embers" then 0.9 else 0.1
-	e.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, size),
-		NumberSequenceKeypoint.new(1, size * 0.4),
-	})
-	e.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.3),
-		NumberSequenceKeypoint.new(0.8, 0.5),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	e.Lifetime = NumberRange.new(2.5, 4)
-	e.Speed = speed
-	e.EmissionDirection = Enum.NormalId.Bottom
-	e.SpreadAngle = Vector2.new(18, 18)
-	e.Acceleration = Vector3.new(14, 0, 6) -- wind drives the firestorm sideways
-	e.Rate = 0
-	e.Parent = part
-	return e
-end
+local WEATHER_WIDE, WEATHER_ABOVE, WEATHER_BELOW = 150, 46, 3 -- studs round the camera
 
-local function ensureWeather()
+-- One emitter that follows the camera, dressed for the sky that holds now.
+local function dressWeather(profile: DomainModel.Profile): ParticleEmitter
+	local emitter = weatherEmitter
+	if emitter and weatherOf == profile.class then
+		return emitter
+	end
 	if weatherPart then
-		return
+		weatherPart:Destroy()
 	end
 	local part = Instance.new("Part")
 	part.Name = "ElementalDomainWeather"
@@ -172,64 +150,35 @@ local function ensureWeather()
 	part.CanTouch = false
 	part.CastShadow = false
 	part.Transparency = 1
-	part.Size = Vector3.new(170, 1, 170)
+	part.Size = Vector3.new(WEATHER_WIDE, 1, WEATHER_WIDE)
 	part.Parent = workspace
-	weatherPart = part
-	emberEmitter = makeEmitter(
-		part,
-		"Embers",
-		Color3.fromRGB(255, 190, 80),
-		Color3.fromRGB(220, 40, 20),
-		0.55,
-		NumberRange.new(22, 36)
-	)
-	ashEmitter = makeEmitter(
-		part,
-		"Ash",
-		Color3.fromRGB(70, 60, 58),
-		Color3.fromRGB(30, 26, 26),
-		0.9,
-		NumberRange.new(10, 18)
-	)
-
-	-- Thicker upward-drifting ambient ash/ember snowfall rising across the arena
-	local lowPart = Instance.new("Part")
-	lowPart.Name = "ElementalDomainRisingAsh"
-	lowPart.Anchored = true
-	lowPart.CanCollide = false
-	lowPart.CanQuery = false
-	lowPart.CanTouch = false
-	lowPart.CastShadow = false
-	lowPart.Transparency = 1
-	lowPart.Size = Vector3.new(180, 1, 180)
-	lowPart.Parent = workspace
-	risingPart = lowPart
-
-	local rEmber = makeEmitter(
-		lowPart,
-		"RisingEmbers",
-		Color3.fromRGB(255, 200, 90),
-		Color3.fromRGB(220, 48, 22),
-		0.48,
-		NumberRange.new(8, 16)
-	)
-	rEmber.EmissionDirection = Enum.NormalId.Top
-	rEmber.Acceleration = Vector3.new(8, 7, 4)
-	rEmber.Lifetime = NumberRange.new(3.0, 4.8)
-	risingEmberEmitter = rEmber
-
-	local rAsh = makeEmitter(
-		lowPart,
-		"RisingAsh",
-		Color3.fromRGB(115, 58, 48),
-		Color3.fromRGB(36, 24, 24),
-		0.85,
-		NumberRange.new(5, 11)
-	)
-	rAsh.EmissionDirection = Enum.NormalId.Top
-	rAsh.Acceleration = Vector3.new(10, 5, 5)
-	rAsh.Lifetime = NumberRange.new(3.4, 5.2)
-	risingAshEmitter = rAsh
+	local weather = profile.sky.weather
+	local made = Instance.new("ParticleEmitter")
+	made.Name = "DomainWeather"
+	made.Color = ColorSequence.new(color(weather.from), color(weather.to))
+	made.LightEmission = weather.glow
+	made.LightInfluence = 1 - weather.glow
+	made.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, weather.size),
+		NumberSequenceKeypoint.new(1, weather.size * 0.5),
+	})
+	made.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1),
+		NumberSequenceKeypoint.new(0.15, 0.35),
+		NumberSequenceKeypoint.new(0.8, 0.55),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	-- long enough to cross the view, and no longer
+	local life = math.clamp(WEATHER_ABOVE / weather.speed, 1.2, 5)
+	made.Lifetime = NumberRange.new(life * 0.7, life)
+	made.Speed = NumberRange.new(weather.speed * 0.7, weather.speed)
+	made.EmissionDirection = if weather.rises then Enum.NormalId.Top else Enum.NormalId.Bottom
+	made.SpreadAngle = Vector2.new(14, 14)
+	made.Acceleration = Vector3.new(weather.drift, 0, weather.drift * 0.4)
+	made.Rate = 0
+	made.Parent = part
+	weatherPart, weatherEmitter, weatherOf = part, made, profile.class
+	return made
 end
 
 local function referencePosition(): Vector3?
@@ -278,14 +227,36 @@ local function shutdown()
 	atmosphere = nil
 	if weatherPart then
 		weatherPart:Destroy()
-		weatherPart, emberEmitter, ashEmitter = nil, nil, nil
 	end
-	if risingPart then
-		risingPart:Destroy()
-		risingPart, risingEmberEmitter, risingAshEmitter = nil, nil, nil
+	weatherPart, weatherEmitter, weatherOf = nil, nil, nil
+	nextBoltAt, flashLeft = 0, 0
+end
+
+-- A bolt far off in the clouds of a storm sky, and the breath of light it throws.
+local function thunder(profile: DomainModel.Profile, center: Vector3, weight: number, now: number)
+	if nextBoltAt == 0 then
+		nextBoltAt = now + 1.4 + math.random() * 1.4
+	elseif now >= nextBoltAt then
+		nextBoltAt = now + 1.8 + math.random() * 2.4
+		flashLeft = ConserveMotion.flash(weight)
+		local camera = workspace.CurrentCamera
+		local origin = if camera then camera.CFrame.Position else center
+		local angle = math.random() * math.pi * 2
+		local far = 130 + math.random() * 90
+		local top = origin + Vector3.new(math.cos(angle) * far, 140, math.sin(angle) * far)
+		local aside = Vector3.new((math.random() - 0.5) * 45, 0, (math.random() - 0.5) * 45)
+		local sky = profile.sky.weather
+		LightningFx.bolt(
+			top,
+			top + aside - Vector3.new(0, 75 + math.random() * 35, 0),
+			1.4,
+			8,
+			9,
+			0.28,
+			color(sky.from),
+			color(sky.to)
+		)
 	end
-	nextHeatLightningAt = 0
-	lightningFlashBoost = 0
 end
 
 local function cut(a: Active, now: number)
@@ -301,10 +272,11 @@ local function step()
 		return
 	end
 	local now = os.clock()
+	local dt = math.clamp(now - steppedAt, 0, 0.1)
+	steppedAt = now
 	local pos = referencePosition()
 	local weights: { { tier: string, weight: number } } = {}
 	local order: { number } = {}
-	local particleWeight = 0
 	for id, a in active do
 		local t = now - a.startedAt
 		if t >= a.duration then
@@ -315,78 +287,47 @@ local function step()
 			local prox = if pos
 				then DomainModel.proximity((pos - a.center).Magnitude, a.radius)
 				else 0
-			local w = env * prox * a.strength
-			table.insert(weights, { tier = a.tier, weight = w })
+			table.insert(weights, { tier = a.tier, weight = env * prox * a.strength })
 			table.insert(order, id)
-			particleWeight = math.max(particleWeight, w * a.profile.particles)
 		end
 	end
-	local pick = DomainModel.dominant(weights)
 	if next(active) == nil then
 		shutdown()
 		return
 	end
+	local pick = DomainModel.dominant(weights)
+	local rate = 0
 	if pick then
 		local a = active[order[pick]]
 		local w = weights[pick].weight
-		local blended = DomainModel.target(base, a.profile, w)
-		-- Periodic distant heat-lightning flashes in the crimson Domain sky (matching golden-yellow bolts)
-		if a.tier == "Domain" and w > 0.35 then
-			if nextHeatLightningAt == 0 then
-				nextHeatLightningAt = now + 2.4 + math.random() * 1.8
-			elseif now >= nextHeatLightningAt then
-				nextHeatLightningAt = now + 2.8 + math.random() * 2.2
-				lightningFlashBoost = 0.22 * w
-				local cam = workspace.CurrentCamera
-				local origin = if cam then cam.CFrame.Position else a.center
-				local angle = math.random() * math.pi * 2
-				local dist = 120 + math.random() * 90
-				local skyBase = origin
-					+ Vector3.new(math.cos(angle) * dist, 140, math.sin(angle) * dist)
-				local skyTop = skyBase
-					+ Vector3.new(
-						(math.random() - 0.5) * 45,
-						-75 - math.random() * 35,
-						(math.random() - 0.5) * 45
-					)
-				LightningFx.bolt(skyBase, skyTop, 1.4, 8, 9.0, 0.28)
-			end
+		if a.profile.sky.storm and a.tier == "Domain" and w > 0.35 then
+			thunder(a.profile, a.center, w, now)
 		end
-		if lightningFlashBoost > 0.005 then
-			blended.exposure += lightningFlashBoost
-			blended.atmosphereGlare += lightningFlashBoost * 4.5
-			lightningFlashBoost *= math.exp(-10 * (1 / 60))
+		local look = DomainModel.target(base, a.profile, w)
+		if flashLeft > 0.01 then
+			look = DomainModel.flash(look, base, flashLeft)
+			flashLeft *= math.exp(-10 * dt)
 		else
-			lightningFlashBoost = 0
+			flashLeft = 0
 		end
-		write(blended)
+		write(look)
+		rate = a.profile.sky.weather.rate * w * a.profile.particles
+		local camera = workspace.CurrentCamera
+		if rate > 0.5 and camera then
+			local emitter = dressWeather(a.profile)
+			local above = if a.profile.sky.weather.rises then -WEATHER_BELOW else WEATHER_ABOVE
+			local part = weatherPart
+			if part then
+				part.CFrame = CFrame.new(camera.CFrame.Position + Vector3.new(0, above, 0))
+			end
+			emitter.Rate = rate * math.clamp(Quality.preset.emitterRate, 0.25, 1)
+		end
 	else
-		lightningFlashBoost = 0
+		flashLeft = 0
 		write(base)
 	end
-
-	if particleWeight > 0.01 then
-		ensureWeather()
-		local part, ember, ash = weatherPart, emberEmitter, ashEmitter
-		local low, rEmber, rAsh = risingPart, risingEmberEmitter, risingAshEmitter
-		local cam = workspace.CurrentCamera
-		if part and ember and ash and cam then
-			part.CFrame = CFrame.new(cam.CFrame.Position + Vector3.new(0, 55, 0))
-			ember.Rate = 85 * particleWeight
-			ash.Rate = 55 * particleWeight
-		end
-		if low and rEmber and rAsh and cam then
-			low.CFrame = CFrame.new(cam.CFrame.Position + Vector3.new(0, -4, 0))
-			rEmber.Rate = 48 * particleWeight
-			rAsh.Rate = 34 * particleWeight
-		end
-	else
-		if emberEmitter and ashEmitter then
-			emberEmitter.Rate, ashEmitter.Rate = 0, 0
-		end
-		if risingEmberEmitter and risingAshEmitter then
-			risingEmberEmitter.Rate, risingAshEmitter.Rate = 0, 0
-		end
+	if rate <= 0.5 and weatherEmitter then
+		weatherEmitter.Rate = 0
 	end
 end
 
@@ -394,11 +335,12 @@ end
 function DomainEnvironment.begin(params: BeginParams): number
 	if next(active) == nil then
 		takeBaseline()
+		steppedAt = os.clock()
 		heartbeat = RunService.Heartbeat:Connect(step)
 	end
 	nextId += 1
 	local id = nextId
-	local profile = DomainModel.profile(params.tier)
+	local profile = DomainModel.profile(params.tier, params.class)
 	local a: Active = {
 		profile = profile,
 		tier = params.tier,

@@ -16,8 +16,8 @@ export type Pool =
 local WorldShape = {}
 
 WorldShape.EXTENT = 960 -- the land reaches this far each way; a multiple of 64
-WorldShape.PLAY_RADIUS = 384 -- the containment ring, on the distance `reach` below
-WorldShape.LOBE = 190 -- how much further out the ring stands at the four diagonals, where the outer biomes lie
+WorldShape.PLAY_RADIUS = 576 -- the containment ring, on the distance `reach` below
+WorldShape.LOBE = 120 -- how much further out the ring stands at the four diagonals, behind the corner biomes
 
 local noise = math.noise
 
@@ -40,7 +40,7 @@ local function lobe(x: number, z: number): number
 	return smooth(0.42, 0.8, 2 * math.abs(x * z) / squared)
 end
 
--- Distance on a rounded square, less the depth of the lobes: 384 along an axis, about 680 studs out in a corner.
+-- Distance on a rounded square, less the depth of the lobes: 576 along an axis, about 828 studs out in a corner.
 function WorldShape.reach(x: number, z: number): number
 	local a, b = x * x, z * z
 	return (a * a + b * b) ^ 0.25 - WorldShape.LOBE * lobe(x, z)
@@ -150,14 +150,14 @@ local PATHS: { Path } = {
 			{ x = -172, y = 16, z = -70 },
 			{ x = -132, y = 15, z = -128 },
 			{ x = -72, y = 14, z = -168 },
-			{ x = -8, y = 14, z = -184 },
+			{ x = -6, y = 14, z = -174 },
 		}, 6),
 	},
 	{
 		name = "TrailNorthEast",
 		width = 8,
 		points = curve({
-			{ x = 8, y = 14, z = -182 },
+			{ x = 6, y = 14, z = -174 },
 			{ x = 70, y = 14, z = -164 },
 			{ x = 122, y = 15, z = -122 },
 			{ x = 160, y = 14, z = -78 },
@@ -183,7 +183,7 @@ local PATHS: { Path } = {
 			{ x = -72, y = 14, z = 156 },
 			{ x = -128, y = 15, z = 118 },
 			{ x = -166, y = 15.5, z = 62 },
-			{ x = -186, y = 15, z = 12 },
+			{ x = -168, y = 14.5, z = 8 },
 		}, 6),
 	},
 	-- the four side roads, from the outer trail into the corner biomes
@@ -227,6 +227,97 @@ local PATHS: { Path } = {
 			{ x = -238, y = 15, z = -238 },
 		}, 6),
 	},
+	-- the ring road: from each corner biome round to the two outlands beside it
+	{
+		name = "RingMoorEast",
+		width = 9,
+		points = curve({
+			{ x = 226, y = 20, z = -236 },
+			{ x = 206, y = 19, z = -302 },
+			{ x = 172, y = 20, z = -372 },
+			{ x = 118, y = 27, z = -440 },
+			{ x = 34, y = 32, z = -470 },
+		}, 6),
+	},
+	{
+		name = "RingMoorWest",
+		width = 9,
+		points = curve({
+			{ x = -200, y = 15, z = -208 },
+			{ x = -200, y = 16, z = -296 },
+			{ x = -166, y = 19, z = -372 },
+			{ x = -118, y = 27, z = -440 },
+			{ x = -34, y = 32, z = -470 },
+		}, 6),
+	},
+	{
+		name = "RingMereNorth",
+		width = 9,
+		points = curve({
+			{ x = 226, y = 20, z = -236 },
+			{ x = 302, y = 18, z = -204 },
+			{ x = 376, y = 17, z = -172 },
+			{ x = 446, y = 15.6, z = -128 },
+			{ x = 486, y = 15, z = -72 },
+		}, 6),
+	},
+	{
+		name = "RingMereSouth",
+		width = 9,
+		points = curve({
+			{ x = 220, y = 12, z = 240 },
+			{ x = 300, y = 13, z = 204 },
+			{ x = 376, y = 14, z = 172 },
+			{ x = 446, y = 15, z = 128 },
+			{ x = 486, y = 15, z = 72 },
+		}, 6),
+	},
+	{
+		name = "RingValeEast",
+		width = 9,
+		points = curve({
+			{ x = 220, y = 12, z = 240 },
+			{ x = 196, y = 13, z = 306 },
+			{ x = 156, y = 14, z = 384 },
+			{ x = 104, y = 15.4, z = 446 },
+			{ x = 34, y = 17, z = 478 },
+		}, 6),
+	},
+	{
+		name = "RingValeWest",
+		width = 9,
+		points = curve({
+			{ x = -222, y = 16.9, z = 226 },
+			{ x = -198, y = 16, z = 304 },
+			{ x = -160, y = 15, z = 384 },
+			{ x = -104, y = 15.4, z = 446 },
+			{ x = -34, y = 17, z = 478 },
+		}, 6),
+	},
+	{
+		name = "RingFlatsSouth",
+		width = 9,
+		points = curve({
+			{ x = -222, y = 16.9, z = 226 },
+			{ x = -304, y = 17, z = 200 },
+			{ x = -380, y = 18, z = 172 },
+			{ x = -448, y = 18.6, z = 128 },
+			{ x = -486, y = 18, z = 72 },
+			{ x = -486, y = 9, z = 22 },
+		}, 6),
+	},
+	{
+		name = "RingFlatsNorth",
+		width = 9,
+		points = curve({
+			{ x = -200, y = 15, z = -208 },
+			{ x = -300, y = 16, z = -198 },
+			{ x = -380, y = 18, z = -172 },
+			{ x = -448, y = 18.6, z = -128 },
+			{ x = -486, y = 18, z = -72 },
+			{ x = -486, y = 9, z = -22 },
+		}, 6),
+	},
 }
 WorldShape.PATHS = PATHS
 
@@ -249,6 +340,8 @@ local POOLS: { Pool } = {
 	{ name = "High", x = 320, z = -8, radius = 15, level = 43.4, bed = 38 },
 	{ name = "Source", x = 352, z = -12, radius = 11, level = 63.4, bed = 58 },
 	{ name = "Oasis", x = -400, z = 372, radius = 19, level = 13, bed = 7.5 },
+	-- knee-deep everywhere, like the fen: a fight on the mere never turns into a swim
+	{ name = "Mere", x = 486, z = 0, radius = 62, level = 12, bed = 9.5 },
 }
 WorldShape.POOLS = POOLS
 
@@ -261,6 +354,37 @@ local HOLLOW: Corner = { x = -322, z = -322, radius = 118 }
 WorldShape.CORNERS = table.freeze(
 	{ Frost = FROST, Fen = FEN, Dunes = DUNES, Hollow = HOLLOW } :: { [string]: Corner }
 )
+
+-- The outlands: behind each of the four cardinal realms, half as wide again along the ring as they are deep.
+export type Outland = { x: number, z: number, radius: number }
+local MOOR: Outland = { x = 0, z = -486, radius = 78 }
+local MERE: Outland = { x = 486, z = 0, radius = 78 }
+local VALE: Outland = { x = 0, z = 486, radius = 78 }
+local FLATS: Outland = { x = -486, z = 0, radius = 78 }
+WorldShape.OUTLANDS =
+	table.freeze({ Moor = MOOR, Mere = MERE, Vale = VALE, Flats = FLATS } :: { [string]: Outland })
+
+-- A round piece of made ground: level inside its radius. Zone builders stand things on these.
+export type Mound = { x: number, z: number, radius: number, top: number }
+-- the moor's three tors and the ring of standing stones between them
+WorldShape.TORS = table.freeze({
+	{ x = -84, z = -482, radius = 17, top = 60 },
+	{ x = 80, z = -494, radius = 19, top = 74 },
+	{ x = 2, z = -534, radius = 15, top = 52 },
+} :: { Mound })
+WorldShape.STONE_RING = table.freeze({ x = 0, z = -470, radius = 26, top = 32 }) :: Mound
+-- the mere's islands: the pagoda's, and two that have to be waded to
+WorldShape.ISLES = table.freeze({
+	{ x = 486, z = 0, radius = 25, top = 16 },
+	{ x = 524, z = -34, radius = 8, top = 14.4 },
+	{ x = 450, z = 30, radius = 8, top = 14.4 },
+} :: { Mound })
+-- the lantern village's green, and the hill of the old ginkgo above it
+WorldShape.GREEN = table.freeze({ x = 0, z = 478, radius = 27, top = 17 }) :: Mound
+WorldShape.GINKGO_HILL = table.freeze({ x = 0, z = 540, radius = 13, top = 34 }) :: Mound
+-- the crater the glass flats are named for: floor, crest of its rim, and where the land is level again
+WorldShape.CRATER =
+	table.freeze({ x = -486, z = 0, radius = 30, floor = 9, crest = 46, rim = 27, foot = 68 })
 
 -- The frozen lake, the marsh's still water, the buried court, and the cavern under the Hollow's hill.
 WorldShape.LAKE = table.freeze({ x = 318, z = -318, radius = 46, level = 20 })
@@ -339,13 +463,13 @@ local function valley(x: number, z: number): number
 end
 
 local function mountains(x: number, z: number, height: number): number
-	local d = WorldShape.reach(x, z)
-	if d < 335 then
+	local d = WorldShape.reach(x, z) - WorldShape.PLAY_RADIUS -- studs past the ring
+	if d < -48 then
 		return height
 	end
-	local near = smooth(336, 474, d) * (44 + 122 * ridged(x, z, 165, 2.3))
-	local dip = smooth(474, 540, d) * 34
-	local far = smooth(520, 646, d) * (62 + 150 * ridged(x, z, 210, 11.9))
+	local near = smooth(-48, 90, d) * (44 + 122 * ridged(x, z, 165, 2.3))
+	local dip = smooth(90, 156, d) * 34
+	local far = smooth(136, 262, d) * (62 + 150 * ridged(x, z, 210, 11.9))
 	local raw = near - dip + far
 	return height + mix(raw, terrace(raw, 15), 0.55)
 end
@@ -370,8 +494,8 @@ local function caldera(x: number, z: number, height: number): number
 			* smooth(-318, -300, x)
 		ground -= 11 * depth
 	end
-	-- west of the last shelf the mountain takes over again
-	return mix(height, ground, w * smooth(-394, -358, x))
+	-- west of the last shelf the land falls away to the glass flats
+	return mix(height, ground, w * smooth(-418, -378, x))
 end
 
 local function cascades(x: number, z: number, height: number): number
@@ -552,6 +676,89 @@ local function hollow(x: number, z: number, height: number): number
 	return mix(height, ground, w)
 end
 
+-- How much of (x, z) belongs to an outland: 1 inside, 0 well outside. The distance is measured in its own shape.
+local function apart(land: Outland, x: number, z: number): number
+	local dx, dz = x - land.x, z - land.z
+	if land.x == 0 then
+		dx /= 1.5
+	else
+		dz /= 1.5
+	end
+	return math.sqrt(dx * dx + dz * dz)
+end
+
+local function within(land: Outland, x: number, z: number): number
+	return 1 - smooth(land.radius, land.radius + 44, apart(land, x, z))
+end
+
+local function raise(ground: number, mound: Mound, x: number, z: number, edge: number): number
+	local r = math.sqrt((x - mound.x) ^ 2 + (z - mound.z) ^ 2)
+	return if r < mound.radius + edge
+		then mix(mound.top, ground, smooth(mound.radius, mound.radius + edge, r))
+		else ground
+end
+
+local function moor(x: number, z: number, height: number): number
+	local w = within(MOOR, x, z)
+	if w <= 0 then
+		return height
+	end
+	local ground = 32 + 3.6 * noise(x / 46, 2.9, z / 46) + 1.3 * noise(x / 17, 7.7, z / 17)
+	ground = raise(ground, WorldShape.STONE_RING, x, z, 12)
+	for _, tor in WorldShape.TORS do
+		-- sheer and ragged, but level right to the edge on top
+		ground = raise(ground, tor, x + 2 * noise(x / 8, 1.9, z / 8), z, 7)
+	end
+	return mix(height, ground, w)
+end
+
+local function mere(x: number, z: number, height: number): number
+	local w = within(MERE, x, z)
+	if w <= 0 then
+		return height
+	end
+	return mix(height, 15.2 + 1.8 * noise(x / 38, 4.1, z / 38), w)
+end
+
+local function vale(x: number, z: number, height: number): number
+	local w = within(VALE, x, z)
+	if w <= 0 then
+		return height
+	end
+	-- broad field terraces that climb away from the valley, each edge gentle enough to walk
+	local ground = 13 + terrace(math.clamp((z - 420) / 9, 0, 15), 4)
+	ground += 0.7 * noise(x / 30, 3.3, z / 30)
+	ground = raise(ground, WorldShape.GREEN, x, z, 12)
+	return mix(height, raise(ground, WorldShape.GINKGO_HILL, x, z, 17), w)
+end
+
+-- Is (x, z) on one of the glowing cracks that run out from the crater?
+local function crack(x: number, z: number): boolean
+	local crater = WorldShape.CRATER
+	local dx, dz = x - crater.x, z - crater.z
+	local r = math.sqrt(dx * dx + dz * dz)
+	if r < crater.foot - 4 or r > 126 then
+		return false
+	end
+	local angle = math.atan2(dz, dx) + 0.22 * noise(r / 19, 6.6)
+	local gap = (angle + 0.45) % (math.pi / 3.5) - math.pi / 7
+	return math.abs(gap) * r < 2.6 * (1.25 - r / 126)
+end
+
+local function flats(x: number, z: number, height: number): number
+	local w = within(FLATS, x, z)
+	if w <= 0 then
+		return height
+	end
+	local crater = WorldShape.CRATER
+	local r = math.sqrt((x - crater.x) ^ 2 + (z - crater.z) ^ 2)
+	local ground = 18 + 1.6 * noise(x / 33, 5.9, z / 33)
+	local rim = crater.rim + 3 * noise(x / 12, 2.4, z / 12)
+	ground = mix(rim, ground, smooth(crater.crest, crater.foot, r))
+	ground = mix(crater.floor, ground, smooth(crater.radius, crater.crest, r))
+	return mix(height, ground, w)
+end
+
 -- Is this point inside the cavern or its tunnel?
 function WorldShape.inCave(x: number, y: number, z: number): boolean
 	local cave = WorldShape.CAVE
@@ -569,6 +776,10 @@ end
 -- Ground height at (x, z). Over the cavern it is the hill's, not the cave floor.
 function WorldShape.height(x: number, z: number): number
 	local h = mountains(x, z, valley(x, z))
+	h = moor(x, z, h)
+	h = mere(x, z, h)
+	h = vale(x, z, h)
+	h = flats(x, z, h)
 	h = caldera(x, z, h)
 	h = cascades(x, z, h)
 	h = skybreak(x, z, h)
@@ -596,6 +807,9 @@ function WorldShape.height(x: number, z: number): number
 			local edge = pool.radius + 2.5 * noise(x / 13, 4.4, z / 13)
 			h = mix(pool.bed, h, smooth(edge - 7, edge, r))
 		end
+	end
+	for _, isle in WorldShape.ISLES do
+		h = raise(h, isle, x, z, 6)
 	end
 	return shrine(x, z, entry(x, z, h))
 end
@@ -637,6 +851,10 @@ export type Realm =
 	| "Fen"
 	| "Dunes"
 	| "Hollow"
+	| "Moor"
+	| "Mere"
+	| "Vale"
+	| "Flats"
 	| "Valley"
 	| "Vista"
 
@@ -645,13 +863,22 @@ function WorldShape.realm(x: number, z: number): Realm
 		return "Shrine"
 	elseif WorldShape.reach(x, z) > WorldShape.PLAY_RADIUS then
 		return "Vista"
-	elseif x < -152 and math.abs(z) < 150 then
+	end
+	for name, land in WorldShape.OUTLANDS do
+		if apart(land, x, z) < land.radius + 10 then
+			return name :: any
+		end
+	end
+	if x < -152 and x > -410 and math.abs(z) < 150 then
 		return "Caldera"
-	elseif x > 158 and math.abs(z + 5) < 140 then
+	elseif x > 158 and x < 420 and math.abs(z + 5) < 140 then
 		return "Cascades"
-	elseif z < -172 and math.abs(x) < 142 then
+	elseif z < -172 and z > -410 and math.abs(x) < 142 then
 		return "Skybreak"
-	elseif (x + 10) ^ 2 + (z - 250) ^ 2 < 112 * 112 or (z > 300 and math.abs(x + 10) < 60) then
+	elseif
+		(x + 10) ^ 2 + (z - 250) ^ 2 < 112 * 112
+		or (z > 300 and z < 396 and math.abs(x + 10) < 60)
+	then
 		return "Colosseum"
 	end
 	for name, corner in WorldShape.CORNERS do
@@ -711,6 +938,21 @@ function WorldShape.material(x: number, z: number, height: number, slope: number
 			return "Ground"
 		end
 		return if height > 9 and grain > -0.1 then "LeafyGrass" else "Mud"
+	elseif realm == "Flats" then
+		if onPath < 0 then
+			return "Cobblestone"
+		elseif crack(x, z) then
+			return "CrackedLava"
+		end
+		return if slope > 0.5 or grain > 0.1 then "Basalt" else "Slate"
+	elseif realm == "Moor" and onPath >= 0 then
+		if slope > 0.7 then
+			return if grain > 0.1 then "Limestone" else "Rock"
+		end
+		return if grain > 0.24 then "Slate" elseif grain > -0.2 then "Grass" else "LeafyGrass"
+	elseif realm == "Vale" and onPath >= 0 then
+		-- ploughed earth and standing green in long rows across the terraces
+		return if slope > 0.24 or (x / 13) % 2 < 1.3 then "LeafyGrass" else "Ground"
 	end
 	local level = WorldShape.waterLevel(x, z)
 	if level and height < level - 0.6 then
@@ -746,6 +988,20 @@ function WorldShape.material(x: number, z: number, height: number, slope: number
 	return if grain > -0.25 then "LeafyGrass" else "Grass"
 end
 
+-- The outlands' level places, which belong to what is built on them.
+local COURTS: { { x: number, z: number, radius: number } } = {
+	WorldShape.STONE_RING,
+	WorldShape.GREEN,
+	WorldShape.GINKGO_HILL,
+	{ x = WorldShape.CRATER.x, z = WorldShape.CRATER.z, radius = WorldShape.CRATER.crest },
+}
+for _, tor in WorldShape.TORS do
+	table.insert(COURTS, tor)
+end
+for _, isle in WorldShape.ISLES do
+	table.insert(COURTS, isle)
+end
+
 -- May scenery (trees, shrubs, loose rocks) stand here? Keeps paths, water, courts and steep faces clear.
 function WorldShape.isOpenGround(x: number, z: number, clearance: number): boolean
 	local r = math.sqrt(x * x + z * z)
@@ -755,6 +1011,11 @@ function WorldShape.isOpenGround(x: number, z: number, clearance: number): boole
 	local level = WorldShape.waterLevel(x, z)
 	if level and WorldShape.height(x, z) < level + 0.8 then
 		return false
+	end
+	for _, court in COURTS do
+		if (x - court.x) ^ 2 + (z - court.z) ^ 2 < (court.radius + clearance) ^ 2 then
+			return false
+		end
 	end
 	local realm = WorldShape.realm(x, z) :: string
 	if realm == "Colosseum" then

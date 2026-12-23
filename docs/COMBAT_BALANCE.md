@@ -66,7 +66,7 @@ check reads positions when its far end arrives; a stun cancels a cast and refund
 
 | | Configured | Studio | Sim |
 |---|---|---|---|
-| Dash (`Dash`) | 14 studs in 250 ms, then 150 ms recovery; cooldown 450 ms from start; Idle only; stops at fighters and walls; not invulnerable | about 11 of 14 delivered, before the overhaul | |
+| Dash (`Dash`) | 22 studs in 320 ms (the last 70 ms stopping), then 120 ms recovery; cooldown 550 ms from start; from Idle or out of a charge; stops at fighters and walls, and on an edge it would pass by at most 7 studs; held to the slope it runs along; not invulnerable | not measured since it grew | |
 | Stamina (`Stamina`) | max 100; +30/s, starting 600 ms after the last use (1100 ms after running out); sprint 7/s; dash 14, and 7 more for each dash within 1300 ms of the last, so four in a row from full; a raised guard 3/s, a blocked blow 6 + 1.5 per point of damage | not measured | not simulated |
 | Parry and guard break (`Block`) | a guard raised at most 180 ms before the blow takes nothing, refunds 18 stamina and stuns a melee attacker for 750 ms; a guard out of stamina breaks for 1100 ms | not measured | not simulated |
 | Block (`Block`) | front arc ±80° (160°); damage ×0.25; stun and knockback ignored; Idle only; cooldown 0.6 s from press; the server drops it after 5 s even if the key is held | not measured | a permanent blocker lives about 3× longer (review, scenario 4) |
@@ -86,3 +86,62 @@ check reads positions when its far end arrives; a stun cancels a cast and refund
 
 The old design target of "roughly 10 s of kill pressure" ([DECISIONS.md](DECISIONS.md) D-022) is a target, not a criterion.
 Against a passive victim the paper kit is faster than that; a victim who fights back or blocks is slower.
+
+
+
+## The other three classes (`Config/ClassKits`, D-030, Provisional, never played)
+
+Configured only: no Studio or Sim numbers exist. `tests/ClassBalance.spec` holds damage over time, burst and guard damage of
+each class near the Inferno Brawler's; whether it feels even is for people to say. A quick class hits for less, a slow
+one for more. Nothing here depends on a level.
+
+| Light combo | Damage, 1 to 4 | Startup, s | Reach, studs |
+|---|---|---|---|
+| Inferno Brawler | 6 / 6 / 7 / 10 | 0.10 / 0.10 / 0.12 / 0.16 | 6.5 / 6.5 / 7 / 7.5 |
+| Volt Herald | 5 / 5 / 5 / 9 | 0.08 / 0.08 / 0.09 / 0.14 | 6.2 / 6.2 / 6.6 / 7 |
+| Rime Warden | 6 / 6 / 8 / 11 | 0.12 / 0.12 / 0.14 / 0.18 | 7.4 / 7.4 / 7.8 / 8.4 |
+| Dawn Templar | 8 / 8 / 9 / 12 | 0.15 / 0.15 / 0.17 / 0.22 | 7.4 / 7.4 / 7.8 / 8.2 |
+
+| Ability | Damage | Cast / recovery, s | Cooldown, s | Stun, s | Status |
+|---|---|---|---|---|---|
+| Volt 1 Arc Lash | 8 | 0.20 / 0.20 | 4 | 0.2 | Shocked |
+| Volt 2 Skybolt Step | 7 | 0.20 / 0.28 | 7 | 0.3 | Shocked |
+| Volt 3 Thunder Bell | 14 | 0.35 / 0.35 | 11 | 0.5 | Shocked |
+| Rime 1 Frost Fang | 10 | 0.26 / 0.22 | 4.5 | 0.35 | Chilled |
+| Rime 2 Glacial Lance | 13 | 0.30 / 0.30 | 7.5 | 0.25 | Chilled |
+| Rime 3 Shatter Nova | 15 | 0.40 / 0.40 | 11.5 | 0.65 | Chilled |
+| Dawn 1 Dawn Cleave | 11 | 0.30 / 0.25 | 5 | 0.3 | Dazzled |
+| Dawn 2 Sun Charge | 10 | 0.26 / 0.30 | 8.5 | 0.45 | Dazzled |
+| Dawn 3 Daybreak Pillar | 18 | 0.45 / 0.40 | 12 | 0.55 | Dazzled |
+
+What Awakening makes of them. Damage, stun, cooldown and status stay those of the table above; each class makes its trades in
+different slots, and none in the Brawler's:
+
+| Awakened form | Reach x width, studs | Cast, s | What is new |
+|---|---|---|---|
+| Volt 1 Storm Lash | 22 x 4.5 | 0.20 | the longest whip |
+| Volt 2 Thunderbolt Step | 5 x 6, after an 18-stud lunge | 0.24 | stuns through a guard |
+| Volt 3 Cloudsplitter | 11 x 18 | 0.42 | throws 7.5 studs away |
+| Rime 1 Winter's Jaw | 11 x 7 | 0.33 | reaches |
+| Rime 2 Glacier Spear | 38 x 3.5 | 0.30 | pulls 6 studs in |
+| Rime 3 Long Winter | 10 x 20 | 0.50 | stuns through a guard |
+| Dawn 1 Horizon Cleave | 18 x 15 | 0.42 | stuns through a guard |
+| Dawn 2 Noon Charge | 7 x 9 | 0.30 | pushes 8 studs |
+| Dawn 3 First Light | 18 x 12 | 0.55 | pushes 6 studs |
+
+## Charging, clashes and the awakened ways of moving (D-032, Provisional, never played)
+
+| | Configured |
+|---|---|
+| Charge (`Energy`) | hold R: nothing for 350 ms, then 15 energy and 4 Awakening meter a second; an empty meter takes 25 s; ends by itself when both are full or after 30 s; a dash, strike, guard or cast leaves it at once; letting go, or a blow, costs 200 ms of recovery |
+| Clash (`ClashRules`) | two dashes within 240 ms: 1.5 s, no damage, the loser thrown 9 studs. Two third abilities, Awakenings or awakened specials within 420 ms: up to 3 s, the loser takes 14 and is thrown 18 studs. At most 12 answers a second count; 14 ahead decides it, not before 1.2 s |
+| Class change | out of combat for 6 s, not within 3 s of the last; 1.6 s held and untouchable, unable to act |
+
+| Way of moving (`UltModes`), for the 11 s after the cutscene | Moves at | Special (the Awakening key) |
+|---|---|---|
+| Inferno, Thermal Flight | 46 studs/s in the air, 92 for 450 ms on a boost every 1.4 s, at most 34 studs up | Meteor Dive: 380 ms of warning, then 22 at the middle and 11 at the rim of 15 studs, 0.6 s stun, throws 15; every 5 s |
+| Volt, Signal Takeover | 34 on foot | Tether: up to 48 studs to a fighter or a lantern; 7 to at most three within 13 studs; every 1.1 s |
+| Rime, Black Ice | 44 on foot; the trail lasts 4 s and slows by 38 % | Shatter: 9 to whoever stands within 5 studs of the trail, 0.35 s stun; every 3.5 s |
+| Dawn, Vanguard Aura | 28, 2.2 studs off the ground; every 2.4 s pushes 8 studs within 13 and turns shots back | Vesper: 10 within 19 studs, throws 14; every 4 s |
+
+All four specials can be blocked. A stun ends a dive or a tether and drops a flier.

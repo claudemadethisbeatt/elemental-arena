@@ -26,6 +26,8 @@ local touched = false
 -- Sustained FOV widening (sky-drop dive): eased toward the target, independent of the spring model
 local fovBiasTarget = 0
 local fovBiasShown = 0
+-- A slow sway carried on top of everything (the steps of first person), set afresh each frame by its owner
+local bobX, bobY, bobRoll = 0, 0, 0
 
 local function release(cam: Camera)
 	if touched and lastBase and cam.CFrame == lastApplied then
@@ -44,7 +46,13 @@ local function update(dt: number)
 		return
 	end
 	fovBiasShown += math.clamp(fovBiasTarget - fovBiasShown, -dt * 24, dt * 24)
-	if CameraFxModel.isIdle(state) and math.abs(fovBiasShown) < 0.01 and fovBiasTarget == 0 then
+	local still = bobX == 0 and bobY == 0 and bobRoll == 0
+	if
+		still
+		and CameraFxModel.isIdle(state)
+		and math.abs(fovBiasShown) < 0.01
+		and fovBiasTarget == 0
+	then
 		fovBiasShown = 0
 		if touched then
 			release(cam)
@@ -58,6 +66,9 @@ local function update(dt: number)
 		(offsets :: any)[channel] = value * share
 	end
 	offsets.fov += fovBiasShown
+	offsets.x += bobX
+	offsets.y += bobY
+	offsets.roll += bobRoll
 
 	local base = cam.CFrame
 	if lastApplied ~= nil and lastBase ~= nil and base == lastApplied then
@@ -109,6 +120,22 @@ end
 function CameraFx.setFovBias(degrees: number)
 	CameraFx.start()
 	fovBiasTarget = if degrees ~= degrees then 0 else math.clamp(degrees, -14, 20)
+end
+
+-- The sway of a step: studs across and up, degrees of roll. Zeros end it. The caller scales it for comfort.
+function CameraFx.setBob(x: number, y: number, roll: number)
+	if x ~= 0 or y ~= 0 or roll ~= 0 then
+		CameraFx.start()
+	end
+	bobX, bobY, bobRoll = x, y, roll
+end
+
+-- A short push of the field of view, in degrees: positive opens it, negative closes in.
+function CameraFx.kick(degrees: number)
+	if degrees ~= 0 and degrees == degrees then
+		CameraFx.start()
+		CameraFxModel.punch(state, { fov = math.clamp(degrees, -14, 14) })
+	end
 end
 
 -- A finisher connected: FOV pinch plus a roll away from the throwing side ("L" or "R").

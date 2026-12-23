@@ -47,6 +47,31 @@ local function outcomes(engine: any): { [string]: number }
 	return totals
 end
 
+suite["behind the menu nobody can be hit, and PLAY drops over the spawn however far they wandered"] = function()
+	local g = boot()
+	local engine, player = g.engine, g.player
+	local combat = engine.server("Combat")
+	TestKit.equal(player.Character:GetAttribute("Invulnerable"), true, "sheltered at once")
+	for step = 1, 10 do
+		player.place(FAR + Vector3.new(step * 3, 0, 0))
+		engine.advance(0.3)
+	end
+	TestKit.equal(player.Character:GetAttribute("Invulnerable"), true, "for as long as it takes")
+	TestKit.equal(#combat.fightersExcept(nil), 0, "and no target")
+	TestKit.equal(player.Character:GetAttribute("TeleportedAt"), nil)
+	click(find(player.screen, "PlayButton"))
+	engine.advance(0.3)
+	local at = player.root.Position
+	TestKit.truthy(
+		math.abs(at.X - FAR.X) < 1 and math.abs(at.Z - FAR.Z) < 1,
+		"over the spawn, not " .. tostring(at)
+	)
+	TestKit.truthy(
+		player.Character:GetAttribute("TeleportedAt"),
+		"the movement watch knows the server did it"
+	)
+end
+
 suite["every key does its thing, through one path, and the server handles every request"] = function()
 	local g = boot()
 	play(g)

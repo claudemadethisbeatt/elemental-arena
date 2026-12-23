@@ -3585,8 +3585,9 @@ Two players.
 2. Stun the caster during the 0.5 s cast. No cutscene plays, the meter stays full and G works again.
 3. Cast Awakening inside a Steam cloud, and separately let a Steam cloud form over a fighter during the
    cutscene. In both cases walk speed and jump are normal after leaving the cloud.
-4. Before pressing PLAY, attack or be hit, or walk away from the spawn. PLAY then starts no sky-drop. A
-   player who stayed at the spawn still drops.
+4. While one player is still in the start menu, the other player's attacks and abilities pass through
+   them with no damage, stun, element status or hit number. Walk (WASD) behind the menu or shove them, wait
+   a minute, then press PLAY: the sky-drop starts over their spawn point.
 5. After a sky-drop landing, walking works before attacking: attacks, casts and G are refused until the
    protection ends (about 2 s after touchdown), and no HUD cooldown starts for a refused press.
 ## S25. Device class (N1, Provisional, never run in Studio)

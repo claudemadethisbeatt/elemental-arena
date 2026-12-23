@@ -145,9 +145,9 @@ local DEFAULT_KEYBINDS: { [string]: string } = {
 
 -- Core combat telemetry stays essential; optional touch action buttons may be hidden in LAYOUT editor.
 local BASE_SIZES: { [string]: { w: number, h: number, essential: boolean } } = {
-	HealthHeader = { w = 312, h = 78, essential = true },
-	AbilityStack = { w = 166, h = 188, essential = true },
-	AwakeningMeter = { w = 328, h = 40, essential = true },
+	HealthHeader = { w = 368, h = 48, essential = true },
+	AbilityStack = { w = 186, h = 152, essential = true },
+	AwakeningMeter = { w = 360, h = 30, essential = true },
 	LightAttack = { w = 74, h = 74, essential = false },
 	Block = { w = 60, h = 60, essential = false },
 	Dash = { w = 60, h = 60, essential = false },

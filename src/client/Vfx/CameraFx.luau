@@ -1,0 +1,127 @@
+--!strict
+--[[
+	Applies CameraFxModel offsets to the current camera every frame, after the camera script has run.
+
+	Works for both the default camera (which rewrites CFrame each frame) and the Scriptable menu camera.
+	We remember what we last wrote: if the camera still holds our value nobody rewrote it, so we rebuild
+	from the previous base instead of stacking offsets. When everything has settled we stop touching it.
+]]
+
+local RunService = game:GetService("RunService")
+
+local CameraFxModel = require("./CameraFxModel")
+
+local BIND_NAME = "ElementalCameraFx"
+
+local CameraFx = {}
+
+local state = CameraFxModel.new(math.random() * 100)
+local bound = false
+local lastBase: CFrame? = nil
+local lastApplied: CFrame? = nil
+local lastBaseFov = 70
+local lastAppliedFov = 70
+local touched = false
+-- Sustained FOV widening (sky-drop dive): eased toward the target, independent of the spring model
+local fovBiasTarget = 0
+local fovBiasShown = 0
+
+local function release(cam: Camera)
+	if touched and lastBase and cam.CFrame == lastApplied then
+		cam.CFrame = lastBase
+	end
+	if touched and cam.FieldOfView == lastAppliedFov then
+		cam.FieldOfView = lastBaseFov
+	end
+	touched = false
+	lastBase, lastApplied = nil, nil
+end
+
+local function update(dt: number)
+	local cam = workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	fovBiasShown += math.clamp(fovBiasTarget - fovBiasShown, -dt * 24, dt * 24)
+	if CameraFxModel.isIdle(state) and math.abs(fovBiasShown) < 0.01 and fovBiasTarget == 0 then
+		fovBiasShown = 0
+		if touched then
+			release(cam)
+		end
+		return
+	end
+	local offsets = CameraFxModel.step(state, dt)
+	offsets.fov += fovBiasShown
+
+	local base = cam.CFrame
+	if lastApplied ~= nil and lastBase ~= nil and base == lastApplied then
+		base = lastBase
+	end
+	local baseFov = cam.FieldOfView
+	if touched and baseFov == lastAppliedFov then
+		baseFov = lastBaseFov
+	end
+
+	local applied = base
+		* CFrame.new(offsets.x, offsets.y, offsets.z)
+		* CFrame.Angles(math.rad(offsets.pitch), math.rad(offsets.yaw), math.rad(offsets.roll))
+	cam.CFrame = applied
+	cam.FieldOfView = math.clamp(baseFov + offsets.fov, 20, 120)
+	lastBase, lastApplied = base, applied
+	lastBaseFov, lastAppliedFov = baseFov, cam.FieldOfView
+	touched = true
+end
+
+function CameraFx.start()
+	if bound then
+		return
+	end
+	bound = true
+	RunService:BindToRenderStep(BIND_NAME, Enum.RenderPriority.Camera.Value + 1, update)
+end
+
+function CameraFx.stop()
+	if not bound then
+		return
+	end
+	bound = false
+	RunService:UnbindFromRenderStep(BIND_NAME)
+	local cam = workspace.CurrentCamera
+	if cam then
+		release(cam)
+	end
+	state = CameraFxModel.new(state.seed)
+end
+
+-- Thrown-punch kick, tied to the throwing arm ("L" / "R") and combo stage 1-4.
+function CameraFx.strikePunch(stage: number, arm: string, weight: number?)
+	CameraFx.start()
+	CameraFxModel.punch(state, CameraFxModel.strikeImpulse(stage, arm, weight))
+end
+
+-- Widen (positive) or tighten (negative, a zoom-in) the FOV by `degrees`; 0 releases it. Eased in and out.
+function CameraFx.setFovBias(degrees: number)
+	CameraFx.start()
+	fovBiasTarget = if degrees ~= degrees then 0 else math.clamp(degrees, -14, 20)
+end
+
+-- A finisher connected: FOV pinch plus a roll away from the throwing side ("L" or "R").
+function CameraFx.finisher(arm: string)
+	CameraFx.start()
+	CameraFxModel.punch(state, CameraFxModel.finisherImpulse(if arm == "L" then 1 else -1))
+	CameraFxModel.shake(state, 0.22, 0.35)
+end
+
+-- Hit-confirm kick: dip, FOV pinch and a short deep shake. weight ~0.5 light .. 1.5 heavy.
+function CameraFx.impact(weight: number)
+	CameraFx.start()
+	CameraFxModel.punch(state, CameraFxModel.impactImpulse(weight))
+	CameraFxModel.shake(state, 0.18 * weight, 0.35)
+end
+
+function CameraFx.shake(intensity: number, seconds: number)
+	CameraFx.start()
+	CameraFxModel.shake(state, intensity, seconds)
+end
+
+return CameraFx

@@ -10,11 +10,15 @@
 	(ChargeLoop) is one Looped sound per fighter, started by ChargeStart and ended by ChargeEnd, by defeat, by
 	the character going away and by stop(), so it can never be left playing.
 
-	A sound with no id (all of them until a human uploads and reports one) plays nothing: in Studio, one line per
-	key per session says so.
+	A sound with no id of its own (all of them until a human uploads and reports one) plays the Audio/SfxConfig cue
+	its definition names (SoundDef.cue): that is where the reported sound pools live, so there is one sound
+	owner, not two. A cue the local fighter's own HUD already played when the button was pressed (`predicted`) is
+	heard here only from the other fighters. A moment with neither an id nor a cue plays nothing: in Studio, one
+	line per key per session says so.
 ]]
 
 local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -26,6 +30,7 @@ local StyleCues = require(ReplicatedStorage.Shared.StyleCues)
 
 local Fighters = require(script.Parent.Fighters)
 local Rig = require(script.Parent.Rig)
+local SfxController = require(script.Parent.Parent.Audio.SfxController)
 
 local NAME = "EA_Sound"
 local LOOP_NAME = "EA_Sound_Loop"
@@ -66,7 +71,9 @@ end
 -- A sound for `def` on its body point, not yet playing; nil with no id or no such point.
 local function make(character: Model, key: string, def: Style.SoundDef): Sound?
 	if def.id == nil then
-		note(key)
+		if def.cue == nil then
+			note(key)
+		end
 		return nil
 	end
 	local point = Rig.point(character, def.limb)
@@ -82,6 +89,13 @@ local function make(character: Model, key: string, def: Style.SoundDef): Sound?
 end
 
 local function playOnce(character: Model, key: string, def: Style.SoundDef)
+	if def.id == nil and def.cue ~= nil then
+		local point = Rig.point(character, def.limb)
+		if point and not (def.predicted and character == Players.LocalPlayer.Character) then
+			SfxController.playAtPosition(def.cue, point.WorldPosition)
+		end
+		return
+	end
 	local sound = make(character, key, def)
 	if sound == nil then
 		return

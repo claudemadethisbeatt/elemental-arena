@@ -3,13 +3,16 @@
 	Pure voice-allocation, priority-eviction, ducking, jitter-clamping, and same-frame dedupe
 	engine backing SfxController.
 	Zero Roblox APIs and clock-injected (`now`), so Lune unit-tests voice caps, lowest-priority
-	+ oldest-FIFO eviction, ducking bounds, missing-ID silence, and dedupe directly.
+	+ oldest-FIFO eviction, ducking bounds, missing-ID silence, reported-pool picks, and dedupe directly.
+
+	A full house never silences a louder sound for a quieter one: a cue whose priority is below every voice
+	playing is the one that is skipped ("voice_cap"); an equal or higher one takes the lowest, oldest slot.
 ]]
 
 local AssetManifest = require("../Config/AssetManifest")
 local SfxConfig = require("./SfxConfig")
 
-export type SkipReason = "unknown_key" | "missing_id" | "deduped"
+export type SkipReason = "unknown_key" | "missing_id" | "deduped" | "voice_cap"
 
 export type VoiceRecord = {
 	id: number,
@@ -77,13 +80,36 @@ local function refreshVolumes(engine: Engine)
 	end
 end
 
-function SfxEngine.resolveSoundId(engine: Engine, key: string): string
+-- The id `key` plays. A bound override wins, then the cue's own SoundId, then a pick from the cue's reported
+-- pool (SfxConfig.POOLS): `unitRoll` chooses primary or alternate and `unitPick` which alternate, both in
+-- [0, 1) and the primary when absent. The pick is returned, never stored, so a sound already playing keeps
+-- the id it started with. "" is silence.
+function SfxEngine.resolveSoundId(
+	engine: Engine,
+	key: string,
+	unitRoll: number?,
+	unitPick: number?
+): string
 	local override = engine.overrides[key]
 	if override ~= nil then
 		return override
 	end
 	local entry = SfxConfig.SOUNDS[key]
-	return if entry then entry.soundId else ""
+	if not entry then
+		return ""
+	end
+	if entry.soundId ~= "" then
+		return entry.soundId
+	end
+	local poolDef = SfxConfig.POOLS[key]
+	if not poolDef then
+		return ""
+	end
+	return SfxConfig.pickFromPool(
+		poolDef,
+		if isFinite(unitRoll) then unitRoll :: number else 0,
+		if isFinite(unitPick) then unitPick :: number else 0
+	)
 end
 
 -- Request a voice slot. `unitVolJitter` and `unitPitchJitter` are normalized in [-1, 1].
@@ -92,7 +118,9 @@ function SfxEngine.acquire(
 	key: string,
 	now: number,
 	unitVolJitter: number?,
-	unitPitchJitter: number?
+	unitPitchJitter: number?,
+	unitPoolRoll: number?,
+	unitPoolPick: number?
 ): AcquireResult
 	if isFinite(now) and now > engine.at then
 		engine.at = now
@@ -110,7 +138,7 @@ function SfxEngine.acquire(
 		}
 	end
 
-	local soundId = SfxEngine.resolveSoundId(engine, key)
+	local soundId = SfxEngine.resolveSoundId(engine, key, unitPoolRoll, unitPoolPick)
 	if type(soundId) ~= "string" or soundId == "" then
 		return {
 			accepted = false,
@@ -123,7 +151,8 @@ function SfxEngine.acquire(
 	end
 
 	local lastAt = engine.lastPlayedAt[key]
-	if lastAt ~= nil and (engine.at - lastAt) < SfxConfig.DEDUPE_WINDOW_SECONDS then
+	local dedupeWindow = entry.dedupeWindow or SfxConfig.DEDUPE_WINDOW_SECONDS
+	if lastAt ~= nil and (engine.at - lastAt) < dedupeWindow then
 		return {
 			accepted = false,
 			reason = "deduped",
@@ -150,6 +179,16 @@ function SfxEngine.acquire(
 				lowestIndex = i
 				lowest = candidate
 			end
+		end
+		if entry.priority < lowest.priority then
+			return {
+				accepted = false,
+				reason = "voice_cap",
+				voice = nil,
+				soundId = soundId,
+				maxDistance = entry.maxDistance,
+				evictedVoiceId = nil,
+			}
 		end
 		evictedId = lowest.id
 		table.remove(engine.voices, lowestIndex)

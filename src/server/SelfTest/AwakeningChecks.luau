@@ -12,9 +12,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config.Awakening)
 local Fixture = require(script.Parent.Fixture)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
+local UltRules = require(ReplicatedStorage.Shared.UltRules)
 
 local BURN_OVER = 6 -- the Fist's cast and hit, then Burning's 3 s (4.5 s when Awakened)
 local ACTIVATED = 0.9 -- the 0.5 s cast and a margin
+local PLANTED = UltRules.CUTSCENE_SECONDS -- after it, the caster cannot act for this long
 
 local function healthOf(character: Model): number
 	local value = character:GetAttribute("CombatHealth")
@@ -45,11 +47,11 @@ local function prepare(ctx: Fixture.Context)
 	end)
 end
 
--- Put `player` through the whole activation: a full meter, G, and the end of the cast.
+-- Put `player` through the whole activation: a full meter, G, the end of the cast and of the cutscene.
 local function awaken(ctx: Fixture.Context, player: Player): boolean
 	ctx.invoke("awakening", player.Name, Config.meterMax)
 	local accepted = ctx.invoke("awaken", player.Name)
-	task.wait(ACTIVATED)
+	task.wait(ACTIVATED + PLANTED)
 	return accepted == true and activeOf(ctx, player)
 end
 
@@ -220,23 +222,25 @@ local tests: { Fixture.Test } = {
 	},
 	{
 		id = "S17-5",
-		title = "Awakening is not a free cast: a Fist cast just before it is still on cooldown after (two players)",
+		title = "Awakening is not a free cast: a Roar cast just before it is still on cooldown after (two players)",
 		players = 2,
 		run = function(ctx: Fixture.Context)
 			prepare(ctx)
 			local a = ctx.players[1]
 			ctx.duel()
-			local first = ctx.invoke("ability", a.Name, { slot = 1 })
-			task.wait(0.6) -- the Fist's cast and recovery (0.45 s) are over: the fighter is Idle again
+			local castAt = os.clock()
+			local first = ctx.invoke("ability", a.Name, { slot = 3 })
+			task.wait(0.7) -- the Roar's cast and recovery (0.6 s) are over: the fighter is Idle again
 			local on = awaken(ctx, a)
-			local second = ctx.invoke("ability", a.Name, { slot = 1 })
+			local second = ctx.invoke("ability", a.Name, { slot = 3 })
 			local detail = string.format(
-				"first Fist %s, Awakened %s; the Awakened Fist right after was accepted %s (expected false, the 4 s cooldown is shared)",
+				"first Roar %s, Awakened %s; the Awakened Roar right after was accepted %s (expected false, the 11 s cooldown is shared)",
 				tostring(first),
 				tostring(on),
 				tostring(second)
 			)
-			if first ~= true or not on then
+			-- a slow server can outlast the Roar's 11 s cooldown, and then there is nothing to conclude
+			if first ~= true or not on or os.clock() - castAt >= 11 then
 				ctx.inconclusive("cooldown", detail)
 			else
 				ctx.check("cooldown", second == false, detail)

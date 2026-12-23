@@ -254,6 +254,9 @@ function Fixture.begin(
 	for _, player in participants do
 		isParticipant[player] = true
 	end
+	-- No sky-drop while a test runs: a diving or landing fighter is protected and may not act.
+	local skyDrop = workspace:GetAttribute("SkyDropEnabled")
+	workspace:SetAttribute("SkyDropEnabled", false)
 
 	local function defer(cleanup: () -> ())
 		table.insert(cleanups, cleanup)
@@ -451,6 +454,7 @@ function Fixture.begin(
 			return
 		end
 		finished = true
+		workspace:SetAttribute("SkyDropEnabled", skyDrop)
 		local firstError: string? = nil
 		local function note(err: any)
 			if firstError == nil then

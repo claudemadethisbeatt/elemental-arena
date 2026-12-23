@@ -54,6 +54,8 @@ local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
 local Fighter = require(ReplicatedStorage.Shared.Fighter)
 local Hit = require(ReplicatedStorage.Shared.Hit)
 local HitDebug = require(script.Parent.HitDebug)
+local HoldRules = require(ReplicatedStorage.Shared.HoldRules)
+local Invulnerable = require(script.Parent.Invulnerable)
 local LightCombo = require(ReplicatedStorage.Shared.LightCombo)
 local Movement = require(script.Parent.Movement)
 local Network = require(script.Parent.Network)
@@ -66,6 +68,12 @@ local SteamField = require(ReplicatedStorage.Shared.SteamField)
 local StyleRules = require(ReplicatedStorage.Shared.Styles)
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
 local TrainingDummy = require(script.Parent.TrainingDummy)
+local UltBroadcast = require(script.Parent.UltBroadcast)
+local UltRules = require(ReplicatedStorage.Shared.UltRules)
+
+-- The Awakening cutscene's length: once the activation cast ends, the caster stands still, cannot be hurt and cannot
+-- act for all of it (UltRules.CUTSCENE_SECONDS).
+local AWAKEN_HOLD_SECONDS = UltRules.CUTSCENE_SECONDS
 
 type Entry = {
 	slot: LightCombo.Slot, -- the Fighter and the combo, with the player's UserId (a dummy's own negative id)
@@ -404,9 +412,20 @@ local function rootOf(entry: Entry): BasePart?
 	return nil
 end
 
+-- Whether an attack can reach this fighter. A protected one is not a target at all, so a hit leaves no status,
+-- reaction or block reward on it. A Humanoid already at 0 is dead even if its Died event has not run yet.
+local function targetable(entry: Entry): boolean
+	return entry.slot.fighter.state ~= "Dead"
+		and entry.humanoid.Health > 0
+		and not Invulnerable.isOn(entry.character)
+end
+
 -- Remove health and, for a stunning hit, stun from `at`. Returns the health removed. A lethal hit
 -- kills the character: Humanoid.Died then runs die() again, which is harmless.
 local function hurt(entry: Entry, amount: number, stunSeconds: number, at: number): number
+	if Invulnerable.isOn(entry.character) then
+		return 0 -- a sky-drop dive or landing, an Awakening cast: nothing damages or stuns
+	end
 	local fighter = entry.slot.fighter
 	local applied, died = Fighter.damage(fighter, amount)
 	if died or (stunSeconds > 0 and fighter.state == "Charging") then
@@ -541,8 +560,7 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 			table.insert(targets, {
 				id = id,
 				position = toVec(otherRoot.Position),
-				-- A Humanoid already at 0 is dead even if its Died event has not run yet.
-				alive = other.slot.fighter.state ~= "Dead" and other.humanoid.Health > 0,
+				alive = targetable(other),
 			})
 			byId[id] = other
 		end
@@ -622,21 +640,19 @@ local function updateSlow()
 				STEAM,
 				AbilitiesConfig.heightStuds
 			)
-		-- A charging fighter stands still: its slow applies to the speed it gets back when the charge ends.
-		local walk = entry.chargeWalk or entry.humanoid.WalkSpeed
-		local function setWalk(value: number)
+		-- A charging or planted fighter stands still: its slow applies to the speed it gets back.
+		local hold = Invulnerable.holding(entry.humanoid)
+		local walk = entry.chargeWalk or (if hold then hold.walk else entry.humanoid.WalkSpeed)
+		local value, base = HoldRules.slow(walk, entry.slowBase, inside, STEAM.slowFraction)
+		if base ~= entry.slowBase then
+			entry.slowBase = base
 			if entry.chargeWalk ~= nil then
 				entry.chargeWalk = value
+			elseif hold then
+				hold.walk = value
 			else
 				entry.humanoid.WalkSpeed = value
 			end
-		end
-		if inside and entry.slowBase == nil then
-			entry.slowBase = walk
-			setWalk(walk * (1 - STEAM.slowFraction))
-		elseif not inside and entry.slowBase ~= nil then
-			setWalk(entry.slowBase :: number)
-			entry.slowBase = nil
 		end
 	end
 end
@@ -677,7 +693,7 @@ world = {
 				table.insert(targets, {
 					id = entry.slot.id,
 					position = toVec(root.Position),
-					alive = entry.slot.fighter.state ~= "Dead" and entry.humanoid.Health > 0,
+					alive = targetable(entry),
 				})
 			end
 		end
@@ -832,8 +848,16 @@ world = {
 		-- A style switched during the activation cast (Studio only) must not start a state it cannot have.
 		local by = entryById(owner)
 		local state = if by and canAwaken(by) then awakeningOf(owner) else nil
-		if state and Awakening.activate(state, at, AwakeningConfig) then
+		if by and state and Awakening.activate(state, at, AwakeningConfig) then
 			emit(Presentation.awakened(owner))
+			-- The cutscene starts only now, so a stun during the cast still stops it and keeps the meter.
+			LightCombo.interrupt(by.slot.combo)
+			Invulnerable.set(by.character, AWAKEN_HOLD_SECONDS)
+			Invulnerable.holdStill(by.humanoid, AWAKEN_HOLD_SECONDS)
+			local player = Players:GetPlayerByUserId(owner)
+			if player then
+				UltBroadcast.publish(player, "Heavy") -- clients play the level's halo and environment
+			end
 		end
 	end,
 	burnScale = function(owner, at)
@@ -1135,6 +1159,9 @@ function Combat.stun(player: Player, seconds: number): boolean
 	end
 	local now = os.clock()
 	sync(now)
+	if Invulnerable.isOn(entry.character) then
+		return false
+	end
 	local stunned = Fighter.stun(entry.slot.fighter, seconds, now)
 	if stunned then
 		Energy.stopCharging(entry.energy, EnergyConfig, now)
@@ -1145,6 +1172,59 @@ function Combat.stun(player: Player, seconds: number): boolean
 	end
 	settle()
 	return stunned
+end
+
+-- The fighter's combat state ("Idle", "Attacking", "Stunned", "Dead"...), nil without a living entry.
+function Combat.getState(player: Player): string?
+	local entry = entries[player]
+	if not entry then
+		return nil
+	end
+	sync(os.clock())
+	settle()
+	return entry.slot.fighter.state
+end
+
+export type AreaTarget = { id: number, model: Model, root: BasePart }
+
+-- Every living fighter (players and training dummies) except `except`, for an area effect such as the sky-drop
+-- blast. It reads positions only; hurting someone goes through areaHit.
+function Combat.fightersExcept(except: Player?): { AreaTarget }
+	local list: { AreaTarget } = {}
+	sync(os.clock())
+	for _, entry in entries do
+		local root = rootOf(entry)
+		if
+			root
+			and entry.character ~= (if except then except.Character else nil)
+			and targetable(entry)
+		then
+			table.insert(list, { id = entry.slot.id, model = entry.character, root = root })
+		end
+	end
+	return list
+end
+
+-- One unblockable blow from `attacker` on the fighter `victimId` (see fightersExcept), through the same hit
+-- path as every other hit: damage, stun, Awakening gain and the CombatHappened event. Returns the health
+-- removed and whether the victim lives.
+function Combat.areaHit(
+	attacker: Player,
+	victimId: number,
+	from: Vector3,
+	damage: number,
+	stunSeconds: number
+): (number, boolean)
+	local victim = entryById(victimId)
+	if not victim or not isFiniteVector(from) then
+		return 0, false
+	end
+	local now = os.clock()
+	sync(now)
+	local applied, survives =
+		strike(victim, toVec(from), damage, stunSeconds, now, false, { by = attacker.UserId })
+	settle()
+	return applied, survives
 end
 
 -- Start a timed action if the fighter may. Returns whether it started.
@@ -1181,6 +1261,11 @@ function Combat.ability(player: Player, payload: Contract.ActionPayload): boolea
 	end
 	local now = os.clock()
 	sync(now)
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	if Invulnerable.isOn(entry.character) then
+		settle()
+		return false
+	end
 	-- An Awakened fighter casts what the slot becomes (the same id, so the same cooldown).
 	local awake = awakeningOf(player.UserId)
 	local def = if awake and Awakening.isActive(awake, now)
@@ -1255,6 +1340,11 @@ function Combat.awaken(player: Player): boolean
 	end
 	local now = os.clock()
 	sync(now)
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	if Invulnerable.isOn(entry.character) then
+		settle()
+		return false
+	end
 	local fighter = entry.slot.fighter
 	local def = AwakeningConfig.cast
 	if not Awakening.canActivate(state, now, AwakeningConfig) then
@@ -1326,6 +1416,11 @@ function Combat.lightAttack(player: Player): boolean
 	end
 	local now = os.clock()
 	sync(now)
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	if Invulnerable.isOn(entry.character) then
+		settle()
+		return false
+	end
 	local slot = entry.slot
 	if entry.chargeRecoveryUntil and now < entry.chargeRecoveryUntil then
 		settle()
@@ -1345,6 +1440,11 @@ function Combat.blockStart(player: Player): boolean
 	end
 	local now = os.clock()
 	sync(now)
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	if Invulnerable.isOn(entry.character) then
+		settle()
+		return false
+	end
 	local raised = BlockRules.raise(entry.slot.fighter, entry.slot.combo, BlockConfig, now)
 	if raised then
 		-- Written once, like an ability's: the cooldown runs from the raise, so it can be over before the release.
@@ -1389,6 +1489,12 @@ function Combat.chargeStart(player: Player): boolean
 	end
 	local now = os.clock()
 	sync(now)
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	-- the hold has its own timer: a charge started while it still reads 0 would give 0 back
+	if Invulnerable.isOn(entry.character) or Invulnerable.holding(entry.humanoid) ~= nil then
+		settle()
+		return false
+	end
 	local fighter = entry.slot.fighter
 	local began = Energy.get(entry.energy, EnergyConfig, now) < EnergyConfig.max
 		and Fighter.start(fighter, CHARGE_SPEC, now)
@@ -1438,6 +1544,11 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 	end
 	local now = os.clock()
 	sync(now)
+	-- A fighter who cannot be hurt does not act. Checked after sync, which may be what starts that protection.
+	if Invulnerable.isOn(entry.character) then
+		settle()
+		return false
+	end
 	local dashed = false
 	local fighter = entry.slot.fighter
 	local spec = DashRules.spec(DashConfig)

@@ -8,7 +8,7 @@
 	    4. playSteamBurst  — expanding segmented vapor perimeter ring + high-transparency rising mist.
 	    5. playHitReact    — light asymmetric flinch needles vs heavy crimson-gold stagger spikes.
 	  Inferno Brawler Specials:
-	    6. playEmberBurst  — tight focused directional projectile/lance.
+	    6. playEmberBurst  — close-range fist contact flare (no projectile).
 	    7. playBrawlerRush — sweeping horizontal ring/arc trail with a clear readable boundary.
 	    8. playFlameUpper  — grounded buildup ring -> vertical eruption column + short-linger embers.
 
@@ -861,82 +861,107 @@ function InfernoVfx.playHitReact(targetCFrame: CFrame, isHeavy: boolean?, owner:
 	SfxController.playAtPosition(spec.sfxCast, targetCFrame.Position)
 end
 
--- 6) Fire 1 (Ember Burst): tight focused directional projectile/lance (3 parts <= 4 maxParts).
-function InfernoVfx.playEmberBurst(origin: CFrame, range: number?, owner: Instance?)
+-- 6) Fire 1 (Ignition Fist / Lv50+ Solar Fist): close-range contact flare, NO projectile (3 parts <= 4).
+--    The wind-up and the radial contact eruption live in InfernoMoves; this is only the static flare that
+--    marks the fist's contact point, so nothing here ever travels away from the fighter.
+function InfernoVfx.playEmberBurst(
+	origin: CFrame,
+	_range: number?,
+	owner: Instance?,
+	evolved: boolean?
+)
+	local isEvolved = evolved == true
 	local spec = VfxConfig.SILHOUETTES.EmberBurst
-	local travelDist = VfxBudget.clampRange(range, 40)
 	local entry, allowLight =
 		registerEffect("EmberBurst", owner, spec.lifetimeSeconds, spec.usesLight, spec.maxParts)
 
-	local lanceCore =
-		makeFxPart(entry, "LanceCore", Vector3.new(0.55, 0.55, 4.2), origin, COLOR_WHITE_HOT, 0.05)
-	local outerSheath = makeFxPart(
+	local scaleMult = if isEvolved then 1.32 else 1.0
+	local coreColor = if isEvolved then COLOR_PURE_WHITE else COLOR_WHITE_HOT
+	local sheathColor = if isEvolved then COLOR_CRIMSON else COLOR_CORE
+	local tipColor = if isEvolved then COLOR_WHITE_HOT else COLOR_GOLD
+	local contact = origin * CFrame.new(0, 0, -3)
+
+	local flare = makeFxPart(
 		entry,
-		"LanceSheath",
-		Vector3.new(1.05, 1.05, 3.0),
-		origin * CFrame.new(0, 0, 0.5),
-		COLOR_CORE,
-		0.28
+		"ContactFlare",
+		Vector3.new(1.6 * scaleMult, 1.6 * scaleMult, 1.6 * scaleMult),
+		contact,
+		coreColor,
+		0.05,
+		Enum.PartType.Ball
 	)
-	local tip = makeFxPart(
+	local shell = makeFxPart(
 		entry,
-		"LanceTip",
-		Vector3.new(0.85, 0.85, 1.4),
-		origin * CFrame.new(0, 0, -2.1) * CFrame.Angles(0, 0, math.rad(45)),
-		COLOR_GOLD,
-		0.1
+		"ContactShell",
+		Vector3.new(2.6 * scaleMult, 2.6 * scaleMult, 2.6 * scaleMult),
+		contact,
+		sheathColor,
+		0.35,
+		Enum.PartType.Ball
 	)
-	if lanceCore then
+	local rim = makeFxPart(
+		entry,
+		"ContactRim",
+		Vector3.new(0.14, 2.2 * scaleMult, 2.2 * scaleMult),
+		contact * CFrame.Angles(0, math.rad(90), 0),
+		tipColor,
+		0.2,
+		Enum.PartType.Cylinder
+	)
+	local info = TweenInfo.new(0.28, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	if flare then
 		attachSparks(
-			lanceCore,
+			flare,
 			spec.emitterRate,
 			NumberRange.new(0.18, 0.30),
-			NumberRange.new(3, 7)
+			NumberRange.new(3, if isEvolved then 10 else 7),
+			coreColor,
+			sheathColor
 		)
 		if allowLight then
-			addBoundedLight(lanceCore, spec.lightRange, spec.lightBrightness)
+			addBoundedLight(
+				flare,
+				if isEvolved then spec.lightRange + 4 else spec.lightRange,
+				if isEvolved then spec.lightBrightness + 0.5 else spec.lightBrightness,
+				sheathColor
+			)
 		end
+		trackTween(entry, flare, info, {
+			Size = Vector3.new(3.4 * scaleMult, 3.4 * scaleMult, 3.4 * scaleMult),
+			Transparency = 1,
+		})
 	end
-
-	local flightInfo = TweenInfo.new(0.45, Enum.EasingStyle.Linear)
-	local endCF = origin * CFrame.new(0, 0, -travelDist)
-	if lanceCore then
-		trackTween(entry, lanceCore, flightInfo, { CFrame = endCF, Transparency = 0.85 })
+	if shell then
+		trackTween(entry, shell, info, {
+			Size = Vector3.new(5.2 * scaleMult, 5.2 * scaleMult, 5.2 * scaleMult),
+			Transparency = 1,
+		})
 	end
-	if outerSheath then
-		trackTween(
-			entry,
-			outerSheath,
-			flightInfo,
-			{ CFrame = endCF * CFrame.new(0, 0, 0.6), Transparency = 1 }
-		)
-	end
-	if tip then
-		trackTween(entry, tip, flightInfo, {
-			CFrame = endCF * CFrame.new(0, 0, -2.1) * CFrame.Angles(0, 0, math.rad(45)),
+	if rim then
+		trackTween(entry, rim, info, {
+			Size = Vector3.new(0.08, 7 * scaleMult, 7 * scaleMult),
 			Transparency = 1,
 		})
 	end
 
-	SfxController.playAtPosition(spec.sfxCast, origin.Position)
-	if spec.sfxImpact then
-		local impactKey = spec.sfxImpact
-		local impactPos = endCF.Position
-		table.insert(
-			entry.threads,
-			task.delay(0.45, function()
-				if entry.container.Parent then
-					SfxController.playAtPosition(impactKey, impactPos)
-				end
-			end)
-		)
+	local castCue = if isEvolved then "EvolvedFireCast" else spec.sfxCast
+	SfxController.playAtPosition(castCue, origin.Position)
+	local impactCue = if isEvolved then "EvolvedFireImpact" else spec.sfxImpact
+	if impactCue then
+		SfxController.playAtPosition(impactCue, contact.Position)
 	end
 end
 
--- 7) Fire 2 (Brawler Rush): sweeping horizontal arc/ring trail with readable boundary (7 parts <= 7).
-function InfernoVfx.playBrawlerRush(rootCFrame: CFrame, radius: number?, owner: Instance?)
+-- 7) Fire 2 (Brawler Rush / Lv50+ Cataclysm Stride): sweeping horizontal arc/ring trail (7 parts <= 7).
+function InfernoVfx.playBrawlerRush(
+	rootCFrame: CFrame,
+	radius: number?,
+	owner: Instance?,
+	evolved: boolean?
+)
+	local isEvolved = evolved == true
 	local spec = VfxConfig.SILHOUETTES.BrawlerRush
-	local sweepRadius = VfxBudget.clampRadius(radius, 7.5)
+	local sweepRadius = VfxBudget.clampRadius(radius, if isEvolved then 9.2 else 7.5)
 	local entry, allowLight =
 		registerEffect("BrawlerRush", owner, spec.lifetimeSeconds, spec.usesLight, spec.maxParts)
 
@@ -950,13 +975,16 @@ function InfernoVfx.playBrawlerRush(rootCFrame: CFrame, radius: number?, owner: 
 			-1.2,
 			-math.cos(angle) * sweepRadius
 		) * CFrame.Angles(0, -angle, 0)
+		local segColor = if isEvolved
+			then (if i % 2 == 0 then COLOR_CRIMSON else COLOR_WHITE_HOT)
+			else (if i % 2 == 0 then COLOR_CORE else COLOR_CRIMSON)
 		local seg = makeFxPart(
 			entry,
 			"SweepArc_" .. (i + 1),
-			Vector3.new(3.2, 0.35, 0.75),
+			Vector3.new(if isEvolved then 3.9 else 3.2, if isEvolved then 0.45 else 0.35, 0.75),
 			rootCFrame * localOffset,
-			if i % 2 == 0 then COLOR_CORE else COLOR_CRIMSON,
-			0.18
+			segColor,
+			0.16
 		)
 		if seg then
 			if i == 2 then
@@ -964,10 +992,17 @@ function InfernoVfx.playBrawlerRush(rootCFrame: CFrame, radius: number?, owner: 
 					seg,
 					spec.emitterRate,
 					NumberRange.new(0.20, 0.32),
-					NumberRange.new(2, 6)
+					NumberRange.new(2, if isEvolved then 9 else 6),
+					COLOR_WHITE_HOT,
+					if isEvolved then COLOR_CRIMSON else COLOR_CORE
 				)
 				if allowLight then
-					addBoundedLight(seg, spec.lightRange, spec.lightBrightness)
+					addBoundedLight(
+						seg,
+						if isEvolved then spec.lightRange + 3 else spec.lightRange,
+						if isEvolved then spec.lightBrightness + 0.4 else spec.lightBrightness,
+						if isEvolved then COLOR_CRIMSON else COLOR_CORE
+					)
 				end
 			end
 			local expanded = rootCFrame
@@ -981,19 +1016,19 @@ function InfernoVfx.playBrawlerRush(rootCFrame: CFrame, radius: number?, owner: 
 				entry,
 				seg,
 				info,
-				{ CFrame = expanded, Transparency = 1, Size = Vector3.new(3.8, 0.15, 0.35) }
+				{ CFrame = expanded, Transparency = 1, Size = Vector3.new(4.2, 0.15, 0.35) }
 			)
 		end
 	end
 
-	-- Inner gold crest ring to sharpen readable outer boundary
+	-- Inner gold/white-hot crest ring to sharpen readable outer boundary
 	local crest = makeFxPart(
 		entry,
 		"BoundaryCrest",
 		Vector3.new(0.16, sweepRadius * 1.65, sweepRadius * 1.65),
 		rootCFrame * CFrame.new(0, -1.35, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		COLOR_GOLD,
-		0.65,
+		if isEvolved then COLOR_WHITE_HOT else COLOR_GOLD,
+		0.55,
 		Enum.PartType.Cylinder
 	)
 	if crest then
@@ -1001,27 +1036,31 @@ function InfernoVfx.playBrawlerRush(rootCFrame: CFrame, radius: number?, owner: 
 			entry,
 			crest,
 			info,
-			{ Size = Vector3.new(0.12, sweepRadius * 2.15, sweepRadius * 2.15), Transparency = 1 }
+			{ Size = Vector3.new(0.12, sweepRadius * 2.25, sweepRadius * 2.25), Transparency = 1 }
 		)
 	end
 
-	SfxController.playAtPosition(spec.sfxCast, rootCFrame.Position)
+	SfxController.playAtPosition(
+		if isEvolved then "EvolvedRushCast" else spec.sfxCast,
+		rootCFrame.Position
+	)
 end
 
--- 8) Fire 3 (Flame Upper): grounded buildup ring -> vertical eruption column + embers (4 parts <= 8).
-function InfernoVfx.playFlameUpper(groundCFrame: CFrame, owner: Instance?)
+-- 8) Fire 3 (Infernal Roar / Lv50+ Supernova Roar): buildup ring -> vertical eruption column (4 parts <= 8).
+function InfernoVfx.playFlameUpper(groundCFrame: CFrame, owner: Instance?, evolved: boolean?)
+	local isEvolved = evolved == true
 	local spec = VfxConfig.SILHOUETTES.FlameUpper
 	local entry, allowLight =
 		registerEffect("FlameUpper", owner, spec.lifetimeSeconds, spec.usesLight, spec.maxParts)
 
-	-- Phase 1: Grounded buildup ring (telegraphs the eruption clearly before peak)
+	-- Phase 1: Grounded buildup ring (telegraphs the roar/eruption clearly before peak)
 	local telegraphRing = makeFxPart(
 		entry,
 		"BuildupRing",
 		Vector3.new(0.18, 4.0, 4.0),
 		groundCFrame * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		COLOR_CRIMSON,
-		0.35,
+		if isEvolved then COLOR_GOLD else COLOR_CRIMSON,
+		0.32,
 		Enum.PartType.Cylinder
 	)
 	if telegraphRing then
@@ -1029,7 +1068,15 @@ function InfernoVfx.playFlameUpper(groundCFrame: CFrame, owner: Instance?)
 			entry,
 			telegraphRing,
 			TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Size = Vector3.new(0.18, 9.5, 9.5), Color = COLOR_GOLD, Transparency = 0.25 }
+			{
+				Size = Vector3.new(
+					0.20,
+					if isEvolved then 13.0 else 9.5,
+					if isEvolved then 13.0 else 9.5
+				),
+				Color = if isEvolved then COLOR_WHITE_HOT else COLOR_GOLD,
+				Transparency = 0.22,
+			}
 		)
 	end
 
@@ -1039,7 +1086,7 @@ function InfernoVfx.playFlameUpper(groundCFrame: CFrame, owner: Instance?)
 		"EruptionColumn",
 		Vector3.new(1.2, 2.2, 2.2),
 		groundCFrame * CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		COLOR_CORE,
+		if isEvolved then COLOR_CRIMSON else COLOR_CORE,
 		1,
 		Enum.PartType.Cylinder
 	)
@@ -1048,7 +1095,7 @@ function InfernoVfx.playFlameUpper(groundCFrame: CFrame, owner: Instance?)
 		"EruptionCore",
 		Vector3.new(0.8, 1.4, 1.4),
 		groundCFrame * CFrame.new(0, 0.4, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		COLOR_WHITE_HOT,
+		if isEvolved then COLOR_PURE_WHITE else COLOR_WHITE_HOT,
 		1,
 		Enum.PartType.Cylinder
 	)
@@ -1064,9 +1111,16 @@ function InfernoVfx.playFlameUpper(groundCFrame: CFrame, owner: Instance?)
 	)
 
 	if allowLight and column then
-		addBoundedLight(column, spec.lightRange, spec.lightBrightness)
+		addBoundedLight(
+			column,
+			if isEvolved then spec.lightRange + 4 else spec.lightRange,
+			if isEvolved then spec.lightBrightness + 0.5 else spec.lightBrightness,
+			if isEvolved then COLOR_CRIMSON else COLOR_CORE
+		)
 	end
-	SfxController.playAtPosition(spec.sfxCast, groundCFrame.Position)
+	local castCue = if isEvolved then "EvolvedRoarCast" else spec.sfxCast
+	local impactCue = if isEvolved then "EvolvedRoarImpact" else spec.sfxImpact
+	SfxController.playAtPosition(castCue, groundCFrame.Position)
 
 	table.insert(
 		entry.threads,
@@ -1077,21 +1131,29 @@ function InfernoVfx.playFlameUpper(groundCFrame: CFrame, owner: Instance?)
 			local rise = TweenInfo.new(0.32, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 			local fade = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 			if column then
-				column.Transparency = 0.22
+				column.Transparency = 0.20
 				trackTween(entry, column, rise, {
-					Size = Vector3.new(16.0, 4.6, 4.6),
+					Size = Vector3.new(
+						if isEvolved then 20.0 else 16.0,
+						if isEvolved then 5.8 else 4.6,
+						if isEvolved then 5.8 else 4.6
+					),
 					CFrame = groundCFrame
-						* CFrame.new(0, 8.0, 0)
+						* CFrame.new(0, if isEvolved then 10.0 else 8.0, 0)
 						* CFrame.Angles(0, 0, math.rad(90)),
 				})
 				trackTween(entry, column, fade, { Transparency = 1 })
 			end
 			if innerCore then
-				innerCore.Transparency = 0.08
+				innerCore.Transparency = 0.06
 				trackTween(entry, innerCore, rise, {
-					Size = Vector3.new(13.5, 2.2, 2.2),
+					Size = Vector3.new(
+						if isEvolved then 17.5 else 13.5,
+						if isEvolved then 2.8 else 2.2,
+						if isEvolved then 2.8 else 2.2
+					),
 					CFrame = groundCFrame
-						* CFrame.new(0, 6.75, 0)
+						* CFrame.new(0, if isEvolved then 8.75 else 6.75, 0)
 						* CFrame.Angles(0, 0, math.rad(90)),
 				})
 				trackTween(entry, innerCore, fade, { Transparency = 1 })
@@ -1099,27 +1161,252 @@ function InfernoVfx.playFlameUpper(groundCFrame: CFrame, owner: Instance?)
 					innerCore,
 					spec.emitterRate,
 					NumberRange.new(0.30, 0.50),
-					NumberRange.new(6, 13)
+					NumberRange.new(6, if isEvolved then 17 else 13),
+					COLOR_WHITE_HOT,
+					if isEvolved then COLOR_CRIMSON else COLOR_CORE
 				)
-				embers:Emit(14)
+				embers:Emit(if isEvolved then 18 else 14)
 			end
 			if telegraphRing then
 				trackTween(entry, telegraphRing, fade, { Transparency = 1 })
 			end
 			if smokeRing then
-				smokeRing.Transparency = 0.55
-				trackTween(
-					entry,
-					smokeRing,
-					fade,
-					{ Size = Vector3.new(0.25, 11.5, 11.5), Transparency = 1 }
-				)
+				smokeRing.Transparency = 0.52
+				trackTween(entry, smokeRing, fade, {
+					Size = Vector3.new(
+						0.25,
+						if isEvolved then 15.0 else 11.5,
+						if isEvolved then 15.0 else 11.5
+					),
+					Transparency = 1,
+				})
 			end
-			if spec.sfxImpact then
-				SfxController.playAtPosition(spec.sfxImpact, groundCFrame.Position)
+			if impactCue then
+				SfxController.playAtPosition(impactCue, groundCFrame.Position)
 			end
 		end)
 	)
+end
+
+-- 9) Awakening Burst [G]: multi-ring expanding shockwaves + glowing aura pillar (8 parts <= 8).
+function InfernoVfx.playAwakeningBurst(centerCFrame: CFrame, owner: Instance?)
+	local spec = VfxConfig.SILHOUETTES.AwakeningBurst
+	local entry, allowLight =
+		registerEffect("AwakeningBurst", owner, spec.lifetimeSeconds, spec.usesLight, spec.maxParts)
+
+	local expand = TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local fade = TweenInfo.new(spec.lifetimeSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+
+	-- 3 concentric expanding shockwave rings at staggered heights (softened glare so HUD stays crisp)
+	for i = 0, 2 do
+		local ring = makeFxPart(
+			entry,
+			"AwakeningRing_" .. (i + 1),
+			Vector3.new(0.24, 3.0 + i * 1.4, 3.0 + i * 1.4),
+			centerCFrame * CFrame.new(0, 0.2 + i * 1.3, 0) * CFrame.Angles(0, 0, math.rad(90)),
+			if i == 1 then COLOR_GOLD elseif i == 0 then COLOR_CORE else COLOR_CRIMSON,
+			0.38,
+			Enum.PartType.Cylinder
+		)
+		if ring then
+			local targetSize = 16.0 + i * 4.5
+			trackTween(entry, ring, expand, {
+				Size = Vector3.new(0.14, targetSize, targetSize),
+				CFrame = centerCFrame
+					* CFrame.new(0, 0.4 + i * 2.2, 0)
+					* CFrame.Angles(0, 0, math.rad(90)),
+			})
+			trackTween(entry, ring, fade, { Transparency = 1 })
+		end
+	end
+
+	-- Central skyward transformation aura pillar
+	local pillar = makeFxPart(
+		entry,
+		"AwakeningPillar",
+		Vector3.new(2.0, 2.2, 2.2),
+		centerCFrame * CFrame.new(0, 1.0, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		COLOR_GOLD,
+		0.34,
+		Enum.PartType.Cylinder
+	)
+	if pillar then
+		if allowLight then
+			addBoundedLight(pillar, spec.lightRange, spec.lightBrightness, COLOR_GOLD)
+		end
+		attachSparks(
+			pillar,
+			spec.emitterRate,
+			NumberRange.new(0.4, 0.75),
+			NumberRange.new(8, 16),
+			COLOR_PURE_WHITE,
+			COLOR_CRIMSON
+		):Emit(22)
+		trackTween(entry, pillar, expand, {
+			Size = Vector3.new(24.0, 5.2, 5.2),
+			CFrame = centerCFrame * CFrame.new(0, 12.0, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		})
+		trackTween(entry, pillar, fade, { Transparency = 1 })
+	end
+
+	-- 4 orbiting ember columns rising sharply around the fighter
+	for k = 0, 3 do
+		local a = math.rad(k * 90 + 45)
+		local colCF = centerCFrame * CFrame.new(math.cos(a) * 4.2, 0.5, math.sin(a) * 4.2)
+		local col = makeFxPart(
+			entry,
+			"EmberColumn_" .. (k + 1),
+			Vector3.new(0.55, 1.5, 0.55),
+			colCF,
+			if k % 2 == 0 then COLOR_CORE else COLOR_GOLD,
+			0.34
+		)
+		if col then
+			trackTween(entry, col, expand, {
+				Size = Vector3.new(0.35, 11.5, 0.35),
+				CFrame = colCF * CFrame.new(0, 6.2, 0),
+			})
+			trackTween(entry, col, fade, { Transparency = 1 })
+		end
+	end
+end
+
+-- Heavy hit-confirm layer ("bass"): layered ON TOP of playMeleeHit / hit reacts, never instead of them.
+-- White-hot core flash, sharp expanding ring facing the hit, ground dust ring and 4 debris chunks.
+-- weight ~0.6 (light) .. 1.6 (finisher / low-health haymaker). 8 parts <= 8.
+function InfernoVfx.playImpactKick(hitCFrame: CFrame, weight: number?, owner: Instance?)
+	local spec = VfxConfig.SILHOUETTES.ImpactKick
+	local w = math.clamp(weight or 1, 0.4, 1.8)
+	local entry =
+		registerEffect("ImpactKick", owner, spec.lifetimeSeconds, spec.usesLight, spec.maxParts)
+	local quick = TweenInfo.new(0.16, Enum.EasingStyle.Exponential, Enum.EasingDirection.Out)
+	local fade = TweenInfo.new(spec.lifetimeSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	local origin = hitCFrame.Position
+	local ground = Vector3.new(origin.X, origin.Y - 2.8, origin.Z)
+
+	local core = makeFxPart(
+		entry,
+		"KickCore",
+		Vector3.new(0.6, 0.6, 0.6),
+		CFrame.new(origin),
+		COLOR_WHITE_HOT,
+		0.05,
+		Enum.PartType.Ball
+	)
+	if core then
+		trackTween(entry, core, quick, { Size = Vector3.new(3.8, 3.8, 3.8) * w, Transparency = 1 })
+	end
+
+	-- ring faces along the hit direction (cylinder axis is local X, so turn it to local Z)
+	local ringCF = hitCFrame.Rotation + origin
+	local ring = makeFxPart(
+		entry,
+		"KickRing",
+		Vector3.new(0.12, 1.6, 1.6),
+		ringCF * CFrame.Angles(0, math.rad(90), 0),
+		COLOR_CORE,
+		0.15,
+		Enum.PartType.Cylinder
+	)
+	if ring then
+		trackTween(entry, ring, quick, { Size = Vector3.new(0.06, 9 * w, 9 * w) })
+		trackTween(entry, ring, fade, { Transparency = 1 })
+	end
+
+	local dust = makeFxPart(
+		entry,
+		"KickDust",
+		Vector3.new(0.2, 3, 3),
+		CFrame.new(ground) * CFrame.Angles(0, 0, math.rad(90)),
+		COLOR_SMOKE,
+		0.5,
+		Enum.PartType.Cylinder,
+		Enum.Material.SmoothPlastic
+	)
+	if dust then
+		trackTween(
+			entry,
+			dust,
+			TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{
+				Size = Vector3.new(0.1, 13 * w, 13 * w),
+			}
+		)
+		trackTween(entry, dust, fade, { Transparency = 1 })
+	end
+
+	for i = 1, 4 do
+		local a = math.rad(i * 90 + 20 + (hitCFrame.Position.X * 13) % 40)
+		local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+		local size = (0.25 + 0.12 * (i % 2)) * w
+		local startCF = CFrame.new(ground + Vector3.new(0, 0.3, 0))
+		local chunk = makeFxPart(
+			entry,
+			"KickDebris_" .. i,
+			Vector3.new(size, size, size),
+			startCF,
+			if i % 2 == 0 then COLOR_CORE else COLOR_SMOKE,
+			0.1,
+			nil,
+			Enum.Material.Slate
+		)
+		if chunk then
+			local apex = startCF + dir * (2.4 * w) + Vector3.new(0, 1.6 * w, 0)
+			trackTween(
+				entry,
+				chunk,
+				TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{
+					CFrame = apex * CFrame.Angles(i, i * 2, 0),
+				}
+			)
+			table.insert(
+				entry.threads,
+				task.delay(0.14, function()
+					if chunk.Parent then
+						trackTween(
+							entry,
+							chunk,
+							TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+							{
+								CFrame = apex + dir * (1.2 * w) - Vector3.new(0, 2.0 * w, 0),
+								Transparency = 1,
+							}
+						)
+					end
+				end)
+			)
+		end
+	end
+	SfxController.playAtPosition(spec.sfxCast, origin)
+end
+
+-- 10) Charge Wisp: subtle ambient ember wisp while AwakeningMeter builds (silent, <= 2 parts).
+function InfernoVfx.playChargeWisp(rootCFrame: CFrame, owner: Instance?)
+	local spec = VfxConfig.SILHOUETTES.ChargeWisp
+	local entry =
+		registerEffect("ChargeWisp", owner, spec.lifetimeSeconds, spec.usesLight, spec.maxParts)
+	local info =
+		TweenInfo.new(spec.lifetimeSeconds, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+
+	local angle = math.random() * math.pi * 2
+	local wispCF = rootCFrame * CFrame.new(math.cos(angle) * 2.1, -1.0, math.sin(angle) * 2.1)
+	local wisp = makeFxPart(
+		entry,
+		"HeatWisp",
+		Vector3.new(0.28, 0.28, 0.28),
+		wispCF,
+		COLOR_GOLD,
+		0.35,
+		Enum.PartType.Ball
+	)
+	if wisp then
+		trackTween(entry, wisp, info, {
+			CFrame = wispCF * CFrame.new(0, 3.2, 0),
+			Size = Vector3.new(0.08, 0.08, 0.08),
+			Transparency = 1,
+		})
+	end
 end
 
 -- Auto-clears any active VFX owned by `character` when that character dies or leaves the DataModel.

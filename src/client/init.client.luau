@@ -14,6 +14,7 @@ local Requests = require(script.Requests)
 
 local shared = ReplicatedStorage:WaitForChild("Shared")
 local Contract = require(shared:WaitForChild("Net"):WaitForChild("Contract"))
+local Features = require(shared:WaitForChild("Config"):WaitForChild("Features"))
 local InputConfig = require(shared:WaitForChild("Config"):WaitForChild("Input"))
 local InputMap = require(shared:WaitForChild("InputMap"))
 
@@ -34,7 +35,11 @@ end
 
 Requests.start(remotes:FindFirstChild("ActionRequest") :: RemoteEvent)
 FeedbackController.start(remotes:FindFirstChild("CombatHappened") :: RemoteEvent)
-HudController.start()
+-- One HUD at a time. With the start menu, PLAY builds Hud/HudLayoutController (Developer 2's layout); without it
+-- the base HUD runs from the start.
+if not Features.startMenu then
+	HudController.start()
+end
 local map = InputMap.new(InputConfig)
 
 -- The direction the player is moving in (camera-relative input already applied), for a dash. nil when
@@ -92,9 +97,15 @@ local function retryRelease(release: string)
 	end)
 end
 
+-- The requests the start menu's HUD (Hud/HudLayoutController, on the same keys) sends itself, with its own
+-- prediction. Sending them here too would ask the server twice for one press. Block and Charge are not the
+-- HUD's, so they still come from here.
+local HUD_SENDS: { [string]: boolean } =
+	{ LightAttack = true, Dash = true, Ability = true, Awaken = true }
+
 Input.start(map.resolve, function(action, phase)
 	local request = map.requestFor(action, phase)
-	if request then
+	if request and not (Features.startMenu and HUD_SENDS[request]) then
 		local aim = if request == "Dash"
 			then moveAim()
 			elseif request == "Ability" then lookAim()
@@ -115,3 +126,12 @@ end)
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S3).
 Players.LocalPlayer:SetAttribute("ClientReady", true)
 print("[Client] ready")
+
+if Features.startMenu then
+	require(script.Menu.StartMenuController).start()
+end
+
+-- Studio-only chat commands and hotkeys (no-op on live servers; see Dev/StudioDebug.luau)
+if Features.levels then
+	require(script.Dev.StudioDebug).start()
+end

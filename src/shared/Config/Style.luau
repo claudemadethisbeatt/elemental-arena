@@ -48,6 +48,12 @@ export type LocomotionConfig = {
 
 export type SoundDef = {
 	id: string?,
+	-- The Audio/SfxConfig cue that is this moment's sound while `id` is nil (the style has no sound of its own),
+	-- heard from the body point. nil: nothing exists for this moment yet.
+	cue: string?,
+	-- The local fighter's own HUD already played `cue` when the button was pressed, so only other fighters are
+	-- heard here.
+	predicted: boolean?,
 	volume: number,
 	-- Where it plays from: a Feedback/Rig point.
 	limb: Limb,
@@ -87,8 +93,14 @@ export type StyleProfile = {
 	trails: { [string]: TrailDef },
 }
 
-local function sound(volume: number, limb: Limb): SoundDef
-	return table.freeze({ id = nil, volume = volume, limb = limb })
+local function sound(volume: number, limb: Limb, cue: string?, predicted: boolean?): SoundDef
+	return table.freeze({
+		id = nil,
+		cue = cue,
+		predicted = predicted,
+		volume = volume,
+		limb = limb,
+	})
 end
 
 local function effect(
@@ -127,24 +139,28 @@ local inferno: StyleProfile = {
 		landAfterFallSeconds = 0.3,
 	}),
 	sounds = table.freeze({
+		-- The swing, the dash and the Awakening are heard through the effects Vfx/MoveFeedback draws for other
+		-- fighters (their cues are in Vfx/VfxConfig), so they name no cue here: it would play twice.
 		Swing1 = sound(0.5, "RightHand"),
 		Swing2 = sound(0.5, "LeftHand"),
 		Swing3 = sound(0.55, "RightHand"),
 		Swing4 = sound(0.7, "RightHand"),
-		CastIgnitionFist = sound(0.6, "RightHand"),
-		CastCrimsonRush = sound(0.6, "Root"),
-		CastInfernalRoar = sound(0.7, "Chest"),
+		-- Developer 2's clips play FireCast for every ability's wind-up (Animation/AnimationConfig)
+		CastIgnitionFist = sound(0.6, "RightHand", "FireCast", true),
+		CastCrimsonRush = sound(0.6, "Root", "FireCast", true),
+		CastInfernalRoar = sound(0.7, "Chest", "FireCast", true),
 		CastAwaken = sound(0.8, "Chest"),
 		LaunchIgnitionFist = sound(0.8, "RightHand"),
 		LaunchCrimsonRush = sound(0.8, "Root"),
 		LaunchInfernalRoar = sound(0.9, "Chest"),
 		Dash = sound(0.5, "Root"),
+		-- a landed hit is heard through Vfx/HitFeedback (the impact cue of the hit effect), for everyone
 		HitLight = sound(0.5, "Chest"),
 		HitHeavy = sound(0.7, "Chest"),
-		HitBlocked = sound(0.5, "Chest"),
+		HitBlocked = sound(0.5, "Chest", "BlockClang"),
 		Fizzle = sound(0.4, "Chest"),
 		Awaken = sound(0.9, "Chest"),
-		AwakenExpire = sound(0.6, "Chest"),
+		AwakenExpire = sound(0.6, "Chest", "AwakeningExpire", true),
 		ChargeStart = sound(0.5, "Chest"),
 		ChargeLoop = sound(0.5, "Chest"),
 		ChargeFull = sound(0.7, "Chest"),

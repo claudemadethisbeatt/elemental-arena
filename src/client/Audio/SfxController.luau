@@ -5,18 +5,25 @@
 	- Clean no-op when a SoundId is nil or empty ("[MISSING]") so gameplay/testing never warns.
 	- Same-frame cue deduplication (0.04 s) so Anim + VFX hooks firing FireCast together play once.
 	- Per-play pitch and volume jitter, priority-based ducking, and hard 16-voice cap eviction.
-	- Leak-proof voice teardown on Ended, Stopped, AND AncestryChanged (e.g. parent BasePart destroyed).
+	- Every play is its own Sound instance, so playing a cue again (or picking a different sound from its
+	  reported pool) never touches one that is still sounding. A voice ends on Ended, Stopped, AND
+	  AncestryChanged (e.g. parent BasePart destroyed), and a Sound that never loads (a private, moderated or
+	  non-audio id) is dropped after SfxConfig.LOAD_TIMEOUT_SECONDS, so a bad id cannot hold a slot.
+	- A duck is lifted by the clock, not by the next sound: when it runs out, every voice goes back to its volume.
 	- 3D world-point playback via playAtPosition() using a self-cleaning Terrain Attachment so
 	  short-lived VFX destruction never chops off audio tails.
 	- Presentation-only: zero remotes, zero gameplay state.
 ]]
 
 local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
 
+local SfxConfig = require("./SfxConfig")
 local SfxEngine = require("./SfxEngine")
 
 type LiveVoice = {
 	id: number,
+	key: string,
 	sound: Sound,
 	ownedHost: Instance?, -- optional Terrain Attachment destroyed with the voice
 	connections: { RBXScriptConnection },
@@ -28,6 +35,29 @@ local rng = Random.new()
 local engine = SfxEngine.new()
 local liveVoices: { [number]: LiveVoice } = {}
 local soundFolder: Folder? = nil
+local warnedFailedIds: { [string]: boolean } = {}
+
+-- Apply any non-empty temp Creator Store overrides from SfxConfig.TEMP_OVERRIDES immediately
+-- while keeping AssetManifest.SOUNDS / SfxConfig.SOUNDS defaults strictly "".
+do
+	local nonEmpty: { [string]: unknown } = {}
+	for key, id in SfxConfig.TEMP_OVERRIDES do
+		if type(id) == "string" and id ~= "" then
+			nonEmpty[key] = id
+		end
+	end
+	if next(nonEmpty) ~= nil then
+		SfxEngine.applyManifest(engine, nonEmpty)
+	end
+end
+
+local function warnLoadFailureOnce(key: string, soundId: string)
+	if warnedFailedIds[soundId] then
+		return
+	end
+	warnedFailedIds[soundId] = true
+	warn(string.format("[SfxController] SFX '%s' (%s) did not load; dropped", key, soundId))
+end
 
 local function getSoundFolder(): Folder
 	local existing = soundFolder
@@ -82,11 +112,31 @@ local function syncLiveVolumes()
 	end
 end
 
+-- Lifts a duck when it runs out: SfxEngine only recomputes volumes when told the time, and nothing else
+-- would tell it until the next cue, so a long roar ducked by an impact would stay quiet for its whole length.
+local function scheduleDuckRelease()
+	local remaining = engine.duckUntil - os.clock()
+	if remaining <= 0 then
+		return
+	end
+	task.delay(remaining + 0.02, function()
+		SfxEngine.step(engine, os.clock())
+		syncLiveVolumes()
+	end)
+end
+
 local function startSound(key: string, hostParent: Instance?, ownedHost: Instance?): boolean
 	pruneDeadVoices()
 
-	local result =
-		SfxEngine.acquire(engine, key, os.clock(), rng:NextNumber(-1, 1), rng:NextNumber(-1, 1))
+	local result = SfxEngine.acquire(
+		engine,
+		key,
+		os.clock(),
+		rng:NextNumber(-1, 1),
+		rng:NextNumber(-1, 1),
+		rng:NextNumber(),
+		rng:NextNumber()
+	)
 	if result.evictedVoiceId ~= nil then
 		destroyLiveVoice(result.evictedVoiceId)
 	end
@@ -98,9 +148,10 @@ local function startSound(key: string, hostParent: Instance?, ownedHost: Instanc
 	end
 
 	local record = result.voice
+	local soundId = result.soundId
 	local sound = Instance.new("Sound")
 	sound.Name = key
-	sound.SoundId = result.soundId
+	sound.SoundId = soundId
 	sound.PlaybackSpeed = record.pitch
 	sound.Volume = record.effectiveVolume
 	if result.maxDistance and hostParent then
@@ -135,18 +186,28 @@ local function startSound(key: string, hostParent: Instance?, ownedHost: Instanc
 
 	liveVoices[voiceId] = {
 		id = voiceId,
+		key = key,
 		sound = sound,
 		ownedHost = ownedHost,
 		connections = connections,
 	}
 
 	syncLiveVolumes()
+	scheduleDuckRelease()
+	task.delay(SfxConfig.LOAD_TIMEOUT_SECONDS, function()
+		local live = liveVoices[voiceId]
+		if live and live.sound == sound and not sound.IsLoaded then
+			warnLoadFailureOnce(key, soundId)
+			destroyLiveVoice(voiceId)
+		end
+	end)
 	sound:Play()
 	return true
 end
 
 -- Play a configured SFX key. Optional parent attaches 3D audio to a BasePart/Attachment.
--- Returns true if a sound was started, false if skipped (unknown key, [MISSING] ID, or deduped).
+-- Returns true if a sound was started, false if skipped (unknown key, [MISSING] ID, deduped, or a full house
+-- of louder sounds). A cue with a reported pool and no SoundId of its own plays one of the pool's sounds.
 function SfxController.play(key: string, parent: Instance?): boolean
 	return startSound(key, parent, nil)
 end
@@ -167,6 +228,31 @@ function SfxController.playAtPosition(key: string, worldPosition: Vector3): bool
 	attachment.WorldPosition = worldPosition
 	attachment.Parent = terrain
 	return startSound(key, attachment, attachment)
+end
+
+-- Fade out and remove every voice of `key` now playing (a wind that must end when the dive does).
+function SfxController.stopCue(key: string, fadeSeconds: number?)
+	local fade = math.clamp(fadeSeconds or 0.25, 0, 2)
+	local ids: { number } = {}
+	for id, live in liveVoices do
+		if live.key == key then
+			table.insert(ids, id)
+		end
+	end
+	for _, id in ids do
+		local live = liveVoices[id]
+		if live then
+			SfxEngine.release(engine, id) -- no duck or volume sync may bring it back while it fades
+			if fade > 0 and live.sound.Parent then
+				TweenService:Create(live.sound, TweenInfo.new(fade), { Volume = 0 }):Play()
+				task.delay(fade, function()
+					destroyLiveVoice(id)
+				end)
+			else
+				destroyLiveVoice(id)
+			end
+		end
+	end
 end
 
 function SfxController.getActiveVoiceCount(): number

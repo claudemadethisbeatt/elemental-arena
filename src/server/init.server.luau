@@ -1,13 +1,33 @@
 --!strict
 -- Server entry point: the only Script on the server. Everything else is a ModuleScript it requires.
 -- Start order matters: Network first, so remotes exist before any gameplay module registers handlers.
+-- Combat is the one combat runtime and Actions the one ActionRequest handler. The systems behind a switch in
+-- Shared/Config/Features start only when it is on.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Features = require(ReplicatedStorage.Shared.Config.Features)
 
 local Actions = require(script.Actions)
 local Combat = require(script.Combat)
+local DropBlastService = require(script.DropBlastService)
 local Network = require(script.Network)
+local ServerGateService = require(script.ServerGateService)
+local SpawnDropService = require(script.SpawnDropService)
+local StudioDebugService = require(script.StudioDebugService)
 
 Network.start()
 Combat.start()
+if Features.serverGate then
+	ServerGateService.start()
+end
+if Features.skyDrop then
+	SpawnDropService.start()
+	DropBlastService.start()
+end
+if Features.levels then
+	StudioDebugService.start()
+end
 
 Actions.register("LightAttack", Combat.lightAttack)
 Actions.register("Dash", Combat.dash)

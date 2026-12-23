@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = require(ReplicatedStorage.Shared.Config.Energy)
 local Fixture = require(script.Parent.Fixture)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
+local UltRules = require(ReplicatedStorage.Shared.UltRules)
 
 local MARGIN = 1.5 -- energy: a server frame or two of regeneration either way, and the request's own delay
 
@@ -319,7 +320,7 @@ local tests: { Fixture.Test } = {
 			local ca = ctx.duel()
 			ctx.invoke("awakening", a.Name, 100)
 			ctx.invoke("awaken", a.Name)
-			task.wait(0.9)
+			task.wait(0.9 + UltRules.CUTSCENE_SECONDS)
 			local untilBefore = ca:GetAttribute(Presentation.awakeningUntilAttribute())
 			ctx.invoke("energy", a.Name, 20)
 			local began = ctx.invoke("charge", a.Name)

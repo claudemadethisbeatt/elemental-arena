@@ -31,7 +31,9 @@ local AnimationController = require(script.Parent.Parent.Animation.AnimationCont
 local CameraFeel = require(script.Parent.CameraFeel)
 local Effects = require(script.Parent.Effects)
 local Fighters = require(script.Parent.Fighters)
+local HitFeedback = require(script.Parent.Parent.Vfx.HitFeedback)
 local Imbue = require(script.Parent.Imbue)
+local MoveFeedback = require(script.Parent.Parent.Vfx.MoveFeedback)
 local Sounds = require(script.Parent.Sounds)
 
 local MAX_EFFECTS = 60 -- at once; past it new bursts are skipped, never queued
@@ -574,6 +576,8 @@ function FeedbackController.start(remote: RemoteEvent)
 		Sounds.onEvent(event :: Presentation.Event)
 		Effects.onEvent(event :: Presentation.Event)
 		CameraFeel.onEvent(event :: Presentation.Event)
+		HitFeedback.onEvent(event :: Presentation.Event, characterOf)
+		MoveFeedback.onEvent(event :: Presentation.Event, characterOf)
 		-- Last: it builds and destroys instances, so a fault in it must not take the sound, the animation and
 		-- the camera of this event down with it.
 		Imbue.onEvent(event :: Presentation.Event)
@@ -584,6 +588,7 @@ function FeedbackController.start(remote: RemoteEvent)
 end
 
 function FeedbackController.stop()
+	HitFeedback.clearAll()
 	CameraFeel.stop()
 	AnimationController.stop()
 	Fighters.stop()

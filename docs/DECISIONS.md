@@ -365,3 +365,21 @@ number is **Provisional** and nothing has been played. Both developers should co
   - A tornado passes over people in a duel unless it is called with `/tornado duels`. It does no damage.
   - Music has no tracks yet: its layers are pads made of sounds already reported, with a drum the game strikes.
 - This covers ground of later roadmap phases (arenas, progression, more kits). The roadmap is not edited here.
+
+### D-031 A world that is stored, not streamed; four outlands; an ult for each class (2026-12-23)
+
+Requested in writing by the human developer who runs `dev2/classes-duels-polish`. Every number is **Provisional** and nothing
+has been played. Both developers should confirm it before a merge.
+
+- **Requested.** The two-player damage fix; lighting that never hides a fighter; a distinct ult, kit and voice for each class;
+  white result and profile panels; a larger map, stored in the place and downloaded whole.
+- **Replaces part of D-029.** The world no longer streams (`StreamingEnabled` is false in `default.project.json`), and
+  `lune run build` puts the valley into the place file. "Not stored in the repository as a place file" still holds: `build/` is
+  ignored by Git.
+- **Agent choices, to confirm or change:**
+  - The ground is packed beside the parts and written at server start, because Terrain's saved form is not documented.
+    `World/Bake`, run once in Studio, removes that step too.
+  - The land inside the ring grew by 64 %, the parts by 22 %; the budget in `tests/WorldBuild.spec` went from 26,000 to 29,000,
+    with a second bound on parts per square stud.
+  - The ground outside the four realms and the corners is woodland on purpose, with four chests no road leads to.
+  - Awakened forms of the three newer classes changed reach, push and guard breaks, never damage (COMBAT_BALANCE).

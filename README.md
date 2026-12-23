@@ -29,7 +29,7 @@ documented exceptions. See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMA
 | Format check, lint, type check, unit tests | `lune run check` |
 | Auto-format, then check | `lune run check --fix` |
 | Unit tests only | `lune run test` |
-| Build a place file (`build/place.rbxl`) | `lune run build` |
+| Build a place file with the valley baked in (`build/place.rbxl`) | `lune run build` |
 
 CI runs `lune run check` and `lune run build` on every pull request and on pushes to `main`.
 

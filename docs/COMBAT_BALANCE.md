@@ -113,3 +113,18 @@ one for more. Nothing here depends on a level.
 | Dawn 1 Dawn Cleave | 11 | 0.30 / 0.25 | 5 | 0.3 | Dazzled |
 | Dawn 2 Sun Charge | 10 | 0.26 / 0.30 | 8.5 | 0.45 | Dazzled |
 | Dawn 3 Daybreak Pillar | 18 | 0.45 / 0.40 | 12 | 0.55 | Dazzled |
+
+What Awakening makes of them. Damage, stun, cooldown and status stay those of the table above; each class makes its trades in
+different slots, and none in the Brawler's:
+
+| Awakened form | Reach x width, studs | Cast, s | What is new |
+|---|---|---|---|
+| Volt 1 Storm Lash | 22 x 4.5 | 0.20 | the longest whip |
+| Volt 2 Thunderbolt Step | 5 x 6, after an 18-stud lunge | 0.24 | stuns through a guard |
+| Volt 3 Cloudsplitter | 11 x 18 | 0.42 | throws 7.5 studs away |
+| Rime 1 Winter's Jaw | 11 x 7 | 0.33 | reaches |
+| Rime 2 Glacier Spear | 38 x 3.5 | 0.30 | pulls 6 studs in |
+| Rime 3 Long Winter | 10 x 20 | 0.50 | stuns through a guard |
+| Dawn 1 Horizon Cleave | 18 x 15 | 0.42 | stuns through a guard |
+| Dawn 2 Noon Charge | 7 x 9 | 0.30 | pushes 8 studs |
+| Dawn 3 First Light | 18 x 12 | 0.55 | pushes 6 studs |

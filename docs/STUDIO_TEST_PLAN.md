@@ -3625,7 +3625,7 @@ By script: run the self-test (section SA says how) and read S26-1, S26-2 and S26
 
 ## S27. World and walk-in arena (D-029, never run in Studio)
 
-Set `Workspace.StreamingEnabled` on by hand first if live sync did not.
+Turn `Workspace.StreamingEnabled` off by hand first: live sync cannot (the server warns while it is on).
 
 | Do | Expect |
 |---|---|
@@ -3721,3 +3721,45 @@ Turn Studio's own sound on. Go through [AUDIO_AUDIT.md](AUDIO_AUDIT.md): a stand
 music must rise in a fight and fall after it. Play 20 minutes with several people and watch Instances and memory in the
 Developer Console: both must level off. On a weak device, turn on the frame-rate guard and see that crowds and prints
 thin first.
+
+## S37. Two players hurt each other in the open world (D-031, never run in Studio)
+
+Test, *Clients and Servers*, 2 players. No duel in any row but the last.
+
+| Do | Expect |
+|---|---|
+| Client 1 presses PLAY and lands. Client 2 stays behind the menu | Client 1's blows do nothing to client 2. |
+| Client 2 presses PLAY and lands; wait two seconds; client 1 strikes, then client 2 strikes | Both lose health, on both screens: light combo, abilities 1 to 3, the Awakening's shockwave. |
+| Client 1 knocks client 2 out; client 2 comes back and lands; both strike again | Damage both ways again. **This is the row that used to fail.** |
+| Client 2 knocks client 1 out and it goes round the other way | The same. |
+| Switch client 2's class out of combat, then strike it | Damage. |
+| Fight a duel to the end, go home, strike each other outside | Damage both ways. |
+| On the server, select each character after it lands | `SpawnDropState` is `Landed` (never still `Diving`) and `Invulnerable` is off within two seconds. |
+
+## S38. The four Awakenings and the light (D-031, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Awaken as each class at levels 1, 100, 250 and 500, by day in the shrine, the Frostveil and the cavern | Its own nine-second scene, colours, sky and form. Both fighters stay easy to see all the way through. |
+| Watch another player do it | Their body plays the scene, their sky opens for you when near, and your camera is left alone. |
+| Infernal Roar, held at a wall and at a fighter in front of you | Fire goes forward from the mouth. The screen does not turn red. |
+| Close your eyes while each class attacks | You can tell the classes apart. |
+| Settings, Reduced motion | No flashes from the sky. |
+
+## S39. White sheets (D-031, never run in Studio)
+
+Win a duel, lose one, be knocked out, open the Profile (desktop, tablet and phone in the device emulator): white panels, dark
+words, nothing cut off, the rematch buttons can be pressed.
+
+## S40. The larger valley, stored in the place (D-031, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Open `build/place.rbxl` in Studio, before Play | The valley's stonework stands in Workspace. (Its ground is written when a server starts.) |
+| Play it | Output: `[World] baked world adopted, ground laid in ... s`. Note the time. The loading screen goes only when everything is there. |
+| In the development place: Edit mode, run `World/Bake`, save, Play | No `[World] built in` line, and no wait. |
+| Run the ring road all the way round, once | Moor, Mere, Vale and Flats; no gate, wall or tree blocks the road; nothing pops into being ahead of you. |
+| Take each wind pad and updraft in the outlands | You land where the chevrons point. Two more pads take you back up. |
+| Find the eight new shrines (two on each outland, one of each pair hidden) and twelve new chests | Each opens once. Four chests lie behind the corner biomes, where no road goes. |
+| Walk into the mountains all the way round | You are stopped before the slopes; you never see the edge of the land. |
+| Settings, *FPS and ping*, on Low and High, from the shrine and from the top of Galewatch Tor | Note the numbers and the client's memory. |

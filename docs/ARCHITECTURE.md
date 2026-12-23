@@ -22,8 +22,9 @@ so Rojo never deletes what Studio added next to them.
 | `ServerScriptService.Server` | `src/server` | **Git** | **No** (server-only code) |
 | `StarterPlayer.StarterPlayerScripts.Client` | `src/client` | **Git** | Yes (client code) |
 | `ReplicatedStorage.Remotes` | created at runtime by `Server/Network` | Runtime | Yes |
-| `Workspace.Valley` | built at server start by `Server/World`, or saved into the place with `World/Bake` | Runtime | Yes, streamed |
-| `Workspace` streaming properties, `StarterPlayer.EnableMouseLockOption` | `default.project.json` | **Git** | Yes |
+| `Workspace.Valley` | baked into the place by `lune run build` or `World/Bake`; built at server start only when neither was done | Generated | Yes, whole |
+| `ServerStorage.ValleyLand` | the surveyed ground, packed by `lune run build`; read once at server start, then destroyed | Generated | **No** |
+| `Workspace.StreamingEnabled` (off), `StarterPlayer.EnableMouseLockOption` | `default.project.json` | **Git** | Yes |
 | Other Workspace content, Lighting, StarterGui, ServerStorage, SoundService, everything else | — | **Studio** | Roblox defaults |
 
 Rules:
@@ -33,9 +34,9 @@ Rules:
 - **Studio-owned content is never in this repo** and never synced. Maps and art live in the
   development place file, which is backed up outside Git (STUDIO_TEST_PLAN S0).
 - Before accepting a Rojo sync, read the plugin's change list. It must only touch the three Git-owned
-  folders and the properties listed above. Live sync cannot write `StreamingEnabled`: set it once by hand.
-- `lune run build` produces `build/place.rbxl` with Git-owned code only (no map). It proves the project
-  builds; it is not the development place.
+  folders and the properties listed above. Live sync cannot write `StreamingEnabled`: turn it off once by hand (the server warns while it is on).
+- `lune run build` produces `build/place.rbxl`: the Git-owned code and the generated valley, nothing Studio-owned. It proves
+  the project builds; it is not the development place.
 
 ## 3. Module map (built)
 
@@ -469,8 +470,27 @@ in pure modules (`SlotModel`, `CompassModel`, `Spring`, `HudLayoutModel`) and te
 
 ### 12a. World (built, never run in Studio; D-029)
 
-`Server/World` builds the valley from `World/Builder/Zones`, or adopts a baked copy whose version matches. Objects that
-stand in its place are moved to `ServerStorage.ReplacedByValley` for that session, never deleted. Prop damage, seals,
+The valley is static. `World/Builder/Zones` make it once, and the result is stored in the place, so a server adopts it:
+
+| The place was made by | A server start then |
+|---|---|
+| `lune run build` | uses the parts as they are and writes the ground from `ServerStorage.ValleyLand` (`Builder/LandCode`) |
+| `World/Bake`, run once in Studio's Edit mode | uses parts and ground as they are |
+| neither, or an older `WorldConfig.VERSION` | builds everything, which takes several times as long; the Output says so |
+
+Terrain's own saved form is private to Roblox, so the build does not write it: a wrong byte would make a place Studio cannot
+open. Raise `WorldConfig.VERSION` whenever a builder's output changes. Objects that stand in the way of a world built at start
+are moved to `ServerStorage.ReplacedByValley` for that session, never deleted.
+
+Streaming is off: clients download the whole valley behind the loading screen (`Menu/LoadingScreen` and `Client/World` wait for
+`game:IsLoaded()`), and after that nothing pops in and nobody falls through ground that has not arrived. What keeps it cheap:
+every part is anchored; none fires touch events; scenery is invisible to rays; nothing under 2.65 studs casts a shadow; small
+trim is sorted into 96-stud cells that `World/AmbientCulling` takes out of the client's world far away, two a frame at most.
+`tests/WorldBuild.spec` holds all of it, the part budget, and that every road can be walked.
+
+The land (`Shared/World/WorldShape`): the shrine in the middle, a realm on each road (Caldera, Cascades, Skybreak, Colosseum), a
+biome in each corner (Frost, Fen, Dunes, Hollow), and behind the four realms the outlands (Moor north, Mere east, Vale south,
+Flats west), joined to the corners by a ring road. The containment ring stands 576 studs out along a road, about 828 in a corner. Prop damage, seals,
 wind, shrines, treasures and travel are server services; the client draws them from attributes on tagged instances.
 Client budgets (scars, debris, lights, emitters, small trim) come from `World/QualityPresets` through `World/Quality`.
 

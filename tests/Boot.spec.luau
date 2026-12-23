@@ -57,10 +57,15 @@ suite["behind the menu nobody can be hit, and PLAY drops over the spawn however 
 		engine.advance(0.3)
 	end
 	TestKit.equal(player.Character:GetAttribute("Invulnerable"), true, "for as long as it takes")
-	TestKit.equal(#combat.fightersExcept(nil), 0, "and no target")
+	-- the training floor's dummy is a fighter too, and stays one
+	for _, target in combat.fightersExcept(nil) do
+		TestKit.truthy(target.id ~= player.UserId, "and no target")
+	end
+	combat.areaHit(player, player.UserId, FAR, 500, 0)
+	TestKit.equal(player.Character:GetAttribute("CombatHealth"), 100, "whatever is aimed at them")
 	TestKit.equal(player.Character:GetAttribute("TeleportedAt"), nil)
-	click(find(player.screen, "PlayButton"))
-	engine.advance(0.3)
+	Play.enter(g)
+	TestKit.equal(player.Character:GetAttribute("SpawnDropState"), "Diving")
 	local at = player.root.Position
 	TestKit.truthy(
 		math.abs(at.X - FAR.X) < 1 and math.abs(at.Z - FAR.Z) < 1,

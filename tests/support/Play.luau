@@ -78,15 +78,37 @@ function Play.land(engine: any, player: any, at: any?)
 	engine.advance(4)
 end
 
-function Play.start(g: Game)
+-- Another player who has joined, pressed PLAY and landed, and stands at `at`. A player who only joins is still behind the
+-- start menu: nobody can hurt them and no duel takes them (Server/SpawnDropService).
+function Play.join(engine: any, name: string, at: any): any
+	local player = engine.join(name, at)
+	for _ = 1, 40 do
+		if player.Character then
+			break
+		end
+		engine.advance(0.25)
+	end
+	assert(player.Character, name .. " has no body")
+	engine.advance(0.5)
+	engine.request(player, "SkyDropRequest", nil)
+	engine.advance(0.3)
+	Play.land(engine, player, at)
+	return player
+end
+
+-- Press PLAY and, as a new player must, choose a class: the drop is asked for only then. Leaves them in the air.
+function Play.enter(g: Game)
 	Play.click(Play.find(g.player.screen, "PlayButton"))
 	g.engine.advance(0.3)
-	-- a new player chooses a class first
 	local card = Play.find(g.player.screen, "Card_InfernoBrawler")
 	if card then
 		Play.click(card:FindFirstChild("Pick"))
 		g.engine.advance(0.3)
 	end
+end
+
+function Play.start(g: Game)
+	Play.enter(g)
 	Play.land(g.engine, g.player)
 end
 

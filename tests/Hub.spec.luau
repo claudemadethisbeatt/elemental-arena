@@ -172,9 +172,8 @@ suite["watching a duel: a view beside the ring that ends with it; the crowd stay
 	local g = Play.boot()
 	Play.start(g)
 	local engine, me = g.engine, g.player
-	local a = engine.join("B", Vector3.new(0, 3, 4))
-	local b = engine.join("C", Vector3.new(4, 3, 4))
-	engine.advance(9)
+	local a = Play.join(engine, "B", Vector3.new(0, 3, 4))
+	local b = Play.join(engine, "C", Vector3.new(4, 3, 4))
 	for _, player in { a, b } do
 		player.place(Vector3.new(-14, 3, 30))
 	end

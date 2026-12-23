@@ -154,9 +154,7 @@ suite["another player's fighter is posed: standing, running, striking, and let g
 	local g = Play.boot()
 	Play.start(g)
 	local engine = g.engine
-	local foe = engine.join("B", Vector3.new(0, 3, 4))
-	engine.advance(8)
-	foe.place(Vector3.new(0, 3, 4))
+	local foe = Play.join(engine, "B", Vector3.new(0, 3, 4))
 	engine.workspace.CurrentCamera.CFrame = Engine.roblox.CFrame.new(0, 8, 20)
 	engine.services.RunService.PreSimulation:Fire(1 / 60)
 	local waist = foe.Character:FindFirstChild("Waist", true)

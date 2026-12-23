@@ -352,6 +352,8 @@ local function free(player: Player): boolean
 	return character ~= nil
 		and humanoid ~= nil
 		and inDuel[player] == nil
+		-- somebody behind the start menu is sheltered (SpawnDropService): a duel does not fetch them from there
+		and not Invulnerable.isOn(character)
 		and CombatLock.reason(
 				CombatLock.read(character, humanoid.Health > 0, workspace:GetServerTimeNow())
 			)

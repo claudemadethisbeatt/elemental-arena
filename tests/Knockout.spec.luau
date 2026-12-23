@@ -22,12 +22,7 @@ end
 local function pair(): (any, any, any)
 	local g = Play.boot()
 	Play.start(g)
-	local foe = g.engine.join("B", Vector3.new(0, 3, 4))
-	g.engine.advance(8)
-	if foe.Character == nil then
-		error("the other player has no body")
-	end
-	foe.place(Vector3.new(0, 3, 4))
+	local foe = Play.join(g.engine, "B", Vector3.new(0, 3, 4))
 	g.player.place(Vector3.new(0, 3, 8))
 	g.engine.advance(3)
 	g.engine.sent = {}

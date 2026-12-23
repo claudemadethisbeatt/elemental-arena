@@ -127,15 +127,33 @@ suite["a clash: head on and at once, not side by side, not late; the faster hand
 	TestKit.truthy(clash.taps[1] <= 7, "nor any after the end")
 end
 
+suite["nobody is taken into a duel from behind the start menu, only once they have pressed PLAY and landed"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, a = g.engine, g.player
+	local pad = Vector3.new(-14, 3, 30)
+	local b = engine.join("B", pad)
+	engine.advance(8)
+	Play.go(engine, a, pad)
+	b.place(pad)
+	engine.advance(2)
+	TestKit.equal(b.Character:GetAttribute("Invulnerable"), true, "still sheltered")
+	TestKit.equal(#engine.client("Duel/DuelState").get().duels, 0, "no duel from the menu")
+	TestKit.equal(b:GetAttribute("Queued"), nil)
+	TestKit.equal(a:GetAttribute("Queued"), true, "whoever plays may wait there")
+	engine.request(b, "SkyDropRequest", nil)
+	engine.advance(0.3)
+	Play.land(engine, b, pad)
+	engine.advance(1)
+	TestKit.equal(#engine.client("Duel/DuelState").get().duels, 1, "and then they are")
+end
+
 -- Two players in the running game, both on the duel pad.
 local function match(): (any, any, any)
 	local g = Play.boot()
 	Play.start(g)
 	local engine, a = g.engine, g.player
-	local b = engine.join("B", Vector3.new(0, 3, 4))
-	engine.advance(9)
-	b.place(Vector3.new(0, 3, 4))
-	engine.advance(1)
+	local b = Play.join(engine, "B", Vector3.new(0, 3, 4))
 	for _, player in { a, b } do
 		player.place(Vector3.new(-14, 3, 30))
 	end

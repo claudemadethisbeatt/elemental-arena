@@ -60,9 +60,8 @@ suite["an evening of guests, blows, duels and storms leaves nothing behind"] = f
 		round += 1
 		local guests = {}
 		for i = 1, 3 do
-			guests[i] = engine.join("Guest" .. round .. i, Vector3.new(i * 4, 3, 8))
+			guests[i] = Play.join(engine, "Guest" .. round .. i, Vector3.new(i * 4, 3, 8))
 		end
-		engine.advance(8)
 		for i, guest in guests do
 			engine.request(guest, "ActionRequest", { action = "LightAttack", seq = i })
 			engine.request(

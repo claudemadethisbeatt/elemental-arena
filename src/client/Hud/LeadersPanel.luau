@@ -17,6 +17,8 @@ local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 
 export type Leaders = { panel: Panel.Panel, step: (dt: number) -> () }
 
+local PAPER = Palette.PAPER
+
 local LeadersPanel = {}
 
 local SIZE = Vector2.new(560, 440)
@@ -54,7 +56,7 @@ function LeadersPanel.build(screen: ScreenGui): Leaders
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
 	list.ScrollBarThickness = 3
-	list.ScrollBarImageColor3 = Palette.EMBER
+	list.ScrollBarImageColor3 = PAPER.EMBER
 	list.CanvasSize = UDim2.new()
 	list.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	list.Parent = panel.body
@@ -68,7 +70,7 @@ function LeadersPanel.build(screen: ScreenGui): Leaders
 			"Head" .. name,
 			name,
 			12,
-			Palette.FAINT,
+			PAPER.FAINT,
 			UDim2.new(1, -260 + (i - 1) * 84, 0, 0),
 			UDim2.fromOffset(76, 18),
 			Enum.TextXAlignment.Right
@@ -83,21 +85,23 @@ function LeadersPanel.build(screen: ScreenGui): Leaders
 		end
 		for i, player in LeadersPanel.order(Players:GetPlayers()) do
 			local mine = player == Players.LocalPlayer
-			local row = HudKit.frame(
-				list,
-				"Row" .. i,
-				UDim2.new(),
-				UDim2.new(1, -10, 0, 40),
-				if mine then Palette.ASH else Palette.INK,
-				0.5
-			)
+			local row = HudKit.cell(list, "Row" .. i, UDim2.new(), UDim2.new(1, -10, 0, 40), mine)
 			row.LayoutOrder = i
-			HudKit.corner(row, 4)
+			-- the crests are drawn in light: each keeps a dark field of its own
+			local badge = HudKit.frame(
+				row,
+				"Badge",
+				UDim2.fromOffset(6, 5),
+				UDim2.fromOffset(30, 30),
+				Palette.INK,
+				0
+			)
+			HudKit.corner(badge, 4)
 			local classId = player:GetAttribute("ClassId")
 			Icons.crest(
-				row,
+				badge,
 				if type(classId) == "string" then classId else "InfernoBrawler",
-				UDim2.fromOffset(10, 8),
+				UDim2.fromOffset(3, 3),
 				24
 			)
 			HudKit.label(
@@ -105,7 +109,7 @@ function LeadersPanel.build(screen: ScreenGui): Leaders
 				"Name",
 				player.DisplayName,
 				15,
-				Palette.TEXT,
+				PAPER.TEXT,
 				UDim2.fromOffset(44, 3),
 				UDim2.new(1, -310, 0, 20),
 				nil,
@@ -118,7 +122,7 @@ function LeadersPanel.build(screen: ScreenGui): Leaders
 				"Title",
 				if worn then worn.name else "",
 				11,
-				Palette.GOLD,
+				PAPER.EMBER,
 				UDim2.fromOffset(44, 21),
 				UDim2.new(1, -310, 0, 15)
 			)
@@ -130,7 +134,7 @@ function LeadersPanel.build(screen: ScreenGui): Leaders
 					"Value" .. j,
 					tostring(value),
 					17,
-					Palette.TEXT,
+					PAPER.TEXT,
 					UDim2.new(1, -250 + (j - 1) * 84, 0, 8),
 					UDim2.fromOffset(76, 24),
 					Enum.TextXAlignment.Right,

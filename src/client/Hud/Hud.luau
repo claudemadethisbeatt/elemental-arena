@@ -290,6 +290,11 @@ function Hud.start(options: Options): boolean
 	bannerFrame.AnchorPoint = Vector2.new(0.5, 0)
 	local notices = Banner.build(bannerFrame)
 	banner = notices
+	CombatActions.onDenied(function(action)
+		if action == "Charge" then
+			notices.show({ title = "Fully charged", color = Palette.GOLD, holdMs = 700 })
+		end
+	end)
 
 	local curtainScreen = HudKit.screen(playerGui, "ElementalCurtain", 90, false)
 	local curtain = HudKit.frame(
@@ -313,7 +318,7 @@ function Hud.start(options: Options): boolean
 			end
 		end)
 	end
-	local settings = SettingsPanel.build(menus, {
+	local settings, turnTo = SettingsPanel.build(menus, {
 		keyOf = options.keyOf,
 		touch = options.touch,
 		resetLayout = resetLayout,
@@ -420,6 +425,7 @@ function Hud.start(options: Options): boolean
 		hub.onEvent(event)
 	end)
 	opens.Audio = function()
+		turnTo("Audio")
 		settings.open()
 	end
 

@@ -1,6 +1,7 @@
 --!strict
 --[[
-	The white sheets (Hud/Palette.PAPER): how a fight ended, the offer to go again, and the profile. Every word on them is
+	The white sheets (Hud/Palette.PAPER): how a fight ended, the offer to go again, and every menu (profile, wardrobe,
+	leaderboard, audio and settings, shrines). Every word on them is
 	dark enough to read by the measure web pages are held to (4.5 to 1, 3 to 1 for large type), nothing of the arena shines
 	through, and each fits the screen on a desk, a tablet and a phone held either way.
 ]]
@@ -62,6 +63,12 @@ local function readable(sheet: any, name: string): number
 			local under = item
 			while under ~= sheet and under.BackgroundTransparency > 0.5 do
 				under = under.Parent
+			end
+			if
+				item.Text == ""
+				or (item:FindFirstAncestorWhichIsA("ScrollingFrame") or item).Visible == false
+			then
+				continue
 			end
 			local ratio = contrast(item.TextColor3, ground(under))
 			local least = if item.TextSize >= 24 then 3 else 4.5
@@ -159,6 +166,75 @@ suite["the end of a duel: the call, the ribbon and the offer, for the winner and
 		TestKit.truthy(readable(offer, "the offer on " .. screen[1]) >= 4)
 		inside(offer, "the offer on " .. screen[1], screen[2], screen[3])
 		TestKit.falsy(called.Visible, "the call has gone")
+	end
+end
+
+-- Does anything on the sheet lie outside it, or outside the part of the sheet it belongs to?
+local function nothingCut(sheet: any, name: string)
+	local function visit(parent: any, width: number, height: number)
+		for _, item in parent:GetChildren() do
+			if not item:IsA("GuiObject") or not item.Visible then
+				continue
+			end
+			local wide = item.Size.X.Scale * width + item.Size.X.Offset
+			local tall = item.Size.Y.Scale * height + item.Size.Y.Offset
+			local left = item.Position.X.Scale * width
+				+ item.Position.X.Offset
+				- item.AnchorPoint.X * wide
+			if parent:FindFirstChildOfClass("UIListLayout") then
+				left = 0
+			end
+			if item:IsA("TextLabel") or item:IsA("TextButton") or item:IsA("TextBox") then
+				TestKit.truthy(
+					left >= -0.5 and left + wide <= width + 0.5,
+					string.format(
+						"%s: %s runs from %.0f to %.0f of %.0f",
+						name,
+						item:GetFullName(),
+						left,
+						left + wide,
+						width
+					)
+				)
+			end
+			visit(item, wide, tall)
+		end
+	end
+	visit(sheet, sheet.Size.X.Offset, sheet.Size.Y.Offset)
+end
+
+suite["wardrobe, leaderboard, audio, settings and shrines are white sheets too, on every page and every screen"] = function()
+	for _, screen in SCREENS do
+		local engine, player = started(screen[2], screen[3])
+		local menus = Play.find(player.screen, "ElementalMenus")
+		for _, menu in
+			{ { "N", "Wardrobe" }, { "L", "Leaders" }, { "O", "Settings" }, { "M", "Travel" } }
+		do
+			Play.tap(engine, menu[1])
+			engine.advance(1.3)
+			local sheet = Play.find(menus, menu[2])
+			local where = menu[2] .. " on " .. screen[1]
+			TestKit.truthy(sheet.Visible, where .. " is open")
+			TestKit.truthy(Play.find(menus, menu[2] .. "Shadow").Visible, where .. " has a shadow")
+			inside(sheet, where, screen[2], screen[3])
+			if menu[2] ~= "Settings" then
+				readable(sheet, where)
+				nothingCut(sheet, where)
+				continue
+			end
+			for _, tab in { "Audio", "Graphics", "Clarity", "Interface", "Controls", "Layout" } do
+				Play.click(Play.find(sheet, tab .. "Tab"))
+				engine.advance(0.1)
+				TestKit.truthy(Play.find(sheet, tab).Visible, tab .. " is shown")
+				readable(sheet, tab .. " in " .. where)
+				nothingCut(sheet, tab .. " in " .. where)
+			end
+			Play.click(Play.find(sheet, "Close"))
+			engine.advance(0.5)
+			Play.click(Play.find(player.screen, "Rail"):FindFirstChild("Audio"))
+			engine.advance(0.5)
+			TestKit.truthy(sheet.Visible and Play.find(sheet, "Audio").Visible, "straight to Audio")
+		end
 	end
 end
 

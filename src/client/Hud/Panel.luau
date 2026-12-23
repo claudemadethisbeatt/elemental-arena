@@ -1,7 +1,7 @@
 --!strict
 --[[
-	The sheet every menu stands on: a plate in the middle of the screen with a heading and a way out, dark like the HUD or
-	white (`paper`) when it is there to be read. One is open at a time; opening another closes the first. It moves in
+	The sheet every menu stands on: a white one (Palette.PAPER) in the middle of the screen, on a soft shadow, with a
+	heading and a way out. The HUD is dark because one looks through it; a menu is there to be read. One is open at a time; opening another closes the first. It moves in
 	Timings.panelOpenMs and out in panelCloseMs, and a toggle pressed again within buttonDebounceMs is ignored. The body is
 	built once and only hidden.
 ]]
@@ -25,6 +25,8 @@ export type Panel = {
 
 local Panel = {}
 
+local SHADOW = 14 -- pixels the shadow shows round the sheet
+
 local current: Panel? = nil
 
 function Panel.closeAll()
@@ -42,8 +44,7 @@ function Panel.build(
 	name: string,
 	heading: string,
 	size: Vector2,
-	onToggle: ((open: boolean) -> ())?,
-	paper: boolean?
+	onToggle: ((open: boolean) -> ())?
 ): Panel
 	local group = Instance.new("CanvasGroup")
 	group.Name = name
@@ -57,20 +58,16 @@ function Panel.build(
 	group.Visible = false
 	group.Active = true -- a press on the sheet is not a press on the game
 	group.Parent = screen
-	if paper then
-		HudKit.paper(group)
-	else
-		HudKit.corner(group, 8)
-		HudKit.gradient(group, Palette.COAL, Palette.INK, 90)
-		HudKit.hairline(group, Palette.EMBER, 20)
-	end
+	group.ZIndex = 2
+	HudKit.paper(group)
+	local shadow = HudKit.shadow(screen, name .. "Shadow", group)
 	local scale = HudKit.scale(group)
 	HudKit.label(
 		group,
 		"Heading",
 		heading,
 		28,
-		if paper then Palette.PAPER.TEXT else Palette.TEXT,
+		Palette.PAPER.TEXT,
 		UDim2.fromOffset(24, 14),
 		UDim2.new(1, -120, 0, 36),
 		nil,
@@ -84,7 +81,7 @@ function Panel.build(
 		Palette.EMBER,
 		0
 	)
-	HudKit.gradient(rule, if paper then Palette.PAPER.EMBER else Palette.GOLD, Palette.FLAME, 0)
+	HudKit.gradient(rule, Palette.PAPER.EMBER, Palette.FLAME, 0)
 	local body = HudKit.frame(group, "Body", UDim2.fromOffset(24, 66), UDim2.new(1, -48, 1, -84))
 
 	local open = false
@@ -104,6 +101,7 @@ function Panel.build(
 			end
 			current = panel
 			group.Visible = true
+			shadow.Visible = true
 			scale.Scale = fitted * 0.96
 			HudKit.tween(group, Ms.seconds(Timings.panelOpenMs), { GroupTransparency = 0 })
 			HudKit.tween(
@@ -120,6 +118,7 @@ function Panel.build(
 			task.delay(Ms.seconds(Timings.panelCloseMs), function()
 				if not open then
 					group.Visible = false
+					shadow.Visible = false
 				end
 			end)
 		end
@@ -147,10 +146,11 @@ function Panel.build(
 		fit = function(viewport)
 			fitted = math.clamp(
 				math.min((viewport.X - 24) / size.X, (viewport.Y - 24) / size.Y),
-				0.45,
+				0.4,
 				1.15
 			)
 			scale.Scale = fitted
+			shadow.Size = UDim2.fromOffset(size.X * fitted + SHADOW, size.Y * fitted + SHADOW)
 		end,
 	}
 	local close = HudKit.button(
@@ -162,7 +162,7 @@ function Panel.build(
 		function()
 			set(false)
 		end,
-		if paper then "plain" else nil
+		"plain"
 	)
 	close.TextSize = 12
 	return panel

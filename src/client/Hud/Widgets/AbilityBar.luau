@@ -236,10 +236,7 @@ function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 				)
 				label = "Dash"
 			else
-				local meter = attribute(Presentation.awakeningMeterAttribute())
-				local share = if type(meter) == "number"
-					then math.clamp(meter / AwakeningConfig.meterMax, 0, 1)
-					else 0
+				local share = CombatActions.meter(character) / AwakeningConfig.meterMax
 				label = class.ult.name
 				if awakened.active then
 					view = {

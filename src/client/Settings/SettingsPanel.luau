@@ -29,6 +29,8 @@ export type Options = {
 	touch: boolean,
 }
 
+local PAPER = Palette.PAPER
+
 local SettingsPanel = {}
 
 local SIZE = Vector2.new(680, 470)
@@ -43,7 +45,7 @@ local function page(body: Frame, name: string): ScrollingFrame
 	made.BackgroundTransparency = 1
 	made.BorderSizePixel = 0
 	made.ScrollBarThickness = 3
-	made.ScrollBarImageColor3 = Palette.EMBER
+	made.ScrollBarImageColor3 = PAPER.EMBER
 	made.CanvasSize = UDim2.new()
 	made.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	made.Visible = false
@@ -56,16 +58,14 @@ local function page(body: Frame, name: string): ScrollingFrame
 end
 
 local function row(parent: Instance, order: number, title: string, hint: string?): Frame
-	local made =
-		HudKit.frame(parent, title, UDim2.new(), UDim2.new(1, -10, 0, ROW), Palette.INK, 0.55)
+	local made = HudKit.cell(parent, title, UDim2.new(), UDim2.new(1, -10, 0, ROW))
 	made.LayoutOrder = order
-	HudKit.corner(made, 4)
 	HudKit.label(
 		made,
 		"Title",
 		title,
 		14,
-		Palette.TEXT,
+		PAPER.TEXT,
 		UDim2.fromOffset(12, if hint then 4 else 0),
 		UDim2.new(0.5, 0, if hint then 0 else 1, if hint then 20 else 0)
 	)
@@ -75,7 +75,7 @@ local function row(parent: Instance, order: number, title: string, hint: string?
 			"Hint",
 			hint,
 			11,
-			Palette.FAINT,
+			PAPER.FAINT,
 			UDim2.fromOffset(12, 22),
 			UDim2.new(0.6, 0, 0, 14)
 		)
@@ -96,21 +96,15 @@ local function slider(parent: Frame, field: Settings.Field): (any) -> ()
 	track.BackgroundTransparency = 1
 	track.Parent = parent
 	local line =
-		HudKit.frame(track, "Line", UDim2.fromScale(0, 0.5), UDim2.new(1, 0, 0, 4), Palette.ASH, 0)
+		HudKit.frame(track, "Line", UDim2.fromScale(0, 0.5), UDim2.new(1, 0, 0, 4), PAPER.TRACK, 0)
 	line.AnchorPoint = Vector2.new(0, 0.5)
 	HudKit.corner(line, 2)
 	local fill =
 		HudKit.frame(line, "Fill", UDim2.new(), UDim2.fromScale(0, 1), Color3.new(1, 1, 1), 0)
 	HudKit.corner(fill, 2)
-	HudKit.gradient(fill, Palette.FLAME, Palette.GOLD, 0)
-	local knob = HudKit.frame(
-		line,
-		"Knob",
-		UDim2.fromScale(0, 0.5),
-		UDim2.fromOffset(10, 10),
-		Palette.TEXT,
-		0
-	)
+	HudKit.gradient(fill, PAPER.CRIMSON, Palette.EMBER, 0)
+	local knob =
+		HudKit.frame(line, "Knob", UDim2.fromScale(0, 0.5), UDim2.fromOffset(10, 10), PAPER.TEXT, 0)
 	knob.AnchorPoint = Vector2.new(0.5, 0.5)
 	knob.Rotation = 45
 	local value = HudKit.label(
@@ -118,7 +112,7 @@ local function slider(parent: Frame, field: Settings.Field): (any) -> ()
 		"Value",
 		"",
 		14,
-		Palette.GOLD,
+		PAPER.EMBER,
 		UDim2.new(1, -54, 0, 0),
 		UDim2.new(0, 44, 1, 0),
 		Enum.TextXAlignment.Right,
@@ -185,11 +179,12 @@ local function toggle(parent: Frame, field: Settings.Field): (any) -> ()
 		function()
 			SfxController.play("UiClick")
 			SettingsStore.set(field.key, not SettingsStore.get(field.key))
-		end
+		end,
+		"plain"
 	)
 	return function(now)
 		button.Text = if now then "ON" else "OFF"
-		button.TextColor3 = if now then Palette.GOLD else Palette.FAINT
+		button.TextColor3 = if now then PAPER.EMBER else PAPER.FAINT
 	end
 end
 
@@ -200,7 +195,7 @@ local function choice(parent: Frame, field: Settings.Field): (any) -> ()
 		"Choice",
 		"",
 		14,
-		Palette.GOLD,
+		PAPER.EMBER,
 		UDim2.new(1, -204, 0, 0),
 		UDim2.new(0, 160, 1, 0),
 		Enum.TextXAlignment.Center,
@@ -228,7 +223,8 @@ local function choice(parent: Frame, field: Settings.Field): (any) -> ()
 		UDim2.fromOffset(28, 26),
 		function()
 			move(-1)
-		end
+		end,
+		"plain"
 	)
 	HudKit.button(
 		parent,
@@ -238,14 +234,19 @@ local function choice(parent: Frame, field: Settings.Field): (any) -> ()
 		UDim2.fromOffset(28, 26),
 		function()
 			move(1)
-		end
+		end,
+		"plain"
 	)
 	return function(now)
 		text.Text = now
 	end
 end
 
-function SettingsPanel.build(screen: ScreenGui, options: Options): Panel.Panel
+-- The panel, and how to turn it to one of its pages ("Audio" has a button of its own on the rail).
+function SettingsPanel.build(
+	screen: ScreenGui,
+	options: Options
+): (Panel.Panel, (page: string) -> ())
 	local panel = Panel.build(screen, "Settings", "SETTINGS", SIZE, function(open)
 		if not open then
 			Input.capture(nil)
@@ -264,7 +265,7 @@ function SettingsPanel.build(screen: ScreenGui, options: Options): Panel.Panel
 		Input.capture(nil)
 		for other, sheet in pages do
 			sheet.Visible = other == name
-			tabs[other].TextColor3 = if other == name then Palette.GOLD else Palette.MUTED
+			tabs[other].TextColor3 = if other == name then PAPER.EMBER else PAPER.MUTED
 		end
 	end
 	for i, name in names do
@@ -278,7 +279,8 @@ function SettingsPanel.build(screen: ScreenGui, options: Options): Panel.Panel
 			function()
 				SfxController.play("UiClick")
 				show(name)
-			end
+			end,
+			"plain"
 		)
 	end
 
@@ -297,7 +299,7 @@ function SettingsPanel.build(screen: ScreenGui, options: Options): Panel.Panel
 	local function showKeys()
 		for action, button in keyButtons do
 			button.Text = if waitingFor == action then "PRESS A KEY" else options.keyOf(action)
-			button.TextColor3 = if waitingFor == action then Palette.GOLD else Palette.TEXT
+			button.TextColor3 = if waitingFor == action then PAPER.EMBER else PAPER.TEXT
 		end
 	end
 	if pages.Controls then
@@ -331,7 +333,8 @@ function SettingsPanel.build(screen: ScreenGui, options: Options): Panel.Panel
 						showKeys()
 						return true
 					end)
-				end
+				end,
+				"plain"
 			)
 		end
 		local hint =
@@ -350,7 +353,8 @@ function SettingsPanel.build(screen: ScreenGui, options: Options): Panel.Panel
 		function()
 			panel.close()
 			options.editLayout()
-		end
+		end,
+		"plain"
 	)
 	local back = row(pages.Layout, 2, "Put the HUD back", "The arrangement this device starts with")
 	HudKit.button(
@@ -362,7 +366,8 @@ function SettingsPanel.build(screen: ScreenGui, options: Options): Panel.Panel
 		function()
 			SfxController.play("UiConfirm")
 			options.resetLayout()
-		end
+		end,
+		"plain"
 	)
 
 	-- the foot: whether it is saved, and the way back to how it shipped
@@ -371,7 +376,7 @@ function SettingsPanel.build(screen: ScreenGui, options: Options): Panel.Panel
 		"Saved",
 		"",
 		12,
-		Palette.FAINT,
+		PAPER.FAINT,
 		UDim2.new(0, 0, 1, -28),
 		UDim2.new(1, -190, 0, 28)
 	)
@@ -388,22 +393,23 @@ function SettingsPanel.build(screen: ScreenGui, options: Options): Panel.Panel
 			if now > armedUntil then
 				armedUntil = now + Ms.seconds(CONFIRM_MS)
 				reset.Text = "PRESS AGAIN"
-				reset.TextColor3 = Palette.GOLD
+				reset.TextColor3 = PAPER.CRIMSON
 				task.delay(Ms.seconds(CONFIRM_MS), function()
 					if os.clock() >= armedUntil and reset.Parent then
 						reset.Text = "RESET TO DEFAULTS"
-						reset.TextColor3 = Palette.TEXT
+						reset.TextColor3 = PAPER.TEXT
 					end
 				end)
 				return
 			end
 			armedUntil = 0
 			reset.Text = "RESET TO DEFAULTS"
-			reset.TextColor3 = Palette.TEXT
+			reset.TextColor3 = PAPER.TEXT
 			SettingsStore.reset()
 			options.resetLayout()
 			SfxController.play("UiConfirm")
-		end
+		end,
+		"plain"
 	)
 	Profile.onChanged(function(state)
 		note.Text = if state.saved
@@ -418,7 +424,7 @@ function SettingsPanel.build(screen: ScreenGui, options: Options): Panel.Panel
 		showKeys()
 	end)
 	show(names[1])
-	return panel
+	return panel, show
 end
 
 SettingsPanel.keyName = SlotModel.keyName

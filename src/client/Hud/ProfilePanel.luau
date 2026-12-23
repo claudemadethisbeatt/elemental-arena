@@ -46,7 +46,7 @@ function ProfilePanel.favourite(slots: { [string]: any }?): string?
 end
 
 function ProfilePanel.build(screen: ScreenGui): Panel.Panel
-	local panel = Panel.build(screen, "Profile", "PROFILE", SIZE, nil, true)
+	local panel = Panel.build(screen, "Profile", "PROFILE", SIZE)
 	local body = panel.body
 	-- the crests are drawn in light, so theirs is the one dark field on the sheet
 	local badge = HudKit.frame(

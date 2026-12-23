@@ -93,6 +93,45 @@ function HudKit.sheet(parent: Instance, name: string, position: UDim2, size: UDi
 	return made
 end
 
+-- A soft edge of dark behind a sheet, so that it lifts off whatever is under it. It stands beside the sheet, not in it:
+-- a CanvasGroup cuts off what leaves it.
+function HudKit.shadow(parent: Instance, name: string, sheet: GuiObject): Frame
+	local made = HudKit.frame(
+		parent,
+		name,
+		sheet.Position + UDim2.fromOffset(0, 4),
+		UDim2.new(),
+		Palette.INK,
+		0.72
+	)
+	made.AnchorPoint = sheet.AnchorPoint
+	made.Size = sheet.Size + UDim2.fromOffset(14, 14)
+	made.Visible = sheet.Visible
+	made.ZIndex = 1
+	HudKit.corner(made, 8)
+	return made
+end
+
+-- A row or field on a white sheet; `lit` for the one that is chosen.
+function HudKit.cell(
+	parent: Instance,
+	name: string,
+	position: UDim2,
+	size: UDim2,
+	lit: boolean?
+): Frame
+	local made = HudKit.frame(
+		parent,
+		name,
+		position,
+		size,
+		if lit then Palette.PAPER.CELL_LIT else Palette.PAPER.CELL,
+		0
+	)
+	HudKit.corner(made, 4)
+	return made
+end
+
 -- Keeps something `size` pixels large inside the screen: call the result now and then (it only works when the screen
 -- has changed). `room` is what must stay free, across and down.
 function HudKit.fitted(parent: Instance, size: Vector2, room: Vector2): () -> ()

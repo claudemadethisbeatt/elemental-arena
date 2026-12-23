@@ -122,11 +122,13 @@ function Vitals.build(frame: Frame): Vitals
 		frame,
 		"EnergyBar",
 		UDim2.fromOffset(62, 72),
-		UDim2.new(1, -62, 0, 3),
+		UDim2.new(1, -62, 0, 5),
 		Palette.CRIMSON,
 		Palette.EMBER
 	)
 	energy.trail.Visible = false
+	local gather = HudKit.hairline(energy.track, Palette.TEXT)
+	gather.Transparency = 1
 	local xp = HudKit.bar(
 		frame,
 		"XpBar",
@@ -221,6 +223,8 @@ function Vitals.build(frame: Frame): Vitals
 			energy.set(
 				Energy.predict(EnergyConfig, value, at, gainAt, serverNow) / EnergyConfig.max
 			)
+			-- while charging the bar breathes, so it is seen to be filling
+			gather.Transparency = if gainAt then 0.35 + 0.3 * math.sin(os.clock() * 9) else 1
 		else
 			energy.set(0)
 		end

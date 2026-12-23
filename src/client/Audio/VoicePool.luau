@@ -24,6 +24,7 @@ local count = 0
 local folder: Folder? = nil
 local state: State = { ready = 0, all = 0, done = false }
 local warming = false
+local listeners: { (State) -> () } = {}
 
 local function home(): Folder
 	local known = folder
@@ -80,6 +81,19 @@ function VoicePool.state(): State
 	return state
 end
 
+local function turn(now: State)
+	state = now
+	for _, listener in listeners do
+		listener(now)
+	end
+end
+
+-- Told how far the loading is, now and whenever that changes.
+function VoicePool.onChanged(listener: (State) -> ())
+	table.insert(listeners, listener)
+	listener(state)
+end
+
 -- Loads these recordings, in this order, behind the player's back.
 function VoicePool.warm(ids: { string })
 	if warming then
@@ -92,7 +106,7 @@ function VoicePool.warm(ids: { string })
 		table.insert(sounds, sound)
 		VoicePool.give(sound)
 	end
-	state = { ready = 0, all = #sounds, done = false }
+	turn({ ready = 0, all = #sounds, done = false })
 	task.spawn(function()
 		for from = 1, #sounds, BATCH do
 			local batch: { Instance } = {}
@@ -103,9 +117,9 @@ function VoicePool.warm(ids: { string })
 			pcall(function()
 				ContentProvider:PreloadAsync(batch)
 			end)
-			state = { ready = state.ready + #batch, all = #sounds, done = false }
+			turn({ ready = state.ready + #batch, all = #sounds, done = false })
 		end
-		state = { ready = state.ready, all = #sounds, done = true }
+		turn({ ready = state.ready, all = #sounds, done = true })
 	end)
 end
 
@@ -118,7 +132,7 @@ function VoicePool.clear()
 	table.clear(idle)
 	count = 0
 	warming = false
-	state = { ready = 0, all = 0, done = false }
+	turn({ ready = 0, all = 0, done = false })
 	if folder then
 		folder:Destroy()
 		folder = nil

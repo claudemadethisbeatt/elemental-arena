@@ -50,6 +50,9 @@ type Match = {
 	wasLoser: number?, -- of the duel before, when this is a rematch
 	burnAt: number,
 	told: string,
+	foughtAt: number, -- when the bell of this round rang
+	fastest: { [number]: number }, -- each one's quickest knockout in this duel, in ms
+	parries: { [number]: number },
 }
 
 local DuelService = {}
@@ -213,6 +216,9 @@ local function open(a: Player, b: Player, arena: Arena)
 		wasLoser = nil,
 		burnAt = 0,
 		told = "",
+		foughtAt = 0,
+		fastest = {},
+		parries = {},
 	}
 	nextId += 1
 	arena.duel = match
@@ -247,6 +253,11 @@ local function rewardRound(match: Match)
 	end
 	if rules.how == "ring" then
 		ProfileService.grantTitle(winner, "RingOut")
+	elseif rules.how == "ko" and match.foughtAt > 0 then
+		match.fastest[winner.UserId] = ClassSlot.faster(
+			match.fastest[winner.UserId],
+			math.max(1, math.floor((os.clock() - match.foughtAt) * 1000))
+		)
 	end
 	local least = match.lowest[winner.UserId]
 	if least and least < 15 then
@@ -256,12 +267,33 @@ local function rewardRound(match: Match)
 	end
 end
 
+-- Both of them get the duel on their profile, each as they saw it.
+local function record(match: Match, winnerId: number)
+	local rules = match.rules
+	local at = os.time()
+	for id, player in match.players do
+		local foe = match.players[DuelRules.other(rules, id)]
+		ProfileService.recordDuel(player, {
+			at = at,
+			foe = foe.DisplayName,
+			foeClass = tostring(foe:GetAttribute("ClassId")),
+			class = tostring(player:GetAttribute("ClassId")),
+			won = id == winnerId,
+			left = rules.how == "left",
+			parries = match.parries[id] or 0,
+			fastestKoMs = match.fastest[id] or 0,
+		})
+	end
+	match.parries, match.fastest = {}, {} -- a rematch is a duel of its own
+end
+
 local function rewardDuel(match: Match)
 	local rules = match.rules
 	local winnerId = rules.winner :: number
 	local loserId = DuelRules.other(rules, winnerId)
 	local winner, loser = match.players[winnerId], match.players[loserId]
 	local ms = math.floor((os.clock() - rules.startedAt) * 1000)
+	record(match, winnerId)
 	local key = pairKey(winnerId, loserId)
 	rivals[key] = rivals[key] or {}
 	rivals[key][winnerId] = (rivals[key][winnerId] or 0) + 1
@@ -296,6 +328,8 @@ local function handle(match: Match, event: DuelRules.Event)
 	local rules = match.rules
 	if event == "begin" or event == "rematch" then
 		begin(match)
+	elseif event == "fight" then
+		match.foughtAt = os.clock()
 	elseif event == "roundEnd" then
 		rewardRound(match)
 		-- whoever still stands is untouchable while the other falls
@@ -473,6 +507,12 @@ function DuelService.start()
 		local match = if player then inDuel[player] else nil
 		if match then
 			DuelRules.fell(match.rules, ko.victim, "ko", os.clock())
+		end
+	end)
+	StatsService.onParry(function(player)
+		local match = inDuel[player]
+		if match and match.rules.phase == "Fight" then
+			match.parries[player.UserId] = (match.parries[player.UserId] or 0) + 1
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)

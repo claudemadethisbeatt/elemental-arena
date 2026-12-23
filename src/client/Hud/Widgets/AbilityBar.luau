@@ -19,6 +19,7 @@ local HudKit = require("../HudKit")
 local LocalFighter = require("../../LocalFighter")
 local Palette = require("../Palette")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
+local SettingsStore = require("../../Settings/SettingsStore")
 local SlotModel = require("../SlotModel")
 local Spring = require("../Spring")
 local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
@@ -37,6 +38,8 @@ type Plate = {
 	heat: UIGradient,
 	pulse: Spring.Spring,
 	flash: number,
+	mark: Frame, -- the line that blinks while a press waits (the input buffer indicator)
+	queue: number,
 	was: string,
 }
 
@@ -101,6 +104,15 @@ function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 		)
 		wipe.AnchorPoint = Vector2.new(0, 1)
 		wipe.ZIndex = 2
+		local mark = HudKit.frame(
+			body,
+			"Queued",
+			UDim2.new(0, 0, 1, -3),
+			UDim2.new(1, 0, 0, 3),
+			Palette.TEXT,
+			1
+		)
+		mark.ZIndex = 4
 		local time = HudKit.label(
 			body,
 			"Time",
@@ -142,6 +154,8 @@ function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 			heat = heat,
 			pulse = Spring.new(1),
 			flash = 0,
+			mark = mark,
+			queue = 0,
 			was = "Ready",
 		})
 		if touch then
@@ -181,6 +195,17 @@ function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 			if plate.action == action then
 				plate.edge.Color = Palette.CRIMSON
 				Spring.kick(plate.pulse, 1.4)
+			end
+		end
+	end)
+
+	CombatActions.onQueued(function(action, what)
+		if not SettingsStore.get("inputQueue") then
+			return
+		end
+		for _, plate in plates do
+			if plate.action == action then
+				plate.queue = if what == "held" then 1 elseif what == "fired" then 0.6 else 0
 			end
 		end
 	end)
@@ -289,6 +314,12 @@ function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 			plate.glow.BackgroundTransparency = 1 - 0.7 * plate.flash
 			plate.edge.Color =
 				plate.edge.Color:Lerp(if ready then hot else Palette.ASH, math.min(1, dt * 9))
+			if plate.queue > 0 then
+				-- over the plate's own colours for a tenth of a second or two
+				plate.queue = math.max(0, plate.queue - dt * 5)
+				plate.edge.Color = Palette.TEXT:Lerp(plate.edge.Color, 1 - plate.queue)
+			end
+			plate.mark.BackgroundTransparency = 1 - plate.queue
 			plate.name.Text = label
 			plate.name.TextColor3 = if ready then Palette.TEXT else Palette.FAINT
 			plate.time.TextColor3 = if view.state == "Poor" then Palette.FAINT else Palette.TEXT

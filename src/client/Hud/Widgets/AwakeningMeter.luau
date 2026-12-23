@@ -14,6 +14,7 @@ local HudThemeModel = require("../HudThemeModel")
 local LocalFighter = require("../../LocalFighter")
 local Palette = require("../Palette")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
+local SettingsStore = require("../../Settings/SettingsStore")
 local Spring = require("../Spring")
 
 export type Meter = { step: (dt: number) -> (), setKey: (string) -> () }
@@ -56,6 +57,14 @@ function AwakeningMeter.build(frame: Frame): Meter
 		pip.Rotation = 45
 		pips[i] = { frame = pip, scale = HudKit.scale(pip), spring = Spring.new(1) }
 	end
+
+	-- a strike pressed in the middle of a swing waits for its end: the mark it will light blinks
+	CombatActions.onQueued(function(action, what)
+		if action == "LightAttack" and what == "held" and SettingsStore.get("inputQueue") then
+			local stage = CombatActions.combo()
+			Spring.kick(pips[stage].spring, 6)
+		end
+	end)
 
 	local key = "G"
 	local shown = Spring.new(0)

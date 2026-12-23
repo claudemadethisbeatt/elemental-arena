@@ -99,6 +99,67 @@ suite["merging two copies keeps every claim and the higher XP"] = function()
 	TestKit.equal(merged.settings.hudScale, 120, "the session's settings are the newer ones")
 end
 
+suite["duels: a save from before them loads, junk in them is dropped, the newest five stay, and merging doubles none"] = function()
+	local old = ProfileSchema.migrate({
+		version = 3,
+		active = "VoltHerald",
+		slots = { VoltHerald = { xp = 900 } },
+		shrines = { Moon = true },
+	})
+	TestKit.equal(#old.duels, 0, "none yet")
+	TestKit.equal(ProfileSchema.slot(old).xp, 900, "and nothing else changed")
+	TestKit.falsy(old.future)
+	local function duel(at: number, foe: string): any
+		return {
+			at = at,
+			foe = foe,
+			foeClass = "RimeWarden",
+			class = "VoltHerald",
+			won = at % 2 == 0,
+			left = false,
+			parries = 3,
+			fastestKoMs = 12400,
+		}
+	end
+	local junk = ProfileSchema.migrate({
+		version = 3,
+		duels = {
+			duel(100, "One"),
+			5,
+			"x",
+			{ at = 200 },
+			{ at = 0 / 0, foeClass = "RimeWarden" },
+			{ at = 300, foeClass = "NoSuchClass" },
+			{ at = 400, foe = 9, foeClass = "DawnTemplar", parries = -4, fastestKoMs = "soon" },
+			{ at = 500, foe = string.rep("é", 60), foeClass = "DawnTemplar", won = "yes" },
+			{ at = 600, foe = "<b>  \n", foeClass = "DawnTemplar" },
+			key = duel(700, "Nobody"),
+		},
+	} :: any)
+	TestKit.equal(#junk.duels, 4)
+	TestKit.equal(junk.duels[1].foe, "b  ", "no markup and no line breaks")
+	TestKit.equal(utf8.len(junk.duels[2].foe), 24, "cut between letters")
+	TestKit.falsy(junk.duels[2].won, "only true is true")
+	TestKit.equal(junk.duels[3].foe, "Somebody")
+	TestKit.equal(junk.duels[3].parries, 0)
+	TestKit.equal(junk.duels[3].fastestKoMs, 0)
+	local a, b = ProfileSchema.new(), ProfileSchema.new()
+	a.duels = { duel(4, "D"), duel(3, "C"), duel(2, "B"), duel(1, "A") }
+	b.duels = { duel(6, "F"), duel(4, "D"), duel(5, "E") }
+	local names = {}
+	for _, item in ProfileSchema.merge(a, b).duels do
+		table.insert(names, item.foe)
+	end
+	TestKit.equal(table.concat(names, " "), "F E D C B")
+	local again = ProfileSchema.migrate(ProfileSchema.serialize(junk))
+	TestKit.equal(#again.duels, 4, "there and back")
+	TestKit.equal(
+		ProfileSchema.serialize(junk).version,
+		3,
+		"no new number: older servers still save"
+	)
+end
+
 local function running(options: any?): any
 	local engine = Engine.new(options)
 	engine.server("Network").start()

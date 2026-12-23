@@ -136,6 +136,20 @@ local FIELDS: { Field } = {
 	number("hudScale", "HUD scale", "Interface", 100, 80, 120, 5),
 	toggle("compass", "Compass", "Interface", true),
 	toggle("nametags", "Nametags", "Interface", true),
+	toggle(
+		"inputQueue",
+		"Input buffer indicator",
+		"Interface",
+		false,
+		"A plate blinks when a press waits for you to be free"
+	),
+	toggle(
+		"quietHud",
+		"Auto-hide HUD in peace",
+		"Interface",
+		false,
+		"Plates fade while nothing happens, and snap back"
+	),
 }
 
 local byKey: { [string]: Field } = {}

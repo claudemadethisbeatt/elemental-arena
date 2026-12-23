@@ -6,6 +6,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local ProfileSchema = require(ReplicatedStorage.Shared.ProfileSchema)
+
 export type Event = {
 	kind: "xp" | "treasure" | "shrine" | "class" | "worn" | "title" | "run",
 	id: string?,
@@ -30,6 +32,7 @@ export type State = {
 	needed: number,
 	treasures: { string },
 	shrines: { string },
+	duels: { ProfileSchema.Duel }?, -- the last few, the newest first
 	settings: { [string]: any },
 	keybinds: { [string]: string },
 	layout: { [string]: any },

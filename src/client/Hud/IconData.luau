@@ -96,6 +96,10 @@ local icons: { [string]: { Stroke } } = {
 		poly({ 4, 9, 15, 9, 15, 20, 4, 20 }, true),
 		poly({ 9, 6, 9, 4, 20, 4, 20, 15, 17.5, 15 }, false, true)
 	),
+	Home = join( -- a gate, and the way back in under it
+		poly({ 4, 20, 4, 9, 12, 4, 20, 9, 20, 20 }, false),
+		{ line(12, 9, 12, 17, true), line(8.5, 14, 12, 17.5, true), line(15.5, 14, 12, 17.5, true) }
+	),
 	View = join( -- an eye
 		poly({ 2, 12, 7, 7, 12, 5.5, 17, 7, 22, 12, 17, 17, 12, 18.5, 7, 17 }, true),
 		{ ring(12, 12, 3, true) }

@@ -5,8 +5,8 @@
 	effect and sound; the server decides what happens and everybody sees that.
 
 	A press is judged first by what the server published (ready times, stamina, energy, combat state), so nothing plays for
-	a move that would be refused, and nothing waits for a cooldown the server does not have. A dash or an ability pressed a
-	moment too early is kept for BUFFER_MS and tried again.
+	a move that would be refused, and nothing waits for a cooldown the server does not have. A press a moment too early, or
+	in the last moment of a stun, is kept for BUFFER_MS and goes out in the frame the fighter is free; `onQueued` says so.
 
 	Held actions. A guard whose raise was refused (mid-swing, stunned) goes up by itself as soon as it may while the key
 	is still down, and so does a charge; dashing, striking, casting or guarding ends one at once, on the server and here.
@@ -32,6 +32,7 @@ local Energy = require(ReplicatedStorage.Shared.Energy)
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
 local FxTint = require("./Vfx/FxTint")
 local GuardFx = require("./Feedback/GuardFx")
+local Hit = require(ReplicatedStorage.Shared.Hit)
 local InfernoMoves = require("./Vfx/InfernoMoves")
 local InfernoVfx = require("./Vfx/InfernoVfx")
 local Ms = require(ReplicatedStorage.Shared.Ms)
@@ -77,6 +78,10 @@ local started = false
 local connections: { RBXScriptConnection } = {}
 local used: { (action: string) -> () } = {}
 local denied: { (action: string) -> () } = {}
+export type Queued = "held" | "fired" | "dropped"
+local queued: { (action: string, what: Queued) -> () } = {}
+local swings: { (volume: Hit.Volume, after: number) -> () } = {}
+local actedAt = -math.huge
 
 local comboStage, swungAt = 1, -math.huge
 local dashedAt, dashBurst = -math.huge, 0
@@ -187,6 +192,12 @@ local function tell(list: { (string) -> () }, action: string)
 	end
 end
 
+local function tellQueued(action: string, what: Queued)
+	for _, listener in queued do
+		listener(action, what)
+	end
+end
+
 local function moveAim(humanoid: Humanoid): Vector3?
 	local move = humanoid.MoveDirection
 	return if move.Magnitude > 0.1 then move.Unit else nil
@@ -236,6 +247,7 @@ local function light(me: Facts): boolean?
 	Requests.send("LightAttack")
 	local now = os.clock()
 	if now - swungAt < swingSeconds(me.character, (comboStage - 2) % 4 + 1) then
+		tellQueued("LightAttack", "held")
 		return true
 	end
 	if now - swungAt > Ms.seconds(COMBO_RESET_MS) then
@@ -252,6 +264,11 @@ local function light(me: Facts): boolean?
 	end
 	swungAt = now
 	comboStage = stage % 4 + 1
+	local def =
+		StyleRules.comboOf(me.character:GetAttribute(Presentation.styleAttribute())).stages[stage]
+	for _, listener in swings do
+		listener(def, def.startupSeconds)
+	end
 	ProceduralAnimator.play(clip)
 	local weight = TIER_WEIGHT[ProceduralAnimator.getTier()] or 1
 	CameraFx.strikePunch(stage, MELEE_ARMS[stage], weight)
@@ -460,6 +477,9 @@ end
 
 local function perform(action: string): boolean?
 	local me = facts()
+	if me and me.state == "Stunned" and me.character:GetAttribute("Invulnerable") ~= true then
+		return false -- it may be over within the buffer
+	end
 	if not me or isBlockedState(me) then
 		return nil
 	end
@@ -484,6 +504,9 @@ function CombatActions.press(action: string)
 	local striking: boolean = action == "LightAttack"
 	if striking and ClashFx.tap() then
 		return -- locked in a clash: every strike is an answer to it
+	end
+	if action ~= "Jump" then
+		actedAt = os.clock()
 	end
 	-- a fighter who wants to act has seen enough of the arrival: the shot gives way to the ordinary camera
 	if not striking then
@@ -547,6 +570,7 @@ function CombatActions.press(action: string)
 		tell(used, action)
 	elseif done == false then
 		buffered = { action = action, untilTime = os.clock() + Ms.seconds(BUFFER_MS) }
+		tellQueued(action, "held")
 	elseif action ~= "LightAttack" then
 		SfxController.play("UiDenied")
 		tell(denied, action)
@@ -600,6 +624,21 @@ function CombatActions.comboWindow(): number
 	return Ms.seconds(COMBO_RESET_MS)
 end
 
+-- Hear when a press has to wait for the fighter to be free, and when it goes out or is given up.
+function CombatActions.onQueued(listener: (action: string, what: Queued) -> ())
+	table.insert(queued, listener)
+end
+
+-- Hear every swing this client draws: what it reaches, and in how many seconds it strikes.
+function CombatActions.onSwing(listener: (volume: Hit.Volume, after: number) -> ())
+	table.insert(swings, listener)
+end
+
+-- When this player last asked for anything but a jump (os.clock), and whether something is held down now.
+function CombatActions.activity(): (number, boolean)
+	return actedAt, guardHeld or chargeHeld or sprintHeld or next(steering) ~= nil
+end
+
 function CombatActions.onUsed(listener: (action: string) -> ())
 	table.insert(used, listener)
 end
@@ -613,10 +652,12 @@ local function step()
 	if waiting then
 		if os.clock() > waiting.untilTime then
 			buffered = nil
+			tellQueued(waiting.action, "dropped")
 		else
 			local done = perform(waiting.action)
 			if done ~= false then
 				buffered = nil
+				tellQueued(waiting.action, if done == true then "fired" else "dropped")
 				if done == true then
 					tell(used, waiting.action)
 				end

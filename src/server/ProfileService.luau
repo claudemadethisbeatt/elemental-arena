@@ -169,6 +169,7 @@ local function publish(player: Player, event: { [string]: any }?)
 		needed = progress.needed,
 		treasures = sortedKeys(session.profile.treasures),
 		shrines = sortedKeys(session.profile.shrines),
+		duels = session.profile.duels,
 		settings = session.profile.settings,
 		keybinds = session.profile.keybinds,
 		layout = slot.layout,
@@ -415,6 +416,19 @@ function ProfileService.updateStats(player: Player, change: (ClassSlot.Stats) ->
 	local session = sessions[player]
 	if session and session.loaded then
 		change(slotOf(session).stats)
+		touch(session)
+		publish(player)
+	end
+end
+
+-- A finished duel, for the short list on the profile.
+function ProfileService.recordDuel(player: Player, duel: ProfileSchema.Duel)
+	local session = sessions[player]
+	if session and session.loaded then
+		-- the newest, whatever another server's clock said: the time is also what tells two duels apart
+		local last: ProfileSchema.Duel? = session.profile.duels[1]
+		duel.at = math.max(duel.at, if last then last.at + 1 else 0)
+		session.profile.duels = ProfileSchema.duels({ duel }, session.profile.duels)
 		touch(session)
 		publish(player)
 	end

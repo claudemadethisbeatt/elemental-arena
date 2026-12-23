@@ -283,8 +283,27 @@ suite["the profile: every number, title and deed, new and well travelled, on eve
 		local profiles = engine.server("ProfileService")
 		profiles.addXp(player, 60000, "test")
 		profiles.grantTitle(player, "IronWill")
+		TestKit.truthy(Play.find(sheet, "None").Visible, "no duels yet, and it says so")
+		for i = 1, 7 do
+			profiles.recordDuel(player, {
+				at = i,
+				foe = if i % 2 == 0 then "Al" else "ANameAsLongAsTheyComeHere",
+				foeClass = "RimeWarden",
+				class = "InfernoBrawler",
+				won = i % 3 == 0,
+				left = i == 7,
+				parries = i * 3,
+				fastestKoMs = i * 11000,
+			})
+		end
 		engine.advance(0.4)
 		readable(sheet, "an old profile")
+		nothingCut(sheet, "an old profile on " .. screen[1])
+		inside(sheet, "an old profile on " .. screen[1], screen[2], screen[3])
+		TestKit.falsy(Play.find(sheet, "None").Visible)
+		TestKit.truthy(Play.find(sheet, "Duel5").Visible, "the last five")
+		TestKit.equal(Play.find(sheet, "Duel2").Won.Text, "WON", "the newest first")
+		TestKit.equal(Play.find(sheet, "Duel1").Sum.Text, "You left   21 parries   KO 1:17")
 	end
 end
 

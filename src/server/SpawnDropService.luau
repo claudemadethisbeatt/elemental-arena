@@ -306,8 +306,15 @@ function SpawnDropService.start()
 		local character = pending[player]
 		-- blows due before this PLAY land first, on a fighter who is still sheltered
 		Combat.getState(player)
+		-- only a sheltered fighter has not joined in; any other request gets no drop and is not moved
+		local wasSheltered = if character then sheltered[character] else false
 		stopWaiting(player)
-		if character and character.Parent and character:GetAttribute("SpawnDropSeq") == nil then
+		if
+			wasSheltered
+			and character
+			and character.Parent
+			and character:GetAttribute("SpawnDropSeq") == nil
+		then
 			local _, root = parts(character)
 			if root then
 				-- however far they walked or were shoved behind the menu, the drop is over their spawn

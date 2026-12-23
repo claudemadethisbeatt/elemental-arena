@@ -46,6 +46,7 @@ return table.freeze({
 	respawnMs = 4500,
 	respawnEarliestMs = 1400, -- the death screen's button works from here
 	respawnWatchMs = 2500, -- a player who has no body for another reason gets one after this
+	bodyArrivesMs = 8000, -- the most a new body may take from CharacterAdded to standing on its spawn
 	koWinnerCardMs = 3200,
 	ringOutWarnMs = 420, -- the wind and the wipe before a lost body is brought back
 

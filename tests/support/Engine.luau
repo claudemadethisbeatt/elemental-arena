@@ -454,7 +454,7 @@ function Engine.new(options: {
 	local game = Instance.new("DataModel")
 	local workspace = game:GetService("Workspace")
 	workspace.Gravity = 196.2
-	workspace.StreamingEnabled = true
+	workspace.StreamingEnabled = false -- as default.project.json has it
 	workspace.GlobalWind = Vector3.zero
 	game:GetService("TextChatService").ChatVersion = roblox.Enum.ChatVersion.TextChatService
 	local terrain = Instance.new("Terrain")
@@ -480,6 +480,7 @@ function Engine.new(options: {
 		wall = nil :: any,
 		terrain = { voxels = 0, fills = {} :: { any }, painted = 0 },
 		modules = {} :: { [string]: any },
+		arrived = true,
 	}
 	current = self
 
@@ -742,12 +743,18 @@ function Engine.new(options: {
 		BindToClose = function(_, handler: any)
 			self.onClose = handler
 		end,
+		-- set `engine.arrived` to false for a client whose place is still being downloaded, then call engine.arrive()
 		IsLoaded = function()
-			return true
+			return self.arrived
 		end,
+		Loaded = signal(),
 		PlaceId = 0,
 	}
 	self.serviceGame = serviceGame
+	function self.arrive()
+		self.arrived = true
+		serviceGame.Loaded:Fire()
+	end
 
 	--------------------------------------------------------------------------------
 	-- Scheduler and globals
@@ -989,10 +996,34 @@ function Engine.new(options: {
 		root.AssemblyMass = 12
 		root.Parent = character
 		root.AssemblyRootPart = root
-		local head = Instance.new("Part")
-		head.Name = "Head"
-		head.CFrame = CFrame.new(at + Vector3.new(0, 1.5, 0))
-		head.Parent = character
+		-- the fifteen limbs of a plain R15 body: name, where its middle is from the root, size
+		for name, limb in
+			{
+				Head = { { 0, 1.5, 0 }, { 1.2, 1.2, 1.2 } },
+				UpperTorso = { { 0, 0.2, 0 }, { 2, 1.6, 1 } },
+				LowerTorso = { { 0, -0.8, 0 }, { 2, 0.4, 1 } },
+				LeftUpperArm = { { -1.5, 0.4, 0 }, { 1, 1.17, 1 } },
+				RightUpperArm = { { 1.5, 0.4, 0 }, { 1, 1.17, 1 } },
+				LeftLowerArm = { { -1.5, -0.2, 0 }, { 1, 1.05, 1 } },
+				RightLowerArm = { { 1.5, -0.2, 0 }, { 1, 1.05, 1 } },
+				LeftHand = { { -1.5, -0.8, 0 }, { 1, 0.3, 1 } },
+				RightHand = { { 1.5, -0.8, 0 }, { 1, 0.3, 1 } },
+				LeftUpperLeg = { { -0.5, -1.2, 0 }, { 1, 1.22, 1 } },
+				RightUpperLeg = { { 0.5, -1.2, 0 }, { 1, 1.22, 1 } },
+				LeftLowerLeg = { { -0.5, -2, 0 }, { 1, 1.19, 1 } },
+				RightLowerLeg = { { 0.5, -2, 0 }, { 1, 1.19, 1 } },
+				LeftFoot = { { -0.5, -2.8, 0 }, { 1, 0.3, 1 } },
+				RightFoot = { { 0.5, -2.8, 0 }, { 1, 0.3, 1 } },
+			} :: { [string]: { { number } } }
+		do
+			local part = Instance.new("Part")
+			part.Name = name
+			local offset, size = limb[1], limb[2]
+			part.Size = Vector3.new(size[1], size[2], size[3])
+			part.CFrame = CFrame.new(at + Vector3.new(offset[1], offset[2], offset[3]))
+			part.Position = part.CFrame.Position
+			part.Parent = character
+		end
 		for _, name in load("src/shared/RigRules").JOINTS do
 			local joint = Instance.new("Motor6D")
 			joint.Name = name
@@ -1032,6 +1063,7 @@ function Engine.new(options: {
 		character:Destroy()
 	end
 
+	local UNPLACED = Vector3.new(0, 100, 0) -- where a body is before it is moved to its spawn
 	local nextId = 0
 	-- A player enters. With `at` they have a body at once; without, the game's own spawning gives them one.
 	function self.join(name: string, at: any?): Player
@@ -1078,7 +1110,8 @@ function Engine.new(options: {
 			player.kicked = reason
 			self.leave(player)
 		end
-		-- Give this player a new body at `where`, as a respawn does.
+		-- Give this player a new body at `where`, in the order Roblox documents for LoadCharacterAsync: Character is set,
+		-- CharacterAdded fires, and only then is the body parented and moved to its spawn.
 		function player.spawn(where: any, template: any?)
 			if player.Character then
 				player.CharacterRemoving:Fire(player.Character)
@@ -1089,20 +1122,22 @@ function Engine.new(options: {
 				character = template:Clone()
 				humanoid = character:FindFirstChildOfClass("Humanoid")
 				local root = character:FindFirstChild("HumanoidRootPart")
-				root.CFrame = CFrame.new(where)
-				root.Position = where
-				root.AssemblyLinearVelocity = Vector3.zero
 				root.AssemblyMass = 12
 				root.AssemblyRootPart = root
 			else
-				character, humanoid = self.body(where)
+				character, humanoid = self.body(UNPLACED)
 			end
 			character.Name = name
-			character.Parent = workspace
 			player.Character = character
 			player.humanoid = humanoid
 			player.root = character:FindFirstChild("HumanoidRootPart")
+			player.place(UNPLACED)
 			player.CharacterAdded:Fire(character)
+			if player.Character ~= character then
+				return character -- a listener already replaced it
+			end
+			character.Parent = workspace
+			player.place(where)
 			return character
 		end
 		function player.LoadCharacterAsync()

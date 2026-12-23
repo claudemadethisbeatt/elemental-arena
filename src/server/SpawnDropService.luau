@@ -28,6 +28,7 @@ local Combat = require(script.Parent.Combat)
 local Invulnerable = require(script.Parent.Invulnerable)
 local Network = require(script.Parent.Network)
 local ProfileService = require(script.Parent.ProfileService)
+local Respawn = require(script.Parent.Respawn)
 local Teleport = require(script.Parent.Teleport)
 
 local SpawnDropService = {}
@@ -197,7 +198,7 @@ local function waitForPlay(player: Player, character: Model, root: BasePart)
 		end
 		killSwitch:Disconnect()
 		sheltered[character] = nil -- a character that left mid-wait; its window lapses by itself
-		if player.Parent == nil then
+		if pending[player] == character then
 			pending[player] = nil
 			spawnedAt[player] = nil
 		end
@@ -280,6 +281,23 @@ local function drop(player: Player, character: Model, spawnPosition: Vector3)
 	end
 end
 
+-- A later life drops by itself, once its body stands on its spawn. Until then nobody can touch it.
+local function dropOnArrival(player: Player, character: Model)
+	Invulnerable.set(character, SpawnDropRules.INVULNERABLE_DIVE_SECONDS)
+	local _, root = parts(character)
+	if not (Respawn.arrived(player, character) and root) then
+		if character.Parent then
+			Invulnerable.set(character, 0) -- it came too late to drop: an ordinary body
+		end
+		return
+	end
+	if workspace:GetAttribute("SkyDropEnabled") == false then
+		Invulnerable.set(character, 0)
+		return
+	end
+	drop(player, character, root.Position)
+end
+
 local function onCharacter(player: Player, character: Model)
 	local _, root = parts(character)
 	if not root then
@@ -288,14 +306,13 @@ local function onCharacter(player: Player, character: Model)
 	if not root or player.Parent == nil then
 		return
 	end
-	local spawnPosition = root.Position
 	if skipping[player] then
 		skipping[player] = nil
 		return
 	end
 	-- the first life waits for PLAY; every respawn after that drops immediately
 	if entered[player] then
-		task.spawn(drop, player, character, spawnPosition)
+		task.spawn(dropOnArrival, player, character)
 	else
 		waitForPlay(player, character, root)
 	end

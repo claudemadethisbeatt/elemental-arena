@@ -14,6 +14,7 @@ local HoldRules = require(ReplicatedStorage.Shared.HoldRules)
 local Invulnerable = {}
 
 local windows: { [Model]: number } = {} -- the clock time each character's window ends
+local followed: { [Model]: boolean } = {} -- bodies whose end is already listened for, once each
 
 function Invulnerable.isOn(character: Model): boolean
 	return character:GetAttribute("Invulnerable") == true
@@ -27,9 +28,10 @@ function Invulnerable.set(character: Model, seconds: number)
 		return
 	end
 	local endsAt = os.clock() + seconds
-	if windows[character] == nil then
+	if not followed[character] then
+		followed[character] = true
 		character.Destroying:Once(function()
-			windows[character] = nil -- a window must not outlive its body
+			windows[character], followed[character] = nil, nil -- a window must not outlive its body
 		end)
 	end
 	windows[character] = endsAt

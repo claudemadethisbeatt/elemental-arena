@@ -18,6 +18,7 @@ local Respawn = {}
 local due: { [Player]: thread } = {}
 local held: { [Player]: boolean } = {}
 local watching: { [Player]: RBXScriptConnection } = {}
+local loading: { [Player]: number } = {} -- bodies the engine is still building for this player
 local open = false -- nobody spawns before the world and the body are ready (RigLock.start)
 
 local function cancel(player: Player)
@@ -37,9 +38,17 @@ function Respawn.now(player: Player)
 	if not open or player.Parent == nil then
 		return
 	end
+	local before: number = loading[player] or 0
+	loading[player] = before + 1
 	local ok, reason = pcall(function()
 		player:LoadCharacterAsync()
 	end)
+	local left: number = (loading[player] or 1) - 1
+	if left > 0 then
+		loading[player] = left
+	else
+		loading[player] = nil
+	end
 	if not ok and player.Parent then
 		warn("[Respawn] a player could not be spawned: " .. tostring(reason))
 	end
@@ -55,6 +64,20 @@ end
 
 function Respawn.isWaiting(player: Player): boolean
 	return due[player] ~= nil
+end
+
+-- Yields until this new body stands in the world where it spawns. Roblox fires CharacterAdded before that: the body has
+-- no parent yet and is moved to its spawn last, so whoever wants to move it must wait here first. False if the body went
+-- away meanwhile, or did not arrive within Timings.bodyArrivesMs.
+function Respawn.arrived(player: Player, character: Model): boolean
+	local deadline = os.clock() + Ms.seconds(Timings.bodyArrivesMs)
+	while loading[player] ~= nil or not character:IsDescendantOf(workspace) do
+		if player.Character ~= character or player.Parent == nil or os.clock() > deadline then
+			return false
+		end
+		task.wait()
+	end
+	return player.Character == character
 end
 
 function Respawn.hold(player: Player)
@@ -103,6 +126,7 @@ function Respawn.start()
 	Players.PlayerRemoving:Connect(function(player)
 		cancel(player)
 		held[player] = nil
+		loading[player] = nil
 		local connection = watching[player]
 		if connection then
 			connection:Disconnect()

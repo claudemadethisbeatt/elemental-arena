@@ -546,6 +546,9 @@ function CombatActions.press(action: string)
 end
 
 function CombatActions.release(action: string)
+	if action == "LightAttack" then
+		ClashFx.letGo()
+	end
 	if action == "Block" then
 		if guardHeld then
 			guardHeld = false
@@ -571,6 +574,7 @@ end
 
 -- Let go of everything held: a menu opened, the window lost focus.
 function CombatActions.releaseAll()
+	ClashFx.letGo()
 	CombatActions.release("Block")
 	CombatActions.release("Sprint")
 	CombatActions.release("Charge")

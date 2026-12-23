@@ -278,8 +278,10 @@ suite["two rushes meet: both held, nobody hurt, the slower one thrown"] = functi
 		engine.advance(0.1)
 	end
 	engine.advance(1.2)
-	local over = engine.take("ClashHappened")
-	TestKit.equal(over[1].winner, a.UserId)
+	local told = engine.take("ClashHappened")
+	local over = told[#told]
+	TestKit.equal(over.phase, "end", "how it stands in between, and then the end")
+	TestKit.equal(over.winner, a.UserId)
 	TestKit.equal(b.Character:GetAttribute("CombatState"), "Stunned", "thrown")
 	TestKit.equal(b.Character:GetAttribute("CombatHealth"), 100, "but not hurt")
 	engine.advance(1)

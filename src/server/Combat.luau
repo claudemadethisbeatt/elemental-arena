@@ -1559,6 +1559,11 @@ function Combat.breakOff(id: number)
 	end
 end
 
+-- Tell every client and every observer of something that is not the fight core's own (Server/UltModes' specials).
+function Combat.announce(event: Presentation.Event)
+	emit(event)
+end
+
 -- Who is listening, for a test that wants to tell them something.
 function Combat.observers(): { (Presentation.Event) -> () }
 	return table.clone(observers)

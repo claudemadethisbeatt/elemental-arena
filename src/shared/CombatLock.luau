@@ -38,7 +38,7 @@ function CombatLock.reason(facts: Facts): string?
 		return "Not while Awakened"
 	end
 	if facts.untilTime ~= nil and facts.untilTime > facts.now then
-		return "In combat"
+		return string.format("In combat: %.0f s", math.ceil(facts.untilTime - facts.now))
 	end
 	if facts.combatState ~= nil and facts.combatState ~= "Idle" then
 		return "Finish your move first"

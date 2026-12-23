@@ -251,6 +251,7 @@ function GuardFx.onEvent(event: Presentation.Event, characterOf: (id: number) ->
 		look, color, cue = PARRY, Color3.new(1, 1, 1):Lerp(tint.core, 0.35), "BlockParry"
 		if mine or theirs then
 			Cinema.zoom()
+			Cinema.edge(0.6, 0.22) -- the edges only, for as long as the hold below
 		end
 	elseif event.guard == "Break" then
 		look, color, cue = BREAK, tint.accent, "GuardBreak"

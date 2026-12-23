@@ -353,6 +353,11 @@ local remotes: { [string]: Remote } = {
 		burst = 3,
 		validate = validateClass,
 	},
+	-- Server to one client: a change of class was refused, and why, in words for the player.
+	ClassRefusalHappened = {
+		name = "ClassRefusalHappened",
+		direction = "ServerToClient",
+	},
 	WearRequest = {
 		name = "WearRequest",
 		direction = "ClientToServer",

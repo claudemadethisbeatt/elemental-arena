@@ -294,6 +294,15 @@ function Hud.start(options: Options): boolean
 	bannerFrame.AnchorPoint = Vector2.new(0.5, 0)
 	local notices = Banner.build(bannerFrame)
 	banner = notices
+	options.listen("ClassRefusalHappened", function(answer)
+		SfxController.play("UiDenied")
+		notices.show({
+			title = "Not now",
+			line = tostring(answer.reason),
+			color = Palette.CRIMSON,
+			holdMs = 1400,
+		})
+	end)
 	-- a new way of moving is announced with how to use it (Config/UltModes)
 	local ridden: unknown = nil
 	table.insert(steps, function()

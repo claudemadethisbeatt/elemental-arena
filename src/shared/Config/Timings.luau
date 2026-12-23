@@ -23,6 +23,8 @@ return table.freeze({
 	outOfCombatMs = 6000,
 
 	classSwitchMs = 3000,
+	swapExitMs = 650, -- one class leaving, and another arriving (Server/ClassService, Vfx/SwapFx)
+	swapEnterMs = 950,
 	levelToastMs = 2600,
 	loadingMostMs = 25000,
 	loadingFadeMs = 420,
@@ -38,6 +40,10 @@ return table.freeze({
 	duelTradeMs = 180, -- two who fall this close together both fell
 	clashWindowMs = 240, -- how close together two rushes must begin to lock
 	clashMs = 1500,
+	clashHeavyWindowMs = 420, -- the heaviest take longer to wind up, and longer to meet
+	clashHeavyMs = 3000, -- two ults or two of the heaviest abilities
+	clashLeastMs = 1200, -- not over sooner, however one-sided
+	clashTellMs = 90, -- how often everybody is told how it stands
 	emoteEveryMs = 900,
 	chimeEveryMs = 4000, -- a gong cannot be hammered
 

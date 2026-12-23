@@ -16,12 +16,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local ClashService = require(script.Parent.ClashService)
 local Combat = require(script.Parent.Combat)
 local Contract = require(ReplicatedStorage.Shared.Net.Contract)
 local DashRules = require(ReplicatedStorage.Shared.Dash)
 local MotionGuard = require(script.Parent.MotionGuard)
 local Movement = require(script.Parent.Movement)
-local Network = require(script.Parent.Network)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local UltModeConfig = require(ReplicatedStorage.Shared.Config.UltModes)
 local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
@@ -71,8 +71,7 @@ local function vec(v: Vector3): UltModeRules.Vec
 end
 
 local function tell(body: Body, move: string, at: Vector3, to: Vector3?, seconds: number?)
-	Network.broadcast(
-		"CombatHappened",
+	Combat.announce(
 		Presentation.ultMove(
 			body.player.UserId,
 			move,
@@ -627,6 +626,14 @@ local function step(dt: number)
 			or body.character:GetAttribute("SpawnDropState") == "Diving"
 		then
 			finish(player)
+			continue
+		end
+		if ClashService.isClashing(player.UserId) then
+			-- locked with another: held where he is, in the air too, and what he had begun is over
+			body.dive, body.zip = nil, nil
+			if body.motor then
+				push(body, Vector3.zero)
+			end
 			continue
 		end
 		local id = body.mode.id

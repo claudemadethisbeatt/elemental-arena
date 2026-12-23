@@ -1,8 +1,9 @@
 --!strict
 --[[
 	When two attacks meet head on, pure. Two fighters who rush at each other, or loose their heaviest ability at each other,
-	within `windowMs` lock instead of trading: for a moment both stand, sparks fly, and whoever answers the prompt faster
-	throws the other back. Nobody loses health to a clash.
+	within a moment of each other lock instead of trading: both stand, the point where they meet is pushed this way and that
+	by whoever answers the prompt faster, and in the end one of them is thrown back. Two rushes are quick and cost nobody
+	any health. Two of the heaviest (an ult, a third ability, an Awakened special) take longer, and the loser is hurt.
 ]]
 
 export type Move = {
@@ -25,7 +26,9 @@ export type Clash = {
 local ClashRules = {}
 
 ClashRules.RUSH_STUDS = 16 -- how far apart two rushes may begin
-ClashRules.BEAM_STUDS = 26
+ClashRules.BEAM_STUDS = 30
+ClashRules.SPAN = 14 -- answers ahead that carry the point all the way to the other fighter
+ClashRules.HURT = 14 -- health the loser of a heavy one loses
 local FACING = -0.55 -- how opposed the two directions must be: -1 is head on
 local TOWARD = 0.6 -- and how well each points at the other
 ClashRules.MOST_TAPS_PER_SECOND = 12 -- faster than any thumb: more than this is not counted
@@ -59,6 +62,16 @@ function ClashRules.tap(clash: Clash, id: number, now: number, ms: number)
 	local passed = math.max(0, now - (clash.endsAt - ms / 1000))
 	local most = math.ceil(passed * ClashRules.MOST_TAPS_PER_SECOND) + 1
 	clash.taps[id] = math.min(clash.taps[id] + 1, most)
+end
+
+-- Where the two are locked: 0 in the middle, 1 at b (a has won), -1 at a.
+function ClashRules.lean(clash: Clash): number
+	return math.clamp((clash.taps[clash.a] - clash.taps[clash.b]) / ClashRules.SPAN, -1, 1)
+end
+
+-- Is it decided before its time? Never before `leastMs`, so nobody misses it.
+function ClashRules.decided(clash: Clash, now: number, ms: number, leastMs: number): boolean
+	return math.abs(ClashRules.lean(clash)) >= 1 and now >= clash.endsAt - (ms - leastMs) / 1000
 end
 
 -- Who threw whom, or nil for a draw (both are pushed apart).

@@ -105,7 +105,7 @@ suite["choosing a class: once in the menu, later only out of combat, each on its
 	local profile = engine.server("ProfileService")
 	local function ask(classId: string)
 		engine.request(player, "ClassRequest", { classId = classId })
-		engine.advance(0.2)
+		engine.advance(2) -- leaving, and arriving
 	end
 	profile.addXp(player, LevelCurve.totalFor(60), "test")
 	ask("VoltHerald")

@@ -1,7 +1,8 @@
 --!strict
 --[[
-	Two things worth a flourish, read from the same events as everything else. A perfect dodge is a dash begun just as
-	somebody close by swings: the body leaves three fading copies of itself. A run of five parries or more may, once in a
+	Two things worth a flourish, read from the same events as everything else. A perfect dodge is a dash begun in the last
+	moments before the blow of somebody close by would have landed: everything holds still for three frames, the edges of the
+	view close and open, and a pale copy of the body stays where the blow went. A run of five parries or more may, once in a
 	while, raise a swirl of gold; which run does follows from the fighter and the count, so everybody sees the same one.
 
 	Looks only. A dodge is not judged here: the server decided long before whether the blow landed.
@@ -10,26 +11,34 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
 local Afterimage = require("../Vfx/Afterimage")
 local Cinema = require("../Vfx/Cinema")
+local Clarity = require("../Settings/Clarity")
 local ConserveMotion = require("../Settings/ConserveMotion")
 local FxParts = require("../Vfx/FxParts")
 local FxTint = require("../Vfx/FxTint")
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Palette = require("../Hud/Palette")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
+local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local SfxController = require("../Audio/SfxController")
+local StyleRules = require(ReplicatedStorage.Shared.Styles)
 
 local FlourishFx = {}
 
-FlourishFx.DODGE_MS = 340
+FlourishFx.EARLY_MS = 190 -- a dash this long before the blow lands is a perfect dodge, and no earlier one is
+FlourishFx.LATE_MS = 90 -- the blow is out: this long after it still counts, for lag
 FlourishFx.DODGE_REACH = 11
 FlourishFx.SWIRL_FROM = 5
 FlourishFx.SWIRL_ODDS = 14 -- in a hundred
 
+local FREEZE_MS = 48 -- three frames
+local PULSE_MS = 240
+local GHOST_MS = 620
 local GHOST_GAP_MS = 55
 
-local swungAt: { [number]: number } = {}
+local landsAt: { [number]: number } = {} -- when each fighter's blow under way would land
 local parries: { [number]: number } = {}
 
 function FlourishFx.swirls(who: number, run: number): boolean
@@ -66,24 +75,48 @@ end
 
 local function dodge(character: Model)
 	local color = FxTint.forPlayer(Players:GetPlayerFromCharacter(character)).glow
-	for i = 0, 2 do
+	-- the one that stays: pale, and exactly where the blow went
+	Afterimage.snap(character, color:Lerp(Color3.new(1, 1, 1), 0.6), Ms.seconds(GHOST_MS))
+	for i = 1, 2 do
 		task.delay(Ms.seconds(GHOST_GAP_MS * i), function()
 			if character.Parent then
-				Afterimage.snap(character, color, 0.4 + i * 0.08)
+				Afterimage.snap(character, color, 0.3)
 			end
 		end)
 	end
+	SfxController.at(character, "Chest", "PerfectDodge")
 	if character == Players.LocalPlayer.Character then
+		if Clarity.hitstop then
+			ProceduralAnimator.hitStop(Ms.seconds(FREEZE_MS))
+		end
+		Cinema.edge(0.7, Ms.seconds(PULSE_MS))
 		Cinema.zoom(0.5)
-		SfxController.play("PerfectDodge")
 	end
 end
 
--- Was somebody within reach of `who` in the middle of a swing?
+-- When the blow this event begins will land, by the class's own timings (Config/Styles, Config/Abilities).
+local function blowLandsAt(event: Presentation.Event, character: Model?): number
+	local now = os.clock()
+	if event.kind == "Cast" then
+		local def = AbilitiesConfig.defs[event.ability :: string]
+		return now + (if def then def.castSeconds else 0)
+	end
+	local style = if character then character:GetAttribute(Presentation.styleAttribute()) else nil
+	local stages = StyleRules.comboOf(style).stages
+	local stage = stages[math.clamp(event.stage :: number, 1, #stages)]
+	return now + stage.startupSeconds
+end
+
+function FlourishFx.isPerfect(dashAt: number, lands: number): boolean
+	local early = (lands - dashAt) * 1000
+	return early <= FlourishFx.EARLY_MS and early >= -FlourishFx.LATE_MS
+end
+
+-- Was the blow of somebody within reach of `who` about to land?
 local function threatened(who: number, at: Vector3, characterOf: (number) -> Model?): boolean
 	local now = os.clock()
-	for other, when in swungAt do
-		if other ~= who and now - when < Ms.seconds(FlourishFx.DODGE_MS) then
+	for other, lands in landsAt do
+		if other ~= who and FlourishFx.isPerfect(now, lands) then
 			local character = characterOf(other)
 			if
 				character
@@ -102,7 +135,7 @@ function FlourishFx.onEvent(event: Presentation.Event, characterOf: (id: number)
 		return
 	end
 	if event.kind == "Swing" or event.kind == "Cast" then
-		swungAt[who] = os.clock()
+		landsAt[who] = blowLandsAt(event, characterOf(who))
 	elseif event.kind == "Dash" then
 		local character = characterOf(who)
 		if
@@ -124,13 +157,13 @@ function FlourishFx.onEvent(event: Presentation.Event, characterOf: (id: number)
 			parries[who] = nil
 		end
 	elseif event.kind == "Defeat" then
-		parries[who], swungAt[who] = nil, nil
+		parries[who], landsAt[who] = nil, nil
 	end
 end
 
 function FlourishFx.start()
 	Players.PlayerRemoving:Connect(function(player)
-		parries[player.UserId], swungAt[player.UserId] = nil, nil
+		parries[player.UserId], landsAt[player.UserId] = nil, nil
 	end)
 end
 

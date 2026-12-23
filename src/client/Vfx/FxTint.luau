@@ -24,7 +24,11 @@ export type Tint = {
 local FxTint = {}
 
 function FxTint.forPlayer(player: Player?): Tint
-	local classId = if player then player:GetAttribute("ClassId") else nil
+	return FxTint.forClass(if player then player:GetAttribute("ClassId") else nil, player)
+end
+
+-- The colours of a class, whatever the player is at this moment.
+function FxTint.forClass(classId: unknown, player: Player?): Tint
 	local class = (if type(classId) == "string" then Classes[classId] else nil)
 		or Classes.InfernoBrawler
 	local level = PlayerLevel.get(player)

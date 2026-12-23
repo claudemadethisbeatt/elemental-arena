@@ -79,6 +79,15 @@ function Invulnerable.holdStill(humanoid: Humanoid, seconds: number)
 	end
 end
 
+-- End a hold now, whatever it had left.
+function Invulnerable.letGo(humanoid: Humanoid)
+	local hold = holds[humanoid]
+	if hold then
+		hold.endsAt = -math.huge
+		release(humanoid)
+	end
+end
+
 -- The running hold, nil when the humanoid is free. Its `walk` is the speed it gets back.
 function Invulnerable.holding(humanoid: Humanoid): HoldRules.Hold?
 	return holds[humanoid]

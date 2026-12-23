@@ -880,7 +880,7 @@ local POOLS: { [string]: Pool } = {
 	WorldTreasure = standIn(HUM, 1.35, 1, 1400),
 	AmbienceRain = standIn(BREATH, 1.9, 0.6, nil),
 	AmbienceTornado = standIn(WIND, 0.42, 1, nil),
-	PerfectDodge = standIn(WIND, 1.75, 1, 300),
+	PerfectDodge = standIn(CLANG, 1.55, 0.6, 420), -- one clean ring of metal
 	-- until there are tracks: low pads of the halo's hum, and a landing far away for a drum
 	MusicExplore = standIn(HUM, 0.5, 0.45, nil),
 	MusicCombat = standIn(HUM, 0.75, 0.6, nil),

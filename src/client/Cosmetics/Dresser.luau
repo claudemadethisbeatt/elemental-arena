@@ -10,7 +10,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local Config = require(ReplicatedStorage.Shared.Config.Cosmetics)
 
-export type Dress = { spin: (now: number) -> (), clear: () -> (), parts: number }
+export type Dress = {
+	spin: (now: number) -> (),
+	clear: () -> (),
+	-- is every piece still on the limb it was put on? A limb the game replaced leaves its armour behind
+	whole: () -> boolean,
+	-- colours the cloth under the armour again, where something else has coloured it since
+	tint: () -> (),
+	parts: number,
+}
 
 type Turning = { set: (CFrame) -> (), at: CFrame, turns: number }
 
@@ -83,6 +91,21 @@ local function paints(look: Config.Look): { [string]: Paint }
 	}
 end
 
+-- Has this body every limb the look hangs on? A body arrives on a client piece by piece, and what is dressed too early
+-- goes without the rest for its whole life.
+function Dresser.ready(body: Model, lookId: string): boolean
+	local look = Config.BY_ID[lookId]
+	if not look then
+		return false
+	end
+	for _, block in look.set.blocks do
+		if body:FindFirstChild(block.limb) == nil then
+			return false
+		end
+	end
+	return true
+end
+
 -- `still`: the body stands in a window, where nothing simulates; parts are anchored where they belong.
 function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 	local look = Config.BY_ID[lookId]
@@ -93,12 +116,14 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 	local folder = Instance.new("Folder")
 	folder.Name = "Look"
 	local worn: { Part } = {}
+	local limbs: { [BasePart]: boolean } = {}
 	local turning: { Turning } = {}
 	for _, block in look.set.blocks do
 		local limb = body:FindFirstChild(block.limb)
 		if not (limb and limb:IsA("BasePart")) then
 			continue
 		end
+		limbs[limb] = true
 		local paint = colours[block.role]
 		local at = block.at
 		local place = CFrame.new(at[1], at[2], at[3])
@@ -132,12 +157,15 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 			table.insert(turning, { set = set, at = place, turns = block.spin })
 		end
 	end
-	for _, name in CLOTHED do
-		local limb = body:FindFirstChild(name)
-		if limb and limb:IsA("BasePart") then
-			limb.Color = colours.cloth.color
+	local function tint()
+		for _, name in CLOTHED do
+			local limb = body:FindFirstChild(name)
+			if limb and limb:IsA("BasePart") and limb.Color ~= colours.cloth.color then
+				limb.Color = colours.cloth.color
+			end
 		end
 	end
+	tint()
 	folder.Parent = body
 	-- a body that is destroyed takes its parts with it: they cannot be worn again
 	local gone = false
@@ -146,6 +174,18 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 	end)
 	return {
 		parts = #worn,
+		tint = tint,
+		whole = function()
+			if gone or folder.Parent ~= body then
+				return false
+			end
+			for limb in limbs do
+				if limb.Parent ~= body then
+					return false
+				end
+			end
+			return true
+		end,
 		spin = function(now)
 			for _, piece in turning do
 				piece.set(piece.at * CFrame.Angles(0, 0, now * piece.turns / 60 * math.pi * 2))
@@ -161,6 +201,7 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 			end
 			table.clear(worn)
 			table.clear(turning)
+			table.clear(limbs)
 		end,
 	}
 end

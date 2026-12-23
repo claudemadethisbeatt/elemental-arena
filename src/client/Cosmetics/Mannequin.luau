@@ -1,8 +1,9 @@
 --!strict
 --[[
-	A figure in a window: the canonical body in a class's stance and in any look, turning slowly. Nothing simulates inside a
-	ViewportFrame, so the joints are worked out here, from the same poses the fighter itself takes. As a silhouette it is
-	one dark shape with the class's light behind it.
+	A figure in a window: the canonical body in a class's stance and in any look, turning slowly by itself or by hand.
+	Nothing simulates inside a ViewportFrame, so the joints are worked out here, from the same poses the fighter itself
+	takes. The light stands behind the eye and turns with it, so the side one sees is the side that is lit. As a silhouette
+	it is one dark shape with the class's light behind it.
 ]]
 
 local Players = game:GetService("Players")
@@ -10,7 +11,9 @@ local StarterPlayer = game:GetService("StarterPlayer")
 
 local ClipFamilies = require("../Animation/ClipFamilies")
 local ClipLibrary = require("../Animation/ClipLibrary")
+local ConserveMotion = require("../Settings/ConserveMotion")
 local Dresser = require("./Dresser")
+local HudKit = require("../Hud/HudKit")
 local Palette = require("../Hud/Palette")
 local PoseBuilder = require("../Animation/PoseBuilder")
 
@@ -19,6 +22,13 @@ export type Mannequin = {
 	wear: (lookId: string) -> (),
 	stance: (classId: string) -> (),
 	silhouette: (on: boolean) -> (),
+	-- in the middle of this clip instead of on guard (a fall); nil for the stance again
+	pose: (clip: string?) -> (),
+	glow: (color: Color3?) -> (), -- another light than the class's own
+	turn: (radians: number) -> (), -- by hand
+	hold: (on: boolean) -> (), -- a hand is on it: it does not turn by itself
+	home: () -> (), -- back to the angle it is met at
+	angle: () -> number,
 	step: (dt: number) -> (),
 	destroy: () -> (),
 }
@@ -42,9 +52,12 @@ local KEYS: { [string]: string } = {
 	LeftWrist = "",
 	RightWrist = "",
 }
-local TURN = 0.45 -- radians a second
-
 local Mannequin = {}
+
+local TURN = 0.45 -- radians a second
+local REST = 1.4 -- seconds it stays as it was left before it turns by itself again
+local HOME_REST = 4
+Mannequin.HOME = 0.5 -- three quarters from the front
 
 local function body(): Model?
 	local template = StarterPlayer:FindFirstChild("StarterCharacter")
@@ -129,7 +142,6 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 	frame.Size = UDim2.fromScale(1, 1)
 	frame.BackgroundTransparency = 1
 	frame.Ambient = Color3.fromRGB(150, 140, 140)
-	frame.LightDirection = Vector3.new(-0.6, -1, -0.8)
 	frame.Parent = parent
 	local world = Instance.new("WorldModel")
 	world.Parent = frame
@@ -152,21 +164,29 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 	local dress: Dresser.Dress? = nil
 	local shown: string? = nil
 	local dark = false
-	local angle = 0.5
+	local angle = Mannequin.HOME
 	local class = classId
+	local clip: string? = nil
+	local tinted: Color3? = nil
+	local held, homing = false, false
+	local rest, speed = 0, TURN
 
 	local function light()
 		local accent = Palette.accent(class)
-		frame.LightColor = accent.core
+		frame.LightColor = tinted or accent.core
 		frame.ImageColor3 = if dark
 			then accent.deep:Lerp(Color3.new(), 0.72)
 			else Color3.new(1, 1, 1)
 	end
 	local function look()
+		-- a body lying in the air is longer than one that stands
+		local far = if clip then 13.5 else 10.5
 		camera.CFrame = CFrame.lookAt(
-			Vector3.new(math.sin(angle) * 10.5, 1.4, -math.cos(angle) * 10.5),
+			Vector3.new(math.sin(angle) * far, 1.4, -math.cos(angle) * far),
 			Vector3.new(0, -0.2, 0)
 		)
+		-- over the left shoulder of whoever looks
+		frame.LightDirection = camera.CFrame:VectorToWorldSpace(Vector3.new(0.5, -0.8, -1))
 	end
 	local function redress()
 		if dress then
@@ -177,13 +197,18 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 			dress = Dresser.dress(model, shown, true)
 		end
 	end
+	-- what is new comes in out of the light rather than all at once
+	local function arrive()
+		frame.ImageTransparency = 0.55
+		HudKit.tween(frame, 0.22, { ImageTransparency = 0 })
+	end
 	local function stand(id: string)
 		class = id
-		solve(
-			model,
-			joints,
-			ClipLibrary.computeCombatIdlePose(0.6, 0, ClipFamilies.getStancePatch(id))
-		)
+		local flying = if clip then ClipLibrary.CLIPS[clip] else nil
+		local pose = if flying
+			then flying.keyframes[math.ceil(#flying.keyframes / 2)].pose
+			else ClipLibrary.computeCombatIdlePose(0.6, 0, ClipFamilies.getStancePatch(id), id)
+		solve(model, joints, pose)
 		light()
 		redress()
 	end
@@ -196,15 +221,61 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 			if id ~= shown then
 				shown = id
 				redress()
+				arrive()
 			end
 		end,
-		stance = stand,
+		stance = function(id)
+			if id ~= class then
+				stand(id)
+			end
+		end,
+		pose = function(id)
+			if id ~= clip then
+				clip = id
+				stand(class)
+				look()
+				arrive()
+			end
+		end,
+		glow = function(color)
+			tinted = color
+			light()
+		end,
+		turn = function(radians)
+			homing = false
+			angle += radians
+			look()
+		end,
+		hold = function(on)
+			held = on
+			homing = false
+			rest = REST
+		end,
+		home = function()
+			homing = true
+			rest = HOME_REST
+			-- the short way round
+			angle = (angle - Mannequin.HOME + math.pi) % (math.pi * 2) - math.pi + Mannequin.HOME
+		end,
+		angle = function()
+			return angle
+		end,
 		silhouette = function(on)
 			dark = on
 			light()
 		end,
 		step = function(dt)
-			angle += dt * TURN
+			if homing then
+				angle += (Mannequin.HOME - angle) * (1 - math.exp(-dt * 16))
+				homing = math.abs(angle - Mannequin.HOME) > 0.002
+				speed = 0
+			elseif held or rest > 0 or ConserveMotion.isOn() then
+				rest = if held then rest else math.max(0, rest - dt)
+				speed = 0
+			else
+				speed += (TURN - speed) * (1 - math.exp(-dt * 3))
+			end
+			angle += dt * speed
 			look()
 			if dress then
 				dress.spin(os.clock())

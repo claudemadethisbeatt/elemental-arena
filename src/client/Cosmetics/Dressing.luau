@@ -1,8 +1,9 @@
 --!strict
 --[[
 	Dresses every fighter on this screen in what the server says it wears (the Player's Look attribute), takes it off when
-	the body goes, and leaves far bodies bare. One loop: twice a second it looks at who is near, and each frame it turns
-	the halos of those who are.
+	the body goes, and leaves far bodies bare. One loop: twice a second it looks at who is near, at once when a look or a
+	body changes, and each frame it turns the halos of those who are. A body that is not all there yet is dressed as soon
+	as it is; one whose limbs were replaced is dressed again.
 ]]
 
 local Players = game:GetService("Players")
@@ -19,10 +20,11 @@ type Worn = { look: string, dress: Dresser.Dress }
 local Dressing = {}
 
 local LOOK_EVERY_MS = 500
+local UNREADY_MS = 100 -- how soon to look again at a body that still lacks a limb
 local worn: { [Model]: Worn } = {}
 local stepping: RBXScriptConnection? = nil
 local waited = math.huge
-local leaving: { [Player]: RBXScriptConnection } = {}
+local watching: { [Player]: { RBXScriptConnection } } = {}
 
 local function undress(character: Model)
 	local held = worn[character]
@@ -32,15 +34,23 @@ local function undress(character: Model)
 	end
 end
 
+local function soon()
+	waited = math.huge
+end
+
 local function review()
 	local camera = workspace.CurrentCamera
 	local eye = if camera then camera.CFrame.Position else Vector3.zero
 	local far = math.clamp(Quality.preset.detailDistance * 0.6, 80, 260)
 	local seen: { [Model]: boolean } = {}
 	for _, player in Players:GetPlayers() do
-		if not leaving[player] then
-			-- off before the body goes, so the parts can be worn again
-			leaving[player] = player.CharacterRemoving:Connect(undress)
+		if not watching[player] then
+			watching[player] = {
+				-- off before the body goes, so the parts can be worn again
+				player.CharacterRemoving:Connect(undress),
+				player.CharacterAdded:Connect(soon),
+				player:GetAttributeChangedSignal("Look"):Connect(soon),
+			}
 		end
 		local character = player.Character
 		local look = player:GetAttribute("Look")
@@ -54,12 +64,18 @@ local function review()
 		end
 		seen[character] = true
 		local held = worn[character]
-		if held == nil or held.look ~= look then
+		if held == nil or held.look ~= look or not held.dress.whole() then
+			if not Dresser.ready(character, look) then
+				waited = Ms.seconds(LOOK_EVERY_MS - UNREADY_MS)
+				continue
+			end
 			undress(character)
 			local dress = Dresser.dress(character, look)
 			if dress then
 				worn[character] = { look = look, dress = dress }
 			end
+		else
+			held.dress.tint()
 		end
 	end
 	for character in worn do
@@ -67,10 +83,12 @@ local function review()
 			undress(character)
 		end
 	end
-	for player, connection in leaving do
+	for player, connections in watching do
 		if player.Parent == nil then
-			connection:Disconnect()
-			leaving[player] = nil
+			for _, connection in connections do
+				connection:Disconnect()
+			end
+			watching[player] = nil
 		end
 	end
 end
@@ -103,10 +121,12 @@ function Dressing.stop()
 	for character in worn do
 		undress(character)
 	end
-	for _, connection in leaving do
-		connection:Disconnect()
+	for _, connections in watching do
+		for _, connection in connections do
+			connection:Disconnect()
+		end
 	end
-	table.clear(leaving)
+	table.clear(watching)
 	waited = math.huge
 end
 

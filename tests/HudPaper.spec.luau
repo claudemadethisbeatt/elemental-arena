@@ -238,6 +238,39 @@ suite["wardrobe, leaderboard, audio, settings and shrines are white sheets too, 
 	end
 end
 
+suite["the wardrobe on every screen: each shelf fits, and every row and button is large enough to press"] = function()
+	for _, screen in SCREENS do
+		local engine, player = started(screen[2], screen[3])
+		Play.tap(engine, "N")
+		engine.advance(0.6)
+		local sheet = Play.find(Play.find(player.screen, "ElementalMenus"), "Wardrobe")
+		local scale = sheet:FindFirstChildOfClass("UIScale").Scale
+		local phone = math.min(screen[2], screen[3]) < 600
+		for _, shelf in { "Looks", "Drop", "Fall", "Knockout", "Titles" } do
+			Play.click(Play.find(sheet, "Shelf" .. shelf))
+			engine.advance(0.05)
+			local where = shelf .. " on " .. screen[1]
+			readable(sheet, where)
+			nothingCut(sheet, where)
+			inside(sheet, where, screen[2], screen[3])
+			local list = Play.find(sheet, "List")
+			for _, item in sheet:GetDescendants() do
+				if item:IsA("TextButton") and item.Visible and item.Size.Y.Scale == 0 then
+					local tall = item.Size.Y.Offset * scale
+					TestKit.truthy(
+						tall >= (if phone then 22 else 20),
+						string.format("%s: %s is %.0f pixels tall", where, item.Name, tall)
+					)
+				end
+			end
+			TestKit.truthy(
+				list.Size.Y.Offset * scale >= 110,
+				where .. ": room for the list: " .. list.Size.Y.Offset * scale
+			)
+		end
+	end
+end
+
 suite["the profile: every number, title and deed, new and well travelled, on every screen"] = function()
 	for _, screen in SCREENS do
 		local engine, player = started(screen[2], screen[3])

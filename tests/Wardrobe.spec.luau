@@ -4,6 +4,7 @@
 local Classes = require("../src/shared/Config/Classes")
 local Config = require("../src/shared/Config/Cosmetics")
 local Cosmetics = require("../src/shared/Cosmetics")
+local Engine = require("./support/Engine")
 local LevelCurve = require("../src/shared/LevelCurve")
 local Play = require("./support/Play")
 local TestKit = require("./TestKit")
@@ -156,6 +157,130 @@ suite["wearing: the server lets on only what was earned, and everybody sees it a
 	TestKit.equal(player:GetAttribute("Title"), "IronWill")
 	TestKit.equal(player.humanoid.MaxHealth, 100, "and nothing about the fighter changed")
 	TestKit.equal(player.Character:GetAttribute("CombatMaxHealth"), 100)
+end
+
+suite["what another look changes is said limb by limb: other pieces, or only another finish"] = function()
+	local first, second = Config.LOOKS[1], Config.LOOKS[2] -- one set in two finishes
+	local other = Config.LOOKS[5] -- the next set
+	TestKit.equal(first.set, second.set)
+	local same = Cosmetics.changes(first.id, first.id)
+	TestKit.equal(next(same.limbs), nil, "the look itself changes nothing")
+	TestKit.falsy(same.finish)
+	local finish = Cosmetics.changes(first.id, second.id)
+	TestKit.truthy(finish.finish)
+	TestKit.equal(finish.shapes, 0, "no piece is another")
+	for _, block in first.set.blocks do
+		TestKit.equal(finish.limbs[block.limb], "finish", block.limb)
+	end
+	local set = Cosmetics.changes(first.id, other.id)
+	TestKit.truthy(set.shapes > 0, "another set has other pieces")
+	local back = Cosmetics.changes(other.id, first.id)
+	TestKit.equal(back.shapes, set.shapes, "the same either way")
+end
+
+-- A body as the engine makes it, all fifteen limbs, to dress.
+local function body(engine: any, missing: string?): any
+	local model = Engine.roblox.Instance.new("Model")
+	for _, name in LIMBS do
+		if name ~= missing then
+			local limb = Engine.roblox.Instance.new("Part")
+			limb.Name = name
+			limb.Color = Engine.roblox.Color3.new(1, 1, 1)
+			limb.Parent = model
+		end
+	end
+	model.Parent = engine.workspace
+	return model
+end
+
+suite["a body is dressed whole or not yet, and one whose limbs were replaced is seen to be bare"] = function()
+	local engine = Engine.new()
+	local dresser = engine.client("Cosmetics/Dresser")
+	local look = Config.LOOKS[9]
+	local early = body(engine, "LeftHand")
+	TestKit.falsy(dresser.ready(early, look.id), "a hand has not arrived")
+	local hand = Engine.roblox.Instance.new("Part")
+	hand.Name = "LeftHand"
+	hand.Parent = early
+	TestKit.truthy(dresser.ready(early, look.id))
+	local dress = dresser.dress(early, look.id)
+	TestKit.equal(dress.parts, #look.set.blocks, "every block of it")
+	TestKit.truthy(dress.whole())
+	-- the body's own colours arrive after the look did
+	local cloth = early.UpperTorso.Color
+	early.UpperTorso.Color = Engine.roblox.Color3.new(1, 1, 1)
+	dress.tint()
+	TestKit.equal(early.UpperTorso.Color, cloth, "the cloth is coloured again")
+	-- the server gives the body other limbs
+	local limb = look.set.blocks[1].limb
+	early:FindFirstChild(limb):Destroy()
+	TestKit.falsy(dress.whole(), "its armour hangs on nothing")
+	dress.clear()
+end
+
+suite["what is put on shows at once, on a new body too, and comes back when limbs are replaced"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, player = g.engine, g.player
+	engine.request(player, "ClassRequest", { classId = "InfernoBrawler" })
+	engine.advance(0.7)
+	local function limbs()
+		for _, name in LIMBS do
+			if not player.Character:FindFirstChild(name) then
+				local limb = Engine.roblox.Instance.new("Part")
+				limb.Name = name
+				limb.Parent = player.Character
+			end
+		end
+	end
+	local function worn(): number
+		local folder = player.Character:FindFirstChild("Look")
+		return if folder then #folder:GetChildren() else 0
+	end
+	limbs()
+	engine.advance(0.6)
+	local one = Config.BY_ID[player:GetAttribute("Look")]
+	TestKit.equal(worn(), #one.set.blocks, "dressed")
+	engine.server("ProfileService").previewLevel(player, 500)
+	local grand = Config.LOOKS[28]
+	TestKit.truthy(#grand.set.blocks ~= #one.set.blocks, "one that can be told apart")
+	engine.request(player, "WearRequest", { kind = "look", id = grand.id })
+	engine.advance(0.1)
+	TestKit.equal(player:GetAttribute("Look"), grand.id, "allowed at the previewed level")
+	TestKit.equal(worn(), #grand.set.blocks, "on the body within a tenth of a second")
+	player.Character:FindFirstChild(grand.set.blocks[1].limb):Destroy()
+	limbs()
+	engine.advance(0.7)
+	TestKit.equal(worn(), #grand.set.blocks, "and again on the new limb")
+	TestKit.equal(
+		player.Character.Look:FindFirstChildOfClass("Part").CanCollide,
+		false,
+		"never in the way"
+	)
+end
+
+suite["at a previewed level every class's looks are open, as the server says when one is asked for"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, player = g.engine, g.player
+	local panel = engine.client("Hud/WardrobePanel")
+	engine.request(player, "ClassRequest", { classId = "VoltHerald" })
+	engine.advance(4)
+	engine.request(player, "ClassRequest", { classId = "InfernoBrawler" })
+	engine.advance(2.5)
+	local function locked(classId: string): number
+		return #panel.rows("look", classId, engine.client("Profile").get(), "", "Locked")
+	end
+	TestKit.truthy(locked("InfernoBrawler") > 20 and locked("VoltHerald") > 20, "at level 1")
+	engine.server("ProfileService").previewLevel(player, 500)
+	engine.advance(0.1)
+	TestKit.equal(locked("InfernoBrawler"), 0)
+	TestKit.equal(locked("VoltHerald"), 0, "and the class that is not being played")
+	TestKit.equal(
+		#panel.rows("title", "InfernoBrawler", engine.client("Profile").get(), "", "Locked"),
+		6,
+		"a deed is not a level"
+	)
 end
 
 suite["the names people read are clean"] = function()

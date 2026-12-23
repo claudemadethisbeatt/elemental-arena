@@ -149,7 +149,8 @@ local function publish(player: Player, event: { [string]: any }?)
 	local others: { [string]: { level: number, xp: number, kos: number } } = {}
 	for id, other in session.profile.slots do
 		others[id] = {
-			level = LevelCurve.levelFor(other.xp),
+			-- a previewed level holds for every class, as it does when one of them asks to wear something
+			level = session.preview or LevelCurve.levelFor(other.xp),
 			xp = other.xp,
 			kos = other.stats.kos,
 		}

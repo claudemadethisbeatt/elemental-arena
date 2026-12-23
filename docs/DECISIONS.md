@@ -418,7 +418,7 @@ Requested in writing by a human developer after a solo Studio playtest, on `feat
   on the interface; six small signs of life in the world.
 - **Agent choices, to confirm or change:**
   - Faces that share a plane are parted by one pass at the end of the build (`Builder/Separate`), not by hand in each zone.
-    No part was added. A server that has no baked valley takes some seconds longer to build it.
+    A server that has no baked valley takes some seconds longer to build it.
   - A press in the last 140 ms of a stun is now kept and goes out when the stun ends, as presses in a cooldown always were.
     Without that the input buffer indicator would show something untrue. It is the one change here a fight can feel.
   - The hit tick is shown faintly before the server answers, by asking the server's own reach rule about what this screen

@@ -11,6 +11,7 @@ local RunService = game:GetService("RunService")
 
 local FxParts = require("./FxParts")
 local FxTint = require("./FxTint")
+local IdleProps = require("./IdleProps")
 local OwnerLook = require("./OwnerLook")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local RemoteAnimator = require("../Animation/RemoteAnimator")
@@ -18,7 +19,16 @@ local Rig = require("../Feedback/Rig")
 local SfxController = require("../Audio/SfxController")
 
 type Ink = { core: Color3, glow: Color3, accent: Color3 }
-type Settled = { nextAt: number, voiceAt: number, beat: number }
+type Settled = {
+	nextAt: number,
+	voiceAt: number,
+	beat: number,
+	-- the thing beside them that answers (Vfx/IdleProps), looked for now and then
+	prop: IdleProps.Prop?,
+	lookAt: number,
+	answerAt: number,
+	answers: number,
+}
 -- One sign; returns the seconds until the next.
 type Sign = (character: Model, root: BasePart, ink: Ink, beat: number) -> number
 
@@ -34,6 +44,7 @@ local lights: { [Model]: PointLight } = {}
 local lit = 0
 local stepping: RBXScriptConnection? = nil
 local looked = 0
+local LOOK_EVERY = 3 -- seconds between two looks for something to settle beside
 
 local function point(character: Model, root: BasePart, limb: string): Vector3
 	local at = Rig.point(character, limb)
@@ -161,6 +172,7 @@ local function step(dt: number)
 	end
 	local now = os.clock()
 	local eye = camera.CFrame.Position
+	local answering = 0
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -182,7 +194,15 @@ local function step(dt: number)
 		end
 		local mine = settled[character]
 		if mine == nil then
-			mine = { nextAt = now, voiceAt = now + 1 + math.random() * 2, beat = 0 }
+			mine = {
+				nextAt = now,
+				voiceAt = now + 1 + math.random() * 2,
+				beat = 0,
+				prop = nil,
+				lookAt = now + 0.4,
+				answerAt = 0,
+				answers = 0,
+			}
 			settled[character] = mine
 		end
 		local tint = FxTint.forPlayer(player)
@@ -190,6 +210,21 @@ local function step(dt: number)
 		if now >= mine.nextAt then
 			mine.beat += 1
 			mine.nextAt = now + sign(character, root, ink, mine.beat)
+		end
+		if now >= mine.lookAt then
+			mine.lookAt = now + LOOK_EVERY
+			mine.prop = if IdleProps.wanted() and answering < IdleProps.MOST
+				then IdleProps.near(root.Position)
+				else nil
+		end
+		local prop = mine.prop
+		if prop then
+			answering += 1
+			if now >= mine.answerAt then
+				mine.answers += 1
+				mine.answerAt = now
+					+ IdleProps.answer(class, prop, root.Position, ink, mine.answers)
+			end
 		end
 		if class == "DawnTemplar" then
 			warm(character, root, ink, calm)
@@ -218,6 +253,15 @@ function IdleFx.count(): (number, number)
 		count += 1
 	end
 	return count, lit
+end
+
+-- How many are settled beside something that answers them.
+function IdleFx.answering(): number
+	local count = 0
+	for _, mine in settled do
+		count += if mine.prop then 1 else 0
+	end
+	return count
 end
 
 function IdleFx.clearAll()

@@ -26,11 +26,18 @@ local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 local UltStances = require("../Animation/UltStances")
 local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
-type Walker =
-	{ plant: number?, steppedAt: number, airborne: boolean, fall: number, channel: string }
+type Walker = {
+	plant: number?,
+	steppedAt: number,
+	airborne: boolean,
+	fall: number,
+	channel: string,
+	trailAt: number,
+}
 
 local EAR = 55 -- studs from the camera within which steps are worth playing
 local SPRINT = 22 -- faster than a walk: these steps leave a print
+local DASH_TRAIL = 0.07 -- seconds between two marks of a dash, whose feet hardly touch the ground
 -- What the legs do in these states is not walking, whatever the body's speed.
 local STILL: { [string]: boolean } = {
 	Dashing = true,
@@ -138,6 +145,7 @@ local function step()
 				airborne = false,
 				fall = 0,
 				channel = "steps " .. made,
+				trailAt = 0,
 			}
 			walkers[character] = walker
 		end
@@ -153,6 +161,17 @@ local function step()
 			and not STILL[tostring(character:GetAttribute("CombatState"))]
 			and not UltStances.HAS[tostring(character:GetAttribute(UltModeRules.MODE))]
 			and (not own or humanoid.MoveDirection.Magnitude > 0.1)
+		if
+			character:GetAttribute("CombatState") == "Dashing"
+			and speed > SPRINT
+			and now - walker.trailAt >= DASH_TRAIL
+		then
+			walker.trailAt = now
+			local ground: FootstepModel.Surface?, at = under(root, humanoid, character)
+			if ground then
+				Synergy.trail(OwnerLook.classOf(character), at, velocity, ground)
+			end
+		end
 		local due = came and walking and now - walker.steppedAt >= FootstepModel.gap(speed)
 		if not due and not walker.airborne and velocity.Y > -FootstepModel.LANDING_FALL then
 			continue
@@ -188,6 +207,7 @@ local function step()
 			if speed > SPRINT then
 				Synergy.touch(OwnerLook.classOf(character), at, surface, 0.3)
 				Synergy.print(at, velocity, surface)
+				Synergy.trail(OwnerLook.classOf(character), at, velocity, surface)
 			end
 		end
 	end

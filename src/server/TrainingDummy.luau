@@ -17,7 +17,10 @@ local TrainingDummy = {}
 
 -- A new, unparented dummy body. Yields while the engine builds the rig.
 function TrainingDummy.build(): (Model, Humanoid)
-	return CanonicalRig.build("TrainingDummy")
+	local model, humanoid = CanonicalRig.build("TrainingDummy")
+	-- clients draw a face on it, and how it feels (client World/DummyFaces); a new body is a new mood
+	model:SetAttribute("MoodFace", true)
+	return model, humanoid
 end
 
 -- Put a built body at `at` (its root's CFrame) in the dummies' folder, simulated by the server.

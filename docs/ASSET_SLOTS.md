@@ -117,6 +117,7 @@ or heard through something else, `silent` has nothing.
 | JumpBurst | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.JumpBurst` |
 | KoImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.KoImpact` |
 | LandingRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LandingRush` |
+| LanternClang | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LanternClang` |
 | LevelUp | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LevelUp` |
 | LowHealthCue | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LowHealthCue` |
 | MeleeWhoosh1 | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.MeleeWhoosh1` |
@@ -191,6 +192,13 @@ or heard through something else, `silent` has nothing.
 | WorldShrine | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldShrine` |
 | WorldSplash | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldSplash` |
 | WorldTreasure | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldTreasure` |
+| ZoneDeep | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ZoneDeep` |
+| ZoneEmber | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ZoneEmber` |
+| ZoneFrost | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ZoneFrost` |
+| ZoneGlass | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ZoneGlass` |
+| ZoneHigh | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ZoneHigh` |
+| ZoneWarm | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ZoneWarm` |
+| ZoneWater | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ZoneWater` |
 | Style Awaken | covered | AwakeningActivate | `src/shared/Config/Style.luau, sounds.Awaken.id` |
 | Style AwakenExpire | covered | cue AwakeningExpire | `src/shared/Config/Style.luau, sounds.AwakenExpire.id` |
 | Style CastAwaken | covered | cue ShockBrace | `src/shared/Config/Style.luau, sounds.CastAwaken.id` |

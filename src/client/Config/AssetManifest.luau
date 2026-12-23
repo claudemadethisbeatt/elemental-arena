@@ -121,6 +121,15 @@ AssetManifest.SOUNDS = table.freeze({
 	DistantThunder = "", -- [MISSING] thunder from over the hills, nearly all bass
 	WayHum = "", -- [MISSING] loop: pipes in a light wind
 	TideChime = "", -- [MISSING] one bell under water
+	LanternClang = "", -- [MISSING] a paper lantern knocked on its hook: a soft clink of iron and wood
+	-- Two quiet seconds on walking into a land (Audio/ZoneStinger)
+	ZoneWarm = "", -- [MISSING] a warm swell of wind
+	ZoneWater = "", -- [MISSING] one distant note over water
+	ZoneEmber = "", -- [MISSING] basalt, far down
+	ZoneFrost = "", -- [MISSING] a shimmer of frost
+	ZoneDeep = "", -- [MISSING] roots and a drop in the dark
+	ZoneHigh = "", -- [MISSING] a gust at a great height
+	ZoneGlass = "", -- [MISSING] glass, singing
 	UltFlight = "", -- [MISSING] loop: a jet of flame under a flying body
 	UltSignal = "", -- [MISSING] loop: interference, close and low
 	UltSkate = "", -- [MISSING] loop: a blade over ice

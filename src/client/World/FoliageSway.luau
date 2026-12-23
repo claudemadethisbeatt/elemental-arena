@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local FxPool = require("./FxPool")
 local ImpactRules = require(ReplicatedStorage.Shared.World.ImpactRules)
 local Quality = require("./Quality")
+local SfxController = require("../Audio/SfxController")
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 
 type Style = {
@@ -44,6 +45,8 @@ type Unit = {
 	vz: number,
 	active: boolean,
 	shedAt: number,
+	centre: Vector3, -- of what hangs there
+	boopedAt: number, -- when somebody last ran into it (hanging lanterns)
 }
 
 local STYLES: { [string]: Style } = {
@@ -71,8 +74,10 @@ local function add(model: Instance, float: boolean)
 	local parts: { BasePart } = {}
 	local rest: { CFrame } = {}
 	local rows: { number } = {}
+	local middle = Vector3.zero
 	for _, item in model:GetDescendants() do
 		if item:IsA("BasePart") then
+			middle += item.CFrame.Position
 			table.insert(parts, item)
 			table.insert(rest, item.CFrame)
 			table.insert(rows, (item:GetAttribute("Row") :: number?) or 1)
@@ -104,6 +109,8 @@ local function add(model: Instance, float: boolean)
 		vz = 0,
 		active = false,
 		shedAt = 0,
+		centre = middle / #parts,
+		boopedAt = -math.huge,
 	}
 	units[model] = unit
 	table.insert(list, unit)
@@ -202,6 +209,56 @@ function FoliageSway.brush(bodies: { { at: Vector3, velocity: Vector3 } }, dt: n
 			end
 		end
 	end
+end
+
+-- A hanging lantern somebody runs, dashes or swings into: it goes off its hook's plumb line and swings itself out, with a
+-- clink and a spark or two. Only the picture moves.
+FoliageSway.BOOP_SPEED = 24 -- studs a second: a walk past does nothing
+FoliageSway.MOST_BOOPED = 10 -- swinging from it at once
+local BOOP_REACH, BOOP_EVERY, BOOP_LASTS = 4.2, 0.7, 4
+
+function FoliageSway.booped(): number
+	local now, n = os.clock(), 0
+	for _, unit in list do
+		n += if now - unit.boopedAt < BOOP_LASTS then 1 else 0
+	end
+	return n
+end
+
+-- `reach` is for a swing, which is longer than a body. Returns how many lanterns it set going.
+function FoliageSway.boop(at: Vector3, velocity: Vector3, reach: number?): number
+	local flat = Vector3.new(velocity.X, 0, velocity.Z)
+	local speed = flat.Magnitude
+	if speed < FoliageSway.BOOP_SPEED then
+		return 0
+	end
+	local way = flat / speed
+	local far = reach or BOOP_REACH
+	local now = os.clock()
+	local set = 0
+	for _, unit in list do
+		if not unit.active or unit.kind ~= "Lantern" or now - unit.boopedAt < BOOP_EVERY then
+			continue
+		end
+		local lamp = unit.centre
+		local ox, oz = lamp.X - at.X, lamp.Z - at.Z
+		if
+			ox * ox + oz * oz > far * far
+			or math.abs(lamp.Y - at.Y) > 7.5
+			or FoliageSway.booped() >= FoliageSway.MOST_BOOPED
+		then
+			continue
+		end
+		unit.boopedAt = now
+		set += 1
+		kick(unit, way.X, way.Z, math.clamp(speed / 70, 0.4, 1.1) * unit.amount ^ 0.5)
+		FxPool.burst("Sparks", lamp, 3)
+		SfxController.playAtPosition("LanternClang", lamp, {
+			pitch = 0.92 + (unit.phase % 1) * 0.2, -- each lantern has its own note
+			volume = math.clamp(speed / 60, 0.5, 1),
+		})
+	end
+	return set
 end
 
 local function pose(

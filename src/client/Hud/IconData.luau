@@ -100,6 +100,28 @@ local icons: { [string]: { Stroke } } = {
 		poly({ 4, 20, 4, 9, 12, 4, 20, 9, 20, 20 }, false),
 		{ line(12, 9, 12, 17, true), line(8.5, 14, 12, 17.5, true), line(15.5, 14, 12, 17.5, true) }
 	),
+	-- a training dummy's moods, chalked on a board (World/DummyFaces)
+	FaceCalm = join(
+		poly({ 5, 10.5, 6.5, 9, 8, 10.5 }, false),
+		poly({ 16, 10.5, 17.5, 9, 19, 10.5 }, false),
+		poly({ 8, 15.5, 10, 17, 14, 17, 16, 15.5 }, false, true)
+	),
+	FaceAnnoyed = join({
+		line(4.5, 6.5, 9, 9),
+		line(19.5, 6.5, 15, 9),
+		dot(7.5, 11.5, 1.4),
+		dot(16.5, 11.5, 1.4),
+	}, poly({ 7, 17.5, 9.5, 16, 12, 17.5, 14.5, 16, 17, 17.5 }, false, true)),
+	FaceDizzy = join({
+		ring(7, 10, 3.4),
+		ring(7, 10, 1.4, true),
+		ring(17, 10, 3.4),
+		ring(17, 10, 1.4, true),
+		ring(12, 18, 2.2),
+		dot(3.5, 4, 1, true),
+		dot(20.5, 4, 1, true),
+		dot(12, 3, 1, true),
+	}),
 	View = join( -- an eye
 		poly({ 2, 12, 7, 7, 12, 5.5, 17, 7, 22, 12, 17, 17, 12, 18.5, 7, 17 }, true),
 		{ ring(12, 12, 3, true) }

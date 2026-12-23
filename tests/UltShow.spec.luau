@@ -375,12 +375,6 @@ suite["G is heard in the frame it is pressed, before the server has answered, an
 		TestKit.truthy(table.find(engine.played, voice), class .. ": no frame passes")
 		engine.advance(3)
 		local times = 0
-		local held = {}
-		for _, item in player.Character:GetDescendants() do
-			if item:IsA("Sound") and item.Name == voice then
-				table.insert(held, item)
-			end
-		end
 		for _, name in engine.played do
 			times += if name == voice then 1 else 0
 		end

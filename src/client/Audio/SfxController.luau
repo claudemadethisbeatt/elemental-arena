@@ -6,7 +6,7 @@
 	- Same-frame cue deduplication (0.04 s) so Anim + VFX hooks firing FireCast together play once.
 	- Per-play pitch and volume jitter, priority-based ducking, and hard voice cap eviction (SfxConfig.MAX_ACTIVE_VOICES).
 	- A Sound that has its recording already is taken from Audio/VoicePool and given back, so nothing waits to be loaded.
-	- An Awakening's cues are scores (Audio/AwakeningScore): several recordings on one bus of their own, one voice.
+	- An Awakening's cues and a land's are scores (SfxConfig.SCORES): several recordings on one bus of their own, one voice.
 	- Every play is its own Sound instance, so playing a cue again (or picking a different sound from its
 	  reported pool) never touches one that is still sounding. A voice ends on Ended, Stopped, AND
 	  AncestryChanged (e.g. parent BasePart destroyed), and a Sound that never loads (a private, moderated or
@@ -442,7 +442,7 @@ local function startSound(
 	local record = result.voice
 	local soundId = result.soundId
 	local score = if engine.overrides[key] == nil and SfxConfig.SOUNDS[key].soundId == ""
-		then AwakeningScore.OF[key]
+		then SfxConfig.SCORES[key]
 		else nil
 	if score then
 		startScore(

@@ -49,6 +49,9 @@ local function build(engine: any): any
 	social.dojo(folder, CFrame.new(-50, 0, 60))
 	social.gong(folder, CFrame.new(-20, 0, 60))
 	social.bell(folder, Vector3.new(0, 17, 70))
+	engine
+		.server("World/Builder/Architecture")
+		.lantern(folder, Vector3.new(-45, 7.5, 20), 1, 1, glow, true)
 	flora.shrub(folder, 10, 8, 4, flora.JADE)
 	flora.grass(folder, 14, 8, 4, flora.JADE)
 	for _, part in Engine.baseParts(folder) do

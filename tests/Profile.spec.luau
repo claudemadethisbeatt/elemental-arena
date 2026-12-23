@@ -121,21 +121,19 @@ suite["duels: a save from before them loads, junk in them is dropped, the newest
 			fastestKoMs = 12400,
 		}
 	end
-	local junk = ProfileSchema.migrate({
-		version = 3,
-		duels = {
-			duel(100, "One"),
-			5,
-			"x",
-			{ at = 200 },
-			{ at = 0 / 0, foeClass = "RimeWarden" },
-			{ at = 300, foeClass = "NoSuchClass" },
-			{ at = 400, foe = 9, foeClass = "DawnTemplar", parries = -4, fastestKoMs = "soon" },
-			{ at = 500, foe = string.rep("é", 60), foeClass = "DawnTemplar", won = "yes" },
-			{ at = 600, foe = "<b>  \n", foeClass = "DawnTemplar" },
-			key = duel(700, "Nobody"),
-		},
-	} :: any)
+	local list: { [any]: any } = {
+		duel(100, "One"),
+		5,
+		"x",
+		{ at = 200 },
+		{ at = 0 / 0, foeClass = "RimeWarden" },
+		{ at = 300, foeClass = "NoSuchClass" },
+		{ at = 400, foe = 9, foeClass = "DawnTemplar", parries = -4, fastestKoMs = "soon" },
+		{ at = 500, foe = string.rep("é", 60), foeClass = "DawnTemplar", won = "yes" },
+		{ at = 600, foe = "<b>  \n", foeClass = "DawnTemplar" },
+	}
+	list.key = duel(700, "Nobody")
+	local junk = ProfileSchema.migrate({ version = 3, duels = list })
 	TestKit.equal(#junk.duels, 4)
 	TestKit.equal(junk.duels[1].foe, "b  ", "no markup and no line breaks")
 	TestKit.equal(utf8.len(junk.duels[2].foe), 24, "cut between letters")

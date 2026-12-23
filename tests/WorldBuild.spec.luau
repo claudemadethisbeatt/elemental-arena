@@ -452,6 +452,8 @@ suite["no two faces anybody can see lie within 0.05 studs of one plane, whicheve
 	TestKit.equal(#clashes, 0, "faces that shimmer: " .. table.concat(shown, "; "))
 	TestKit.equal(built.stats.shimmer, 0, "the builder knows of none either")
 	TestKit.truthy(built.stats.parted > 4000, "and it had work to do: " .. built.stats.parted)
+	-- a foot must not find a ledge where the eye was to be pleased
+	TestKit.truthy(built.stats.lip < 0.17, "what one stands on moved by " .. built.stats.lip)
 end
 
 suite["the finder sees walls, ends, rounds and slopes, and leaves alone what cannot shimmer"] = function()
@@ -482,7 +484,12 @@ suite["the finder sees walls, ends, rounds and slopes, and leaves alone what can
 	TestKit.equal(count(box(0, 0, 0, cube), box(2, 0, 0, cube, 0.3)), 2, "turned: only the ends")
 	-- a third part over all of it
 	local lid = box(0, 0, 0, Vector3.new(12, 12, 12))
-	TestKit.equal(count(box(0, 0, 0, cube), box(2, 0, 0, cube), lid), 0, "nobody sees it")
+	TestKit.equal(count(box(0, 0, 0, cube), box(2, 0.01, 0, cube), lid), 0, "nobody sees it")
+	TestKit.equal(
+		count(box(0, 0, 0, cube), box(2, 0, 0, cube), lid),
+		1,
+		"but tops at exactly one height count: the cover may break"
+	)
 	local glass = box(0, 0, 0, Vector3.new(12, 12, 12))
 	glass.Transparency = 0.5
 	TestKit.equal(count(box(0, 0, 0, cube), box(2, 0, 0, cube), glass), 4, "seen through glass")

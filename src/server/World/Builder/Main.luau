@@ -47,6 +47,7 @@ export type Stats = {
 	carved: number, -- slabs the ground was cut away from
 	skirts: number,
 	parted: number, -- faces moved off a plane they shared with another
+	lip: number, -- how far the pass took any surface one stands on up or down, at most
 	shimmer: number, -- and those that still share one: none, or the world tests fail
 	seconds: number,
 }
@@ -183,6 +184,7 @@ function Main.build(terrain: Terrain, wanted: Vector3, known: LandCode.Land?): (
 			carved = carved.slabs,
 			skirts = carved.skirts,
 			parted = parted.moved,
+			lip = parted.lip,
 			shimmer = parted.left,
 			seconds = os.clock() - started,
 		}

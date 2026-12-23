@@ -22,10 +22,16 @@ local Separate = {}
 Separate.GAP = 0.055 -- studs between two planes that look the same way
 local PASSES = 12
 local THIN = 0.55 -- a part keeps at least this share of its thickness
--- How far a face may go, in steps of GAP: back into its own part first, out of it if there is no room behind.
-local TRIES = { -1, -2, 1, -3, 2, -4, 3, -5, 4, -6, 5, 6 }
+-- How far a face may go, in steps of GAP: the least first, and back into its own part before out of it.
+local TRIES = { -1, 1, -2, 2, -3, 3, -4, 4, -5, 5, -6, 6 }
 
-export type Result = { found: number, moved: number, left: number }
+export type Result = {
+	found: number,
+	moved: number,
+	left: number,
+	lip: number, -- the most that anything one stands on went up or down
+}
+local STOOD_ON = 0.7 -- up vector of a face
 
 -- The survey as Planes asks for it. The cavern's ground is its roof.
 function Separate.ground(land: LandCode.Land): Planes.Ground
@@ -94,6 +100,8 @@ function Separate.run(root: Instance, land: LandCode.Land): Result
 	local ground = Separate.ground(land)
 	local clashes = Planes.clashes(index, Separate.GAP, ground)
 	local found, moved = #clashes, 0
+	local shifted: { [string]: number } = {} -- of each face that is stood on
+	local lip = 0
 
 	local function clear(solid: Planes.Solid, face: number): boolean
 		return #Planes.around(index, solid, Separate.GAP, ground, face) == 0
@@ -108,6 +116,13 @@ function Separate.run(root: Instance, land: LandCode.Land): Result
 				Planes.renew(index, solid)
 				if clear(solid, face) then
 					moved += 1
+					local own = solid.faces[face]
+					if own and part.CanCollide and own.n[2] > STOOD_ON then
+						local key = solid.index .. " " .. face
+						local far = (shifted[key] or 0) + try * Separate.GAP
+						shifted[key] = far
+						lip = math.max(lip, math.abs(far))
+					end
 					if math.max(part.Size.X, part.Size.Y, part.Size.Z) < Kit.SHADOW_LEAST then
 						part.CastShadow = false
 					end
@@ -164,7 +179,7 @@ function Separate.run(root: Instance, land: LandCode.Land): Result
 			break
 		end
 	end
-	return { found = found, moved = moved, left = #clashes }
+	return { found = found, moved = moved, left = #clashes, lip = lip }
 end
 
 return Separate

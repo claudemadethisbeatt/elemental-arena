@@ -6,7 +6,7 @@
 
 	Every flat face counts, whichever way it looks: the sides of blocks and wedges and the ends of cylinders; so does the
 	round of two cylinders on one axis. Faces that look at each other do not, because each hides the other. What a third
-	part or the ground covers is not seen and is not reported.
+	part or the ground covers is not seen and is not reported, but for level tops at exactly one height.
 
 	Vectors are plain { x, y, z } tables: this looks at some 180,000 faces, and tables of numbers are what native code is
 	quick with.
@@ -52,6 +52,7 @@ local LEAST_AREA = 0.015 -- square studs
 local LEAST_WIDTH = 0.1 -- a sliver has area and shows nothing
 local SHOWN = 0.95 -- transparency
 local HAIR = 0.01
+local SAME, LEVEL = 0.006, 0.9999
 local LEAN = 0.4 -- how far apart two planes that are not quite parallel may be at the corners compared first
 
 local function dot(a: Vec, b: Vec): number
@@ -365,7 +366,8 @@ local function compare(
 				}
 				show = seen(index, step(at, one.n, off), a, b, ground)
 			end
-			if show then
+			-- level tops that coincide outright count even where they are covered: what covers them may break
+			if show or (gap < SAME and one.n[2] > LEVEL) then
 				found({
 					a = a,
 					b = b,

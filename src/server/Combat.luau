@@ -412,6 +412,14 @@ local function rootOf(entry: Entry): BasePart?
 	return nil
 end
 
+-- Whether an attack can reach this fighter. A protected one is not a target at all, so a hit leaves no status,
+-- reaction or block reward on it. A Humanoid already at 0 is dead even if its Died event has not run yet.
+local function targetable(entry: Entry): boolean
+	return entry.slot.fighter.state ~= "Dead"
+		and entry.humanoid.Health > 0
+		and not Invulnerable.isOn(entry.character)
+end
+
 -- Remove health and, for a stunning hit, stun from `at`. Returns the health removed. A lethal hit
 -- kills the character: Humanoid.Died then runs die() again, which is harmless.
 local function hurt(entry: Entry, amount: number, stunSeconds: number, at: number): number
@@ -552,8 +560,7 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 			table.insert(targets, {
 				id = id,
 				position = toVec(otherRoot.Position),
-				-- A Humanoid already at 0 is dead even if its Died event has not run yet.
-				alive = other.slot.fighter.state ~= "Dead" and other.humanoid.Health > 0,
+				alive = targetable(other),
 			})
 			byId[id] = other
 		end
@@ -686,7 +693,7 @@ world = {
 				table.insert(targets, {
 					id = entry.slot.id,
 					position = toVec(root.Position),
-					alive = entry.slot.fighter.state ~= "Dead" and entry.humanoid.Health > 0,
+					alive = targetable(entry),
 				})
 			end
 		end
@@ -1190,8 +1197,7 @@ function Combat.fightersExcept(except: Player?): { AreaTarget }
 		if
 			root
 			and entry.character ~= (if except then except.Character else nil)
-			and entry.slot.fighter.state ~= "Dead"
-			and entry.humanoid.Health > 0
+			and targetable(entry)
 		then
 			table.insert(list, { id = entry.slot.id, model = entry.character, root = root })
 		end

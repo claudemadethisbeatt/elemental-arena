@@ -132,15 +132,12 @@ suite["the shockwave arrives after the beam is released, later with distance, an
 	)
 end
 
-suite["the first drop is only for a fighter who has not joined in"] = function()
-	local may = SpawnDropRules.mayStillDrop
-	TestKit.truthy(may(nil, nil, nil, 0), "before Combat published anything")
-	TestKit.truthy(may("Idle", 100, 100, SpawnDropRules.PENDING_LEASH_STUDS))
-	TestKit.falsy(may("Attacking", 100, 100, 0), "swinging")
-	TestKit.falsy(may("Stunned", 100, 100, 0), "hit")
-	TestKit.falsy(may("Idle", 99, 100, 0), "hurt")
-	TestKit.falsy(may("Idle", 100, 100, SpawnDropRules.PENDING_LEASH_STUDS + 1), "walked off")
-	TestKit.falsy(may("Idle", 100, 100, 0 / 0), "a bad distance")
+suite["a first life is sheltered only while a menu will send PLAY and drops are on"] = function()
+	local shelters = SpawnDropRules.sheltersWaiting
+	TestKit.truthy(shelters(true, nil), "kill switch never set")
+	TestKit.truthy(shelters(true, true))
+	TestKit.falsy(shelters(false, nil), "no menu: nothing would ever end the shelter")
+	TestKit.falsy(shelters(true, false), "kill switch, which the Studio self-tests set")
 end
 
 return suite

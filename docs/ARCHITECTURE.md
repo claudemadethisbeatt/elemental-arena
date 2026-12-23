@@ -575,6 +575,14 @@ anything left over.
   first) and lends out Sounds that have theirs. A cue may be a *score* (`SfxConfig.SCORES`): several fixed takes on one bus with
   its own tone and room, counted as one voice (`AwakeningScore`, `ZoneScore`). `Audio/AwakeningVoice` plays the onset on the key
   press, and takes it back if the server has not confirmed within 1.5 s.
+- **Sound that ends (D-034).** Every voice of a fighter holds a slot of that fighter's in `Audio/SfxController`: the `channel`
+  the play names, or its cue. The next one takes the slot over. A voice id is used once, so it is the slot's generation, and
+  anything put off for later asks whether its voice is still `current`. `Audio/SfxEngine` caps voices by cue, by category and in
+  all, and ends the oldest, least important one. When a body leaves the game, `stopBody` ends what it hung, owned or held.
+  `AwakeningVoice` also ends with a broken cast, a fall or the Awakening; `ZoneStinger` with its land, a blow or a duel;
+  `Feedback/Sounds` ends the charge's hum and the breath of an interrupted cast. `VoicePool.lent()` is 0 when all is quiet.
+- **Steps.** `Audio/Footsteps` counts a body's footfalls for as long as it lasts and sounds every other one
+  (`FootstepModel.heard`), in the one slot `steps`.
 - **Awakening cameras.** `Vfx/UltCameras` keeps every shot at or above `LEAST` and never aims it upward. `UltCameras.guard`,
   given a function that says how far the view is free, lifts a shot over what is in the way or draws it in.
 - **Comfort.** `Hud/PeaceModel` (quiet HUD), `Hud/HitTick`, `Hud/Widgets/DamageArc`, the wait ring in `Hud/Rail`, and

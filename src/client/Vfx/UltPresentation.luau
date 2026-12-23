@@ -25,6 +25,7 @@ local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local UltRules = require(ReplicatedStorage.Shared.UltRules)
 
+local AwakeningVoice = require("../Audio/AwakeningVoice")
 local CameraFx = require("./CameraFx")
 local CharacterWatch = require("./CharacterWatch")
 local DomainEnvironment = require("./DomainEnvironment")
@@ -303,6 +304,9 @@ function UltPresentation.cast(params: CastParams)
 
 	-- Stage 1: charge. The class gathers its power, a low shake builds.
 	show.charge(stage)
+	if heavy and caster then
+		AwakeningVoice.on(caster)
+	end
 	local pos = referencePosition()
 	local distance = if pos then (pos - ground).Magnitude else 0
 	local shake = UltRules.shakeIntensity(weight, level, distance)

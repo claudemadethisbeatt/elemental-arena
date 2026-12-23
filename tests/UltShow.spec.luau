@@ -236,6 +236,50 @@ suite["G awakens every class: its cutscene plays, its camera comes back, its own
 	end
 end
 
+suite["G is heard in the frame it is pressed, before the server has answered, and taken back if it says no"] = function()
+	for _, class in FOUR do
+		local engine, player = game()
+		wearClass(engine, player, class)
+		engine.server("Combat").debugRefill(player)
+		engine.advance(0.2)
+		engine.played = {}
+		local voice = ClassVoice.of(class, "AwakeningActivate")
+		Play.press(engine, "G")
+		TestKit.truthy(table.find(engine.played, voice), class .. ": no frame passes")
+		engine.advance(3)
+		local times = 0
+		local held = {}
+		for _, item in player.Character:GetDescendants() do
+			if item:IsA("Sound") and item.Name == voice then
+				table.insert(held, item)
+			end
+		end
+		for _, name in engine.played do
+			times += if name == voice then 1 else 0
+		end
+		TestKit.truthy(
+			times <= #engine.client("Audio/AwakeningScore").OF[voice].layers,
+			class .. ": once, not again when the server confirms: " .. times
+		)
+	end
+	-- a server that never answers
+	local engine, player = game()
+	wearClass(engine, player, "InfernoBrawler")
+	engine.server("Combat").debugRefill(player)
+	engine.advance(0.2)
+	engine.server("Combat").breakOff(player.UserId)
+	local voiceOf = engine.client("Audio/AwakeningVoice")
+	voiceOf.press(player.Character)
+	TestKit.equal(engine.client("Audio/SfxController").getActiveVoiceCount() > 0, true, "heard")
+	engine.advance(1.7)
+	for _, item in player.Character:GetDescendants() do
+		TestKit.falsy(
+			item:IsA("Sound") and item.Name == "AwakeningActivate" and item.IsPlaying,
+			"and taken back"
+		)
+	end
+end
+
 suite["a fighter's hands glow in his own element while he is Awakened, not in the Brawler's"] = function()
 	local imbuement = require("../src/shared/Imbuement")
 	local presentation = require("../src/shared/Presentation")

@@ -114,8 +114,12 @@ function Beds.start()
 	add("MusicSudden", function()
 		return MusicDirector.layers.sudden
 	end)
+	-- the halo is the Templar's alone: under every class's Awakening it made the four of them one
 	add("HaloHum", function()
-		return if awakened() then 1 else 0
+		return if awakened()
+				and Players.LocalPlayer:GetAttribute("ClassId") == "DawnTemplar"
+			then 1
+			else 0
 	end)
 	PathAudio.start()
 	stepping = RunService.Heartbeat:Connect(step)

@@ -4,8 +4,8 @@
 	the next step falls. There is one reported step recording; each surface bends its pitch and loudness and adds a second
 	quiet layer where the ground has a voice of its own (water, wood), until surfaces have recordings of their own.
 
-	Steps are the animation's: a foot comes down twice in each turn of the stride (`plant`), and `gap` keeps the ones that
-	are heard far enough apart to be a walk and not a rattle.
+	Steps are the animation's: a foot comes down twice in each turn of the stride (`plant`), every one of them is heard, and
+	`gap` only stops what is no step at all.
 ]]
 
 export type Surface =
@@ -78,9 +78,10 @@ end
 
 FootstepModel.LEAST_SPEED = 3 -- slower than this makes no sound: turning on the spot, being nudged
 
--- How fast the stride turns at a speed, in radians a second. Both animators run their legs by this.
+-- How fast the stride turns at a speed, in radians a second. Both animators run their legs by this. Up to a walk it grows
+-- with the speed; past it a runner takes longer steps more than quicker ones.
 function FootstepModel.turning(speed: number): number
-	return math.clamp(speed * 0.62, 5.5, 13)
+	return math.clamp(math.min(speed, 20) * 0.62 + math.max(0, speed - 20) * 0.2, 5.5, 15)
 end
 
 -- Which footfall the stride has come to: one more each time a foot comes down, even ones the left foot's. A foot lands
@@ -89,16 +90,15 @@ function FootstepModel.plant(phase: number): number
 	return math.floor((phase - math.pi / 2) / math.pi)
 end
 
--- The least time between two footsteps that are heard, in seconds. The legs of a run come down faster than this, so then
--- every other one is heard: the beat of a run, not its rattle.
-function FootstepModel.gap(speed: number): number
-	return if speed > 24 then 0.3 else 0.36
+-- Seconds between two feet coming down at a steady speed. Every one of them is heard.
+function FootstepModel.beat(speed: number): number
+	return math.pi / FootstepModel.turning(speed)
 end
 
--- Seconds between two steps that are heard at a steady speed.
-function FootstepModel.beat(speed: number): number
-	local fall = math.pi / FootstepModel.turning(speed)
-	return fall * math.max(1, math.ceil(FootstepModel.gap(speed) / fall - 1e-6))
+-- The least time between two footsteps that are heard: less than a stride ever takes, so it drops none of a run's, and
+-- enough that a body whose speed jumps about does not rattle.
+function FootstepModel.gap(speed: number): number
+	return FootstepModel.beat(speed) * 0.7
 end
 
 FootstepModel.LANDING_FALL = 24 -- studs/s downward that makes a landing audible

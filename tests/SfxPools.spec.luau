@@ -2,6 +2,8 @@
 local fs = require("@lune/fs")
 
 local AssetManifest = require("../src/client/Config/AssetManifest")
+local AwakeningScore = require("../src/client/Audio/AwakeningScore")
+local Play = require("./support/Play")
 local SfxConfig = require("../src/client/Audio/SfxConfig")
 local SfxEngine = require("../src/client/Audio/SfxEngine")
 local Style = require("../src/shared/Config/Style")
@@ -163,6 +165,130 @@ suite["every cue the client names in a call exists, so a typo cannot be a silent
 	for cue, path in called do
 		TestKit.truthy(SfxConfig.SOUNDS[cue] ~= nil, path .. " plays an unknown cue: " .. cue)
 	end
+end
+
+suite["the four Awakenings: each its own recordings or its own pitch, colour, pace and length"] = function()
+	local FAMILIES = SfxConfig.RECORDINGS
+	local cues = {
+		onset = { "AwakeningActivate", "VoltAwaken", "RimeAwaken", "DawnAwaken" },
+		release = { "UltRumble", "VoltUlt", "RimeUlt", "DawnUlt" },
+	}
+	for moment, four in cues do
+		for i, cue in four do
+			local score = AwakeningScore.OF[cue]
+			TestKit.truthy(score and SfxConfig.SOUNDS[cue], cue .. " has a score")
+			local struck = false
+			for _, layer in score.layers do
+				TestKit.truthy(FAMILIES[layer.from][layer.take], cue .. ": a take that exists")
+				TestKit.truthy(layer.pitch >= 0.25 and layer.pitch <= 4, cue .. " pitch")
+				TestKit.truthy(layer.volume > 0 and layer.volume <= 1, cue .. " volume")
+				TestKit.truthy((layer.buzz or 1) <= 20, cue .. ": the engine trembles no faster")
+				struck = struck or (layer.waitMs == nil and layer.swellMs == nil)
+			end
+			TestKit.truthy(struck, cue .. " is heard in the frame it is asked for")
+			for k = i + 1, 4 do
+				local other = AwakeningScore.OF[four[k]]
+				for _, one in score.layers do
+					for _, two in other.layers do
+						local ratio = one.pitch / two.pitch
+						TestKit.truthy(
+							one.from ~= two.from
+								or one.take ~= two.take
+								or ratio > 1.3
+								or ratio < 1 / 1.3,
+							string.format("%s: %s and %s share a sound", moment, cue, four[k])
+						)
+					end
+				end
+				TestKit.truthy(
+					math.abs(score.low - other.low) + math.abs(score.high - other.high) >= 8
+						or (score.room == nil) ~= (other.room == nil),
+					cue .. " and " .. four[k] .. " have one colour"
+				)
+			end
+		end
+	end
+	-- the characters they were given
+	local of = AwakeningScore.OF
+	TestKit.truthy(of.AwakeningActivate.low > 0 and of.VoltAwaken.low < -15, "deep, and not")
+	TestKit.truthy(of.RimeAwaken.room and of.DawnAwaken.room, "ice and sun stand in a large room")
+	TestKit.truthy(#of.VoltAwaken.layers >= 6, "lightning stutters")
+	TestKit.truthy(
+		AwakeningScore.length(of.VoltAwaken) < AwakeningScore.length(of.DawnAwaken) / 2,
+		"and is over while the chord still opens"
+	)
+	local chord = {}
+	for _, layer in of.DawnUlt.layers do
+		if layer.from == "Hum" then
+			table.insert(chord, string.format("%.0f", layer.pitch / 0.15))
+		end
+	end
+	TestKit.equal(table.concat(chord, " "), "4 5 6 8", "a major chord")
+end
+
+suite["every recording is loaded ahead, once, the Awakenings' first, and a bound id among them"] = function()
+	local ids = SfxConfig.recordings({ UiClick = "rbxassetid://424242" })
+	local place: { [string]: number } = {}
+	for i, id in ids do
+		TestKit.equal(place[id], nil, id .. " twice")
+		place[id] = i
+	end
+	TestKit.truthy(place["rbxassetid://424242"], "what a cue was given")
+	local last = 0
+	for _, score in AwakeningScore.OF do
+		for _, layer in score.layers do
+			last = math.max(last, place[SfxConfig.RECORDINGS[layer.from][layer.take]])
+		end
+	end
+	TestKit.truthy(last <= 20, "the Awakenings' are among the first: " .. last)
+	for cue, pool in SfxConfig.POOLS do
+		TestKit.truthy(place[pool.primary], cue)
+		for _, id in pool.alternates do
+			TestKit.truthy(place[id], cue .. " " .. id)
+		end
+	end
+end
+
+suite["a Sound that is loaded is used again, clean, and a fade of its last life does not follow it"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine = g.engine
+	local pool = engine.client("Audio/VoicePool")
+	local controller = engine.client("Audio/SfxController")
+	TestKit.truthy(pool.state().done and pool.state().ready >= 35, "warm: " .. pool.state().ready)
+	local service = engine.game:GetService("SoundService")
+	local function sounds(): number
+		local n = 0
+		for _, item in service:GetDescendants() do
+			n += if item:IsA("Sound") then 1 else 0
+		end
+		return n
+	end
+	engine.advance(8)
+	local before = sounds()
+	for _ = 1, 60 do
+		controller.play("UiClick")
+		controller.play("HitConfirm")
+		engine.advance(0.3)
+	end
+	engine.advance(4)
+	TestKit.truthy(sounds() <= before + 20, "sixty clicks later: " .. before .. " to " .. sounds())
+	-- a score takes its layers from it and gives them back, with nothing left on them
+	controller.play("VoltAwaken")
+	engine.advance(0.1)
+	TestKit.truthy(
+		service:FindFirstChildWhichIsA("TremoloSoundEffect", true),
+		"the buzz is on while it plays"
+	)
+	engine.advance(6)
+	TestKit.equal(service:FindFirstChildWhichIsA("TremoloSoundEffect", true), nil)
+	for _, item in service:GetDescendants() do
+		if item:IsA("Sound") and item.Name == "Idle" then
+			TestKit.falsy(item.IsPlaying or item.Looped, "idle, and still going")
+			TestKit.equal(#item:GetChildren(), 0)
+		end
+	end
+	TestKit.equal(controller.getActiveVoiceCount(), 0)
 end
 
 return suite

@@ -20,6 +20,7 @@ local RunService = game:GetService("RunService")
 local ActionAnimator = require("./Animation/ActionAnimator")
 local Afterimage = require("./Vfx/Afterimage")
 local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
+local AwakeningVoice = require("./Audio/AwakeningVoice")
 local CameraFx = require("./Vfx/CameraFx")
 local ChargeFx = require("./Vfx/ChargeFx")
 local ClashFx = require("./Feedback/ClashFx")
@@ -361,6 +362,7 @@ local function awaken(me: Facts): boolean?
 	end
 	awakenAt = now
 	Requests.send("Awaken") -- the cutscene starts when the server publishes the Awakening (LocalFighter)
+	AwakeningVoice.press(me.character) -- but it is heard now
 	return true
 end
 

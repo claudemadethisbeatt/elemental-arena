@@ -23,6 +23,7 @@
 ]]
 
 local AssetManifest = require("../Config/AssetManifest")
+local AwakeningScore = require("./AwakeningScore")
 
 export type SoundCategory =
 	"Combat"
@@ -130,6 +131,7 @@ SfxConfig.DEDUPE_WINDOW_SECONDS = 0.04 -- prevents Anim + VFX double-firing the 
 -- A Sound that has not loaded this long after it started (a private, moderated or non-audio id) is dropped, so a
 -- bad id can never sit in one of the MAX_ACTIVE_VOICES slots and push real sounds out.
 SfxConfig.LOAD_TIMEOUT_SECONDS = 6
+SfxConfig.TRIM_FADE_MS = 90 -- how long a recording that is cut short takes to fade
 
 --[[
 	OPTIONAL PLAYTEST OVERRIDES (default empty so Dev2Feel.spec stays 100% green).
@@ -816,6 +818,25 @@ local HUM = {
 	136256864824038,
 }
 
+local function family(ids: { number }): { string }
+	local out: { string } = {}
+	for _, id in ids do
+		table.insert(out, asset(id))
+	end
+	return table.freeze(out)
+end
+-- The same recordings by family, for what is played from more than one of them (Audio/AwakeningScore).
+SfxConfig.RECORDINGS = table.freeze({
+	Roar = family(ROAR),
+	Landing = family(LANDING),
+	Clang = family(CLANG),
+	Breath = family(BREATH),
+	Wind = family(WIND),
+	Brace = family(BRACE),
+	Step = family(STEP),
+	Hum = family(HUM),
+}) :: { [string]: { string } }
+
 -- cue key -> pool. The cue must exist in SOUNDS.
 local POOLS: { [string]: Pool } = {
 	-- Reported for these cues
@@ -826,8 +847,9 @@ local POOLS: { [string]: Pool } = {
 	DiveWind = own(WIND, 0.6),
 	BlockParry = own(CLANG, 0.7),
 	ShockBrace = own(BRACE, 0.6),
-	SprintStep = own(STEP, 0.5, 230),
-	Footstep = own(STEP, 0.5, 210),
+	-- with the fade that follows the cut, each is over before the next foot comes down (Audio/FootstepModel.beat)
+	SprintStep = own(STEP, 0.5, 120),
+	Footstep = own(STEP, 0.5, 150),
 	HaloHum = own(HUM, 0.5),
 
 	-- Interface: a muffled step, a breath of air, a low thud. The menu bleeps these replaced are gone on purpose.
@@ -981,6 +1003,53 @@ for key, poolDef in POOLS do
 	for _, id in poolDef.alternates do
 		assert(AssetManifest.isValidAssetId(id), "bad id in the " .. key .. " pool")
 	end
+end
+
+-- Every recording the game can play, once each, in the order they should be there: the Awakenings', then by how much a
+-- cue matters. `chosen` is what a cue plays instead of its pool (a bound id).
+function SfxConfig.recordings(chosen: { [string]: string }?): { string }
+	local out: { string } = {}
+	local known: { [string]: boolean } = {}
+	local function add(id: string?)
+		if id and id ~= "" and not known[id] then
+			known[id] = true
+			table.insert(out, id)
+		end
+	end
+	local scored: { string } = {}
+	for key in AwakeningScore.OF do
+		table.insert(scored, key)
+	end
+	table.sort(scored)
+	for _, key in scored do
+		for _, layer in AwakeningScore.OF[key].layers do
+			add(SfxConfig.RECORDINGS[layer.from][layer.take])
+		end
+	end
+	local keys: { string } = {}
+	for key in SOUNDS do
+		table.insert(keys, key)
+	end
+	table.sort(keys, function(a, b)
+		local one, two = SOUNDS[a].priority, SOUNDS[b].priority
+		return if one == two then a < b else one > two
+	end)
+	for _, key in keys do
+		add(if chosen and chosen[key] then chosen[key] else SOUNDS[key].soundId)
+		local pool = POOLS[key]
+		if pool then
+			add(pool.primary)
+		end
+	end
+	for _, key in keys do
+		local pool = POOLS[key]
+		if pool then
+			for _, id in pool.alternates do
+				add(id)
+			end
+		end
+	end
+	return out
 end
 
 return table.freeze(SfxConfig)

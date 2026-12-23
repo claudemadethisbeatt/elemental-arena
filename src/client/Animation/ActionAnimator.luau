@@ -1,8 +1,7 @@
 --!strict
--- Developer 2's action animator from #28, kept as it was under a new name when main was merged into
--- Phase 2 (both had the path Animation/AnimationController). Nothing at runtime starts it: the game's one
--- animation owner is Animation/AnimationController (D-024); only Dev/Dev2Playtest's soak uses this.
--- shortcut: two animation modules exist until the developers agree to fold this into AnimationController or remove it.
+-- The local fighter's action timing: which action runs, when it may cancel into the next one, its hit-stop and its
+-- sound cue (Hud/CombatActions drives it). It plays a track only for a slot that has an id; the poses come from
+-- Animation/ProceduralAnimator and the server-event tracks from Animation/AnimationController (D-024, D-027).
 --[[
 	Client animation & combat-feel hook layer reading AnimationConfig, AnimationState, and FrameTimings.
 	- Clean no-op for missing/empty AnimationIds ("[MISSING]") or missing Animator while still firing

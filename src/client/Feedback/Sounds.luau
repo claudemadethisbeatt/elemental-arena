@@ -13,14 +13,13 @@
 	A sound with no id of its own (all of them until a human uploads and reports one) plays the Audio/SfxConfig cue
 	its definition names (SoundDef.cue): that is where the reported sound pools live, so there is one sound
 	owner, not two. A cue the local fighter's own HUD already played when the button was pressed (`predicted`) is
-	heard here only from the other fighters. A moment with neither an id nor a cue plays nothing: in Studio, one
-	line per key per session says so.
+	heard here only from the other fighters. A moment with neither plays nothing here (it is heard from elsewhere, or
+	from nowhere yet): Config/AssetSlots lists them all.
 ]]
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local FeedbackLook = require(ReplicatedStorage.Shared.FeedbackLook)
@@ -45,17 +44,6 @@ local Sounds = {}
 
 local loops: { [Model]: Loop } = {}
 local oneShots: { [Sound]: true } = {}
-local noted: { [string]: true } = {}
-
-local function note(key: string)
-	if noted[key] then
-		return
-	end
-	noted[key] = true
-	if RunService:IsStudio() then
-		print(string.format("[Sound] %s has no id yet, so nothing plays", key))
-	end
-end
 
 local function isDead(character: Model): boolean
 	return character:GetAttribute("CombatState") == "Dead"
@@ -69,11 +57,8 @@ local function awakenedNow(character: Model): boolean
 end
 
 -- A sound for `def` on its body point, not yet playing; nil with no id or no such point.
-local function make(character: Model, key: string, def: Style.SoundDef): Sound?
+local function make(character: Model, def: Style.SoundDef): Sound?
 	if def.id == nil then
-		if def.cue == nil then
-			note(key)
-		end
 		return nil
 	end
 	local point = Rig.point(character, def.limb)
@@ -88,7 +73,7 @@ local function make(character: Model, key: string, def: Style.SoundDef): Sound?
 	return sound
 end
 
-local function playOnce(character: Model, key: string, def: Style.SoundDef)
+local function playOnce(character: Model, def: Style.SoundDef)
 	if def.id == nil and def.cue ~= nil then
 		local point = Rig.point(character, def.limb)
 		if point and not (def.predicted and character == Players.LocalPlayer.Character) then
@@ -96,7 +81,7 @@ local function playOnce(character: Model, key: string, def: Style.SoundDef)
 		end
 		return
 	end
-	local sound = make(character, key, def)
+	local sound = make(character, def)
 	if sound == nil then
 		return
 	end
@@ -128,7 +113,7 @@ local function startLoop(character: Model)
 	if def == nil or loops[character] then
 		return -- at most one per fighter
 	end
-	local sound = make(character, "ChargeLoop", def)
+	local sound = make(character, def)
 	if sound == nil then
 		return
 	end
@@ -157,7 +142,7 @@ end
 function Sounds.play(character: Model, key: string)
 	local def: Style.SoundDef? = profile.sounds[key]
 	if def and not isDead(character) then
-		playOnce(character, key, def)
+		playOnce(character, def)
 	end
 end
 
@@ -179,7 +164,7 @@ function Sounds.onEvent(event: Presentation.Event)
 	end
 	local key, def = StyleCues.sound(profile, event, awakenedNow(character))
 	if key and def then
-		playOnce(character, key, def)
+		playOnce(character, def)
 	end
 end
 

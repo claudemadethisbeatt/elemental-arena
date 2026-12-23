@@ -1,17 +1,18 @@
 --!strict
+local PlayerLevel = require("../src/shared/PlayerLevel")
 local ServerGate = require("../src/shared/ServerGate")
 local ServerTiers = require("../src/shared/Config/ServerTiers")
 local TestKit = require("./TestKit")
 
 local suite: TestKit.Suite = {}
 
-suite["tiers cover levels 1-250 exactly once, in order, with unconfigured place ids"] = function()
+suite["tiers cover every level exactly once, in order, with unconfigured place ids"] = function()
 	TestKit.equal(#ServerTiers, 3)
 	TestKit.equal(ServerTiers[1].id, "Novice")
 	TestKit.equal(ServerTiers[2].id, "Sky")
 	TestKit.equal(ServerTiers[3].id, "Domain")
 	TestKit.equal(ServerTiers[1].minLevel, 1)
-	TestKit.equal(ServerTiers[#ServerTiers].maxLevel, 250)
+	TestKit.equal(ServerTiers[#ServerTiers].maxLevel, PlayerLevel.MAX)
 	for i, tier in ServerTiers do
 		TestKit.truthy(tier.minLevel <= tier.maxLevel, tier.id .. " range")
 		TestKit.equal(type(tier.placeId), "number")
@@ -24,7 +25,7 @@ suite["tiers cover levels 1-250 exactly once, in order, with unconfigured place 
 			)
 		end
 	end
-	for level = 1, 250 do
+	for level = 1, PlayerLevel.MAX do
 		local count = 0
 		for _, tier in ServerTiers do
 			if level >= tier.minLevel and level <= tier.maxLevel then

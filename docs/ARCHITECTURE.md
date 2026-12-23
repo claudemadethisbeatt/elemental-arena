@@ -13,7 +13,7 @@ must not be built ahead of the roadmap. Decision IDs (D-xxx) refer to [DECISIONS
 
 ## 2. Rojo mapping and ownership (built)
 
-`default.project.json` maps three folders. Every service in the tree has `$ignoreUnknownInstances`,
+`default.project.json` maps three folders and sets a few properties of Workspace and StarterPlayer. Every service in the tree has `$ignoreUnknownInstances`,
 so Rojo never deletes what Studio added next to them.
 
 | Roblox instance | Source | Owner | Replicates to clients |
@@ -22,7 +22,9 @@ so Rojo never deletes what Studio added next to them.
 | `ServerScriptService.Server` | `src/server` | **Git** | **No** (server-only code) |
 | `StarterPlayer.StarterPlayerScripts.Client` | `src/client` | **Git** | Yes (client code) |
 | `ReplicatedStorage.Remotes` | created at runtime by `Server/Network` | Runtime | Yes |
-| Workspace (maps, spawns, props), Lighting, StarterGui, ServerStorage, SoundService, everything else | — | **Studio** | Roblox defaults |
+| `Workspace.Valley` | built at server start by `Server/World`, or saved into the place with `World/Bake` | Runtime | Yes, streamed |
+| `Workspace` streaming properties, `StarterPlayer.EnableMouseLockOption` | `default.project.json` | **Git** | Yes |
+| Other Workspace content, Lighting, StarterGui, ServerStorage, SoundService, everything else | — | **Studio** | Roblox defaults |
 
 Rules:
 
@@ -31,7 +33,7 @@ Rules:
 - **Studio-owned content is never in this repo** and never synced. Maps and art live in the
   development place file, which is backed up outside Git (STUDIO_TEST_PLAN S0).
 - Before accepting a Rojo sync, read the plugin's change list. It must only touch the three Git-owned
-  folders.
+  folders and the properties listed above. Live sync cannot write `StreamingEnabled`: set it once by hand.
 - `lune run build` produces `build/place.rbxl` with Git-owned code only (no map). It proves the project
   builds; it is not the development place.
 
@@ -52,6 +54,7 @@ Rules:
 | `Server/Combat` | server | One Fighter per living character: death, respawn, leave, replicated attributes | Studio S7 |
 | `Shared/Net/Sequence` | shared | Per-player sequence gate with a bounded lockout (T1.2) | `Sequence.spec` |
 | `Shared/InputMap`, `Shared/Config/Input` | shared | Physical input to semantic action to request; bindings as data (T1.2) | `InputMap.spec` |
+| `Shared/Device`, `Shared/Config/Device`, `Client/DeviceClass` | shared, client | Desktop, Tablet or Phone from touch, keyboard, mouse and viewport; the HUD preset each starts with; presentation only, never sent to the server (N1) | `Device.spec`, Studio device emulator |
 | `Shared/LightCombo`, `Shared/Config/LightCombo` | shared | One fighter's combo: which stage a request starts, the held request, when a hit lands; stage data (Temporary) | `LightCombo.spec` |
 | `Shared/Block`, `Shared/Config/Block` | shared | Blocking: its Fighter action (held, no recovery, cooldown), which hits a block stops (an arc in front of the defender), what is left of them; numbers (Temporary) | `Block.spec`, `Fighter.spec` |
 | `Shared/Dash`, `Shared/Config/Dash` | shared | The dash's rules: its Fighter action, direction, plan (distance and speed from how far the way is clear), overshoot correction; numbers (Temporary) | `Dash.spec` |
@@ -68,7 +71,8 @@ Rules:
 | `Shared/SteamField` | shared | The clouds that exist: appear, refresh, tick (ten ticks, the last on the end), end, leave with their owner, `inside` | `SteamField.spec` |
 | `Server/Elemental` | server | Per fighter: the cast, effects in flight, statuses, Burning ticks; it asks `Combat` (a `World`) for positions, walls and the damage path (W3) | Studio S12 |
 | `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
-| `Client/Input`, `Client/Requests` | client | Read devices; number and send requests | Studio S8 |
+| `Client/Input`, `Client/Requests` | client | Read devices; number and send requests; `Input.start` returns `Controls` so on-screen buttons share the one intent path | Studio S8 |
+| `Shared/HeldActions` | shared | Which actions on-screen controls hold and who holds them: first press and last release send, a control that goes away lets go (N2) | `HeldActions.spec` |
 | `Client/Feedback/FeedbackController`, `Client/Feedback/CameraFeel`, `Shared/FeedbackLook` | client, shared | Draw what the server publishes (CombatHappened events, Combat* attributes): wind-up, swing and dash streaks, flying wave, hit flash and sparks, shove burst, Burning flame, steam burst and cloud, a small grey puff for a cancelled cast. Local parts and emitters only (no asset IDs, no sound), capped at 60, removed with the character. CameraFeel nudges only the local `Humanoid.CameraOffset` (about 0.35 studs at most, gone within 0.15 s, off when the player's `ReducedMotion` attribute is true) and never the camera's CFrame. The HUD (2D) is `Client/Hud`, Developer 2's | Studio S14, S16 |
 | `Server` (init) / `Client` (init) | both | Entry points; set `ServerReady` / `ClientReady` | Studio S2-S3 |
 
@@ -451,9 +455,36 @@ rules, tested in Lune. Presentation only, client side, no new remote. Asset inve
 
 ## 12. Interface (design)
 
-One `HudController` built from small reusable components: health bar, element badge, four ability
-slots with cooldowns, resource bar, ultimate meter, hit and reaction feedback. Every state is readable
-without color alone (icons, text, shape). Layout scales for desktop, touch and gamepad.
+Built, never run in Studio (D-029). `Hud/Hud` builds one screen per session and steps small widgets
+(`Hud/Widgets`: vitals bottom left, ability plates bottom right, Awakening line, compass, banner, telemetry). A
+widget reads the current character each frame, so a respawn has nothing to rebind. What a widget shows is worked out
+in pure modules (`SlotModel`, `CompassModel`, `Spring`, `HudLayoutModel`) and tested in Lune.
+
+- **One input path.** `Client/Input` and the touch controls end in `Client/CombatActions`, the only client module that
+  turns an action into a request. On touch the ability plates are the buttons.
+- **Menus** (`Settings/SettingsPanel`, `Hud/TravelPanel`, `Hud/LayoutEditor`, `Hud/PhotoMode`) share `Hud/Panel`:
+  one open at a time, debounced. Travel and photo mode close when combat starts (`Shared/CombatLock`).
+- **Settings** are data in `Config/Settings`; the panel is drawn from it, `SettingsRules` cleans them on both sides,
+  and `ProfileService` saves them. No setting changes a combat result.
+
+### 12a. World (built, never run in Studio; D-029)
+
+`Server/World` builds the valley from `World/Builder/Zones`, or adopts a baked copy whose version matches. Objects that
+stand in its place are moved to `ServerStorage.ReplacedByValley` for that session, never deleted. Prop damage, seals,
+wind, shrines, treasures and travel are server services; the client draws them from attributes on tagged instances.
+Client budgets (scars, debris, lights, emitters, small trim) come from `World/QualityPresets` through `World/Quality`.
+
+### 12b. Audio (built, never run in Studio)
+
+`Audio/Mixer` owns the sound groups and the ducking; `Audio/Footsteps` picks a voice from the ground's material;
+`Audio/Beds` plays ambience and music slots. A slot without an uploaded id borrows a reported sound or stays silent:
+[ASSET_SLOTS.md](ASSET_SLOTS.md), generated by `lune run slots`.
+
+### 12c. Movement checks and stamina (built, never run in Studio; D-029)
+
+The server alone writes WalkSpeed (`Shared/Stride`). `Shared/Stamina` is one per life in `Server/Combat`.
+`Server/MotionGuard` compares how far a body moved with the pace it was given (`Shared/MotionRules`) and puts it back
+after several checks over budget. Knocks, dives, travel and leaps are granted by the server first.
 
 ## 13. Performance (design targets, not measurements)
 

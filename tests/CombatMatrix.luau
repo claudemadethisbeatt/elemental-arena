@@ -156,7 +156,7 @@ end
 local function idleDashCooldown()
 	local s = fresh()
 	Fighter.start(s.fighter, DASH, 0)
-	return at(s, 0.6) -- Idle again, cooldown to 1.2
+	return at(s, 0.42) -- Idle again from 0.40, cooldown to 0.45
 end
 local function blocking()
 	local s = fresh()

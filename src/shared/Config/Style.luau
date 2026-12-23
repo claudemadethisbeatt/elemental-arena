@@ -51,6 +51,9 @@ export type SoundDef = {
 	-- The Audio/SfxConfig cue that is this moment's sound while `id` is nil (the style has no sound of its own),
 	-- heard from the body point. nil: nothing exists for this moment yet.
 	cue: string?,
+	-- What already sounds at this moment from elsewhere, in words: playing something here too would double it. Only for
+	-- a def with no `id` and no `cue`; docs/ASSET_SLOTS.md shows it.
+	covered: string?,
 	-- The local fighter's own HUD already played `cue` when the button was pressed, so only other fighters are
 	-- heard here.
 	predicted: boolean?,
@@ -72,6 +75,8 @@ export type EffectDef = {
 	endSize: number,
 	-- Where it appears: on the fighter's limb, or under it, or ahead of it.
 	place: "Chest" | "Root" | "Feet" | "Front",
+	-- What is drawn at this moment while there is no mesh, in words.
+	covered: string?,
 	-- Held for as long as the charge lasts (ChargeLoop) instead of lasting `seconds`.
 	loop: boolean?,
 }
@@ -93,9 +98,16 @@ export type StyleProfile = {
 	trails: { [string]: TrailDef },
 }
 
-local function sound(volume: number, limb: Limb, cue: string?, predicted: boolean?): SoundDef
+local function sound(
+	volume: number,
+	limb: Limb,
+	cue: string?,
+	predicted: boolean?,
+	covered: string?
+): SoundDef
 	return table.freeze({
 		id = nil,
+		covered = covered,
 		cue = cue,
 		predicted = predicted,
 		volume = volume,
@@ -109,10 +121,12 @@ local function effect(
 	startSize: number,
 	endSize: number,
 	place: "Chest" | "Root" | "Feet" | "Front",
-	loop: boolean?
+	loop: boolean?,
+	covered: string?
 ): EffectDef
 	return table.freeze({
 		id = nil,
+		covered = covered,
 		source = source,
 		seconds = seconds,
 		startSize = startSize,
@@ -125,13 +139,13 @@ end
 local inferno: StyleProfile = {
 	id = "InfernoBrawler",
 	element = "Fire",
-	-- Normal WalkSpeed is 16, so a fighter at full speed runs; walking is a slowed fighter (Steam) or a
-	-- gamepad thumbstick held part way.
+	-- Config/Movement: an ordinary walk (20) already reads as a jog and a sprint (29) as a run at speed; walking is a
+	-- raised guard (9), a slowed fighter (Steam) or a thumbstick held part way.
 	locomotion = table.freeze({
 		moveAbove = 0.5,
 		runAbove = 11,
 		walkReference = 8,
-		runReference = 16,
+		runReference = 20,
 		rateMin = 0.6,
 		rateMax = 1.5,
 		rateStep = 0.05,
@@ -141,40 +155,103 @@ local inferno: StyleProfile = {
 	sounds = table.freeze({
 		-- The swing, the dash and the Awakening are heard through the effects Vfx/MoveFeedback draws for other
 		-- fighters (their cues are in Vfx/VfxConfig), so they name no cue here: it would play twice.
-		Swing1 = sound(0.5, "RightHand"),
-		Swing2 = sound(0.5, "LeftHand"),
-		Swing3 = sound(0.55, "RightHand"),
-		Swing4 = sound(0.7, "RightHand"),
+		Swing1 = sound(0.5, "RightHand", nil, nil, "MeleeWhoosh1"),
+		Swing2 = sound(0.5, "LeftHand", nil, nil, "MeleeWhoosh2"),
+		Swing3 = sound(0.55, "RightHand", nil, nil, "MeleeWhoosh3"),
+		Swing4 = sound(0.7, "RightHand", nil, nil, "MeleeWhoosh4"),
 		-- Developer 2's clips play FireCast for every ability's wind-up (Animation/AnimationConfig)
 		CastIgnitionFist = sound(0.6, "RightHand", "FireCast", true),
 		CastCrimsonRush = sound(0.6, "Root", "FireCast", true),
 		CastInfernalRoar = sound(0.7, "Chest", "FireCast", true),
-		CastAwaken = sound(0.8, "Chest"),
-		LaunchIgnitionFist = sound(0.8, "RightHand"),
-		LaunchCrimsonRush = sound(0.8, "Root"),
-		LaunchInfernalRoar = sound(0.9, "Chest"),
-		Dash = sound(0.5, "Root"),
+		CastAwaken = sound(0.8, "Chest", "ShockBrace"),
+		-- The moment an ability leaves, for everybody: the wind-up above is the promise, this is the blow.
+		LaunchIgnitionFist = sound(0.8, "RightHand", "FireImpact"),
+		LaunchCrimsonRush = sound(0.8, "Root", "DashBurst"),
+		LaunchInfernalRoar = sound(0.9, "Chest", "FireBreath"),
+		Dash = sound(0.5, "Root", nil, nil, "DashBurst"),
 		-- a landed hit is heard through Vfx/HitFeedback (the impact cue of the hit effect), for everyone
-		HitLight = sound(0.5, "Chest"),
-		HitHeavy = sound(0.7, "Chest"),
-		HitBlocked = sound(0.5, "Chest", "BlockClang"),
-		Fizzle = sound(0.4, "Chest"),
-		Awaken = sound(0.9, "Chest"),
+		HitLight = sound(0.5, "Chest", nil, nil, "HitConfirm"),
+		HitHeavy = sound(0.7, "Chest", nil, nil, "HitConfirmHeavy"),
+		HitBlocked = sound(
+			0.5,
+			"Chest",
+			nil,
+			nil,
+			"BlockClang, BlockParry or GuardBreak (Feedback/GuardFx)"
+		),
+		Fizzle = sound(0.4, "Chest", "UiDenied"),
+		Awaken = sound(0.9, "Chest", nil, nil, "AwakeningActivate"),
 		AwakenExpire = sound(0.6, "Chest", "AwakeningExpire", true),
-		ChargeStart = sound(0.5, "Chest"),
+		ChargeStart = sound(0.5, "Chest", "FireCast"),
 		ChargeLoop = sound(0.5, "Chest"),
-		ChargeFull = sound(0.7, "Chest"),
+		ChargeFull = sound(0.7, "Chest", "WorldFlare"),
 	}),
 	effects = table.freeze({
 		-- The flame arc of a punch, the shockwave of the Roar, the ring when the Awakening lights, and the
 		-- aura that gathers around a charging fighter.
-		LaunchIgnitionFist = effect("flame_arc.obj", 0.3, 0.6, 1.2, "Front"),
-		LaunchInfernalRoar = effect("shockwave.obj", 0.45, 0.25, 1.3, "Front"),
-		HitHeavy = effect("impact_ring.obj", 0.3, 0.25, 0.8, "Chest"),
-		Awaken = effect("impact_ring.obj", 0.6, 0.3, 2.3, "Feet"),
-		AwakenExpire = effect("impact_ring.obj", 0.4, 1, 0.3, "Feet"),
-		ChargeLoop = effect("charge_aura.obj", 0, 1, 1, "Feet", true),
-		ChargeFull = effect("impact_ring.obj", 0.4, 0.3, 1.5, "Feet"),
+		LaunchIgnitionFist = effect(
+			"flame_arc.obj",
+			0.3,
+			0.6,
+			1.2,
+			"Front",
+			nil,
+			"flames round the arm and the eruption on contact (Vfx/InfernoMoves)"
+		),
+		LaunchInfernalRoar = effect(
+			"shockwave.obj",
+			0.45,
+			0.25,
+			1.3,
+			"Front",
+			nil,
+			"the flame torrent (Vfx/InfernoMoves)"
+		),
+		HitHeavy = effect(
+			"impact_ring.obj",
+			0.3,
+			0.25,
+			0.8,
+			"Chest",
+			nil,
+			"the impact kick (Vfx/InfernoVfx)"
+		),
+		Awaken = effect(
+			"impact_ring.obj",
+			0.6,
+			0.3,
+			2.3,
+			"Feet",
+			nil,
+			"the Awakening burst (Vfx/InfernoVfx)"
+		),
+		AwakenExpire = effect(
+			"impact_ring.obj",
+			0.4,
+			1,
+			0.3,
+			"Feet",
+			nil,
+			"the ascension fading (Vfx/InfernoAscension)"
+		),
+		ChargeLoop = effect(
+			"charge_aura.obj",
+			0,
+			1,
+			1,
+			"Feet",
+			true,
+			"charge wisps (Vfx/InfernoVfx)"
+		),
+		ChargeFull = effect(
+			"impact_ring.obj",
+			0.4,
+			0.3,
+			1.5,
+			"Feet",
+			nil,
+			"charge wisps (Vfx/InfernoVfx)"
+		),
 	}),
 	trails = table.freeze({
 		-- The dash and the Rush leave a ribbon of flame behind the body, along the way it went.

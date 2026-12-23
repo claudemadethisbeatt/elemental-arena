@@ -24,7 +24,7 @@ Roar cast is 0.25 s (it was 0.40 s). Crimson Rush keeps recovery 0.25 s and `lun
 | | Configured | Studio | Sim |
 |---|---|---|---|
 | Health (`Combat`) | 100 each life. Nothing heals: health only falls until the next life. | not measured | |
-| Walk speed | not set by this project (Roblox default, 16 studs/s) | not measured | assumed 16 |
+| Pace (`Movement`) | walk 20, sprint 29, guard 9 studs/s; 180 ms from walk to sprint (Roblox's default walk is 16) | not measured | the simulation below still assumes 16 |
 
 Light attacks (`LightCombo`), one swing per stage. Hit moment = startup. Active is the rest of the swing.
 
@@ -66,7 +66,9 @@ check reads positions when its far end arrives; a stun cancels a cast and refund
 
 | | Configured | Studio | Sim |
 |---|---|---|---|
-| Dash (`Dash`) | 14 studs in 0.25 s, then 0.15 s recovery; cooldown 1.2 s from start; Idle only; stops at fighters and walls; not invulnerable | about 11 of 14 delivered | |
+| Dash (`Dash`) | 14 studs in 250 ms, then 150 ms recovery; cooldown 450 ms from start; Idle only; stops at fighters and walls; not invulnerable | about 11 of 14 delivered, before the overhaul | |
+| Stamina (`Stamina`) | max 100; +30/s, starting 600 ms after the last use (1100 ms after running out); sprint 7/s; dash 14, and 7 more for each dash within 1300 ms of the last, so four in a row from full; a raised guard 3/s, a blocked blow 6 + 1.5 per point of damage | not measured | not simulated |
+| Parry and guard break (`Block`) | a guard raised at most 180 ms before the blow takes nothing, refunds 18 stamina and stuns a melee attacker for 750 ms; a guard out of stamina breaks for 1100 ms | not measured | not simulated |
 | Block (`Block`) | front arc ±80° (160°); damage ×0.25; stun and knockback ignored; Idle only; cooldown 0.6 s from press; the server drops it after 5 s even if the key is held | not measured | a permanent blocker lives about 3× longer (review, scenario 4) |
 | Burning (`Statuses`) | 1 damage per 0.5 s for 3 s (6); a new hit refreshes it, never stacks; ignores block; a blocked hit that does not kill still applies it | S15-1: 6 observed | about 2 damage/s whatever the number of sources |
 | Steam cloud (`Reactions`) | needs Soaked then a Fire hit; radius 8, 5 s, 2 damage per 0.5 s, 20% slower, ≤2 per owner, ≤8 per server; hurts everyone inside, its creator too; ignores block | not measured in play | unreachable with the Brawler kit (no Water ability) |

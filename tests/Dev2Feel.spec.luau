@@ -189,13 +189,13 @@ suite["AnimationState guards double-play, missing Animator/ID, hit-stop clamp, s
 end
 
 suite["every default SFX, VFX, and Animation asset slot stays empty (zero fake AssetIds)"] = function()
-	local soundCount = 0
 	for key, entry in SfxConfig.SOUNDS do
-		soundCount += 1
 		TestKit.equal(entry.soundId, "")
-		TestKit.equal(AssetManifest.SOUNDS[key], "")
+		TestKit.equal(AssetManifest.SOUNDS[key], "", key .. " has its slot in the manifest")
 	end
-	TestKit.equal(soundCount, 34) -- 27 combat cues, plus the 7 pool cues (see SfxPools.spec)
+	for key in AssetManifest.SOUNDS do
+		TestKit.truthy(SfxConfig.SOUNDS[key] ~= nil, "a slot no cue plays: " .. key)
+	end
 
 	for _, val in VfxConfig.ASSETS do
 		TestKit.equal(val, "")
@@ -329,7 +329,7 @@ suite["every VfxConfig silhouette obeys part/light budgets and maps to valid Sfx
 	TestKit.equal(count, 15)
 end
 
-suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, cooldown clamp, and portrait scaling"] = function()
+suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, and portrait scaling"] = function()
 	local nan = 0 / 0
 
 	-- Overheal (>1) clamps to 1; rapid multi-hit holds initial peak before draining; 0 HP drains to 0
@@ -351,19 +351,6 @@ suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, cooldown cl
 	s = HudPolishModel.stepDrain(s, 1.0, 0.016)
 	TestKit.equal(s.shownFraction, 1.0)
 
-	-- Cooldown clamps and glint expiry
-	TestKit.equal(HudPolishModel.cooldownView(12.0, 6.0, nil).fraction, 1.0)
-	TestKit.equal(HudPolishModel.cooldownView(-1.0, 0, nil).fraction, 0.0)
-	TestKit.equal(HudPolishModel.cooldownLabel(1.5), "1.5s")
-	TestKit.equal(HudPolishModel.cooldownLabel(42.2), "43s")
-	TestKit.equal(HudPolishModel.cooldownLabel(110), "1:50", "heavy ult cooldowns read as M:SS")
-	TestKit.equal(HudPolishModel.cooldownLabel(0 / 0), "0.0s")
-	TestKit.truthy(HudPolishModel.cooldownView(0, 6.0, 0.2).glint, "glint active within 0.35s")
-	TestKit.falsy(HudPolishModel.cooldownView(0, 6.0, 0.5).glint, "glint expires after 0.35s")
-	TestKit.equal(HudPolishModel.lowHealthPulse(nan, true), 0)
-	TestKit.truthy(HudPolishModel.statusBadge("Burning") ~= nil, "Burning badge present")
-	TestKit.equal(HudPolishModel.statusBadge("Unknown"), nil)
-
 	-- Responsive viewport scaling & adaptive dock placement for 300px/320px portrait & 720/1080/1440
 	local s300 = HudModel.scale(300, 800)
 	local s320 = HudModel.scale(320, 800)
@@ -374,23 +361,13 @@ suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, cooldown cl
 	TestKit.equal(HudModel.scale(1280, 720), 0.85)
 	TestKit.equal(HudModel.scale(1920, 1080), 1.0)
 	TestKit.equal(HudModel.scale(2560, 1440), 1.25)
-
-	-- BUG-03a regression: touch top-left (AnchorPoint.Y = 0) flips dock below cluster; desktop puts it above
-	local touchDock = HudPolishModel.dockPlacement(0)
-	local desktopDock = HudPolishModel.dockPlacement(1)
-	TestKit.equal(touchDock.anchorY, 0)
-	TestKit.equal(touchDock.scaleY, 1)
-	TestKit.truthy(touchDock.offsetY > 0, "touch dock sits below cluster to clear top edge")
-	TestKit.equal(desktopDock.anchorY, 1)
-	TestKit.equal(desktopDock.scaleY, 0)
-	TestKit.truthy(desktopDock.offsetY < 0, "desktop dock sits above bottom-center cluster")
 end
 
-suite["SfxEngine enforces missing-ID silence, same-frame dedupe, 16-voice eviction, and ducking"] = function()
+suite["SfxEngine enforces missing-ID silence, same-frame dedupe, voice-cap eviction, and ducking"] = function()
 	local eng = SfxEngine.new()
 
 	-- Default [MISSING] SoundIds are silent no-ops
-	local silent = SfxEngine.acquire(eng, "FireCast", 1.0, 0, 0)
+	local silent = SfxEngine.acquire(eng, "MusicCombat", 1.0, 0, 0)
 	TestKit.falsy(silent.accepted, "missing SoundId must not allocate a voice")
 	TestKit.equal(silent.reason, "missing_id")
 	TestKit.equal(#eng.voices, 0)
@@ -416,19 +393,19 @@ suite["SfxEngine enforces missing-ID silence, same-frame dedupe, 16-voice evicti
 	TestKit.truthy(fc3.accepted, "FireCast allowed again after dedupe window")
 	SfxEngine.reset(eng)
 
-	-- Fill all 16 voice slots: 2 UiClick (prio 5) + 14 MeleeWhoosh1 (prio 10)
+	-- Fill every voice slot: 2 UiClick (prio 5), the rest MeleeWhoosh1 (prio 10)
 	local firstUi = SfxEngine.acquire(eng, "UiClick", 3.00, 0, 0)
 	local secondUi = SfxEngine.acquire(eng, "UiClick", 3.10, 0, 0)
 	TestKit.truthy(firstUi.accepted and secondUi.accepted, "seeded 2 low-priority voices")
-	for i = 1, 14 do
-		local w = SfxEngine.acquire(eng, "MeleeWhoosh1", 3.20 + i * 0.05, 1, -1)
+	for i = 1, SfxConfig.MAX_ACTIVE_VOICES - 2 do
+		local w = SfxEngine.acquire(eng, "MeleeWhoosh1", 3.10 + i * 0.035, 1, -1)
 		TestKit.truthy(w.accepted, "filled voice " .. tostring(i + 2))
 	end
 	TestKit.equal(#eng.voices, SfxConfig.MAX_ACTIVE_VOICES)
 
-	-- 17th voice (FireImpact, prio 32, duck 0.50) must evict the oldest lowest-priority voice (firstUi)
+	-- One more voice (FireImpact, prio 32, duck 0.50) must evict the oldest lowest-priority voice (firstUi)
 	local impact = SfxEngine.acquire(eng, "FireImpact", 4.00, 0, 0)
-	TestKit.truthy(impact.accepted, "17th voice accepted via eviction")
+	TestKit.truthy(impact.accepted, "one more voice is accepted by eviction")
 	TestKit.equal(impact.evictedVoiceId, (firstUi.voice :: SfxEngine.VoiceRecord).id)
 	TestKit.equal(#eng.voices, SfxConfig.MAX_ACTIVE_VOICES)
 

@@ -1,7 +1,6 @@
 --!strict
 local SpawnDropRules = require("../src/shared/SpawnDropRules")
 local TestKit = require("./TestKit")
-local UltRules = require("../src/shared/UltRules")
 
 local suite: TestKit.Suite = {}
 
@@ -105,31 +104,6 @@ suite["the FOV pull-back widens with speed and stays within 0-14 degrees"] = fun
 	TestKit.equal(SpawnDropRules.fovPullback(1e6), 14)
 	TestKit.equal(SpawnDropRules.fovPullback(0 / 0), 0)
 	TestKit.equal(SpawnDropRules.fovPullback(-30), 0)
-end
-
-suite["the shockwave arrives after the beam is released, later with distance, and never before the charge"] = function()
-	for _, weight in { "Heavy", "Light" } do
-		local w: UltRules.Weight = if weight == "Heavy" then "Heavy" else "Light"
-		TestKit.equal(UltRules.shockDelay(w, 0), UltRules.chargeSeconds(w))
-		TestKit.truthy(
-			UltRules.shockDelay(w, 60) > UltRules.shockDelay(w, 10),
-			"farther victims react later"
-		)
-		TestKit.equal(
-			UltRules.shockDelay(w, -5),
-			UltRules.chargeSeconds(w),
-			"negative distance clamps"
-		)
-		TestKit.equal(
-			UltRules.shockDelay(w, 0 / 0),
-			UltRules.chargeSeconds(w),
-			"NaN distance clamps"
-		)
-	end
-	TestKit.truthy(
-		UltRules.chargeSeconds("Heavy") > UltRules.chargeSeconds("Light"),
-		"Heavy charges longer"
-	)
 end
 
 suite["a first life is sheltered only while a menu will send PLAY and drops are on"] = function()

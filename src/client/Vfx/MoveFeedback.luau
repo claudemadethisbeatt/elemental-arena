@@ -2,8 +2,8 @@
 --[[
 	What OTHER fighters' moves look like: the swing's burning fists, the wind-up and release of an ability, the
 	dash trail, the Awakening burst and the charge wisp, drawn from the server's CombatHappened events (Feedback/
-	FeedbackController is the one router). The local fighter's own moves are drawn by its HUD the moment the button
-	is pressed (Hud/HudLayoutController), so this skips it; a landed hit is Vfx/HitFeedback.
+	FeedbackController is the one router). The local fighter's own moves are drawn the moment the button
+	is pressed (CombatActions), so this skips it; a landed hit is Vfx/HitFeedback.
 
 	Before the Phase 2 merge a second server runtime published AbilitySeq / AbilitySlot attributes for this; the
 	events carry the same moments now, so every move a fighter makes reaches every client the same way.
@@ -62,10 +62,13 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 		end
 		InfernoMoves.swing(character, stage)
 	elseif kind == "Cast" then
-		-- The moves are the Inferno Brawler's: another style's ability plays none of them.
-		local slot = table.find(Styles.defs.inferno_brawler.loadout, event.ability :: string)
-		if slot then
-			InfernoMoves.play(character, slot)
+		-- one set of shapes for every kit, in the caster's own colours (Vfx/OwnerLook)
+		for _, style in Styles.defs do
+			local slot = table.find(style.loadout, event.ability :: string)
+			if slot then
+				InfernoMoves.play(character, slot)
+				break
+			end
 		end
 	elseif kind == "Dash" then
 		local direction = Vector3.new(event.dx :: number, 0, event.dz :: number)

@@ -39,7 +39,8 @@ local DashConfig: DashConfig = {
 	durationSeconds = 0.25,
 	exitSeconds = 0.08,
 	recoverySeconds = 0.15,
-	cooldownSeconds = 1.2,
+	-- short on purpose: what limits a chain of dashes is its rising stamina cost (Config/Stamina)
+	cooldownSeconds = 0.45,
 	minDistanceStuds = 1.5,
 	wallSkinStuds = 0.5,
 	bodyWidthStuds = 2.4,

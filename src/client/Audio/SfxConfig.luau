@@ -24,7 +24,18 @@
 
 local AssetManifest = require("../Config/AssetManifest")
 
-export type SoundCategory = "Combat" | "Movement" | "Ability" | "Reaction" | "UI"
+export type SoundCategory =
+	"Combat"
+	| "Movement"
+	| "Ability"
+	| "Reaction"
+	| "World"
+	| "UI"
+	| "Ambience"
+	| "Music"
+
+-- The volume slider a category answers to (Audio/Mixer).
+export type Bus = "SFX" | "UI" | "Ambience" | "Music"
 
 export type SfxEntry = {
 	soundId: string, -- "" until uploaded; never invent IDs
@@ -43,7 +54,20 @@ export type SfxEntry = {
 
 local SfxConfig = {}
 
-SfxConfig.MAX_ACTIVE_VOICES = 16
+SfxConfig.MAX_ACTIVE_VOICES = 24
+-- Interface sounds are never pitched above this, whatever a cue or a pool says: high ones pierce a fight.
+SfxConfig.UI_MAX_PITCH = 1.15
+local BUS_OF: { [SoundCategory]: Bus } = {
+	Combat = "SFX",
+	Movement = "SFX",
+	Ability = "SFX",
+	Reaction = "SFX",
+	World = "SFX",
+	UI = "UI",
+	Ambience = "Ambience",
+	Music = "Music",
+}
+SfxConfig.BUS_OF = table.freeze(BUS_OF)
 SfxConfig.DEFAULT_DUCK_FACTOR = 0.55
 SfxConfig.DEFAULT_DUCK_SECONDS = 0.18
 SfxConfig.DEDUPE_WINDOW_SECONDS = 0.04 -- prevents Anim + VFX double-firing the same cue on one frame
@@ -72,6 +96,33 @@ local TEMP_OVERRIDES: { [string]: string } = {
 	-- JumpBurst = "",
 }
 SfxConfig.TEMP_OVERRIDES = table.freeze(TEMP_OVERRIDES)
+
+-- A cue whose slot is AssetManifest.SOUNDS[key]. `duck` and `duckSeconds` lower quieter sounds while it hits.
+local function cue(
+	key: string,
+	category: SoundCategory,
+	volume: number,
+	pitch: number,
+	pitchJitter: number,
+	priority: number,
+	maxDistance: number?,
+	duck: number?,
+	duckSeconds: number?
+): SfxEntry
+	return {
+		soundId = AssetManifest.SOUNDS[key],
+		category = category,
+		voiceGroup = category,
+		volume = volume,
+		volumeJitter = volume * 0.08,
+		pitch = pitch,
+		pitchJitter = pitchJitter,
+		priority = priority,
+		maxDistance = maxDistance,
+		duckFactor = duck,
+		duckSeconds = duckSeconds,
+	}
+end
 
 local SOUNDS: { [string]: SfxEntry } = {
 	MeleeWhoosh1 = {
@@ -490,6 +541,35 @@ local SOUNDS: { [string]: SfxEntry } = {
 		priority = 6,
 		maxDistance = 60,
 	},
+
+	-- Interface: soft, low and short. Nothing here may pierce a fight (UI_MAX_PITCH, the UI bus's treble cut).
+	UiConfirm = cue("UiConfirm", "UI", 0.34, 1, 0.03, 7),
+	UiDenied = cue("UiDenied", "UI", 0.26, 1, 0.02, 7),
+	UiDiscover = cue("UiDiscover", "UI", 0.4, 1, 0.02, 8),
+	-- Guard
+	GuardRaise = cue("GuardRaise", "Combat", 0.4, 1, 0.04, 13, 45),
+	GuardBreak = cue("GuardBreak", "Combat", 0.85, 1, 0.03, 34, 95, 0.55, 0.3),
+	-- Every step of every fighter; Audio/FootstepController shapes it by the ground
+	Footstep = cue("Footstep", "Movement", 0.34, 1, 0.07, 2, 48),
+	-- The world (client/World)
+	WorldCrack = cue("WorldCrack", "World", 0.5, 1, 0.08, 8, 90),
+	WorldShatter = cue("WorldShatter", "World", 0.6, 1, 0.1, 12, 140),
+	WorldKnock = cue("WorldKnock", "World", 0.5, 1, 0.08, 6, 70),
+	WorldReform = cue("WorldReform", "World", 0.25, 1, 0.05, 3, 60),
+	WorldSplash = cue("WorldSplash", "World", 0.35, 1, 0.1, 4, 55),
+	WorldBigSplash = cue("WorldBigSplash", "World", 0.4, 1, 0.1, 8, 100),
+	WorldGround = cue("WorldGround", "World", 0.42, 1, 0.06, 10, 110),
+	WorldFlare = cue("WorldFlare", "World", 0.4, 1, 0.06, 6, 80),
+	WorldSeal = cue("WorldSeal", "World", 0.6, 1, 0, 16, 260),
+	WorldShrine = cue("WorldShrine", "World", 0.5, 1, 0.04, 9, 110),
+	WorldLaunch = cue("WorldLaunch", "World", 0.55, 1, 0.06, 9, 90),
+	WorldAirJump = cue("WorldAirJump", "Movement", 0.5, 1, 0.08, 9, 70),
+	WorldTreasure = cue("WorldTreasure", "World", 0.55, 1, 0.02, 14, 60),
+	-- Loops (Audio/AmbiencePlayer): held for as long as their place lasts, faded in and out
+	AmbienceWind = cue("AmbienceWind", "Ambience", 0.22, 1, 0, 1),
+	AmbienceCavern = cue("AmbienceCavern", "Ambience", 0.26, 1, 0, 1),
+	MusicExplore = cue("MusicExplore", "Music", 0.4, 1, 0, 1),
+	MusicCombat = cue("MusicCombat", "Music", 0.45, 1, 0, 1),
 }
 
 for key, entry in SOUNDS do
@@ -501,23 +581,39 @@ table.freeze(SOUNDS)
 SfxConfig.SOUNDS = SOUNDS
 
 --[[
-	REPORTED SOUND POOLS. Ids a human uploaded or picked and reported, grouped as they were reported. A cue named
-	here plays one of its pool's sounds whenever its own SoundId (above, still "") is empty: the first id is the
-	primary and plays most of the time, the others are variety. Nothing here is invented: a malformed id is a
-	load error, and a cue with no pool stays a quiet no-op. A SoundId set in SOUNDS or TEMP_OVERRIDES always wins.
-	Music has no slot until final ids exist.
+	SOUND POOLS: every asset id in the game, and nothing else has one (tests/AssetIds.spec). Each was uploaded or
+	picked and reported by a human; a cue plays from its pool while its own slot (Config/AssetManifest) is empty, the
+	first id most of the time and the others for variety.
+
+	Two kinds, and docs/ASSET_SLOTS.md lists which is which:
+	  own       reported FOR this cue
+	  standIn   a sound reported for something else, re-pitched, shortened and quieter, so the moment is not silent
+	            until its own sound is uploaded. Nobody has heard these in Studio yet
+	An id in the cue's own slot, or in TEMP_OVERRIDES, always wins, and then none of the shaping here applies.
 ]]
 export type Pool = {
 	primary: string,
 	alternates: { string },
 	primaryChance: number, -- 0..1: how often the primary plays
+	-- Shaping for a stand-in: multiplies the cue's pitch and volume, and fades it out after trimMs.
+	pitchScale: number,
+	volumeScale: number,
+	trimMs: number?,
+	standIn: boolean,
 }
 
 local function asset(id: number): string
 	return "rbxassetid://" .. string.format("%d", id)
 end
 
-local function pool(ids: { number }, primaryChance: number): Pool
+local function build(
+	ids: { number },
+	primaryChance: number,
+	standIn: boolean,
+	pitchScale: number,
+	volumeScale: number,
+	trimMs: number?
+): Pool
 	local alternates: { string } = {}
 	for i = 2, #ids do
 		table.insert(alternates, asset(ids[i]))
@@ -526,10 +622,27 @@ local function pool(ids: { number }, primaryChance: number): Pool
 		primary = asset(ids[1]),
 		alternates = table.freeze(alternates),
 		primaryChance = primaryChance,
+		pitchScale = pitchScale,
+		volumeScale = volumeScale,
+		trimMs = trimMs,
+		standIn = standIn,
 	})
 end
 
-local ROAR_AMBIENT = {
+local function own(ids: { number }, primaryChance: number): Pool
+	return build(ids, primaryChance, false, 1, 1, nil)
+end
+
+local function standIn(
+	ids: { number },
+	pitchScale: number,
+	volumeScale: number,
+	trimMs: number?
+): Pool
+	return build(ids, 0.6, true, pitchScale, volumeScale, trimMs)
+end
+
+local ROAR = {
 	111534933257180,
 	102609652962425,
 	96905976128912,
@@ -538,62 +651,102 @@ local ROAR_AMBIENT = {
 	83922053056721,
 	126204215632974,
 }
+local LANDING = {
+	110601055482559,
+	128384305055176,
+	107057482387536,
+	113139203846202,
+	136905450915713,
+	97614911796968,
+	82382278695411,
+}
+local CLANG =
+	{ 109675024264804, 131228981149448, 125538743065045, 112189190931420, 9116709512, 9116689192 }
 -- A human's optional meme clang (off): when true it is one more alternate of the BlockParry pool.
 SfxConfig.PARRY_MEME_ENABLED = false
-local PARRY_CLANGS =
-	{ 109675024264804, 131228981149448, 125538743065045, 112189190931420, 9116709512, 9116689192 }
 if SfxConfig.PARRY_MEME_ENABLED then
-	table.insert(PARRY_CLANGS, 83416379007273)
+	table.insert(CLANG, 83416379007273)
 end
-local MENU_SOUNDS = {
-	89464798897151,
-	8364477842,
-	135936643840402,
-	130854589112561,
-	465847979,
-	120585922928925,
-	81715128969224,
-	139800881181209,
-	107511012621133,
-	125193401074160,
-	6856723345,
-	408524543,
-	127387809609918,
-	92226310389946,
-	9116732382,
+local BREATH = { 108835547890095, 89311124759426 }
+local WIND = { 111725129353875, 95339405961319 }
+local BRACE = { 106584707395314, 113014085174135, 139677421255702, 100811505949790 }
+local STEP = { 100053646300082, 73223310244868, 3084278209 }
+local HUM = {
+	81426273373018,
+	80427698985842,
+	85048400862847,
+	9119845261,
+	9126086336,
+	9113731775,
+	6727494234,
+	136256864824038,
 }
 
 -- cue key -> pool. The cue must exist in SOUNDS.
 local POOLS: { [string]: Pool } = {
-	SkyDropImpact = pool({
-		110601055482559,
-		128384305055176,
-		107057482387536,
-		113139203846202,
-		136905450915713,
-		97614911796968,
-		82382278695411,
-	}, 0.6),
-	AwakeningActivate = pool(ROAR_AMBIENT, 0.7), -- the Awakening roar
-	UltRumble = pool(ROAR_AMBIENT, 0.5), -- the long low rumble under heavy ults
-	FireBreath = pool({ 108835547890095, 89311124759426 }, 0.7),
-	DiveWind = pool({ 111725129353875, 95339405961319 }, 0.6),
-	BlockParry = pool(PARRY_CLANGS, 0.7),
-	ShockBrace = pool({ 106584707395314, 113014085174135, 139677421255702, 100811505949790 }, 0.6),
-	SprintStep = pool({ 100053646300082, 73223310244868, 3084278209 }, 0.5),
-	HaloHum = pool({
-		81426273373018,
-		80427698985842,
-		85048400862847,
-		9119845261,
-		9126086336,
-		9113731775,
-		6727494234,
-		136256864824038,
-	}, 0.5),
-	UiClick = pool(MENU_SOUNDS, 0.6),
-	UiToggle = pool(MENU_SOUNDS, 0.6),
-	UiHover = pool({ 89464798897151, 8364477842, 135936643840402 }, 0.7),
+	-- Reported for these cues
+	SkyDropImpact = own(LANDING, 0.6),
+	AwakeningActivate = own(ROAR, 0.7), -- the Awakening roar
+	UltRumble = own(ROAR, 0.5), -- the long low rumble under heavy ults
+	FireBreath = own(BREATH, 0.7),
+	DiveWind = own(WIND, 0.6),
+	BlockParry = own(CLANG, 0.7),
+	ShockBrace = own(BRACE, 0.6),
+	SprintStep = own(STEP, 0.5),
+	Footstep = own(STEP, 0.5),
+	HaloHum = own(HUM, 0.5),
+
+	-- Interface: a muffled step, a breath of air, a low thud. The menu bleeps these replaced are gone on purpose.
+	UiClick = standIn(STEP, 0.78, 0.9, 170),
+	UiToggle = standIn(WIND, 1.1, 0.7, 210),
+	UiHover = standIn(STEP, 0.62, 0.5, 90),
+	UiConfirm = standIn(LANDING, 1.1, 0.6, 320),
+	UiDenied = standIn(BRACE, 0.7, 0.7, 220),
+	UiDiscover = standIn(HUM, 0.9, 0.9, 1500),
+
+	-- Melee, guard and movement
+	MeleeWhoosh1 = standIn(WIND, 1.9, 0.8, 190),
+	MeleeWhoosh2 = standIn(WIND, 2.0, 0.8, 190),
+	MeleeWhoosh3 = standIn(WIND, 1.8, 0.85, 220),
+	MeleeWhoosh4 = standIn(WIND, 1.5, 0.95, 320),
+	HitConfirm = standIn(LANDING, 1.7, 0.75, 260),
+	HitConfirmHeavy = standIn(LANDING, 1.25, 0.9, 520),
+	StaggerHeavy = standIn(BRACE, 0.85, 0.7, 420),
+	BlockClang = standIn(CLANG, 0.8, 0.8, 380),
+	GuardRaise = standIn(BRACE, 1.2, 0.8, 240),
+	GuardBreak = standIn(LANDING, 0.95, 0.9, 700),
+	DashBurst = standIn(WIND, 1.45, 0.9, 340),
+	JumpBurst = standIn(STEP, 1.1, 0.9, 220),
+
+	-- Abilities and reactions
+	FireCast = standIn(BREATH, 1.3, 0.8, 460),
+	FireImpact = standIn(LANDING, 1.05, 0.85, 720),
+	EvolvedFireCast = standIn(BREATH, 1.12, 0.85, 620),
+	EvolvedFireImpact = standIn(LANDING, 0.9, 0.9, 900),
+	EvolvedRushCast = standIn(BREATH, 1.05, 0.85, 700),
+	EvolvedRoarCast = standIn(BREATH, 0.9, 0.9, 1000),
+	EvolvedRoarImpact = standIn(LANDING, 0.85, 0.95, 1000),
+	ImpactBass = standIn(LANDING, 0.85, 0.7, 640),
+	AwakeningExpire = standIn(WIND, 0.85, 0.8, 900),
+	SteamHiss = standIn(BREATH, 1.7, 0.6, 900),
+	LowHealthCue = standIn(ROAR, 1.0, 0.45, 800),
+
+	-- The world
+	WorldCrack = standIn(CLANG, 0.62, 1, 420),
+	WorldShatter = standIn(LANDING, 1.3, 1, 900),
+	WorldKnock = standIn(STEP, 0.7, 1, 260),
+	WorldReform = standIn(HUM, 1.4, 1, 900),
+	WorldSplash = standIn(STEP, 0.55, 1, 300),
+	WorldBigSplash = standIn(LANDING, 1.7, 0.9, 700),
+	WorldGround = standIn(BRACE, 0.85, 1, 700),
+	WorldFlare = standIn(BREATH, 1.15, 1, 700),
+	WorldSeal = standIn(ROAR, 0.95, 1, 3200),
+	WorldShrine = standIn(HUM, 1.2, 1, 2200),
+	WorldLaunch = standIn(WIND, 1.1, 1, 700),
+	WorldAirJump = standIn(WIND, 1.55, 1, 300),
+	WorldTreasure = standIn(HUM, 1.35, 1, 1400),
+	AmbienceWind = standIn(WIND, 0.6, 1, nil),
+	AmbienceCavern = standIn(HUM, 0.6, 1, nil),
 }
 SfxConfig.POOLS = table.freeze(POOLS)
 
@@ -609,14 +762,14 @@ function SfxConfig.pickFromPool(poolDef: Pool, roll: number, pick: number): stri
 	return poolDef.alternates[math.floor(unit * count) + 1]
 end
 
-for cue, poolDef in POOLS do
-	assert(SOUNDS[cue] ~= nil, "SFX pool for an unknown cue: " .. cue)
+for key, poolDef in POOLS do
+	assert(SOUNDS[key] ~= nil, "SFX pool for an unknown cue: " .. key)
 	assert(
 		AssetManifest.isValidAssetId(poolDef.primary),
-		"bad primary id in the " .. cue .. " pool"
+		"bad primary id in the " .. key .. " pool"
 	)
 	for _, id in poolDef.alternates do
-		assert(AssetManifest.isValidAssetId(id), "bad id in the " .. cue .. " pool")
+		assert(AssetManifest.isValidAssetId(id), "bad id in the " .. key .. " pool")
 	end
 end
 

@@ -26,6 +26,7 @@ local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local UltRules = require(ReplicatedStorage.Shared.UltRules)
 
 local CameraFx = require("./CameraFx")
+local CharacterWatch = require("./CharacterWatch")
 local DomainEnvironment = require("./DomainEnvironment")
 local GroundFx = require("./GroundFx")
 local LightningFx = require("./LightningFx")
@@ -68,13 +69,9 @@ type Cast = {
 
 local rootFolder: Folder? = nil
 local casts: { Cast } = {}
-local connections: { RBXScriptConnection } = {}
+local stopWatching: (() -> ())? = nil
+local watched: { [Model]: { RBXScriptConnection } } = {}
 local lastLocalCastAt = -math.huge
--- caster character -> the DomainEnvironment effect its last cast started (weak: dead characters vanish)
-local envByCaster: { [Model]: { id: number, startedAt: number, seconds: number } } = setmetatable(
-	{},
-	{ __mode = "k" }
-) :: any
 
 local function folder(): Folder
 	if rootFolder and rootFolder.Parent then
@@ -255,7 +252,7 @@ function UltPresentation.cast(params: CastParams)
 		end)
 	end
 
-	local t = (level - 1) / (UltRules.MAX_LEVEL - 1)
+	local t = UltRules.levelFraction(level)
 	local chargeTime = UltRules.chargeSeconds(weight)
 	local domain = tier == "Domain"
 	-- Domain: the beam is taller, fatter and lasts longer so it reads as splitting the red sky
@@ -279,10 +276,6 @@ function UltPresentation.cast(params: CastParams)
 		caster = params.caster,
 	}
 	cast.envId = DomainEnvironment.begin(env)
-	if params.caster and cast.envId then
-		envByCaster[params.caster] =
-			{ id = cast.envId, startedAt = os.clock(), seconds = plan.duration }
-	end
 
 	-- Stage 1: charge. Contracting rings pull in, a low shake builds.
 	local rings = if heavy then 3 else 1
@@ -566,24 +559,18 @@ function UltPresentation.castLocal(
 	})
 end
 
+local function unwatch(character: Model)
+	local list = watched[character]
+	if list then
+		for _, connection in list do
+			connection:Disconnect()
+		end
+	end
+	watched[character] = nil
+end
+
 local function watchCharacter(player: Player, character: Model)
-	-- the server flips UltDomainActive to false when the domain ends early (caster died or left)
-	table.insert(
-		connections,
-		character:GetAttributeChangedSignal("UltDomainActive"):Connect(function()
-			if character:GetAttribute("UltDomainActive") == false then
-				local env = envByCaster[character]
-				if env then
-					envByCaster[character] = nil
-					-- the natural end (the server's timer for the same 25 s) is left to the sky's own smooth
-					-- fade; only an EARLY end (caster died or left) cuts it short
-					if os.clock() - env.startedAt < env.seconds - 1.5 then
-						DomainEnvironment.finish(env.id)
-					end
-				end
-			end
-		end)
-	)
+	unwatch(character)
 	local lastSeq = character:GetAttribute("UltCastSeq")
 	local conn = character:GetAttributeChangedSignal("UltCastSeq"):Connect(function()
 		local seq = character:GetAttribute("UltCastSeq")
@@ -608,36 +595,32 @@ local function watchCharacter(player: Player, character: Model)
 			paletteId = player:GetAttribute("UltPalette") :: string?,
 		})
 	end)
-	table.insert(connections, conn)
+	watched[character] = {
+		conn,
+		character.AncestryChanged:Connect(function()
+			if not character:IsDescendantOf(game) then
+				unwatch(character)
+			end
+		end),
+	}
 end
 
 function UltPresentation.start()
-	if #connections > 0 then
+	if stopWatching then
 		return
 	end
 	CameraFx.start()
-	local function hook(player: Player)
-		if player.Character then
-			watchCharacter(player, player.Character)
-		end
-		table.insert(
-			connections,
-			player.CharacterAdded:Connect(function(character)
-				watchCharacter(player, character)
-			end)
-		)
-	end
-	for _, player in Players:GetPlayers() do
-		hook(player)
-	end
-	table.insert(connections, Players.PlayerAdded:Connect(hook))
+	stopWatching = CharacterWatch.start(watchCharacter)
 end
 
 function UltPresentation.clearAll()
-	for _, c in connections do
-		c:Disconnect()
+	if stopWatching then
+		stopWatching()
+		stopWatching = nil
 	end
-	table.clear(connections)
+	for character in watched do
+		unwatch(character)
+	end
 	for i = #casts, 1, -1 do
 		destroyCast(casts[i])
 	end

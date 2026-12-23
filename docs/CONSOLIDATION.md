@@ -6,7 +6,7 @@ fast-forwarded to `go/phase2-6-inferno-redesign` (PR #38, which contains #37). P
 
 ## One owner per concern
 
-| Concern | Owner now | Gone or quarantined (`quarantine/dev2-pr31/`) |
+| Concern | Owner now | Gone or quarantined (`quarantine/` was removed on 2026-12-21; it is in Git history) |
 |---|---|---|
 | `ActionRequest` handler | `server/Actions` (one `Network.handle`) | `MeleeService` (a second handler: it crashed server start) |
 | Light attack, abilities, dash, block, charge | `Combat.*` | `MeleeService`, shared `MeleeRules` |
@@ -89,8 +89,7 @@ until each was moved to what `Combat` publishes:
 | `Vfx/InfernoMoves` (other fighters' ability wind-ups) | `AbilitySeq`, `AbilitySlot` | `CombatHappened` `Cast` through `Vfx/MoveFeedback` (new) |
 | other fighters' swing, dash, Awakening burst, charge wisp | the same attributes | `CombatHappened` through `Vfx/MoveFeedback` |
 | `Hud/HudLayoutController` Awakening state and status pill | `AwakeningActive`, `AwakeningEndsAt`, `BurningRemaining`, `StatusEffect` | `CombatAwakeningUntil` and `CombatStatus<kind>Until` (server time) |
-| `Vfx/ShockFx` | `ShockKind`, `ShockSeq` | still nothing publishes them: idle until the shockwave-brace feature |
-| `Vfx/UltPresentation` early end of a domain | `UltDomainActive` | still nothing publishes it |
+| `Vfx/ShockFx`, `Vfx/UltPresentation` early end | `ShockKind`, `ShockSeq`, `UltDomainActive` | nothing ever published them: removed on 2026-12-21 |
 
 `init.client` no longer sends `LightAttack`, `Dash`, `Ability` and `Awaken` itself while the start menu's HUD is on: the
 HUD sends them on the same keys, so one press was two requests.

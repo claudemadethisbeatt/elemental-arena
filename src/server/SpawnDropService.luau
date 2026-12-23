@@ -21,13 +21,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Features = require(ReplicatedStorage.Shared.Config.Features)
-local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local SpawnDropRules = require(ReplicatedStorage.Shared.SpawnDropRules)
 local StudioPreviewRules = require(ReplicatedStorage.Shared.StudioPreviewRules)
 
 local Combat = require(script.Parent.Combat)
 local Invulnerable = require(script.Parent.Invulnerable)
 local Network = require(script.Parent.Network)
+local ProfileService = require(script.Parent.ProfileService)
+local Teleport = require(script.Parent.Teleport)
 
 local SpawnDropService = {}
 
@@ -92,9 +93,9 @@ local function heightAboveGround(position: Vector3): (number?, Vector3?)
 	return nil, nil
 end
 
--- Studio playtests only (StudioPreviewRules): PLAY can enter at Lv 250 so the halos, aura and full
--- earthquake show without typing /lvl 250. A live server never passes IsStudio, so this never runs there.
-local function applyStudioPreview(player: Player, character: Model?)
+-- Studio playtests only (StudioPreviewRules): PLAY can enter at the level cap so the halos, aura and full
+-- earthquake show without typing /lvl 500. A live server never passes IsStudio, so this never runs there.
+local function applyStudioPreview(player: Player)
 	local level = StudioPreviewRules.level(
 		RunService:IsStudio(),
 		StudioPreviewRules.ENABLED_BY_DEFAULT,
@@ -103,10 +104,7 @@ local function applyStudioPreview(player: Player, character: Model?)
 	if level == nil then
 		return
 	end
-	PlayerLevel.set(player, level)
-	if character then
-		PlayerLevel.set(character, level)
-	end
+	ProfileService.previewLevel(player, level)
 	warn(("[StudioPreview] %s enters at Lv %d (Studio only)"):format(player.Name, level))
 end
 
@@ -301,7 +299,7 @@ function SpawnDropService.start()
 	started = true
 	Network.handle("SkyDropRequest", function(player)
 		entered[player] = true
-		applyStudioPreview(player, player.Character)
+		applyStudioPreview(player)
 		-- PLAY starts the dive of the character that is waiting
 		local character = pending[player]
 		-- blows due before this PLAY land first, on a fighter who is still sheltered
@@ -319,6 +317,8 @@ function SpawnDropService.start()
 			if root then
 				-- however far they walked or were shoved behind the menu, the drop is over their spawn
 				local origin = spawnedAt[player] or root.Position
+				-- the server moves them, so the movement watch (MotionGuard) must not put them back
+				character:SetAttribute(Teleport.ATTRIBUTE, workspace:GetServerTimeNow())
 				character:PivotTo(character:GetPivot() + (origin - root.Position))
 				task.spawn(drop, player, character, origin)
 			end

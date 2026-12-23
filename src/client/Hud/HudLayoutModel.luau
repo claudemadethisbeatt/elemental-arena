@@ -1,18 +1,10 @@
 --!strict
 --[[
-	Pure client HUD layout model (Phase 01 Responsive HUD + Phase 02 Layout Editor foundation).
-	Pure module: no Roblox APIs, safe to require under Lune.
+	Where each HUD widget stands, pure: presets for a desk, a phone held in several ways and a tablet, a player's own
+	arrangement on top, and the arithmetic that keeps everything on the screen. Positions are shares of the viewport,
+	sizes are pixels on a 1280 x 720 screen, and `fit` scales them to the real one.
 
-	Supports:
-	- 8 presets: Desktop, Standard, ThreeFingerClaw, FourFingerClaw, Tablet, LeftHanded, Minimalist, Custom.
-	- Per-widget anchor, normalized viewport position (0..1), base size (1080p reference px),
-	  UIScale, opacity, visibility (non-essential widgets can be hidden/restored), and essential flag.
-	- Safe screen-boundary clamping so essential controls never leave the visible viewport.
-	- 1-to-1 customizable keybind labels for legitimate existing actions (zero macros/auto-combos).
-	- Reset single widget to preset, Reset All, and Reset Keybinds.
-	- Validated round-trip serialization ready for Phase 03 saved layouts (DataStore / client prefs).
-
-	Strictly presentation-only: zero auto-combos, zero macros, zero gameplay authority.
+	Key bindings are not here: Settings/SettingsStore keeps them.
 ]]
 
 export type PresetName =
@@ -25,16 +17,6 @@ export type PresetName =
 	| "Minimalist"
 	| "Custom"
 
-export type KeybindAction =
-	"LightAttack"
-	| "Block"
-	| "Dash"
-	| "Jump"
-	| "Ability1"
-	| "Ability2"
-	| "Ability3"
-	| "Awakening"
-
 export type WidgetId =
 	"HealthHeader"
 	| "AbilityStack"
@@ -42,26 +24,28 @@ export type WidgetId =
 	| "LightAttack"
 	| "Block"
 	| "Dash"
+	| "Sprint"
+	| "Charge"
 	| "Jump"
 
 export type WidgetTransform = {
 	anchorX: number,
 	anchorY: number,
-	posX: number, -- normalized 0..1 viewport X
-	posY: number, -- normalized 0..1 viewport Y
-	width: number, -- base width in px at scale 1.0
-	height: number, -- base height in px at scale 1.0
-	scale: number, -- UIScale multiplier [MIN_SCALE, MAX_SCALE]
-	opacity: number, -- [MIN_OPACITY, MAX_OPACITY]
+	posX: number, -- 0..1 of the viewport
+	posY: number,
+	width: number, -- pixels at scale 1 on a 1280 x 720 screen
+	height: number,
+	scale: number,
+	opacity: number,
 	visible: boolean,
-	essential: boolean, -- if true, cannot be hidden or pushed off-screen
+	essential: boolean, -- cannot be hidden or lost off-screen
+	touch: boolean, -- a button for a finger: never smaller than a fingertip
 }
 
 export type LayoutState = {
 	version: number,
 	preset: PresetName,
 	widgets: { [string]: WidgetTransform },
-	keybinds: { [string]: string },
 }
 
 export type SerializedWidget = {
@@ -78,17 +62,41 @@ export type SerializedLayout = {
 	version: number,
 	preset: string,
 	widgets: { [string]: SerializedWidget },
-	kb: { [string]: string },
 }
 
-local SCHEMA_VERSION = 1
-local MIN_SCALE = 0.65
-local MAX_SCALE = 1.45
-local MIN_OPACITY = 0.25
-local MAX_OPACITY = 1.00
-local MIN_VISIBLE_OPACITY = 0.35 -- essential controls stay clearly legible
+local SCHEMA_VERSION = 2 -- 1 also held key labels and other places; nothing was ever saved with it
+local MIN_SCALE, MAX_SCALE = 0.65, 1.45
+local MIN_OPACITY, MAX_OPACITY = 0.25, 1
+local MIN_VISIBLE_OPACITY = 0.35 -- what is essential stays legible
 local SAFE_MARGIN_PX = 8
+local TOUCH_FIT = 0.82 -- the least a touch button shrinks to
 
+-- `lift` is the room above the content for what stands on top of it: statuses, key plates, combo marks.
+type Size = { w: number, h: number, lift: number, essential: boolean, touch: boolean }
+
+local SIZES: { [string]: Size } = {
+	HealthHeader = { w = 340, h = 112, lift = 26, essential = true, touch = false },
+	AbilityStack = { w = 372, h = 106, lift = 14, essential = true, touch = false },
+	AwakeningMeter = { w = 320, h = 48, lift = 20, essential = true, touch = false },
+	LightAttack = { w = 78, h = 78, lift = 0, essential = false, touch = true },
+	Block = { w = 60, h = 60, lift = 0, essential = false, touch = true },
+	Dash = { w = 60, h = 60, lift = 0, essential = false, touch = true },
+	Sprint = { w = 56, h = 56, lift = 0, essential = false, touch = true },
+	Charge = { w = 50, h = 50, lift = 0, essential = false, touch = true },
+	Jump = { w = 64, h = 64, lift = 0, essential = false, touch = true },
+}
+
+local WIDGET_IDS: { WidgetId } = {
+	"HealthHeader",
+	"AbilityStack",
+	"AwakeningMeter",
+	"LightAttack",
+	"Block",
+	"Dash",
+	"Sprint",
+	"Charge",
+	"Jump",
+}
 local PRESET_ORDER: { PresetName } = {
 	"Desktop",
 	"Standard",
@@ -100,195 +108,124 @@ local PRESET_ORDER: { PresetName } = {
 	"Custom",
 }
 
-local PRESET_SET: { [string]: boolean } = {
-	Desktop = true,
-	Standard = true,
-	ThreeFingerClaw = true,
-	FourFingerClaw = true,
-	Tablet = true,
-	LeftHanded = true,
-	Minimalist = true,
-	Custom = true,
-}
+-- { anchorX, anchorY, x, y, scale, opacity, visible }
+type Spot = { number | boolean }
 
-local WIDGET_IDS: { WidgetId } = {
-	"HealthHeader",
-	"AbilityStack",
-	"AwakeningMeter",
-	"LightAttack",
-	"Block",
-	"Dash",
-	"Jump",
-}
-
-local KEYBIND_ACTIONS: { KeybindAction } = {
-	"LightAttack",
-	"Block",
-	"Dash",
-	"Jump",
-	"Ability1",
-	"Ability2",
-	"Ability3",
-	"Awakening",
-}
-
-local DEFAULT_KEYBINDS: { [string]: string } = {
-	LightAttack = "M1",
-	Block = "F",
-	Dash = "Q",
-	Jump = "SPACE",
-	Ability1 = "1",
-	Ability2 = "2",
-	Ability3 = "3",
-	Awakening = "G",
-}
-
--- Core combat telemetry stays essential; optional touch action buttons may be hidden in LAYOUT editor.
-local BASE_SIZES: { [string]: { w: number, h: number, essential: boolean } } = {
-	HealthHeader = { w = 368, h = 48, essential = true },
-	AbilityStack = { w = 186, h = 152, essential = true },
-	AwakeningMeter = { w = 360, h = 30, essential = true },
-	LightAttack = { w = 74, h = 74, essential = false },
-	Block = { w = 60, h = 60, essential = false },
-	Dash = { w = 60, h = 60, essential = false },
-	Jump = { w = 64, h = 64, essential = false },
-}
-
-local function makeWidget(
-	id: WidgetId,
-	ax: number,
-	ay: number,
-	px: number,
-	py: number,
-	scale: number?,
-	opacity: number?,
-	visible: boolean?
-): WidgetTransform
-	local meta = BASE_SIZES[id]
+local function widget(id: string, spot: Spot): WidgetTransform
+	local size = SIZES[id]
 	return {
-		anchorX = ax,
-		anchorY = ay,
-		posX = px,
-		posY = py,
-		width = meta.w,
-		height = meta.h,
-		scale = scale or 1.0,
-		opacity = opacity or 0.94,
-		visible = if visible == nil then true else visible,
-		essential = meta.essential,
+		anchorX = spot[1] :: number,
+		anchorY = spot[2] :: number,
+		posX = spot[3] :: number,
+		posY = spot[4] :: number,
+		width = size.w,
+		height = size.h,
+		scale = spot[5] :: number,
+		opacity = spot[6] :: number,
+		visible = spot[7] :: boolean,
+		essential = size.essential,
+		touch = size.touch,
 	}
 end
 
-local function isFinite(value: unknown): boolean
-	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+-- On a phone the lower left is the thumbstick and the lower right corner Roblox's own jump button: nothing of ours
+-- stands there. Health goes to the top left, where the desk's stands at the bottom left.
+local DESK_BUTTONS: { [string]: Spot } = {
+	LightAttack = { 1, 1, 0.87, 0.78, 0.92, 0.85, false },
+	Block = { 1, 1, 0.78, 0.8, 0.9, 0.85, false },
+	Dash = { 1, 1, 0.78, 0.66, 0.9, 0.85, false },
+	Sprint = { 1, 1, 0.7, 0.8, 0.9, 0.85, false },
+	Charge = { 1, 1, 0.7, 0.68, 0.9, 0.85, false },
+	Jump = { 1, 1, 0.95, 0.78, 0.92, 0.85, false },
+}
+local PHONE_BUTTONS: { [string]: Spot } = {
+	LightAttack = { 1, 1, 0.862, 0.965, 1, 0.9, true },
+	Block = { 1, 1, 0.768, 0.965, 1, 0.88, true },
+	Dash = { 1, 1, 0.972, 0.715, 1, 0.9, true },
+	Sprint = { 1, 1, 0.688, 0.965, 1, 0.86, true },
+	Charge = { 1, 1, 0.768, 0.79, 1, 0.84, true },
+	Jump = { 1, 1, 0.972, 0.965, 1, 0.9, false },
+}
+
+local function with(base: { [string]: Spot }, own: { [string]: Spot }): { [string]: Spot }
+	local out = table.clone(base)
+	for id, spot in own do
+		out[id] = spot
+	end
+	return out
 end
 
-local function cloneWidget(w: WidgetTransform): WidgetTransform
-	return {
-		anchorX = w.anchorX,
-		anchorY = w.anchorY,
-		posX = w.posX,
-		posY = w.posY,
-		width = w.width,
-		height = w.height,
-		scale = w.scale,
-		opacity = w.opacity,
-		visible = w.visible,
-		essential = w.essential,
-	}
-end
-
--- All 8 presets using normalized 0..1 coordinates anchored to screen edges/center.
-local PRESETS: { [string]: { [string]: WidgetTransform } } = {
-	-- Desktop PC: clean wide framing with touch buttons hidden by default.
-	Desktop = {
-		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.988, 0.024, 1.0, 0.96, true),
-		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.988, 0.48, 1.0, 0.96, true),
-		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.965, 1.02, 0.96, true),
-		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
-		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
-		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
-		Jump = makeWidget("Jump", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
-	},
-
-	-- Default reference matching Developer 1's combat HUD spec:
-	-- top-right Inferno Brawler HP/state header, vertical right ability stack, bottom-center Awakening bar.
-	Standard = {
-		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.985, 0.025, 1.0, 0.95, true),
-		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.985, 0.46, 1.0, 0.95, true),
-		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.96, 1.0, 0.95, true),
-		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
-		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
-		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
-		Jump = makeWidget("Jump", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
-	},
-
-	-- Three-finger claw (mobile): right index handles Light/Block/Dash at upper-right; thumb hits Jump.
-	ThreeFingerClaw = {
-		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.98, 0.03, 0.86, 0.94, true),
-		AbilityStack = makeWidget("AbilityStack", 0, 0.5, 0.02, 0.44, 0.84, 0.92, true),
-		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.97, 0.84, 0.94, true),
-		LightAttack = makeWidget("LightAttack", 1, 0, 0.95, 0.24, 0.96, 0.90, true),
-		Block = makeWidget("Block", 1, 0, 0.84, 0.26, 0.90, 0.88, true),
-		Dash = makeWidget("Dash", 1, 1, 0.83, 0.82, 0.94, 0.90, true),
-		Jump = makeWidget("Jump", 1, 1, 0.96, 0.86, 0.96, 0.90, true),
-	},
-
-	-- Four-finger claw (mobile): both top corners active for high-APM combat without thumb congestion.
-	FourFingerClaw = {
-		HealthHeader = makeWidget("HealthHeader", 0.5, 0, 0.50, 0.025, 0.84, 0.94, true),
-		AbilityStack = makeWidget("AbilityStack", 0, 0.5, 0.02, 0.48, 0.80, 0.90, true),
-		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.97, 0.82, 0.92, true),
-		LightAttack = makeWidget("LightAttack", 1, 0, 0.96, 0.16, 0.92, 0.88, true),
-		Block = makeWidget("Block", 0, 0, 0.04, 0.16, 0.90, 0.88, true),
-		Dash = makeWidget("Dash", 1, 1, 0.84, 0.80, 0.90, 0.88, true),
-		Jump = makeWidget("Jump", 1, 1, 0.96, 0.85, 0.92, 0.88, true),
-	},
-
-	-- Tablet: roomier spacing and slightly larger readable headers/bars.
-	Tablet = {
-		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.98, 0.03, 1.08, 0.95, true),
-		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.98, 0.46, 1.04, 0.95, true),
-		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.955, 1.06, 0.95, true),
-		LightAttack = makeWidget("LightAttack", 1, 1, 0.86, 0.82, 1.05, 0.90, true),
-		Block = makeWidget("Block", 1, 1, 0.77, 0.87, 1.00, 0.88, true),
-		Dash = makeWidget("Dash", 1, 1, 0.77, 0.73, 1.00, 0.88, true),
-		Jump = makeWidget("Jump", 1, 1, 0.95, 0.89, 1.05, 0.90, true),
-	},
-
-	-- Left-handed mirror: HP header top-left, ability stack left edge, action buttons lower-left.
+local SPOTS: { [string]: { [string]: Spot } } = {
+	Desktop = with(DESK_BUTTONS, {
+		HealthHeader = { 0, 1, 0.014, 0.976, 1, 1, true },
+		AbilityStack = { 1, 1, 0.986, 0.982, 1, 1, true },
+		AwakeningMeter = { 0.5, 1, 0.5, 0.965, 1, 1, true },
+	}),
+	Standard = with(PHONE_BUTTONS, {
+		HealthHeader = { 0, 0, 0.014, 0.1, 1, 1, true },
+		AbilityStack = { 1, 0, 0.986, 0.17, 1, 1, true },
+		AwakeningMeter = { 0.5, 1, 0.45, 0.965, 0.9, 1, true },
+	}),
+	-- the right index finger strikes and blocks from the top edge, the thumb keeps dash and jump
+	ThreeFingerClaw = with(PHONE_BUTTONS, {
+		HealthHeader = { 0, 0, 0.014, 0.1, 0.95, 1, true },
+		AbilityStack = { 1, 1, 0.986, 0.64, 0.95, 1, true },
+		AwakeningMeter = { 0.5, 1, 0.5, 0.965, 0.9, 1, true },
+		LightAttack = { 1, 0, 0.965, 0.1, 0.96, 0.9, true },
+		Block = { 1, 0, 0.862, 0.1, 0.95, 0.88, true },
+		Dash = { 1, 1, 0.862, 0.965, 1, 0.9, true },
+		Sprint = { 1, 1, 0.772, 0.965, 1, 0.86, true },
+		Charge = { 1, 0, 0.775, 0.1, 0.95, 0.84, true },
+	}),
+	-- both index fingers work the top corners
+	FourFingerClaw = with(PHONE_BUTTONS, {
+		HealthHeader = { 0.5, 0, 0.5, 0.1, 0.9, 1, true },
+		AbilityStack = { 1, 1, 0.986, 0.64, 0.95, 1, true },
+		AwakeningMeter = { 0.5, 1, 0.5, 0.965, 0.9, 1, true },
+		LightAttack = { 1, 0, 0.972, 0.1, 0.96, 0.88, true },
+		Block = { 0, 0, 0.022, 0.1, 1, 0.88, true },
+		Dash = { 1, 1, 0.862, 0.965, 1, 0.88, true },
+		Sprint = { 0, 0, 0.112, 0.1, 1, 0.86, true },
+		Charge = { 1, 1, 0.772, 0.965, 1, 0.84, true },
+	}),
+	Tablet = with(PHONE_BUTTONS, {
+		HealthHeader = { 0, 0, 0.014, 0.08, 1.15, 1, true },
+		AbilityStack = { 1, 1, 0.986, 0.57, 1.1, 1, true },
+		AwakeningMeter = { 0.5, 1, 0.48, 0.97, 1, 1, true },
+		LightAttack = { 1, 1, 0.82, 0.955, 1.15, 0.9, true },
+		Block = { 1, 1, 0.71, 0.955, 1.1, 0.88, true },
+		Dash = { 1, 1, 0.95, 0.7, 1.1, 0.88, true },
+		Sprint = { 1, 1, 0.71, 0.845, 1.1, 0.86, true },
+		Charge = { 1, 1, 0.81, 0.8, 1.1, 0.84, true },
+	}),
+	-- for a player who moves with the right hand: buttons on the left, over a stick turned off or moved
 	LeftHanded = {
-		HealthHeader = makeWidget("HealthHeader", 0, 0, 0.015, 0.025, 1.0, 0.95, true),
-		AbilityStack = makeWidget("AbilityStack", 0, 0.5, 0.015, 0.46, 1.0, 0.95, true),
-		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.96, 1.0, 0.95, true),
-		LightAttack = makeWidget("LightAttack", 0, 1, 0.13, 0.84, 0.92, 0.88, true),
-		Block = makeWidget("Block", 0, 1, 0.22, 0.88, 0.90, 0.86, true),
-		Dash = makeWidget("Dash", 0, 1, 0.22, 0.74, 0.90, 0.86, true),
-		Jump = makeWidget("Jump", 0, 1, 0.05, 0.90, 0.92, 0.88, true),
+		HealthHeader = { 1, 0, 0.986, 0.1, 1, 1, true },
+		AbilityStack = { 0, 0, 0.014, 0.17, 1, 1, true },
+		AwakeningMeter = { 0.5, 1, 0.55, 0.965, 0.9, 1, true },
+		LightAttack = { 0, 1, 0.138, 0.965, 1, 0.9, true },
+		Block = { 0, 1, 0.236, 0.965, 1, 0.88, true },
+		Dash = { 0, 1, 0.028, 0.715, 1, 0.9, true },
+		Sprint = { 0, 1, 0.316, 0.965, 1, 0.86, true },
+		Charge = { 0, 1, 0.236, 0.79, 1, 0.84, true },
+		Jump = { 0, 1, 0.028, 0.965, 1, 0.9, true },
 	},
-
-	-- Minimalist: compact, lower-opacity peripheral elements keeping maximum arena sightline open.
-	Minimalist = {
-		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.985, 0.02, 0.84, 0.82, true),
-		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.985, 0.52, 0.80, 0.78, true),
-		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.975, 0.82, 0.82, true),
-		LightAttack = makeWidget("LightAttack", 1, 1, 0.88, 0.86, 0.82, 0.72, false),
-		Block = makeWidget("Block", 1, 1, 0.80, 0.89, 0.80, 0.72, false),
-		Dash = makeWidget("Dash", 1, 1, 0.80, 0.77, 0.80, 0.72, false),
-		Jump = makeWidget("Jump", 1, 1, 0.95, 0.91, 0.82, 0.72, false),
-	},
-
-	-- Custom starts from Standard and captures user edits without mutating Standard.
-	Custom = {
-		HealthHeader = makeWidget("HealthHeader", 1, 0, 0.985, 0.025, 1.0, 0.95, true),
-		AbilityStack = makeWidget("AbilityStack", 1, 0.5, 0.985, 0.46, 1.0, 0.95, true),
-		AwakeningMeter = makeWidget("AwakeningMeter", 0.5, 1, 0.50, 0.96, 1.0, 0.95, true),
-		LightAttack = makeWidget("LightAttack", 1, 1, 0.87, 0.84, 0.92, 0.85, false),
-		Block = makeWidget("Block", 1, 1, 0.78, 0.88, 0.90, 0.85, false),
-		Dash = makeWidget("Dash", 1, 1, 0.78, 0.74, 0.90, 0.85, false),
-		Jump = makeWidget("Jump", 1, 1, 0.95, 0.90, 0.92, 0.85, false),
-	},
+	Minimalist = with(DESK_BUTTONS, {
+		HealthHeader = { 0, 1, 0.012, 0.98, 0.8, 0.8, true },
+		AbilityStack = { 1, 1, 0.988, 0.985, 0.76, 0.76, true },
+		AwakeningMeter = { 0.5, 1, 0.5, 0.975, 0.8, 0.8, true },
+	}),
 }
+SPOTS.Custom = SPOTS.Desktop -- where a player's own arrangement starts from
+
+local PRESETS: { [string]: { [string]: WidgetTransform } } = {}
+for name, spots in SPOTS do
+	local widgets: { [string]: WidgetTransform } = {}
+	for _, id in WIDGET_IDS do
+		widgets[id] = widget(id, spots[id])
+	end
+	PRESETS[name] = widgets
+end
 
 local HudLayoutModel = {}
 
@@ -301,144 +238,99 @@ HudLayoutModel.MIN_VISIBLE_OPACITY = MIN_VISIBLE_OPACITY
 HudLayoutModel.SAFE_MARGIN_PX = SAFE_MARGIN_PX
 HudLayoutModel.PRESET_ORDER = table.freeze(PRESET_ORDER)
 HudLayoutModel.WIDGET_IDS = table.freeze(WIDGET_IDS)
-HudLayoutModel.KEYBIND_ACTIONS = table.freeze(KEYBIND_ACTIONS)
-HudLayoutModel.DEFAULT_KEYBINDS = table.freeze(DEFAULT_KEYBINDS)
 
-local function cloneKeybinds(source: { [string]: string }?): { [string]: string }
-	local out: { [string]: string } = {}
-	for _, action in KEYBIND_ACTIONS do
-		local raw = source and source[action]
-		out[action] = if type(raw) == "string" and raw ~= "" then raw else DEFAULT_KEYBINDS[action]
-	end
-	return out
+local function isFinite(value: unknown): boolean
+	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
 end
 
--- Sanitizes a 1-to-1 keybind label (1..6 uppercase alphanumeric chars). Returns nil if invalid.
-function HudLayoutModel.sanitizeKeybindLabel(raw: unknown): string?
-	if type(raw) ~= "string" then
-		return nil
-	end
-	local trimmed = string.upper(string.match(raw, "^%s*(.-)%s*$") or "")
-	if #trimmed < 1 or #trimmed > 6 then
-		return nil
-	end
-	if string.match(trimmed, "^[A-Z0-9]+$") == nil then
-		return nil
-	end
-	return trimmed
+local function usable(value: unknown, fallback: number): number
+	return if isFinite(value) and (value :: number) > 0 then value :: number else fallback
+end
+
+-- The room a widget keeps above its content, in its own pixels.
+function HudLayoutModel.lift(id: string): number
+	return SIZES[id].lift
 end
 
 function HudLayoutModel.isPresetName(value: unknown): boolean
-	return type(value) == "string" and PRESET_SET[value] == true
+	return type(value) == "string" and PRESETS[value] ~= nil
 end
 
 function HudLayoutModel.clampScale(scale: unknown, fallback: number?): number
-	if not isFinite(scale) then
-		return fallback or 1.0
-	end
-	return math.clamp(scale :: number, MIN_SCALE, MAX_SCALE)
+	return if isFinite(scale)
+		then math.clamp(scale :: number, MIN_SCALE, MAX_SCALE)
+		else fallback or 1
 end
 
 function HudLayoutModel.clampOpacity(opacity: unknown, essential: boolean?): number
-	local minOp = if essential then MIN_VISIBLE_OPACITY else MIN_OPACITY
-	if not isFinite(opacity) then
-		return MAX_OPACITY
-	end
-	return math.clamp(opacity :: number, minOp, MAX_OPACITY)
+	return if isFinite(opacity)
+		then math.clamp(
+			opacity :: number,
+			if essential then MIN_VISIBLE_OPACITY else MIN_OPACITY,
+			MAX_OPACITY
+		)
+		else MAX_OPACITY
 end
 
--- Clamp normalized (posX, posY) so the scaled widget box stays fully within the viewport minus safe margin.
+-- How much a widget is scaled for this screen, with the player's HUD scale (1 is 100%) on top of the widget's own.
+function HudLayoutModel.pixelScale(
+	widget_: WidgetTransform,
+	viewportWidth: number,
+	viewportHeight: number,
+	hudScale: number
+): number
+	local fit = math.clamp(math.min(viewportWidth / 1280, viewportHeight / 720), 0.6, 1.5)
+	if widget_.touch then
+		fit = math.max(fit, TOUCH_FIT)
+	end
+	return HudLayoutModel.clampScale(widget_.scale, 1) * fit * math.clamp(hudScale, 0.8, 1.2)
+end
+
+-- The widget with everything in range and its whole box on the screen, inside the safe margin.
 function HudLayoutModel.clampToScreen(
-	widget: WidgetTransform,
+	source: WidgetTransform,
 	viewportWidth: unknown,
-	viewportHeight: unknown
+	viewportHeight: unknown,
+	hudScale: number?
 ): WidgetTransform
-	local vw = if isFinite(viewportWidth) and (viewportWidth :: number) > 0
-		then viewportWidth :: number
-		else 1920
-	local vh = if isFinite(viewportHeight) and (viewportHeight :: number) > 0
-		then viewportHeight :: number
-		else 1080
+	local vw, vh = usable(viewportWidth, 1920), usable(viewportHeight, 1080)
+	local out = table.clone(source)
+	out.scale = HudLayoutModel.clampScale(source.scale, 1)
+	out.opacity = HudLayoutModel.clampOpacity(source.opacity, source.essential)
+	out.anchorX = if isFinite(source.anchorX) then math.clamp(source.anchorX, 0, 1) else 0.5
+	out.anchorY = if isFinite(source.anchorY) then math.clamp(source.anchorY, 0, 1) else 0.5
+	out.visible = source.essential or source.visible
+	local pixels = HudLayoutModel.pixelScale(out, vw, vh, hudScale or 1)
+	local function along(share: number, anchor: number, size: number, room: number): number
+		local at = if isFinite(share) then share else 0.5
+		local least = SAFE_MARGIN_PX + anchor * size
+		local most = room - SAFE_MARGIN_PX - (1 - anchor) * size
+		return if least <= most then math.clamp(at * room, least, most) / room else 0.5
+	end
+	out.posX = along(source.posX, out.anchorX, source.width * pixels, vw)
+	out.posY = along(source.posY, out.anchorY, source.height * pixels, vh)
+	return out
+end
 
-	local scale = HudLayoutModel.clampScale(widget.scale, 1.0)
-	local opacity = HudLayoutModel.clampOpacity(widget.opacity, widget.essential)
-	local ax = if isFinite(widget.anchorX) then math.clamp(widget.anchorX, 0, 1) else 0.5
-	local ay = if isFinite(widget.anchorY) then math.clamp(widget.anchorY, 0, 1) else 0.5
-	local px = if isFinite(widget.posX) then widget.posX else 0.5
-	local py = if isFinite(widget.posY) then widget.posY else 0.5
-
-	local scaledW = widget.width * scale
-	local scaledH = widget.height * scale
-
-	-- Pixel-space bounds for the anchor point so [left >= margin, right <= vw - margin].
-	local minXpx = SAFE_MARGIN_PX + ax * scaledW
-	local maxXpx = (vw - SAFE_MARGIN_PX) - (1 - ax) * scaledW
-	local minYpx = SAFE_MARGIN_PX + ay * scaledH
-	local maxYpx = (vh - SAFE_MARGIN_PX) - (1 - ay) * scaledH
-
-	local clampedX = if minXpx <= maxXpx then math.clamp(px * vw, minXpx, maxXpx) / vw else 0.5
-	local clampedY = if minYpx <= maxYpx then math.clamp(py * vh, minYpx, maxYpx) / vh else 0.5
-
-	return {
-		anchorX = ax,
-		anchorY = ay,
-		posX = clampedX,
-		posY = clampedY,
-		width = widget.width,
-		height = widget.height,
-		scale = scale,
-		opacity = opacity,
-		visible = if widget.essential then true else widget.visible,
-		essential = widget.essential,
-	}
+local function copyOf(preset: string): { [string]: WidgetTransform }
+	local widgets: { [string]: WidgetTransform } = {}
+	for _, id in WIDGET_IDS do
+		widgets[id] = table.clone(PRESETS[preset][id])
+	end
+	return widgets
 end
 
 function HudLayoutModel.new(presetName: PresetName?): LayoutState
-	local chosen: PresetName = if presetName and PRESET_SET[presetName]
-		then presetName
-		else "Standard"
-	local template = PRESETS[chosen]
-	local widgets: { [string]: WidgetTransform } = {}
-	for _, id in WIDGET_IDS do
-		widgets[id] = cloneWidget(template[id])
-	end
-	return {
-		version = SCHEMA_VERSION,
-		preset = chosen,
-		widgets = widgets,
-		keybinds = cloneKeybinds(nil),
-	}
+	local chosen: PresetName = if presetName and PRESETS[presetName] then presetName else "Standard"
+	return { version = SCHEMA_VERSION, preset = chosen, widgets = copyOf(chosen) }
 end
 
-function HudLayoutModel.applyPreset(state: LayoutState, presetName: PresetName): LayoutState
-	local chosen: PresetName = if PRESET_SET[presetName] then presetName else "Standard"
-	local template = PRESETS[chosen]
-	local widgets: { [string]: WidgetTransform } = {}
-	for _, id in WIDGET_IDS do
-		widgets[id] = cloneWidget(template[id])
-	end
-	return {
-		version = SCHEMA_VERSION,
-		preset = chosen,
-		widgets = widgets,
-		keybinds = cloneKeybinds(state.keybinds),
-	}
-end
-
-function HudLayoutModel.setKeybind(state: LayoutState, action: string, label: unknown): boolean
-	if DEFAULT_KEYBINDS[action] == nil then
-		return false
-	end
-	local clean = HudLayoutModel.sanitizeKeybindLabel(label)
-	if not clean then
-		return false
-	end
-	state.keybinds[action] = clean
-	return true
-end
-
-function HudLayoutModel.resetKeybinds(state: LayoutState)
-	state.keybinds = cloneKeybinds(nil)
+-- The preset a device starts with (Shared/Device's class names).
+function HudLayoutModel.presetFor(deviceClass: string): PresetName
+	return if deviceClass == "Phone"
+		then "Standard"
+		elseif deviceClass == "Tablet" then "Tablet"
+		else "Desktop"
 end
 
 function HudLayoutModel.resetWidgetToPreset(
@@ -446,20 +338,13 @@ function HudLayoutModel.resetWidgetToPreset(
 	widgetId: string,
 	presetName: PresetName?
 ): boolean
-	local targetPreset: PresetName = if presetName and PRESET_SET[presetName]
-		then presetName
-		else state.preset
-	local template = PRESETS[targetPreset][widgetId]
+	local from: PresetName = if presetName and PRESETS[presetName] then presetName else state.preset
+	local template = PRESETS[from][widgetId]
 	if not template then
 		return false
 	end
-	state.widgets[widgetId] = cloneWidget(template)
+	state.widgets[widgetId] = table.clone(template)
 	return true
-end
-
-function HudLayoutModel.resetAll(_state: LayoutState, presetName: PresetName?): LayoutState
-	local nextState = HudLayoutModel.new(presetName or "Standard")
-	return nextState
 end
 
 function HudLayoutModel.updateWidget(
@@ -473,123 +358,81 @@ function HudLayoutModel.updateWidget(
 		visible: boolean?,
 	},
 	viewportWidth: number,
-	viewportHeight: number
+	viewportHeight: number,
+	hudScale: number?
 ): boolean
 	local current = state.widgets[widgetId]
 	if not current then
 		return false
 	end
-	local updated: WidgetTransform = {
-		anchorX = current.anchorX,
-		anchorY = current.anchorY,
-		posX = if patch.posX ~= nil then patch.posX else current.posX,
-		posY = if patch.posY ~= nil then patch.posY else current.posY,
-		width = current.width,
-		height = current.height,
-		scale = if patch.scale ~= nil then patch.scale else current.scale,
-		opacity = if patch.opacity ~= nil then patch.opacity else current.opacity,
-		visible = if patch.visible ~= nil then patch.visible else current.visible,
-		essential = current.essential,
-	}
-	state.widgets[widgetId] = HudLayoutModel.clampToScreen(updated, viewportWidth, viewportHeight)
+	local updated: any = table.clone(current)
+	for key, value in patch :: any do
+		updated[key] = value
+	end
+	state.widgets[widgetId] =
+		HudLayoutModel.clampToScreen(updated, viewportWidth, viewportHeight, hudScale)
 	state.preset = "Custom"
 	return true
 end
 
--- Compact validated payload ready for Phase 03 saved layouts (DataStore / client settings).
 function HudLayoutModel.serialize(state: LayoutState): SerializedLayout
-	local outWidgets: { [string]: SerializedWidget } = {}
+	local widgets: { [string]: SerializedWidget } = {}
 	for _, id in WIDGET_IDS do
-		local w = state.widgets[id] or PRESETS["Standard"][id]
-		outWidgets[id] = {
+		local w = state.widgets[id]
+		widgets[id] = {
 			ax = w.anchorX,
 			ay = w.anchorY,
 			px = w.posX,
 			py = w.posY,
-			s = HudLayoutModel.clampScale(w.scale, 1.0),
+			s = HudLayoutModel.clampScale(w.scale, 1),
 			o = HudLayoutModel.clampOpacity(w.opacity, w.essential),
-			v = if w.essential then true else w.visible,
+			v = w.essential or w.visible,
 		}
 	end
-	return {
-		version = SCHEMA_VERSION,
-		preset = state.preset,
-		widgets = outWidgets,
-		kb = cloneKeybinds(state.keybinds),
-	}
+	return { version = SCHEMA_VERSION, preset = state.preset, widgets = widgets }
 end
 
--- Safely restores a serialized layout; malformed inputs fall back cleanly to Standard preset.
+-- A saved layout, or `fallback` and false when it is not one. Bad numbers in it become the preset's own.
 function HudLayoutModel.deserialize(
 	raw: unknown,
 	viewportWidth: number?,
-	viewportHeight: number?
+	viewportHeight: number?,
+	fallback: PresetName?
 ): (LayoutState, boolean)
-	if type(raw) ~= "table" then
-		return HudLayoutModel.new("Standard"), false
-	end
 	local payload = raw :: { [string]: unknown }
-	if payload.version ~= SCHEMA_VERSION then
-		return HudLayoutModel.new("Standard"), false
+	if
+		type(raw) ~= "table"
+		or payload.version ~= SCHEMA_VERSION
+		or not HudLayoutModel.isPresetName(payload.preset)
+		or type(payload.widgets) ~= "table"
+	then
+		return HudLayoutModel.new(fallback or "Standard"), false
 	end
-	local rawPreset = payload.preset
-	local matchedPreset: PresetName? = if rawPreset == "Desktop"
-		then "Desktop"
-		elseif rawPreset == "Standard" then "Standard"
-		elseif rawPreset == "ThreeFingerClaw" then "ThreeFingerClaw"
-		elseif rawPreset == "FourFingerClaw" then "FourFingerClaw"
-		elseif rawPreset == "Tablet" then "Tablet"
-		elseif rawPreset == "LeftHanded" then "LeftHanded"
-		elseif rawPreset == "Minimalist" then "Minimalist"
-		elseif rawPreset == "Custom" then "Custom"
-		else nil
-	if matchedPreset == nil then
-		return HudLayoutModel.new("Standard"), false
-	end
-	local rawWidgets = payload.widgets
-	if type(rawWidgets) ~= "table" then
-		return HudLayoutModel.new("Standard"), false
-	end
-
-	local state = HudLayoutModel.new(matchedPreset)
-	local widgetMap = rawWidgets :: { [string]: unknown }
-	local allValid = true
-
+	local state = HudLayoutModel.new(payload.preset :: PresetName)
+	local whole = true
 	for _, id in WIDGET_IDS do
-		local item = widgetMap[id]
-		if type(item) == "table" then
-			local entry = item :: { [string]: unknown }
-			local base = state.widgets[id]
-			local candidate: WidgetTransform = {
-				anchorX = if isFinite(entry.ax) then entry.ax :: number else base.anchorX,
-				anchorY = if isFinite(entry.ay) then entry.ay :: number else base.anchorY,
-				posX = if isFinite(entry.px) then entry.px :: number else base.posX,
-				posY = if isFinite(entry.py) then entry.py :: number else base.posY,
-				width = base.width,
-				height = base.height,
-				scale = if isFinite(entry.s) then entry.s :: number else base.scale,
-				opacity = if isFinite(entry.o) then entry.o :: number else base.opacity,
-				visible = if type(entry.v) == "boolean" then entry.v else base.visible,
-				essential = base.essential,
-			}
-			state.widgets[id] =
-				HudLayoutModel.clampToScreen(candidate, viewportWidth, viewportHeight)
-		else
-			allValid = false
+		local item = (payload.widgets :: { [string]: unknown })[id]
+		if type(item) ~= "table" then
+			whole = false
+			continue
 		end
-	end
-
-	if type(payload.kb) == "table" then
-		local rawKb = payload.kb :: { [string]: unknown }
-		for _, action in KEYBIND_ACTIONS do
-			local clean = HudLayoutModel.sanitizeKeybindLabel(rawKb[action])
-			if clean then
-				state.keybinds[action] = clean
-			end
+		local entry = item :: { [string]: any }
+		local own = state.widgets[id]
+		local function number(value: unknown, else_: number): number
+			return if isFinite(value) then value :: number else else_
 		end
+		own.anchorX = number(entry.ax, own.anchorX)
+		own.anchorY = number(entry.ay, own.anchorY)
+		own.posX = number(entry.px, own.posX)
+		own.posY = number(entry.py, own.posY)
+		own.scale = number(entry.s, own.scale)
+		own.opacity = number(entry.o, own.opacity)
+		if type(entry.v) == "boolean" then
+			own.visible = entry.v
+		end
+		state.widgets[id] = HudLayoutModel.clampToScreen(own, viewportWidth, viewportHeight)
 	end
-
-	return state, allValid
+	return state, whole
 end
 
 return table.freeze(HudLayoutModel)

@@ -1,0 +1,364 @@
+--!strict
+--[[
+	The real world builder, run in the mock engine: what it makes, and that it can be walked, found and streamed. It
+	cannot show how the valley looks, collides or performs in Roblox (docs/STUDIO_TEST_PLAN.md).
+]]
+local BuiltWorld = require("./support/BuiltWorld")
+local Engine = require("./support/Engine")
+local TestKit = require("./TestKit")
+local suite: TestKit.Suite = {}
+
+local Vector3 = Engine.roblox.Vector3
+local CFrame = Engine.roblox.CFrame
+
+local function tagged(tag: string): { any }
+	local list = {}
+	for _, item in BuiltWorld.get().world:GetDescendants() do
+		if item:HasTag(tag) then
+			table.insert(list, item)
+		end
+	end
+	return list
+end
+
+suite["the valley holds what it promises, inside its part budget"] = function()
+	local built = BuiltWorld.get()
+	for tag, least in
+		{
+			ReactiveProp = 140,
+			TrainingTarget = 12,
+			ValleyGate = 3,
+			ValleySwitch = 6,
+			ValleyUpdraft = 8,
+			ValleyLaunchPad = 3,
+			ValleySway = 300,
+			ValleyFalls = 10,
+		}
+	do
+		TestKit.truthy(#tagged(tag) >= least, tag .. ": " .. #tagged(tag))
+	end
+	TestKit.truthy(built.stats.parts < 26000, "part budget: " .. built.stats.parts)
+	TestKit.truthy(built.engine.terrain.voxels > 5e6, "the land was written")
+	for _, part in built.parts do
+		TestKit.truthy(part.Anchored, part:GetFullName() .. " is anchored")
+		local at = part.CFrame.Position
+		TestKit.truthy(at.X == at.X and at.Y == at.Y, part:GetFullName() .. " has a place")
+	end
+	for _, item in built.world:GetDescendants() do
+		TestKit.falsy(item:IsA("Humanoid"), "scenery is never taken for a fighter")
+		TestKit.falsy(item:IsA("BillboardGui"), "names are written on things, not hung in the air")
+	end
+end
+
+suite["every shrine stands where Config/Shrines says, on something, with room to arrive"] = function()
+	local built = BuiltWorld.get()
+	local shrines = built.engine.shared("Config/Shrines")
+	local seen: { [string]: boolean } = {}
+	for _, model in tagged("ValleyBeacon") do
+		local id = model:GetAttribute("BeaconId")
+		TestKit.falsy(seen[id], id .. " stands once")
+		seen[id] = true
+		local shrine = shrines.BY_ID[id]
+		local place = model:GetAttribute("Place")
+		local at = place.Position
+		TestKit.truthy(
+			(at - Vector3.new(shrine.x, shrine.y, shrine.z)).Magnitude < 0.3,
+			string.format("%s is at %.1f, %.1f, %.1f", id, at.X, at.Y, at.Z)
+		)
+		TestKit.equal(built.shape.realm(at.X, at.Z), shrine.biome, id .. "'s biome")
+		local under = BuiltWorld.support(at.X, at.Y + 3, at.Z, model)
+		TestKit.truthy(math.abs(under - at.Y) < 0.4, id .. " floats or is buried: " .. under)
+		local front = (place * CFrame.new(0, 0, -7)).Position
+		local stand = BuiltWorld.support(front.X, front.Y + 8, front.Z, model)
+		TestKit.truthy(
+			math.abs(stand - at.Y) < 2,
+			string.format("%s: a traveller would arrive %.1f studs off", id, stand - at.Y)
+		)
+	end
+	for _, shrine in shrines.LIST do
+		TestKit.truthy(seen[shrine.id], shrine.id .. " is built")
+	end
+end
+
+suite["every chest rests on something level, in the biome it names, and off the water"] = function()
+	local built = BuiltWorld.get()
+	local treasures = built.engine.shared("Config/Treasures")
+	TestKit.truthy(#treasures.LIST >= 20, "enough to look for")
+	for _, treasure in treasures.LIST do
+		local model = built.world.Treasures:FindFirstChild("Treasure_" .. treasure.id)
+		TestKit.truthy(model, treasure.id .. " is built")
+		local y = treasure.y or built.shape.height(treasure.x, treasure.z)
+		local under = BuiltWorld.support(treasure.x, y + 4, treasure.z, model)
+		TestKit.truthy(
+			math.abs(under - y) < 0.4,
+			string.format("%s stands %.2f studs off its support", treasure.id, y - under)
+		)
+		if treasure.y == nil then
+			TestKit.truthy(
+				built.shape.slope(treasure.x, treasure.z) < 0.4,
+				treasure.id .. " lies on a slope"
+			)
+			local level = built.shape.waterLevel(treasure.x, treasure.z)
+			TestKit.truthy(level == nil or y > level, treasure.id .. " is under water")
+		end
+		TestKit.equal(
+			built.shape.realm(treasure.x, treasure.z),
+			treasure.biome,
+			treasure.id .. "'s biome"
+		)
+		TestKit.truthy(
+			built.shape.reach(treasure.x, treasure.z) < built.shape.PLAY_RADIUS - 6,
+			treasure.id .. " can be reached"
+		)
+	end
+end
+
+suite["the arena is walked into: no lip, no snag and full headroom, from the road to the sand"] = function()
+	local built = BuiltWorld.get()
+	local ramp = built.shape.ENTRY
+	for _, offset in { -6.5, -3, 0, 3, 6.5 } do
+		local last: number? = nil
+		for z = 160, 214, 0.5 do
+			local x = ramp.x + offset
+			-- look from just above head height: whatever is met first is what a fighter would have to step on
+			local start = (last or built.shape.height(x, z)) + 12
+			local height, part = BuiltWorld.support(x, start, z)
+			if last then
+				TestKit.truthy(
+					math.abs(height - last) < 0.5,
+					string.format(
+						"a step of %.2f at x %.1f, z %.1f (%s)",
+						height - last,
+						x,
+						z,
+						if part then part.Name else "ground"
+					)
+				)
+			end
+			last = height
+		end
+		TestKit.truthy(math.abs((last :: number) - 4) < 0.35, "it ends on the arena floor")
+	end
+end
+
+suite["the cavern's tunnel is open, wide and level all the way to its heart"] = function()
+	local built = BuiltWorld.get()
+	local cave = built.shape.CAVE
+	local carved = 0
+	for _, fill in built.engine.terrain.fills do
+		if fill.material == "Air" and fill.kind == "FillCylinder" then
+			carved += 1
+		end
+	end
+	TestKit.truthy(carved >= 8, "a chamber was carved")
+	for along = 12, cave.mouth + 6, 2 do
+		for _, side in { -5, 0, 5 } do
+			local x = cave.x + (along + side) * 0.7071
+			local z = cave.z + (along - side) * 0.7071
+			local height, part = BuiltWorld.support(x, cave.floor + 9, z)
+			TestKit.truthy(
+				math.abs(height - cave.floor) < 1.2,
+				string.format(
+					"%s blocks the way in, %.0f studs from the heart",
+					if part then part.Name else "ground",
+					along
+				)
+			)
+		end
+	end
+end
+
+suite["the sky over the spawn is open"] = function()
+	for _, item in BuiltWorld.get().parts do
+		local x, y, z = BuiltWorld.reach(item)
+		local at = item.CFrame.Position
+		if at.Y + y > 14 and item.Transparency < 0.9 then
+			local dx = math.max(0, math.abs(at.X) - x)
+			local dz = math.max(0, math.abs(at.Z - 26) - z)
+			TestKit.truthy(
+				dx * dx + dz * dz > 24 * 24,
+				item:GetFullName() .. " hangs over the spawn"
+			)
+		end
+	end
+end
+
+suite["no two level tops share a plane, so nothing shimmers"] = function()
+	local cells: { [string]: { any } } = {}
+	local shown: { [string]: number } = {}
+	local clashes = 0
+	for _, part in BuiltWorld.get().parts do
+		if part.Transparency > 0.4 or not part:IsA("Part") or part.Shape.Name ~= "Block" then
+			continue
+		end
+		if part.CFrame.UpVector.Y < 0.9999 then
+			continue
+		end
+		local right, at = part.CFrame.RightVector, part.CFrame.Position
+		local me = {
+			part = part,
+			x = at.X,
+			z = at.Z,
+			top = at.Y + part.Size.Y / 2,
+			rx = right.X,
+			rz = right.Z,
+			hx = part.Size.X / 2,
+			hz = part.Size.Z / 2,
+		}
+		local far = math.sqrt(me.hx ^ 2 + me.hz ^ 2)
+		if far > 60 then
+			continue
+		end
+		local seen: { [any]: boolean } = {}
+		for cx = math.floor((at.X - far) / 12), math.floor((at.X + far) / 12) do
+			for cz = math.floor((at.Z - far) / 12), math.floor((at.Z + far) / 12) do
+				local key = cx .. "," .. cz
+				local cell = cells[key] or {}
+				cells[key] = cell
+				for _, other in cell do
+					if seen[other] or math.abs(other.top - me.top) > 0.004 then
+						continue
+					end
+					seen[other] = true
+					if other.part.Color == part.Color and other.part.Material == part.Material then
+						continue
+					end
+					-- separating axes of two rectangles; a shallow touch does not count
+					local ox, oz = other.x - me.x, other.z - me.z
+					local apart = false
+					for _, axis in
+						{
+							{ me.rx, me.rz },
+							{ -me.rz, me.rx },
+							{ other.rx, other.rz },
+							{ -other.rz, other.rx },
+						}
+					do
+						local function half(box: any): number
+							return math.abs(box.rx * axis[1] + box.rz * axis[2]) * box.hx
+								+ math.abs(-box.rz * axis[1] + box.rx * axis[2]) * box.hz
+						end
+						if
+							math.abs(ox * axis[1] + oz * axis[2])
+							> half(me) + half(other) - 0.15
+						then
+							apart = true
+							break
+						end
+					end
+					if not apart then
+						clashes += 1
+						local name = part.Name .. " / " .. other.part.Name
+						shown[name] = (shown[name] or 0) + 1
+					end
+				end
+				table.insert(cell, me)
+			end
+		end
+	end
+	local list = {}
+	for name, amount in shown do
+		table.insert(list, amount .. " " .. name)
+	end
+	table.sort(list)
+	TestKit.equal(clashes, 0, "coplanar tops: " .. table.concat(list, "; "))
+end
+
+suite["nobody walks out of the valley, and every biome lies inside the ring"] = function()
+	local built = BuiltWorld.get()
+	local ring = {}
+	for _, item in built.solids do
+		if item.part.Name == "Containment" then
+			table.insert(ring, item.part)
+		end
+	end
+	for degrees = 0, 359, 2 do
+		local x, z = math.cos(math.rad(degrees)), math.sin(math.rad(degrees))
+		local edge = built.shape.edge(math.rad(degrees))
+		local stopped = false
+		for distance = edge - 30, edge + 30, 1.5 do
+			local at = Vector3.new(x * distance, 60, z * distance)
+			for _, wall in ring do
+				local own = wall.CFrame:PointToObjectSpace(at)
+				local half = wall.Size / 2
+				if math.abs(own.X) < half.X + 1 and math.abs(own.Z) < half.Z + 0.5 then
+					stopped = true
+					break
+				end
+			end
+			if stopped then
+				break
+			end
+		end
+		TestKit.truthy(stopped, "a gap in the ring at " .. degrees .. " degrees")
+	end
+	for name, corner in built.shape.CORNERS do
+		TestKit.truthy(
+			built.shape.reach(corner.x, corner.z) < built.shape.PLAY_RADIUS - 100,
+			name .. " is inside"
+		)
+	end
+end
+
+suite["what must not vanish while streaming is persistent, and tagged things arrive whole"] = function()
+	local built = BuiltWorld.get()
+	for _, zone in { "ConfluenceShrine", "AshenColosseum" } do
+		local structure = built.world[zone]:FindFirstChild("Structure")
+		TestKit.truthy(structure, zone .. " has its structure")
+		TestKit.equal(structure.ModelStreamingMode.Name, "Persistent", zone)
+		for _, child in built.world[zone]:GetChildren() do
+			TestKit.falsy(child:IsA("BasePart"), child:GetFullName() .. " could stream out alone")
+		end
+	end
+	for _, tag in { "ReactiveProp", "ValleySway", "ValleyGate", "ValleyTreasure", "ValleyBeacon" } do
+		for _, model in tagged(tag) do
+			TestKit.truthy(
+				model.ModelStreamingMode.Name ~= "Default",
+				model:GetFullName() .. " could arrive in pieces"
+			)
+		end
+	end
+end
+
+suite["every launch pad throws clear of the scenery and onto ground"] = function()
+	local built = BuiltWorld.get()
+	local launch = built.engine.shared("World/LaunchMath")
+	for _, pad in tagged("ValleyLaunchPad") do
+		local start = pad.CFrame.Position + Vector3.new(0, 3, 0)
+		local aim = pad:GetAttribute("Target") + Vector3.new(0, 3, 0) - start
+		local plan = launch.solve(aim.X, aim.Y, aim.Z, pad:GetAttribute("Arc"), 196.2)
+		for i = 4, 46 do
+			local x, y, z = launch.at(plan, plan.flight * i / 50, 196.2)
+			local at = start + Vector3.new(x, y, z)
+			TestKit.truthy(
+				at.Y > built.shape.height(at.X, at.Z) + 1,
+				string.format("the flight meets the land at %.0f %.0f %.0f", at.X, at.Y, at.Z)
+			)
+			for _, item in built.solids do
+				if
+					item.part.Transparency < 1
+					and math.abs(at.X - item.at.X) < item.x
+					and math.abs(at.Y - item.at.Y) < item.y
+					and math.abs(at.Z - item.at.Z) < item.z
+				then
+					local own = item.part.CFrame:PointToObjectSpace(at)
+					local half = item.part.Size / 2
+					TestKit.falsy(
+						math.abs(own.X) < half.X
+							and math.abs(own.Y) < half.Y
+							and math.abs(own.Z) < half.Z,
+						"the flight meets " .. item.part:GetFullName()
+					)
+				end
+			end
+		end
+		local target = pad:GetAttribute("Target")
+		local under = BuiltWorld.support(target.X, target.Y + 6, target.Z)
+		TestKit.truthy(
+			math.abs(target.Y - under) < 1.6,
+			string.format("%s lands %.1f studs off the ground", pad:GetFullName(), target.Y - under)
+		)
+	end
+end
+
+return suite

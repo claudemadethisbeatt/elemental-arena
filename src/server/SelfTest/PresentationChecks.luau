@@ -146,7 +146,7 @@ local tests: { Fixture.Test } = {
 				)
 			end
 
-			-- A dash needs an unanchored character on open floor (as S10-1): a Dash event, a ready-at 1.2 s ahead.
+			-- A dash needs an unanchored character on open floor (as S10-1): a Dash event, a ready-at 0.45 s ahead.
 			local character = ctx.fresh(a, false)
 			task.wait(2)
 			before = sent()
@@ -154,7 +154,7 @@ local tests: { Fixture.Test } = {
 			local dashReady = secondsUntil(character, Presentation.dashReadyAttribute())
 			task.wait(0.1)
 			detail = string.format(
-				"dash accepted %s; dash ready in %s s (expected 1.0 to 1.25), events sent %d (expected 1: a Dash)",
+				"dash accepted %s; dash ready in %s s (expected 0.3 to 0.5), events sent %d (expected 1: a Dash)",
 				tostring(dashed),
 				tostring(dashReady),
 				sent() - before
@@ -162,7 +162,7 @@ local tests: { Fixture.Test } = {
 			if dashed ~= true then
 				ctx.inconclusive("dash", detail)
 			else
-				ctx.check("dash", between(dashReady, 1, 1.25) and sent() - before == 1, detail)
+				ctx.check("dash", between(dashReady, 0.3, 0.5) and sent() - before == 1, detail)
 			end
 			task.wait(1) -- the dash ends before the next test starts
 		end,

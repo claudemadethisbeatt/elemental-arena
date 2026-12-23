@@ -16,11 +16,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local Ms = require(ReplicatedStorage.Shared.Ms)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 
 local ActionAnimator = require("../Animation/ActionAnimator")
 local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
+local Clarity = require("../Settings/Clarity")
 local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
 local HudThemeModel = require("../Hud/HudThemeModel")
@@ -28,10 +30,12 @@ local InfernoAscension = require("./InfernoAscension")
 local InfernoMoves = require("./InfernoMoves")
 local InfernoVfx = require("./InfernoVfx")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
+local Styles = require(ReplicatedStorage.Shared.Config.Styles)
 
 local HitFeedback = {}
 
 local STAGE_WEIGHT = { 0.5, 0.6, 0.8, 1.4 }
+local HIT_STOP_MS, FINISHER_STOP_MS = 60, 110
 local flashing: { [Model]: Highlight } = {}
 
 local function rootOf(model: Model): BasePart?
@@ -159,11 +163,6 @@ local function playHit(
 	if not targetRoot then
 		return
 	end
-	local classId = (Players:GetPlayerFromCharacter(attacker) or Players.LocalPlayer):GetAttribute(
-		"ClassId"
-	)
-	-- the Phase 2.6 kit presentation belongs to the Inferno Brawler (the default class)
-	local inferno = classId == nil or classId == "InfernoBrawler"
 	local stageIndex = math.clamp(math.floor(stage), 1, 4)
 	local finisher = stageIndex == 4
 	local player = Players:GetPlayerFromCharacter(attacker)
@@ -176,17 +175,19 @@ local function playHit(
 	InfernoVfx.playImpactKick(hitCFrame, weight, target)
 	InfernoVfx.playHitReact(hitCFrame, finisher or killed, target)
 	flash(target, tint.glow)
-	damageNumber(targetRoot, damage, stageIndex, killed, tint.glow)
+	if Clarity.damageNumbers then
+		damageNumber(targetRoot, damage, stageIndex, killed, tint.glow)
+	end
 	if finisher or killed then
 		GroundFx.crack(targetRoot.Position, if finisher then 1 else 0.8, tint.glow)
 	end
-	if inferno then
+	do
 		local showcase = InfernoMoves.showcase(attacker)
 		if ability == 1 or ability == 2 then
 			-- contact-only: the radial eruption exists only where the server confirmed the hit
-			InfernoMoves.contactEruption(targetRoot.Position, showcase, true)
+			InfernoMoves.contactEruption(targetRoot.Position, showcase, true, attacker)
 		elseif ability == nil and finisher then
-			InfernoMoves.meleeFinisher(targetRoot.Position, showcase) -- MeleeHit4 spiral + spark pillar
+			InfernoMoves.meleeFinisher(targetRoot.Position, showcase, attacker) -- MeleeHit4 spiral + spark pillar
 			InfernoAscension.flare(attacker, 1.4)
 		end
 	end
@@ -194,7 +195,11 @@ local function playHit(
 	local localCharacter = Players.LocalPlayer.Character
 	if attacker == localCharacter then
 		-- attacker: the weight of the connect
-		ActionAnimator.triggerHitStop(if finisher then 0.11 else 0.06)
+		if Clarity.hitstop then
+			local seconds = Ms.seconds(if finisher then FINISHER_STOP_MS else HIT_STOP_MS)
+			ActionAnimator.triggerHitStop(seconds)
+			ProceduralAnimator.hitStop(seconds)
+		end
 		if finisher then
 			CameraFx.impact(1)
 			CameraFx.finisher(if stageIndex % 2 == 0 then "L" else "R")
@@ -209,19 +214,20 @@ local function playHit(
 		local root = rootOf(target)
 		local humanoid = target:FindFirstChildOfClass("Humanoid")
 		if root and humanoid and humanoid.Health > 0 then
-			-- a guarded hit does not flinch. Any push is the server's (Movement), never written here.
-			local blocking = ProceduralAnimator.isPlaying("Block")
-			if not blocking then
-				ProceduralAnimator.play(if finisher then "HitHeavy" else "HitLight")
-			elseif InfernoAscension.isAwakened(target) then
-				InfernoMoves.absorbPulse(target) -- "eat the fire": a golden/crimson flame-absorb pulse
-			end
+			-- a guarded hit is Feedback/GuardFx. Any push is the server's (Movement), never written here.
+			ProceduralAnimator.play(if finisher then "HitHeavy" else "HitLight")
 			CameraFx.shake(0.2 * weight, 0.2)
 		end
 	end
 end
 
-local ABILITY_SLOTS = table.freeze({ IgnitionFist = 1, CrimsonRush = 2, InfernalRoar = 3 })
+-- which slot of its own kit an ability is
+local ABILITY_SLOTS: { [string]: number } = {}
+for _, style in Styles.defs do
+	for slot, id in style.loadout do
+		ABILITY_SLOTS[id] = slot
+	end
+end
 local lastStage: { [Model]: number } = {} -- the light combo stage each fighter last swung, from Swing events
 
 -- Fed by Feedback/FeedbackController with every CombatHappened event (the one router): the server's Swing

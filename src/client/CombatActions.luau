@@ -1,0 +1,507 @@
+--!strict
+--[[
+	Everything the player's fighter is told to do goes through here, whatever pressed it: a key, a mouse button, a touch
+	button or the settings' rebinding. One press becomes at most one request (Requests) and, at once, its own animation,
+	effect and sound; the server decides what happens and everybody sees that.
+
+	A press is judged first by what the server published (ready times, stamina, energy, combat state), so nothing plays for
+	a move that would be refused, and nothing waits for a cooldown the server does not have. A dash or an ability pressed a
+	moment too early is kept for BUFFER_MS and tried again.
+
+	Held actions. A guard whose raise was refused (mid-swing, stunned) goes up by itself as soon as it may while the key
+	is still down. Sprint is asked for only while the fighter is moving. A release the server never got is sent again.
+]]
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local ActionAnimator = require("./Animation/ActionAnimator")
+local Afterimage = require("./Vfx/Afterimage")
+local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
+local CameraFx = require("./Vfx/CameraFx")
+local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
+local Energy = require(ReplicatedStorage.Shared.Energy)
+local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
+local FxTint = require("./Vfx/FxTint")
+local GuardFx = require("./Feedback/GuardFx")
+local InfernoMoves = require("./Vfx/InfernoMoves")
+local InfernoVfx = require("./Vfx/InfernoVfx")
+local Ms = require(ReplicatedStorage.Shared.Ms)
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
+local ProceduralAnimator = require("./Animation/ProceduralAnimator")
+local Requests = require("./Requests")
+local SfxController = require("./Audio/SfxController")
+local SlotModel = require("./Hud/SlotModel")
+local Stamina = require(ReplicatedStorage.Shared.Stamina)
+local StaminaConfig = require(ReplicatedStorage.Shared.Config.Stamina)
+local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
+
+local BUFFER_MS = 140
+local LIGHT_EVERY_MS = 280 -- between two swings drawn ahead of the server's word
+local COMBO_RESET_MS = 950
+local GUARD_RETRY_MS = 160
+local RELEASE_RETRY_MS = 400
+local RELEASE_RETRIES = 3
+local AWAKEN_EVERY_MS = 1000
+local MELEE_ARMS = table.freeze({ "R", "L", "R", "R" })
+local STAGE_WEIGHT = table.freeze({ 0.55, 0.7, 0.9, 1.4 })
+-- heavier swings when hurt: the camera and the impact scale with the animator's health tier
+local TIER_WEIGHT: { [string]: number } = table.freeze({ High = 1, Mid = 1.15, Low = 1.3 })
+local ABILITY_CLIPS = table.freeze({ "Fire1EmberBurst", "Fire2BrawlerRush", "Fire3FlameUpper" })
+local SLOTS: { [string]: number } = table.freeze({ Ability1 = 1, Ability2 = 2, Ability3 = 3 })
+
+export type Facts = {
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	state: string?,
+	serverNow: number,
+}
+
+local CombatActions = {}
+
+local started = false
+local connections: { RBXScriptConnection } = {}
+local used: { (action: string) -> () } = {}
+local denied: { (action: string) -> () } = {}
+
+local comboStage, swungAt = 1, -math.huge
+local dashedAt, dashBurst = -math.huge, 0
+local awakenAt = -math.huge
+local buffered: { action: string, untilTime: number }? = nil
+local guardHeld, guardShown = false, false
+local guardAskedAt = -math.huge
+local sprintHeld, sprintSent = false, false
+local releases: { [string]: number } = { ChargeEnd = 0, BlockEnd = 0 }
+
+-- The local fighter if it can act at all, else nil.
+local function facts(): Facts?
+	local character = Players.LocalPlayer.Character
+	local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (character and humanoid and root and root:IsA("BasePart")) or humanoid.Health <= 0 then
+		return nil
+	end
+	local state = character:GetAttribute("CombatState")
+	return {
+		character = character,
+		humanoid = humanoid,
+		root = root,
+		state = if type(state) == "string" then state else nil,
+		serverNow = workspace:GetServerTimeNow(),
+	}
+end
+
+local function isBlockedState(me: Facts): boolean
+	-- a protected fighter is refused by the server, so nothing local plays for one either
+	return me.state == "Stunned"
+		or me.state == "Dead"
+		or me.character:GetAttribute("Invulnerable") == true
+end
+
+local function number(character: Model, name: string, fallback: number): number
+	local value = character:GetAttribute(name)
+	return if type(value) == "number" and value == value then value else fallback
+end
+
+-- Stamina now, as the server would say.
+function CombatActions.stamina(character: Model?): number
+	if character == nil or character:GetAttribute(Presentation.staminaAttribute()) == nil then
+		return StaminaConfig.max
+	end
+	local now = workspace:GetServerTimeNow()
+	return Stamina.predict(
+		StaminaConfig,
+		number(character, Presentation.staminaAttribute(), StaminaConfig.max),
+		number(character, Presentation.staminaAtAttribute(), now),
+		number(character, Presentation.staminaRateAttribute(), 0),
+		number(character, Presentation.staminaRegenAtAttribute(), now),
+		now
+	)
+end
+
+-- What the next dash will cost, counting the burst this client has dashed.
+function CombatActions.dashCost(): number
+	local tired = if os.clock() - dashedAt <= Ms.seconds(StaminaConfig.fatigueMs)
+		then dashBurst
+		else 0
+	return StaminaConfig.dashCost + StaminaConfig.dashFatigue * tired
+end
+
+-- The ability in a slot of the local fighter's style, and its energy cost.
+function CombatActions.ability(slot: number): (string?, number)
+	local character = Players.LocalPlayer.Character
+	local style = character and character:GetAttribute(Presentation.styleAttribute())
+	local def = (if type(style) == "string" then StylesConfig.defs[style] else nil)
+		or StylesConfig.defs[StylesConfig.default]
+	local id = def.loadout[slot]
+	return id, if id then EnergyConfig.costs[id] or 0 else 0
+end
+
+local function energy(character: Model): number
+	local value = character:GetAttribute(Presentation.energyAttribute())
+	if type(value) ~= "number" then
+		return EnergyConfig.max
+	end
+	return Energy.predict(
+		EnergyConfig,
+		value,
+		character:GetAttribute(Presentation.energyAtAttribute()),
+		character:GetAttribute(Presentation.chargeGainAtAttribute()),
+		workspace:GetServerTimeNow()
+	)
+end
+
+local function tell(list: { (string) -> () }, action: string)
+	for _, listener in list do
+		listener(action)
+	end
+end
+
+local function moveAim(humanoid: Humanoid): Vector3?
+	local move = humanoid.MoveDirection
+	return if move.Magnitude > 0.1 then move.Unit else nil
+end
+
+-- Where the camera looks, level with the ground.
+local function lookAim(): Vector3?
+	local camera = workspace.CurrentCamera
+	if camera then
+		local flat = camera.CFrame.LookVector * Vector3.new(1, 0, 1)
+		if flat.Magnitude > 0.1 then
+			return flat.Unit
+		end
+	end
+	return nil
+end
+
+--------------------------------------------------------------------------------
+-- One function per action. Each returns true when it was sent, false when it should be tried again in a moment, and nil
+-- when it is refused for good.
+--------------------------------------------------------------------------------
+
+local function light(me: Facts): boolean?
+	-- the click in the drop window is the drop-in blast (Hud/DropBlastController), not a punch
+	if
+		DropBlastRules.inWindow(
+			me.character:GetAttribute("SpawnDropState"),
+			me.character:GetAttribute("SpawnDropLandedAt"),
+			me.serverNow
+		)
+	then
+		return nil
+	end
+	-- every press goes out: the server holds one pressed early for the end of the swing
+	Requests.send("LightAttack")
+	local now = os.clock()
+	if now - swungAt < Ms.seconds(LIGHT_EVERY_MS) then
+		return true
+	end
+	if now - swungAt > Ms.seconds(COMBO_RESET_MS) then
+		comboStage = 1
+	end
+	local stage = comboStage
+	local clip = "MeleeHit" .. stage
+	if not ActionAnimator.play(clip) then
+		return true
+	end
+	swungAt = now
+	comboStage = stage % 4 + 1
+	ProceduralAnimator.play(clip)
+	local weight = TIER_WEIGHT[ProceduralAnimator.getTier()] or 1
+	CameraFx.strikePunch(stage, MELEE_ARMS[stage], weight)
+	local front = me.root.CFrame * CFrame.new(0, 0, -3.5)
+	InfernoVfx.playMeleeHit(front, stage, me.character)
+	InfernoVfx.playImpactKick(front, STAGE_WEIGHT[stage] * weight, me.character)
+	if stage == 4 then
+		Afterimage.snap(me.character, FxTint.forPlayer(Players.LocalPlayer).glow, 0.3)
+	end
+	InfernoMoves.swing(me.character, stage)
+	return true
+end
+
+local function dash(me: Facts): boolean?
+	local affordable = CombatActions.stamina(me.character) >= CombatActions.dashCost()
+	if not affordable then
+		return nil
+	end
+	if
+		not SlotModel.canAsk(
+			me.character:GetAttribute(Presentation.dashReadyAttribute()),
+			me.serverNow,
+			true
+		) or not ActionAnimator.play("DirectionalDash")
+	then
+		return false
+	end
+	local now = os.clock()
+	dashBurst = if now - dashedAt <= Ms.seconds(StaminaConfig.fatigueMs) then dashBurst + 1 else 1
+	dashedAt = now
+	Requests.send("Dash", moveAim(me.humanoid))
+	-- the clip leans the way the body goes
+	local along = me.root.CFrame:VectorToObjectSpace(me.humanoid.MoveDirection)
+	ProceduralAnimator.play(ProceduralAnimator.dashClipFor(along.X, along.Z))
+	local direction = moveAim(me.humanoid) or me.root.CFrame.LookVector
+	InfernoVfx.playDashBurst(me.root.CFrame, direction, me.character)
+	Afterimage.trail(me.character, FxTint.forPlayer(Players.LocalPlayer).glow, 0.35, 0.06)
+	InfernoMoves.dash(me.character)
+	return true
+end
+
+local function ability(me: Facts, slot: number): boolean?
+	local id, cost = CombatActions.ability(slot)
+	if id == nil or energy(me.character) < cost then
+		return nil
+	end
+	local ready = me.character:GetAttribute(Presentation.readyAttribute(slot))
+	if not SlotModel.canAsk(ready, me.serverNow, true) then
+		return if SlotModel.remaining(ready, me.serverNow) < Ms.seconds(BUFFER_MS)
+			then false
+			else nil
+	end
+	if not ActionAnimator.play(ABILITY_CLIPS[slot]) then
+		return false
+	end
+	Requests.send("Ability", lookAim(), slot)
+	ProceduralAnimator.play(ABILITY_CLIPS[slot])
+	InfernoMoves.play(me.character, slot)
+	return true
+end
+
+local function awaken(me: Facts): boolean?
+	local meter = number(me.character, Presentation.awakeningMeterAttribute(), 0)
+	local now = os.clock()
+	if meter < AwakeningConfig.meterMax or now - awakenAt < Ms.seconds(AWAKEN_EVERY_MS) then
+		return nil
+	end
+	awakenAt = now
+	Requests.send("Awaken") -- the cutscene starts when the server publishes the Awakening (LocalFighter)
+	return true
+end
+
+local function hideGuard()
+	if guardShown then
+		guardShown = false
+		ProceduralAnimator.stopClip("Block")
+		if ActionAnimator.getActiveAction() == "Block" then
+			ActionAnimator.stopAction()
+		end
+	end
+end
+
+local function guard(me: Facts): boolean?
+	local now = os.clock()
+	if now - guardAskedAt < Ms.seconds(GUARD_RETRY_MS) then
+		return false
+	end
+	if
+		not SlotModel.canAsk(
+			me.character:GetAttribute(Presentation.blockReadyAttribute()),
+			me.serverNow,
+			CombatActions.stamina(me.character) >= StaminaConfig.guardLeast
+		)
+	then
+		return false
+	end
+	guardAskedAt = now
+	releases.BlockEnd += 1 -- a retry of an older release must not lower this guard
+	Requests.send("BlockStart")
+	if not guardShown and ActionAnimator.play("Block") then
+		guardShown = true
+		ProceduralAnimator.play("Block")
+		GuardFx.raise(me.character)
+	end
+	return true
+end
+
+-- Send a release, and again while the server still shows the held state: a lost one would leave a guard up.
+local function release(request: string, state: string)
+	Requests.send(request)
+	releases[request] += 1
+	local mine = releases[request]
+	task.spawn(function()
+		for _ = 1, RELEASE_RETRIES do
+			task.wait(Ms.seconds(RELEASE_RETRY_MS))
+			local character = Players.LocalPlayer.Character
+			if releases[request] ~= mine then
+				return
+			end
+			if character and character:GetAttribute("CombatState") == state then
+				Requests.send(request)
+			end
+		end
+	end)
+end
+
+local function endSprint()
+	if sprintSent then
+		sprintSent = false
+		Requests.send("SprintEnd")
+	end
+end
+
+local function perform(action: string): boolean?
+	local me = facts()
+	if not me or isBlockedState(me) then
+		return nil
+	end
+	if action == "LightAttack" then
+		return light(me)
+	elseif action == "Dash" then
+		return dash(me)
+	elseif action == "Awaken" then
+		return awaken(me)
+	elseif action == "Jump" then
+		me.humanoid.Jump = true -- the touch button for Roblox's own jump
+		return true
+	elseif SLOTS[action] then
+		return ability(me, SLOTS[action])
+	end
+	return nil
+end
+
+--------------------------------------------------------------------------------
+
+function CombatActions.press(action: string)
+	if action == "Block" then
+		guardHeld = true
+		local me = facts()
+		if me and not isBlockedState(me) then
+			guard(me)
+		end
+		return
+	elseif action == "Sprint" then
+		sprintHeld = true
+		return
+	elseif action == "Charge" then
+		releases.ChargeEnd += 1
+		Requests.send("ChargeStart")
+		return
+	end
+	local done = perform(action)
+	if done == true then
+		buffered = nil
+		tell(used, action)
+	elseif done == false then
+		buffered = { action = action, untilTime = os.clock() + Ms.seconds(BUFFER_MS) }
+	elseif action ~= "LightAttack" then
+		SfxController.play("UiDenied")
+		tell(denied, action)
+	end
+end
+
+function CombatActions.release(action: string)
+	if action == "Block" then
+		if guardHeld then
+			guardHeld = false
+			hideGuard()
+			release("BlockEnd", "Blocking")
+		end
+	elseif action == "Sprint" then
+		sprintHeld = false
+		endSprint()
+	elseif action == "Charge" then
+		release("ChargeEnd", "Charging")
+	end
+end
+
+-- Let go of everything held: a menu opened, the window lost focus.
+function CombatActions.releaseAll()
+	CombatActions.release("Block")
+	CombatActions.release("Sprint")
+	buffered = nil
+end
+
+-- The next light attack's stage and when the last one was thrown, for the HUD's combo marks.
+function CombatActions.combo(): (number, number)
+	return comboStage, swungAt
+end
+
+function CombatActions.comboWindow(): number
+	return Ms.seconds(COMBO_RESET_MS)
+end
+
+function CombatActions.onUsed(listener: (action: string) -> ())
+	table.insert(used, listener)
+end
+
+function CombatActions.onDenied(listener: (action: string) -> ())
+	table.insert(denied, listener)
+end
+
+local function step()
+	local waiting = buffered
+	if waiting then
+		if os.clock() > waiting.untilTime then
+			buffered = nil
+		else
+			local done = perform(waiting.action)
+			if done ~= false then
+				buffered = nil
+				if done == true then
+					tell(used, waiting.action)
+				end
+			end
+		end
+	end
+	local me = facts()
+	if not me then
+		hideGuard()
+		sprintSent = false
+		return
+	end
+	if guardHeld then
+		if me.state == "Idle" then
+			-- refused or broken before: up again as soon as it may, for as long as the key is down
+			if os.clock() - guardAskedAt > Ms.seconds(GUARD_RETRY_MS) then
+				guard(me)
+			end
+		elseif
+			me.state ~= "Blocking" and os.clock() - guardAskedAt > Ms.seconds(GUARD_RETRY_MS)
+		then
+			hideGuard()
+		end
+	end
+	local moving = me.humanoid.MoveDirection.Magnitude > 0.1
+	if sprintHeld and moving and not sprintSent then
+		if CombatActions.stamina(me.character) >= StaminaConfig.sprintLeast then
+			sprintSent = true
+			Requests.send("SprintStart")
+		end
+	elseif sprintSent and not moving then
+		endSprint()
+	elseif sprintSent and CombatActions.stamina(me.character) <= 0 then
+		-- the server ended it: the key has to come up and go down again
+		sprintSent, sprintHeld = false, false
+	end
+end
+
+function CombatActions.start()
+	if started then
+		return
+	end
+	started = true
+	table.insert(connections, RunService.Heartbeat:Connect(step))
+	table.insert(
+		connections,
+		Players.LocalPlayer.CharacterRemoving:Connect(function()
+			comboStage, swungAt = 1, -math.huge
+			dashBurst, awakenAt = 0, -math.huge
+			buffered = nil
+			guardShown, sprintSent = false, false
+		end)
+	)
+end
+
+function CombatActions.stop()
+	for _, connection in connections do
+		connection:Disconnect()
+	end
+	table.clear(connections)
+	started = false
+	guardHeld, guardShown, sprintHeld, sprintSent = false, false, false, false
+	buffered = nil
+end
+
+return CombatActions

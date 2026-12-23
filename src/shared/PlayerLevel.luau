@@ -2,16 +2,18 @@
 --[[
 	The one place that decides "what level is this player". Every reader (HUD, nametags, ult
 	presentation, ult rules, debug tools) goes through here so a stray attribute name can never leave one
-	system at level 1 while another reads 250.
+	system at level 1 while another reads 500.
 
 	Order: the `PlayerLevel` attribute, then the older `Level` attribute, then 1. A value that is not a
 	finite number is skipped. The result is floored and clamped to 1..MAX.
+
+	A level is progression and looks only. No combat rule may read it (tests/LevelParity.spec).
 ]]
 
 -- A Player, Model or anything with GetAttribute/SetAttribute (typed any so tests can pass tables)
 export type AttributeHolder = any
 
-local MAX = 250
+local MAX = 500
 
 local PlayerLevel = {}
 

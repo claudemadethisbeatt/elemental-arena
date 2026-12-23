@@ -307,11 +307,15 @@ local function clearClip()
 	elapsed = 0
 end
 
-local function update(dt: number)
+-- Hitstop: the whole pose holds still until then. The body itself keeps moving; nothing about it is written.
+local frozenUntil = 0
+
+local function update(frameSeconds: number)
 	local character = boundCharacter
 	if halted or character == nil or not character.Parent then
 		return
 	end
+	local dt = if os.clock() < frozenUntil then 0 else frameSeconds
 
 	local pose: Pose
 	local clip = activeClip
@@ -643,7 +647,7 @@ local SHOCK_CLIPS: { [string]: string } = {
 	WalkThrough = "ShockWalkThrough",
 }
 
--- kind comes from shared/ShockReaction.choose(): Slide / Brace / Resist / WalkThrough
+-- `kind`: Slide / Brace / Resist / WalkThrough. Feedback/GuardFx plays them for a parry and a guard break.
 function ProceduralAnimator.playShock(kind: string): boolean
 	local clipName = SHOCK_CLIPS[kind]
 	return clipName ~= nil and ProceduralAnimator.play(clipName)
@@ -660,6 +664,13 @@ function ProceduralAnimator.stopShock()
 		{ "ShockBrace", "ShockResist", "ShockWalkThrough", "ShockSlide", "ShockStagger" }
 	do
 		ProceduralAnimator.stopClip(clipName)
+	end
+end
+
+-- Freeze the pose for a moment on a heavy connect. Bounded, so a wrong number cannot hang a fighter.
+function ProceduralAnimator.hitStop(seconds: number)
+	if seconds > 0 and seconds < math.huge then
+		frozenUntil = math.max(frozenUntil, os.clock() + math.min(seconds, 0.2))
 	end
 end
 

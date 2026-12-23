@@ -5,15 +5,14 @@
 	commands, connects no input and prints nothing. Parsing lives in StudioDebugModel (pure, tested).
 
 	Chat:    /lvl N  /level N  /cd  /nocd  /ult  /domain  /class <name>  /clearance <0-1>
-	         /servertier <Novice|Sky|Domain>  /emote <ignite|roar>
-	Hotkeys: hold Right Shift, then 1 = /lvl 1, 2 = /lvl 100, 3 = /lvl 250, 4 = /cd, 5 = /ult,
-	         6 = /domain, 7 = /emote ignite, 8 = /emote roar
+	         /servertier <Novice|Sky|Domain>  /emote <ignite|roar>  /xp N  /discover  /reclaim
+	Hotkeys: hold Right Shift, then 1 = /lvl 1, 2 = /lvl 100, 3 = /lvl 250, 4 = /lvl 500, 5 = /ult,
+	         6 = /domain, 7 = /cd, 8 = /emote ignite, 9 = /emote roar
 	One "[StudioDebug]" line per command, nothing per frame.
 
-	Each command changes your client (attributes, HUD) AND tells the server through StudioDebugRequest
-	(handled only in Studio, see UltService), so the server's copy of your level, class and ult charge
-	match and /ult and /domain publish a real cast: other clients see the beam and Domain, and get hit by
-	the server-resolved shockwave.
+	Each command changes your client (attributes) AND tells the server through StudioDebugRequest
+	(handled only in Studio, see Server/StudioDebugService), so the server's copy of your level and class match and
+	/ult and /domain are seen by the other clients.
 ]]
 
 local Players = game:GetService("Players")
@@ -26,8 +25,8 @@ local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local ServerTiers = require(ReplicatedStorage.Shared.Config.ServerTiers)
 
-local HudLayoutController = require("../Hud/HudLayoutController")
 local InfernoMoves = require("../Vfx/InfernoMoves")
+local LocalFighter = require("../LocalFighter")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local Requests = require("../Requests")
 local StudioDebugModel = require("./StudioDebugModel")
@@ -68,45 +67,53 @@ end
 local function execute(command: StudioDebugModel.Command)
 	if command.kind == "lvl" then
 		local level = setLevel(command.level)
-		HudLayoutController.debugRefresh()
 		tellServer({ level = level })
 		say(
 			if level == command.level
 				then ("level set to %d"):format(level)
-				else ("level %d clamped to %d (max 250)"):format(command.level, level)
+				else ("level %d clamped to %d (max %d)"):format(
+					command.level,
+					level,
+					PlayerLevel.MAX
+				)
 		)
 	elseif command.kind == "cd" then
-		local ok = HudLayoutController.debugResetCooldowns()
-		tellServer({ level = PlayerLevel.get(Players.LocalPlayer) })
-		say(if ok then "cooldowns zeroed, ult charge 100%" else "HUD is not running yet")
+		tellServer({ refill = true })
+		say("asked the server to clear your cooldowns and fill energy, stamina and the Awakening")
 	elseif command.kind == "ult" then
-		local ok = HudLayoutController.debugForceUlt()
+		local ok = LocalFighter.debugAwaken()
 		tellServer({ level = PlayerLevel.get(Players.LocalPlayer), fireUlt = true })
 		say(
 			if ok
 				then ("ult fired at level %d (server told)"):format(
 					PlayerLevel.get(Players.LocalPlayer)
 				)
-				else "ult not fired (no living character or HUD not running)"
+				else "ult not fired (no living character)"
 		)
 	elseif command.kind == "domain" then
 		setLevel(PlayerLevel.MAX)
-		HudLayoutController.debugResetCooldowns()
-		HudLayoutController.debugRefresh()
-		local ok = HudLayoutController.debugForceUlt()
-		tellServer({ level = PlayerLevel.MAX, fireUlt = true })
+		local ok = LocalFighter.debugAwaken()
+		tellServer({ level = PlayerLevel.MAX, fireUlt = true, refill = true })
 		say(
 			if ok
-				then "level 250, cooldowns reset, ult fired (Heavy classes open the crimson Domain)"
-				else "level 250 set, but the ult did not fire"
+				then "level cap, cooldowns reset, ult fired (Heavy classes open the crimson Domain)"
+				else "level cap set, but the ult did not fire"
 		)
 	elseif command.kind == "class" then
 		setOnPlayerAndCharacter("ClassId", command.classId)
 		ProceduralAnimator.setClass(command.classId)
-		HudLayoutController.debugRefresh()
 		tellServer({ classId = command.classId })
 		local class = Classes[command.classId]
-		say(("class %s (%s ult, %s)"):format(class.name, class.ult.weight, class.difficulty))
+		say(
+			("class %s (%s, %s ult): %s"):format(
+				class.name,
+				class.element,
+				class.ult.weight,
+				if class.style
+					then "the server fights with this kit"
+					else "a preview look over the default kit"
+			)
+		)
 	elseif command.kind == "clearance" then
 		local character = Players.LocalPlayer.Character
 		if character then
@@ -123,6 +130,15 @@ local function execute(command: StudioDebugModel.Command)
 		else
 			say("no character to emote with yet")
 		end
+	elseif command.kind == "xp" then
+		tellServer({ xp = command.amount })
+		say(("asked the server for %d XP"):format(command.amount))
+	elseif command.kind == "discover" then
+		tellServer({ discover = true })
+		say("asked the server to discover every shrine")
+	elseif command.kind == "reclaim" then
+		tellServer({ reclaim = true })
+		say("asked the server to forget your claimed treasures")
 	elseif command.kind == "servertier" then
 		tellServer({ serverTier = command.tierId })
 		say(
@@ -155,6 +171,9 @@ local COMMAND_ALIASES = {
 	{ "clearance", "/clearance", "" },
 	{ "servertier", "/servertier", "" },
 	{ "emote", "/emote", "" },
+	{ "xp", "/xp", "" },
+	{ "discover", "/discover", "" },
+	{ "reclaim", "/reclaim", "" },
 }
 
 function StudioDebug.start()
@@ -196,6 +215,7 @@ function StudioDebug.start()
 		[Enum.KeyCode.Six] = StudioDebugModel.HOTKEYS.Six,
 		[Enum.KeyCode.Seven] = StudioDebugModel.HOTKEYS.Seven,
 		[Enum.KeyCode.Eight] = StudioDebugModel.HOTKEYS.Eight,
+		[Enum.KeyCode.Nine] = StudioDebugModel.HOTKEYS.Nine,
 	}
 	table.insert(
 		connections,
@@ -210,7 +230,7 @@ function StudioDebug.start()
 		end)
 	)
 	say(
-		"ready: /lvl /cd /ult /domain /class /clearance /servertier, or hold Right Shift + 1..6 (1=Lv1 2=Lv100 3=Lv250 4=cd 5=ult 6=domain)"
+		"ready: /lvl /class /xp /discover /reclaim /cd /ult /domain, or hold Right Shift + 1..7 (1=Lv1 2=Lv100 3=Lv250 4=Lv500 5=ult 6=domain 7=cd)"
 	)
 end
 

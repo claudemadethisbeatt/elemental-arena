@@ -3224,7 +3224,7 @@ never seen by the server, so the self-test cannot check them. Report what looks 
 | Camera feel: player 2 hits player 1 with a light attack, then with Ignition Fist, then again with player 1 holding F | Player 1's camera jolts a little, for under 0.2 s: more for the Fist than for a light attack, much less when blocked. It always returns to normal; it never stays off-centre. Landing your own light attack gives a barely noticeable bump. A burn tick or a steam tick does not move the camera. Judge whether it helps or annoys, and tell us. |
 | Reduced motion: in the client Command Bar (Test tab, Clients and Servers, switch the Command Bar to player 1's client) run `game.Players.LocalPlayer:SetAttribute("ReducedMotion", true)`, then get hit | The camera does not move at all. Turn it off again with `game.Players.LocalPlayer:SetAttribute("ReducedMotion", nil)`. |
 | Player 1 resets right after being hit | No lasting camera offset on the new character, and no error in Output. |
-| Start a 2-player test and look at each client's screen | `PlayerGui.CombatHud` exists with a health bar and a state label; the stock Roblox health bar is hidden. Taking a hit lowers the bar; the label follows Idle, Attacking, Stunned, Dead. Respawn rebinds with no Output warning. Rollback: `require(game.Players.LocalPlayer.PlayerScripts.Client.Hud.HudController).stop()` in the Client Command Bar. |
+| Start a 2-player test, press PLAY and look at each client's screen | Health is at the bottom left and the stock Roblox health bar is hidden. Taking a hit lowers the bar. After a respawn the bar is full again with no Output warning. The full HUD check is S30. |
 
 ## S15. Inferno Brawler (D-022)
 
@@ -3590,3 +3590,86 @@ Two players.
    a minute, then press PLAY: the sky-drop starts over their spawn point.
 5. After a sky-drop landing, walking works before attacking: attacks, casts and G are refused until the
    protection ends (about 2 s after touchdown), and no HUD cooldown starts for a refused press.
+## S25. Device class (N1, Provisional, never run in Studio)
+
+What this checks: the client names its device class and prints one line at start, `[device] <class> (touch .., keyboard ..,
+mouse .., viewport WxH)`. Nothing else changes yet (the HUD and touch input come in N2 and N3), so this is only the
+detection. The pure rules are covered by `tests/Device.spec.luau`; this checks that the engine's facts feed them correctly.
+
+In Studio, Test tab, Device emulator. For each device below, start Play (a client) and read the Output line:
+
+| Emulator device | Expected class |
+|---|---|
+| A phone (for example iPhone, landscape) | `Phone` |
+| A tablet (for example iPad, landscape) | `Tablet` |
+| Computer (no emulation) | `Desktop` |
+
+Also rotate the emulated phone and restart Play: still `Phone`. Report the whole line for each, not only the class.
+
+Risk to look at: Studio on a PC may keep `mouse true` (or `keyboard true`) while emulating a touch device, which the rule
+reads as Desktop. If a phone or tablet emulation prints `Desktop`, the printed facts say why and the rule needs to change
+(for example, trust the emulator's touch flag over a mouse); it is not a failure of the pure code.
+
+## S26. Pace, stamina, parry and guard break (D-029, never run in Studio)
+
+By script: run the self-test (section SA says how) and read S26-1, S26-2 and S26-3. By hand, with a second player or a dummy:
+
+| Do | Expect |
+|---|---|
+| Walk, hold Left Shift, let go | The pace rises and falls smoothly, with no snap. The stamina line drains slowly while sprinting. |
+| Press Q five times quickly from full stamina | Four dashes. The fifth is refused and the stamina line shows it. |
+| Hold F while the other player strikes from the front | Reduced damage, a guard spark, stamina falls per blow. You keep walking slowly. |
+| Press F just before the blow lands | A parry: no damage, and the attacker is stunned for a moment. |
+| Keep holding F under repeated blows | The guard breaks and you are stunned for about a second. |
+| Play for five minutes with 100 ms of simulated latency | Your character is never pulled back while walking, dashing, being knocked or leaping. |
+
+## S27. World and walk-in arena (D-029, never run in Studio)
+
+Set `Workspace.StreamingEnabled` on by hand first if live sync did not.
+
+| Do | Expect |
+|---|---|
+| Press Play and read the server Output | No red line from `Server` or `Client`. `Workspace.WorldReady` becomes true. Note how long it took. |
+| Look in `ServerStorage.ReplacedByValley` during Play | Anything of yours that stood where the valley goes. It is back in place after Stop. |
+| Walk south from the shrine to the Ashen Colosseum | You walk in with no loading screen or teleport. The light changes slowly with the biome. |
+| Strike crates, pillars and other cover | Cracks first, then they break into pieces, and grow back later. |
+| Jump, then press Space again in the air | One leap per landing. |
+| Step on a wind pad; fall into the void | You are thrown along an arc; you are brought back to a shrine. |
+| Reset the character twenty times | No growing count of sounds, effects or GUI objects. |
+
+## S28. Progression, treasures and saves (D-029, never run in Studio)
+
+Saving in Studio needs *Enable Studio Access to API Services* (Experience Settings, Security).
+
+| Do | Expect |
+|---|---|
+| Right Shift + 1, strike a dummy; Right Shift + 4, strike it again | Level 1 and Level 500 deal the same damage with the same cooldowns. Only looks differ. |
+| Open a chest | XP rises once, with one banner. The same chest gives nothing again. `/reclaim` resets it. |
+| `/xp 5000` | The level diamond moves. `/lvl` is only a preview and is not saved. |
+| Collect a chest, Stop, Play again | Level, XP, found shrines and settings are still there. |
+| Play with API access off | One warning that nothing is saved, and the game plays on. |
+
+## S29. Graphics presets (D-029, never run in Studio)
+
+Press O, Graphics. Switch Low, Medium, High and Ultra in the same spot: shadows, haze, small trim and particles change at
+once. Turn on *FPS and ping* and note both numbers for each preset. With *Auto-FPS guard* on, the preset shown in the
+corner drops while the frame rate is low and recovers afterwards.
+
+## S30. HUD, menus and touch (D-029, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Look at the HUD at 1280x720 and 1920x1080 | Health bottom left, ability plates bottom right, compass on top, nothing overlaps or is cut. |
+| Use an ability | Its plate shows the seconds left and flashes when ready. A refused press starts no cooldown. |
+| O, Controls: bind Dash to another key | The new key dashes, the old one does not, and the plate shows the new key. |
+| M, with shrines found (`/discover`) | Travel works out of combat and is refused for about six seconds after a blow. |
+| P | Photo mode hides the HUD, no key fights, and it closes when you are hit. |
+| Settings, Layout: move a widget, save, respawn | It stays where you put it. |
+| Device emulator, a phone: start Play, choose touch | Every ability, dash, guard and Awaken can be tapped. No key labels show. |
+| Tap any menu button quickly many times | One action per press. |
+
+## S31. Sound (D-029, never run in Studio)
+
+Walk on stone, wood, grass, sand, snow, metal, mud and shallow water: each sounds different, and a sprint is heavier.
+Trade several blows: ambience and music sink and come back. One blow alone does not do this. Move each volume slider to
+0. Then read the client Output: one single line about waiting asset slots, not one per slot.

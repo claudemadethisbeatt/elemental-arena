@@ -60,10 +60,10 @@ Incidents, with the fix:
   stopped that server and reconnected to a server for this repository. A second `rojo serve` for
   another project on the same port will clash again. Starting this repo with
   `rojo serve --port 34880` and entering that port in the plugin avoids it (STUDIO_TEST_PLAN S1).
-- **Known harmless warning.** On Studio start and on Play: `ContentId: rbxassetid://203785492 failed
-  due to: Asset type does not match requested type`. The ID is not in this repository, and Studio's log
-  shows it 18 s after Studio starts, before any sync. Likely a default of the Baseplate template (cause
-  not confirmed). Ignore it unless it appears with a script error.
+- **Known harmless warning, cause found (2026-12-21).** `ContentId: rbxassetid://203785492 failed due to: Asset type
+  does not match requested type` is the Rojo plugin's own notification sound. The `cloud_319094400` and
+  `cloud_707865303` errors are two other installed Studio plugins. Steps:
+  [STUDIO_OUTPUT_CLEANUP.md](STUDIO_OUTPUT_CLEANUP.md).
 
 ## Phase 0 closure
 
@@ -101,8 +101,8 @@ Detail, order, gates and questions: [NEXT_PLAN.md](NEXT_PLAN.md). Stage 4 (arena
 
 | ID | Task | Owner | Status |
 |---|---|---|---|
-| N1 | Device model: Desktop, Tablet or Phone from facts, pure and tested | D1 | Proposed |
-| N2 | Touch input through the existing `Input` callback, no Contract change | D1 | Proposed |
+| N1 | Device model: Desktop, Tablet or Phone from facts, pure and tested | D1 | built on `go/device-model`; S25 by hand |
+| N2 | Touch input through the existing `Input` callback, no Contract change | D1 | built on `go/touch-input` (`Input.start` returns `Controls`); the buttons themselves are N3 |
 | N3 | One HUD: Developer 2's controller adapted to the server's attributes and events | D1, D2 agreement | Proposed; Q-N1 answered (Developer 2's HUD, adapted) |
 | N4 | Load-in menu, reduced, camera through `CameraFeel` | D1 | Proposed; needs Q-N2 |
 | N5 | Developer 2 pure libraries (pose, clips, theme, sound engine, VFX libraries) | D1 | Proposed |

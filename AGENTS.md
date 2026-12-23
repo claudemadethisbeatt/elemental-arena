@@ -51,6 +51,7 @@ Routine, reversible work inside an assigned task needs no approval.
 | Auto-format, then check | `lune run check --fix` |
 | Unit tests only | `lune run test` |
 | Build a place file | `lune run build` |
+| Regenerate the asset slot list | `lune run slots` |
 
 **CI runs `lune run check` and `lune run build`. Run both before you call a change done**, and report
 the results truthfully. What cannot run outside Studio (multiplayer, physics, animation, UI) must be
@@ -225,6 +226,7 @@ Keep it short and current. When you change behavior, update the doc that describ
 | Next plan: device-aware HUD, Developer 2 sync, reanimation, flames, combat feel, arenas (Proposed, D-028) | [docs/NEXT_PLAN.md](docs/NEXT_PLAN.md) |
 | Phase 2: Developer 2 handoff, technical notes, animation and asset integration | [docs/DEVELOPER2_PHASE2_HANDOFF.md](docs/DEVELOPER2_PHASE2_HANDOFF.md), [docs/PHASE2_TECHNICAL_NOTES.md](docs/PHASE2_TECHNICAL_NOTES.md), [docs/ANIMATION_INTEGRATION.md](docs/ANIMATION_INTEGRATION.md), [docs/ASSET_PIPELINE.md](docs/ASSET_PIPELINE.md) |
 | Phase 2.6: Inferno Brawler redesign (Strike shape, Awakened forms, Developer 2 timings) (Proposed) | [docs/PHASE2_6_INFERNO_REDESIGN.md](docs/PHASE2_6_INFERNO_REDESIGN.md) |
+| Animation, sound and effect slots that wait for an uploaded asset (generated) | [docs/ASSET_SLOTS.md](docs/ASSET_SLOTS.md) |
 | Phase 2.5: style profile and the Developer 2 asset inventory (animations, sounds, meshes, stand-ins) | [docs/PHASE2_5_ASSET_INVENTORY.md](docs/PHASE2_5_ASSET_INVENTORY.md) |
 
 Never present an agent proposal as a confirmed human decision. Label status explicitly.

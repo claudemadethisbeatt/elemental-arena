@@ -23,7 +23,6 @@
 
 local Debris = game:GetService("Debris")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -64,17 +63,6 @@ local Effects = {}
 
 local held: { [Model]: Held } = {}
 local folder: Folder? = nil
-local noted: { [string]: true } = {}
-
-local function note(key: string)
-	if noted[key] then
-		return
-	end
-	noted[key] = true
-	if RunService:IsStudio() then
-		print(string.format("[Effect] %s has no id yet, so nothing shows", key))
-	end
-end
 
 local function isDead(character: Model): boolean
 	return character:GetAttribute("CombatState") == "Dead"
@@ -250,9 +238,8 @@ local function burst(state: Held, root: BasePart, id: string, def: Style.EffectD
 	Debris:AddItem(part, def.seconds + 0.5) -- in case the tween never completes
 end
 
-local function show(character: Model, key: string, def: Style.EffectDef, way: Vector3?)
+local function show(character: Model, def: Style.EffectDef, way: Vector3?)
 	if def.id == nil then
-		note(key)
 		return
 	end
 	local root = rootOf(character)
@@ -263,11 +250,7 @@ end
 
 local function startLoop(character: Model)
 	local def: Style.EffectDef? = profile.effects.ChargeLoop
-	if def == nil or not def.loop then
-		return
-	end
-	if def.id == nil then
-		note("ChargeLoop")
+	if def == nil or not def.loop or def.id == nil then
 		return
 	end
 	local root = rootOf(character)
@@ -360,7 +343,7 @@ end
 function Effects.play(character: Model, key: string)
 	local def: Style.EffectDef? = profile.effects[key]
 	if def and not isDead(character) then
-		show(character, key, def, nil)
+		show(character, def, nil)
 	end
 end
 
@@ -384,7 +367,7 @@ function Effects.onEvent(event: Presentation.Event)
 	end
 	local key, def = StyleCues.effect(profile, event, awakened)
 	if key and def then
-		show(character, key, def, wayOf(event))
+		show(character, def, wayOf(event))
 	end
 	local trailKey, trail = StyleCues.trail(profile, event, awakened)
 	if trailKey and trail then

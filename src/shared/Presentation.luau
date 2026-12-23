@@ -17,6 +17,11 @@
 	                               changes other than by regenerating (spent, earned, charging started or stopped, a new
 	                               life); clients add the regeneration themselves with Shared/Energy.predict
 	  CombatChargeGainAt           present while charging: the server time energy starts to come in (after the startup)
+	  CombatStamina, CombatStaminaAt, CombatStaminaRate, CombatStaminaRegenAt
+	                               stamina at a server time, how fast it moves from there (negative while it drains) and
+	                               when it begins to come back; written when a dash, a guard, a sprint or a blow changes
+	                               it. Clients draw it with Shared/Stamina.predict
+	  InCombatUntil                the server time the fighter counts as out of combat (Shared/CombatLock)
 	  CombatStatus<kind>Until      present while the status is active at the last write; cleared when it ends
 	                               or is used up by a reaction (a status that simply runs out keeps its past time
 	                               until it is applied again or used up)
@@ -36,6 +41,7 @@ export type Event = {
 	amount: number?, -- health a hit removed
 	blocked: boolean?,
 	reaction: string?,
+	guard: string?, -- what a guard did about a blocked hit beyond stopping it: "Parry" or "Break"
 	reason: string?, -- why a charge ended: "Released", "Full" or "Interrupted"
 	id: number?, -- a cloud's id
 	stage: number?, -- a light combo stage, 1 up
@@ -66,7 +72,7 @@ local KINDS: { [string]: Kind } = {
 		optional = {},
 	},
 	-- `who` was hit for `amount` (after any block) by `by`, with `ability` unless it was a melee hit.
-	Hit = { required = { "who", "amount", "blocked" }, optional = { "by", "ability" } },
+	Hit = { required = { "who", "amount", "blocked" }, optional = { "by", "ability", "guard" } },
 	-- `by`'s hit made `reaction` on `who`, at (x, y, z).
 	Reaction = { required = { "reaction", "who", "by", "x", "y", "z" }, optional = {} },
 	-- A cloud `id` appeared at (x, y, z), made by `by`, for `seconds`.
@@ -96,7 +102,8 @@ local NUMBER_FIELDS: { [string]: boolean } = {
 	dz = true,
 	range = true,
 }
-local STRING_FIELDS: { [string]: boolean } = { ability = true, reaction = true, reason = true }
+local STRING_FIELDS: { [string]: boolean } =
+	{ ability = true, reaction = true, reason = true, guard = true }
 
 local Presentation = {}
 
@@ -139,6 +146,22 @@ end
 
 function Presentation.chargeGainAtAttribute(): string
 	return "CombatChargeGainAt"
+end
+
+function Presentation.staminaAttribute(): string
+	return "CombatStamina"
+end
+
+function Presentation.staminaAtAttribute(): string
+	return "CombatStaminaAt"
+end
+
+function Presentation.staminaRateAttribute(): string
+	return "CombatStaminaRate"
+end
+
+function Presentation.staminaRegenAtAttribute(): string
+	return "CombatStaminaRegenAt"
 end
 
 local function round(value: number): number
@@ -266,12 +289,17 @@ function Presentation.hit(
 	by: number?,
 	ability: string?,
 	amount: number,
-	blocked: boolean
+	blocked: boolean,
+	guard: string?
 ): Event
-	return make(
-		"Hit",
-		{ who = who, by = by, ability = ability, amount = amount, blocked = blocked }
-	)
+	return make("Hit", {
+		who = who,
+		by = by,
+		ability = ability,
+		amount = amount,
+		blocked = blocked,
+		guard = guard,
+	})
 end
 
 function Presentation.reaction(

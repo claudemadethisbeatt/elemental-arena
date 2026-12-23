@@ -15,11 +15,17 @@
 	- Presentation-only: zero remotes, zero gameplay state.
 ]]
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 
+local Ms = require(ReplicatedStorage.Shared.Ms)
+
+local Mixer = require("./Mixer")
 local SfxConfig = require("./SfxConfig")
 local SfxEngine = require("./SfxEngine")
+
+local TRIM_FADE_MS = 90 -- how long a shortened stand-in takes to fade
 
 type LiveVoice = {
 	id: number,
@@ -125,7 +131,27 @@ local function scheduleDuckRelease()
 	end)
 end
 
-local function startSound(key: string, hostParent: Instance?, ownedHost: Instance?): boolean
+-- Release a voice's slot now and let its sound fade away.
+local function fadeOut(voiceId: number, seconds: number)
+	local live = liveVoices[voiceId]
+	if not live then
+		return
+	end
+	SfxEngine.release(engine, voiceId) -- no duck or volume sync may bring it back while it fades
+	if seconds > 0 and live.sound.Parent then
+		TweenService:Create(live.sound, TweenInfo.new(seconds), { Volume = 0 }):Play()
+		task.delay(seconds, destroyLiveVoice, voiceId)
+	else
+		destroyLiveVoice(voiceId)
+	end
+end
+
+local function startSound(
+	key: string,
+	hostParent: Instance?,
+	ownedHost: Instance?,
+	shape: SfxEngine.Shape?
+): boolean
 	pruneDeadVoices()
 
 	local result = SfxEngine.acquire(
@@ -135,7 +161,8 @@ local function startSound(key: string, hostParent: Instance?, ownedHost: Instanc
 		rng:NextNumber(-1, 1),
 		rng:NextNumber(-1, 1),
 		rng:NextNumber(),
-		rng:NextNumber()
+		rng:NextNumber(),
+		shape
 	)
 	if result.evictedVoiceId ~= nil then
 		destroyLiveVoice(result.evictedVoiceId)
@@ -154,6 +181,7 @@ local function startSound(key: string, hostParent: Instance?, ownedHost: Instanc
 	sound.SoundId = soundId
 	sound.PlaybackSpeed = record.pitch
 	sound.Volume = record.effectiveVolume
+	sound.SoundGroup = Mixer.group(SfxConfig.BUS_OF[SfxConfig.SOUNDS[key].category])
 	if result.maxDistance and hostParent then
 		sound.RollOffMode = Enum.RollOffMode.InverseTapered
 		sound.RollOffMinDistance = 10
@@ -201,6 +229,15 @@ local function startSound(key: string, hostParent: Instance?, ownedHost: Instanc
 			destroyLiveVoice(voiceId)
 		end
 	end)
+	local trimMs = result.trimMs
+	if trimMs then
+		task.delay(Ms.seconds(trimMs), function()
+			local live = liveVoices[voiceId]
+			if live and live.sound == sound then
+				fadeOut(voiceId, Ms.seconds(TRIM_FADE_MS))
+			end
+		end)
+	end
 	sound:Play()
 	return true
 end
@@ -208,26 +245,30 @@ end
 -- Play a configured SFX key. Optional parent attaches 3D audio to a BasePart/Attachment.
 -- Returns true if a sound was started, false if skipped (unknown key, [MISSING] ID, deduped, or a full house
 -- of louder sounds). A cue with a reported pool and no SoundId of its own plays one of the pool's sounds.
-function SfxController.play(key: string, parent: Instance?): boolean
-	return startSound(key, parent, nil)
+function SfxController.play(key: string, parent: Instance?, shape: SfxEngine.Shape?): boolean
+	return startSound(key, parent, nil, shape)
 end
 
 -- Play a 3D positional SFX at a world Vector3 using a self-cleaning Terrain Attachment, so
 -- destroying a short-lived VFX projectile/eruption never chops off the sound tail.
-function SfxController.playAtPosition(key: string, worldPosition: Vector3): boolean
+function SfxController.playAtPosition(
+	key: string,
+	worldPosition: Vector3,
+	shape: SfxEngine.Shape?
+): boolean
 	local terrain = workspace.Terrain
 	if not terrain then
-		return startSound(key, nil, nil)
+		return startSound(key, nil, nil, shape)
 	end
 	-- Avoid creating an Attachment if the SoundId is currently [MISSING] ("")
-	if SfxEngine.resolveSoundId(engine, key) == "" then
+	if (SfxEngine.resolveSoundId(engine, key)) == "" then
 		return false
 	end
 	local attachment = Instance.new("Attachment")
 	attachment.Name = "SfxPoint_" .. key
 	attachment.WorldPosition = worldPosition
 	attachment.Parent = terrain
-	return startSound(key, attachment, attachment)
+	return startSound(key, attachment, attachment, shape)
 end
 
 -- Fade out and remove every voice of `key` now playing (a wind that must end when the dive does).
@@ -240,19 +281,14 @@ function SfxController.stopCue(key: string, fadeSeconds: number?)
 		end
 	end
 	for _, id in ids do
-		local live = liveVoices[id]
-		if live then
-			SfxEngine.release(engine, id) -- no duck or volume sync may bring it back while it fades
-			if fade > 0 and live.sound.Parent then
-				TweenService:Create(live.sound, TweenInfo.new(fade), { Volume = 0 }):Play()
-				task.delay(fade, function()
-					destroyLiveVoice(id)
-				end)
-			else
-				destroyLiveVoice(id)
-			end
-		end
+		fadeOut(id, fade)
 	end
+end
+
+-- What a cue would play now, for a bed that loops it: its id ("" for none) and the pitch and volume its pool shapes.
+function SfxController.resolve(key: string): (string, number, number)
+	local id, pool = SfxEngine.resolveSoundId(engine, key)
+	return id, if pool then pool.pitchScale else 1, if pool then pool.volumeScale else 1
 end
 
 function SfxController.getActiveVoiceCount(): number

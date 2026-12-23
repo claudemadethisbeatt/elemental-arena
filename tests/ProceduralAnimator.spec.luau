@@ -9,7 +9,6 @@
 local AnimatorLoader = require("./AnimatorLoader")
 local Classes = require("../src/shared/Config/Classes")
 local TestKit = require("./TestKit")
-local Unlocks = require("../src/shared/Config/Unlocks")
 
 type Conn = {
 	fn: (...any) -> (),
@@ -631,10 +630,8 @@ end
 
 suite["every combo style and class move referenced by shared config has clips"] = function()
 	local h = createHarness()
-	for _, unlock in Unlocks do
-		if unlock.slot == "ComboStyle" then
-			TestKit.truthy(h.animator.setStyle(unlock.id), "animator knows style " .. unlock.id)
-		end
+	for _, style in { "Classic", "Tempest", "Ironclad", "Phantom" } do
+		TestKit.truthy(h.animator.setStyle(style), "animator knows style " .. style)
 	end
 	h.animator.setStyle("Classic")
 	for id in Classes do

@@ -1,0 +1,211 @@
+--!strict
+-- Saves: old ones become new ones without a loss or an error, and the service never damages what it could not read.
+local Engine = require("./support/Engine")
+local LevelCurve = require("../src/shared/LevelCurve")
+local PlayerLevel = require("../src/shared/PlayerLevel")
+local ProfileSchema = require("../src/shared/ProfileSchema")
+local TestKit = require("./TestKit")
+local suite: TestKit.Suite = {}
+
+local STORE = "PlayerProfiles"
+
+suite["the level curve rises, reaches the cap, and turns back into the same level"] = function()
+	local last = -1
+	for level = 1, PlayerLevel.MAX do
+		local total = LevelCurve.totalFor(level)
+		TestKit.truthy(total > last, "level " .. level .. " costs more than the one before")
+		TestKit.equal(LevelCurve.levelFor(total), level, "the level it starts")
+		if level > 1 then
+			TestKit.equal(LevelCurve.levelFor(total - 1), level - 1, "one XP short of it")
+		end
+		last = total
+	end
+	TestKit.equal(LevelCurve.levelFor(1e18), PlayerLevel.MAX, "far past the cap")
+	TestKit.equal(LevelCurve.progress(LevelCurve.MAX_XP).needed, 0, "nothing left at the cap")
+	for _, junk in { 0 / 0, -5, "9", {}, true } do
+		TestKit.equal(LevelCurve.levelFor(junk), 1, "junk XP is level 1")
+	end
+end
+
+suite["a save without a version keeps its level, whatever name the level had"] = function()
+	for _, key in { "level", "Level", "PlayerLevel" } do
+		for _, level in { 1, 17, 250 } do
+			local profile = ProfileSchema.migrate({ [key] = level })
+			TestKit.equal(LevelCurve.levelFor(profile.xp), level, key .. " " .. level)
+		end
+	end
+	local with =
+		ProfileSchema.migrate({ level = 40, xp = 100, equippedBannerId = "ember_initiate" })
+	TestKit.equal(with.xp, LevelCurve.totalFor(40) + 100, "XP inside the level is kept")
+	TestKit.equal(with.extra.equippedBannerId, "ember_initiate", "an unknown field is carried")
+	TestKit.equal(
+		ProfileSchema.serialize(with).equippedBannerId,
+		"ember_initiate",
+		"and written back"
+	)
+	local huge = ProfileSchema.migrate({ level = 12, xp = 1e9 })
+	TestKit.equal(LevelCurve.levelFor(huge.xp), 12, "old in-level XP never jumps a level")
+end
+
+suite["no stored value makes migration error, and every result is complete"] = function()
+	local nested: any = { version = 2, treasures = { a = true, [3] = "b", [4] = 9 }, shrines = 7 }
+	for _, raw in
+		{
+			nil,
+			5,
+			"x",
+			true,
+			{},
+			{ version = "2" },
+			{ version = 2, xp = "lots", settings = 4, keybinds = false, layout = 1 },
+			{ version = 2, xp = 0 / 0 },
+			{ version = -1, level = {} },
+			nested,
+		} :: { any }
+	do
+		local profile = ProfileSchema.migrate(raw)
+		TestKit.equal(type(profile.xp), "number", "xp")
+		TestKit.equal(type(profile.treasures), "table", "treasures")
+		TestKit.equal(type(profile.shrines), "table", "shrines")
+		TestKit.equal(profile.settings.hudScale, 100, "settings have their defaults")
+		TestKit.equal(ProfileSchema.serialize(profile).version, ProfileSchema.VERSION, "version")
+	end
+	local kept = ProfileSchema.migrate(nested)
+	TestKit.truthy(kept.treasures.a and kept.treasures.b, "both shapes of a claim set are read")
+end
+
+suite["merging two copies keeps every claim and the higher XP"] = function()
+	local a, b = ProfileSchema.new(), ProfileSchema.new()
+	a.xp, b.xp = 900, 400
+	a.treasures.one, b.treasures.two = true, true
+	a.shrines.north = true
+	b.settings.hudScale = 120
+	local merged = ProfileSchema.merge(a, b)
+	TestKit.equal(merged.xp, 900)
+	TestKit.truthy(merged.treasures.one and merged.treasures.two, "both treasures")
+	TestKit.truthy(merged.shrines.north, "the shrine")
+	TestKit.equal(merged.settings.hudScale, 120, "the session's settings are the newer ones")
+end
+
+local function running(options: any?): any
+	local engine = Engine.new(options)
+	engine.server("Network").start()
+	return engine
+end
+
+suite["the service loads an old save, saves on leaving, and hands a treasure out once"] = function()
+	local engine = running()
+	engine.stores[STORE] = { player_1 = { level = 30, note = "kept" } }
+	local service = engine.server("ProfileService")
+	service.start()
+	local player = engine.join("A", Engine.roblox.Vector3.new(0, 3, 0))
+	engine.advance(0.1)
+	TestKit.equal(PlayerLevel.get(player), 30, "the old level")
+	local state = engine.take("ProfileChanged", player)
+	TestKit.equal(#state, 1, "told once on arrival")
+	TestKit.equal(state[1].saved, true)
+	TestKit.truthy(service.claimTreasure(player, "hollow-1", "A test", 500), "new treasure")
+	TestKit.falsy(service.claimTreasure(player, "hollow-1", "A test", 500), "not twice")
+	TestKit.truthy(service.discoverShrine(player, "Moon", "Moon", 50))
+	TestKit.falsy(service.discoverShrine(player, "Moon", "Moon", 50))
+	engine.leave(player)
+	engine.advance(0.1)
+	local stored = engine.stores[STORE].player_1
+	TestKit.equal(stored.version, ProfileSchema.VERSION)
+	TestKit.equal(stored.xp, LevelCurve.totalFor(30) + 550)
+	TestKit.truthy(stored.treasures["hollow-1"], "the claim is stored")
+	TestKit.equal(stored.note, "kept", "a field nobody knows survives")
+end
+
+suite["a claim made while an autosave is running is still written when the player leaves"] = function()
+	local engine = running()
+	local service = engine.server("ProfileService")
+	service.start()
+	local player = engine.join("A", Engine.roblox.Vector3.new(0, 3, 0))
+	engine.advance(0.1)
+	service.claimTreasure(player, "first", "First", 10)
+	engine.storeFails = 1 -- the autosave's first try fails, so it is still running when the player leaves
+	engine.advance(120.2)
+	service.claimTreasure(player, "second", "Second", 10)
+	engine.leave(player)
+	engine.advance(5)
+	local stored = engine.stores[STORE].player_1
+	TestKit.truthy(stored.treasures.first and stored.treasures.second, "both claims are stored")
+end
+
+suite["a save that cannot be read is never overwritten"] = function()
+	local engine = running()
+	local original = { version = 2, xp = 5000, treasures = { gem = true } }
+	engine.stores[STORE] = { player_1 = original }
+	engine.storeFails = 99
+	local service = engine.server("ProfileService")
+	service.start()
+	local player = engine.join("A", Engine.roblox.Vector3.new(0, 3, 0))
+	engine.advance(30)
+	engine.storeFails = 0
+	local state = engine.take("ProfileChanged", player)
+	TestKit.equal(state[#state].saved, false, "the client is told")
+	service.addXp(player, 10, "test")
+	engine.leave(player)
+	engine.advance(1)
+	TestKit.equal(engine.stores[STORE].player_1.xp, 5000, "the stored copy is untouched")
+	TestKit.truthy(engine.stores[STORE].player_1.treasures.gem)
+end
+
+suite["a save from a newer game is read but never written"] = function()
+	local engine = running()
+	engine.stores[STORE] = { player_1 = { version = 9, xp = 5000, spells = { 1, 2 } } }
+	local service = engine.server("ProfileService")
+	service.start()
+	local player = engine.join("A", Engine.roblox.Vector3.new(0, 3, 0))
+	engine.advance(0.1)
+	service.addXp(player, 100, "test")
+	engine.leave(player)
+	engine.advance(1)
+	TestKit.equal(engine.stores[STORE].player_1.version, 9)
+	TestKit.equal(engine.stores[STORE].player_1.xp, 5000)
+end
+
+suite["a closing server saves everyone, and a preview level is never saved"] = function()
+	local engine = running()
+	local service = engine.server("ProfileService")
+	service.start()
+	local a = engine.join("A", Engine.roblox.Vector3.new(0, 3, 0))
+	local b = engine.join("B", Engine.roblox.Vector3.new(5, 3, 0))
+	engine.advance(0.1)
+	service.addXp(a, 200, "test")
+	service.addXp(b, 300, "test")
+	service.previewLevel(a, 500)
+	TestKit.equal(PlayerLevel.get(a), 500, "shown")
+	engine.task.spawn(engine.onClose)
+	engine.advance(0.2)
+	TestKit.equal(engine.stores[STORE].player_1.xp, 200, "the real XP")
+	TestKit.equal(engine.stores[STORE].player_2.xp, 300)
+end
+
+suite["settings from a client are cleaned before they are stored"] = function()
+	local engine = running()
+	local service = engine.server("ProfileService")
+	service.start()
+	local player = engine.join("A", Engine.roblox.Vector3.new(0, 3, 0))
+	engine.advance(0.1)
+	engine.request(player, "SettingsRequest", {
+		settings = { hudScale = 9000, sfx = 33, graphics = "Nuclear", hitstop = false, hack = 1 },
+		keybinds = { Dash = "Keyboard:E", Block = "Keyboard:E", Nope = "Keyboard:Z" },
+	})
+	engine.leave(player)
+	engine.advance(1)
+	local stored = engine.stores[STORE].player_1
+	TestKit.equal(stored.settings.hudScale, 120, "clamped")
+	TestKit.equal(stored.settings.sfx, 35, "snapped to a step")
+	TestKit.equal(stored.settings.graphics, "High", "an unknown choice is the default")
+	TestKit.equal(stored.settings.hitstop, false)
+	TestKit.equal(stored.settings.hack, nil)
+	local bound = 0
+	for _ in stored.keybinds do
+		bound += 1
+	end
+	TestKit.equal(bound, 1, "one of two actions on one key, and no unknown action")
+end
+
+return suite

@@ -1,5 +1,7 @@
 # Combat HUD Specification (`D2-05` / `WP-C` / `T1.8`)
 
+> **History.** The HUD that exists is described in [ARCHITECTURE.md](ARCHITECTURE.md) section 12 (D-029). The modules named below were replaced.
+
 > **Status:** **Provisional** design, accessibility, and contract specification (Revision 2) awaiting review by both human developers (`docs/DECISIONS.md`).
 > **Two-Stage Readiness Split (`docs/INTEGRATION_CONTRACTS.md` §1 vs §3):**
 > - **Stage 1A — Health & 9-State HUD (`READY` for code once `Q-06` is confirmed):** `CombatState`, `CombatHealth`, and `CombatMaxHealth` are **`Implemented, on main`** (`PR #5` merged as `e8a8b59`; Studio `S7` passed 2026-12-19) and depend on **nothing unmerged** other than `Q-06` confirming Developer 2's ownership of `src/client/Hud/`.

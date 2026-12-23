@@ -6,7 +6,7 @@ Presentation-only layer. The server stays authoritative; none of this is a confi
 > **Consolidation note.** After the Phase 2 / PR #31 merge ([CONSOLIDATION.md](CONSOLIDATION.md)) the server
 > sections below that name `UltService`, `MeleeService`, `DummyService`, `RequestUltCast`, `SpawnDummy`,
 > `HitConfirm`, `ShockHit`, `RequestSkyDrop` and `DropBlast` describe the quarantined Developer 2 runtime
-> (`quarantine/dev2-pr31/`). The live equivalents: the Awakening is `Combat.awaken` (which publishes the
+> (removed on 2026-12-21; the originals are in the history of `feat/hud-autostart`). The live equivalents: the Awakening is `Combat.awaken` (which publishes the
 > presentation attributes through `UltBroadcast`), hits are `CombatHappened` events, the sky-drop remotes are
 > `SkyDropRequest` and `DropBlastRequest`. The client presentation described here is still current.
 

@@ -41,6 +41,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local Dash = require(ReplicatedStorage.Shared.Dash)
+local MotionGuard = require(script.Parent.MotionGuard)
 
 export type Run = {
 	root: BasePart,
@@ -57,6 +58,10 @@ export type Run = {
 	thread: thread?,
 	tween: Tween?,
 }
+
+-- A push goes on being the server's doing for a moment after it ends: the body still slides, and its owner's
+-- positions arrive late.
+local GRANT_AFTER_SECONDS = 0.5
 
 local Movement = {}
 
@@ -260,6 +265,7 @@ function Movement.begin(character: Model, run: Run, deadline: number)
 	active[character] = run
 	run.deadline = deadline
 	run.velocity.Enabled = true
+	MotionGuard.grant(character, math.max(0, deadline - os.clock()) + GRANT_AFTER_SECONDS)
 	local easeAt = deadline - run.config.exitSeconds
 	run.thread = task.delay(math.max(0, easeAt - os.clock()), function()
 		run.thread = nil

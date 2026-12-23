@@ -23,6 +23,7 @@ local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 
 local CameraFx = require("./CameraFx")
+local CharacterWatch = require("./CharacterWatch")
 local Chunks = require("./Chunks")
 local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
@@ -31,7 +32,7 @@ local SfxController = require("../Audio/SfxController")
 
 local DropBlastFx = {}
 
-local connections: { RBXScriptConnection } = {}
+local stopWatching: (() -> ())? = nil
 local watched: { [Model]: RBXScriptConnection } = {}
 local handled: { [Model]: number } = {}
 local predictedAt = -math.huge
@@ -485,8 +486,7 @@ local function react(player: Player?, character: Model)
 	)
 end
 
--- Client-side prediction for your own blast: play it at the click with the same level math the server uses,
--- instead of after the round trip. The server still decides damage and who gets knocked back.
+-- Client-side prediction for your own blast: play it at the click, instead of after the round trip. The server still decides damage and who gets knocked back.
 function DropBlastFx.predictLocal()
 	local player = Players.LocalPlayer
 	local character = player.Character
@@ -495,7 +495,7 @@ function DropBlastFx.predictLocal()
 	end
 	predictedAt = os.clock()
 	local level = PlayerLevel.get(player)
-	play(player, character, level, DropBlastRules.radius(level))
+	play(player, character, level, DropBlastRules.RADIUS)
 end
 
 local function unwatch(character: Model)
@@ -525,33 +525,18 @@ local function watch(player: Player?, character: Model)
 end
 
 function DropBlastFx.start()
-	if #connections > 0 then
-		return
+	if stopWatching == nil then
+		stopWatching = CharacterWatch.start(watch)
 	end
-	local function hook(player: Player)
-		if player.Character then
-			watch(player, player.Character)
-		end
-		table.insert(
-			connections,
-			player.CharacterAdded:Connect(function(character)
-				watch(player, character)
-			end)
-		)
-	end
-	for _, player in Players:GetPlayers() do
-		hook(player)
-	end
-	table.insert(connections, Players.PlayerAdded:Connect(hook))
 end
 
 function DropBlastFx.clearAll()
 	generation += 1
 	Chunks.clearAll()
-	for _, conn in connections do
-		conn:Disconnect()
+	if stopWatching then
+		stopWatching()
+		stopWatching = nil
 	end
-	table.clear(connections)
 	for character in watched do
 		unwatch(character)
 	end

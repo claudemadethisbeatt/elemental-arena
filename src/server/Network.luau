@@ -62,6 +62,16 @@ function Network.broadcast(name: string, payload: any)
 	event:FireAllClients(payload)
 end
 
+-- Send a payload to one client.
+function Network.send(name: string, player: Player, payload: any)
+	local remote = Contract.remotes[name]
+	assert(
+		remote and remote.direction == "ServerToClient",
+		"not a server-to-client remote: " .. name
+	)
+	Network.event(name):FireClient(player, payload)
+end
+
 function Network.event(name: string): RemoteEvent
 	return assert(events[name], "unknown remote: " .. name)
 end

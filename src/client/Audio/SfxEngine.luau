@@ -31,7 +31,12 @@ export type AcquireResult = {
 	soundId: string,
 	maxDistance: number?,
 	evictedVoiceId: number?,
+	-- Fade the sound out after this long (a shortened stand-in). nil plays it to its end.
+	trimMs: number?,
 }
+
+-- What one play changes about its cue: a footstep on wood, a distant crack. Multipliers; 1 changes nothing.
+export type Shape = { pitch: number?, volume: number? }
 
 export type Engine = {
 	nextId: number,
@@ -52,6 +57,11 @@ local SfxEngine = {}
 
 local function isFinite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+-- A usable multiplier, or 1.
+local function scaleOf(value: unknown): number
+	return if isFinite(value) then math.clamp(value :: number, 0, 4) else 1
 end
 
 function SfxEngine.new(): Engine
@@ -83,33 +93,34 @@ end
 -- The id `key` plays. A bound override wins, then the cue's own SoundId, then a pick from the cue's reported
 -- pool (SfxConfig.POOLS): `unitRoll` chooses primary or alternate and `unitPick` which alternate, both in
 -- [0, 1) and the primary when absent. The pick is returned, never stored, so a sound already playing keeps
--- the id it started with. "" is silence.
+-- the id it started with. "" is silence. The second result is the pool the id came from, whose shaping applies.
 function SfxEngine.resolveSoundId(
 	engine: Engine,
 	key: string,
 	unitRoll: number?,
 	unitPick: number?
-): string
+): (string, SfxConfig.Pool?)
 	local override = engine.overrides[key]
 	if override ~= nil then
-		return override
+		return override, nil
 	end
 	local entry = SfxConfig.SOUNDS[key]
 	if not entry then
-		return ""
+		return "", nil
 	end
 	if entry.soundId ~= "" then
-		return entry.soundId
+		return entry.soundId, nil
 	end
 	local poolDef = SfxConfig.POOLS[key]
 	if not poolDef then
-		return ""
+		return "", nil
 	end
 	return SfxConfig.pickFromPool(
 		poolDef,
 		if isFinite(unitRoll) then unitRoll :: number else 0,
 		if isFinite(unitPick) then unitPick :: number else 0
-	)
+	),
+		poolDef
 end
 
 -- Request a voice slot. `unitVolJitter` and `unitPitchJitter` are normalized in [-1, 1].
@@ -120,7 +131,8 @@ function SfxEngine.acquire(
 	unitVolJitter: number?,
 	unitPitchJitter: number?,
 	unitPoolRoll: number?,
-	unitPoolPick: number?
+	unitPoolPick: number?,
+	shape: Shape?
 ): AcquireResult
 	if isFinite(now) and now > engine.at then
 		engine.at = now
@@ -138,7 +150,7 @@ function SfxEngine.acquire(
 		}
 	end
 
-	local soundId = SfxEngine.resolveSoundId(engine, key, unitPoolRoll, unitPoolPick)
+	local soundId, pool = SfxEngine.resolveSoundId(engine, key, unitPoolRoll, unitPoolPick)
 	if type(soundId) ~= "string" or soundId == "" then
 		return {
 			accepted = false,
@@ -199,8 +211,12 @@ function SfxEngine.acquire(
 		then math.clamp(unitPitchJitter :: number, -1, 1)
 		else 0
 
-	local baseVolume = math.clamp(entry.volume + entry.volumeJitter * uVol, 0, 1)
-	local pitch = math.clamp(entry.pitch + entry.pitchJitter * uPitch, MIN_PITCH, MAX_PITCH)
+	local shapedVolume = (if pool then pool.volumeScale else 1) * scaleOf(shape and shape.volume)
+	local shapedPitch = (if pool then pool.pitchScale else 1) * scaleOf(shape and shape.pitch)
+	local ceiling = if entry.voiceGroup == "UI" then SfxConfig.UI_MAX_PITCH else MAX_PITCH
+	local baseVolume = math.clamp((entry.volume + entry.volumeJitter * uVol) * shapedVolume, 0, 1)
+	local pitch =
+		math.clamp((entry.pitch + entry.pitchJitter * uPitch) * shapedPitch, MIN_PITCH, ceiling)
 
 	if entry.duckFactor ~= nil then
 		local duration = entry.duckSeconds or SfxConfig.DEFAULT_DUCK_SECONDS
@@ -237,6 +253,7 @@ function SfxEngine.acquire(
 		soundId = soundId,
 		maxDistance = entry.maxDistance,
 		evictedVoiceId = evictedId,
+		trimMs = if pool then pool.trimMs else nil,
 	}
 end
 

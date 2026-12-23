@@ -582,7 +582,7 @@ do
 end
 
 --------------------------------------------------------------------------------
--- Shockwave reactions (chosen by level: see shared/ShockReaction)
+-- Knocked off balance: a parried attacker slides, a broken guard staggers (Feedback/GuardFx)
 --------------------------------------------------------------------------------
 
 do
@@ -1332,6 +1332,44 @@ local CLASS_STANCES: { [string]: Spec } = {
 		re = 48,
 		llx = 8,
 		rlx = -4,
+	},
+	VoltHerald = {
+		drop = 0.24,
+		ry = -26,
+		wp = -10,
+		lax = 58,
+		laz = -12,
+		le = 88,
+		rax = 20,
+		raz = 14,
+		re = 62,
+		llx = 28,
+		rlx = -20,
+	},
+	RimeWarden = {
+		drop = 0.12,
+		ry = -8,
+		wp = -3,
+		hp = 1,
+		lax = 34,
+		le = 78,
+		rax = 48,
+		re = 104,
+		llx = 10,
+		rlx = -8,
+	},
+	DawnTemplar = {
+		drop = 0.14,
+		ry = -12,
+		wp = -5,
+		lax = 62,
+		laz = -6,
+		le = 74,
+		rax = 40,
+		raz = 6,
+		re = 92,
+		llx = 14,
+		rlx = -10,
 	},
 }
 

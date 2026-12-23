@@ -81,7 +81,7 @@ suite["the engine picks from the pool per play, returns it without storing it, a
 	local bound = SfxEngine.acquire(engine, "SkyDropImpact", 4, 0, 0, 0.99, 0.5)
 	TestKit.equal(bound.soundId, "rbxassetid://424242", "a bound id beats the pool")
 	-- a cue without a pool stays silent
-	TestKit.equal(SfxEngine.acquire(engine, "FireCast", 5, 0, 0, 0, 0).reason, "missing_id")
+	TestKit.equal(SfxEngine.acquire(engine, "MusicExplore", 5, 0, 0, 0, 0).reason, "missing_id")
 end
 
 suite["a full house keeps louder sounds: a quieter cue is skipped, an equal or louder one takes the oldest slot"] = function()

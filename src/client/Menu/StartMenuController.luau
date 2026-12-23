@@ -10,14 +10,11 @@ local Features = require(ReplicatedStorage.Shared.Config.Features)
 
 local DropBlastController = require(script.Parent.Parent.Hud.DropBlastController)
 local DropBlastFx = require(script.Parent.Parent.Vfx.DropBlastFx)
-local HudLayoutController = require(script.Parent.Parent.Hud.HudLayoutController)
 local HudTheme = require(script.Parent.Parent.Hud.HudTheme)
 local IdleAura = require(script.Parent.Parent.Vfx.IdleAura)
 local InfernoAscension = require(script.Parent.Parent.Vfx.InfernoAscension)
-local InfernoMoves = require(script.Parent.Parent.Vfx.InfernoMoves)
 local Requests = require(script.Parent.Parent.Requests)
 local SfxController = require(script.Parent.Parent.Audio.SfxController)
-local ShockFx = require(script.Parent.Parent.Vfx.ShockFx)
 local SkyDropFx = require(script.Parent.Parent.Vfx.SkyDropFx)
 local StartMenuModel = require(script.Parent.StartMenuModel)
 local UltPresentation = require(script.Parent.Parent.Vfx.UltPresentation)
@@ -102,7 +99,7 @@ local function stopCameraPan()
 	end
 end
 
-local function showDesktopControlsStrip(playerGui: PlayerGui)
+local function showDesktopControlsStrip(playerGui: PlayerGui, hint: string)
 	if controlsGui then
 		controlsGui:Destroy()
 		controlsGui = nil
@@ -118,8 +115,8 @@ local function showDesktopControlsStrip(playerGui: PlayerGui)
 
 	local bar = Instance.new("CanvasGroup")
 	bar.AnchorPoint = Vector2.new(0.5, 1)
-	bar.Position = UDim2.new(0.5, 0, 1, -18)
-	bar.Size = UDim2.fromOffset(540, 36)
+	bar.Position = UDim2.new(0.5, 0, 1, -92) -- above the Awakening line
+	bar.Size = UDim2.fromOffset(760, 32)
 	bar.GroupTransparency = 0
 	styleFrame(bar, BG_PANEL, BORDER_SUBTLE, 4)
 	bar.Parent = gui
@@ -132,8 +129,7 @@ local function showDesktopControlsStrip(playerGui: PlayerGui)
 	label.TextSize = 12
 	label.TextXAlignment = Enum.TextXAlignment.Left
 	label.TextColor3 = TEXT_PRIMARY
-	label.Text =
-		"M1 Light  ·  F Block  ·  Q Dash  ·  Space Jump  ·  1-3 Skills  ·  G Awaken  ·  Click on drop = Blast"
+	label.Text = hint
 	label.Parent = bar
 
 	local dismiss = Instance.new("TextButton")
@@ -649,7 +645,9 @@ local function buildPlayButton(parent: Instance, position: UDim2): TextButton
 	return play
 end
 
-function StartMenuController.start(): boolean
+-- `onPlay` is called once, when PLAY is pressed and the menu is gone, with whether the player chose touch controls.
+-- `hint` gives the line of keys shown for a while on a desk, from the player's own bindings.
+function StartMenuController.start(onPlay: (touch: boolean) -> (), hint: () -> string): boolean
 	if started then
 		return true
 	end
@@ -660,14 +658,12 @@ function StartMenuController.start(): boolean
 	end
 	-- Listen for other players' ults from the very first frame so the menu camera feels them too
 	UltPresentation.start()
-	ShockFx.start()
 	if Features.skyDrop then
 		SkyDropFx.start()
 		DropBlastFx.start()
 	end
 	IdleAura.start()
 	InfernoAscension.start()
-	InfernoMoves.start()
 
 	started = true
 	local touchOnly = isTouchDevice(player)
@@ -802,19 +798,13 @@ function StartMenuController.start(): boolean
 		if Features.skyDrop and not Requests.fire("SkyDropRequest") then
 			warn("[StartMenu] SkyDropRequest remote not found; no sky-drop will start")
 		end
-		HudLayoutController.start()
+		local touch = mode ~= "Desktop" or touchOnly
+		onPlay(touch)
 		if Features.skyDrop then
 			DropBlastController.start()
 		end
-		if mode == "Desktop" and not touchOnly then
-			HudLayoutController.applyPreset("Desktop")
-			HudLayoutController.setTouchControlsEnabled(false)
-			HudLayoutController.setEditMode(false)
-			showDesktopControlsStrip(playerGui)
-		else
-			HudLayoutController.applyPreset("Standard")
-			HudLayoutController.setTouchControlsEnabled(true)
-			HudLayoutController.setEditMode(false)
+		if not touch then
+			showDesktopControlsStrip(playerGui, hint())
 		end
 	end))
 

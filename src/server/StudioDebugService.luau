@@ -1,11 +1,12 @@
 --!strict
 --[[
-	Studio-only debug requests (client Dev/StudioDebug: /lvl, /class, /ult, /domain, /servertier). It changes the
+	Studio-only debug requests (client Dev/StudioDebug: /lvl, /xp, /class, /ult, /domain, /discover...). It changes the
 	SERVER's copy of the player so the world matches what the debug tools showed on screen. On a live server
 	start() registers nothing, so the request is dropped as Unhandled by Network.
 
-	It only sets presentation inputs (level, class, the Awakening presentation, the Studio server tier). It
-	never touches health, cooldowns, energy or the Awakening meter: those stay Combat's.
+	It sets presentation inputs (level, class, the Awakening presentation, the Studio server tier), progression, and
+	the fighting style of a class that has one. Cooldowns, energy, stamina and the Awakening meter are Combat's: /cd asks
+	it to refill them.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,9 +14,11 @@ local RunService = game:GetService("RunService")
 
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local Features = require(ReplicatedStorage.Shared.Config.Features)
-local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
+local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
 
+local Combat = require(script.Parent.Combat)
 local Network = require(script.Parent.Network)
+local ProfileService = require(script.Parent.ProfileService)
 local ServerGateService = require(script.Parent.ServerGateService)
 local UltBroadcast = require(script.Parent.UltBroadcast)
 
@@ -26,16 +29,27 @@ local started = false
 local function onRequest(player: Player, payload: any)
 	local character = player.Character
 	if payload.level then
-		PlayerLevel.set(player, payload.level)
-		if character then
-			PlayerLevel.set(character, payload.level)
-		end
+		ProfileService.previewLevel(player, payload.level)
+	end
+	if payload.xp then
+		ProfileService.addXp(player, payload.xp, "debug")
+	end
+	if payload.discover == true then
+		ProfileService.debugDiscoverAll(player)
+	end
+	if payload.refill == true then
+		Combat.debugRefill(player)
+	end
+	if payload.reclaim == true then
+		ProfileService.debugReclaim(player)
 	end
 	if type(payload.classId) == "string" and Classes[payload.classId] then
 		player:SetAttribute("ClassId", payload.classId)
 		if character then
 			character:SetAttribute("ClassId", payload.classId)
 		end
+		-- An element with a real kit fights with it; a preview element keeps the default one underneath.
+		Combat.useStyle(Classes[payload.classId].style or StylesConfig.default, player)
 	end
 	if Features.serverGate then
 		if type(payload.serverTier) == "string" then

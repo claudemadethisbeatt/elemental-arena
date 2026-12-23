@@ -1,13 +1,13 @@
 --!strict
 --[[
-	Pure rules for the Studio-only "enter at Lv 250" playtest preview, so the Level 250 halos, aura and full
-	earthquake impact are visible the moment PLAY drops you in, without typing /lvl 250.
+	Pure rules for the Studio-only "enter at the level cap" playtest preview, so the top-level halos, aura and full
+	earthquake impact are visible the moment PLAY drops you in, without typing /lvl 500.
 
 	Gating, all of it required:
 	  - RunService:IsStudio() must be true (the server passes it in). A live server NEVER gets a preview level,
 	    whatever the attribute or the default says.
 	  - it is on when ENABLED_BY_DEFAULT below is true (the repository currently ships it true, for Studio only),
-	    or when workspace attribute StudioPreviewLevel is set (true = Lv 250, or a number 1-250).
+	    or when workspace attribute StudioPreviewLevel is set (true = the level cap, or a number from 1 to it).
 	  - workspace attribute StudioPreviewLevel = false (or 0, or any junk number) turns it off again, even when
 	    the default is on.
 ]]
@@ -17,7 +17,7 @@ local PlayerLevel = require("./PlayerLevel")
 local StudioPreviewRules = {}
 
 StudioPreviewRules.ATTRIBUTE = "StudioPreviewLevel"
-StudioPreviewRules.ENABLED_BY_DEFAULT = true -- Studio playtests enter at Lv 250; set false to opt out (live servers never do)
+StudioPreviewRules.ENABLED_BY_DEFAULT = true -- Studio playtests enter at the level cap; set false to opt out (live servers never do)
 
 local function isFinite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge

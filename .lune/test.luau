@@ -2,6 +2,7 @@
 --[[
 	Unit test runner. Usage (from the repo root): lune run test
 	Runs every tests/*.spec.luau. Each spec returns { [testName]: () -> () }; a test fails by erroring.
+	Name specs to run only those, or put ! before a name to leave it out: lune run test World, lune run test !World
 	Only pure modules (nothing that touches game, workspace or Instance when required) can run here.
 ]]
 
@@ -13,9 +14,25 @@ local SPEC_SUFFIX = ".spec.luau"
 local files = fs.readDir("tests")
 table.sort(files)
 
+-- Whether the arguments ask for this spec: named by one (when any names are given) and excluded by none.
+local function wanted(file: string): boolean
+	local named, matched = false, false
+	for _, argument in process.args do
+		if string.sub(argument, 1, 1) == "!" then
+			if string.find(file, string.sub(argument, 2), 1, true) then
+				return false
+			end
+		else
+			named = true
+			matched = matched or string.find(file, argument, 1, true) ~= nil
+		end
+	end
+	return matched or not named
+end
+
 local passed, failed = 0, 0
 for _, file in files do
-	if string.sub(file, -#SPEC_SUFFIX) ~= SPEC_SUFFIX then
+	if string.sub(file, -#SPEC_SUFFIX) ~= SPEC_SUFFIX or not wanted(file) then
 		continue
 	end
 	local specName = string.sub(file, 1, -#".luau" - 1)

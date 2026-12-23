@@ -10,6 +10,7 @@
 local RunService = game:GetService("RunService")
 
 local CameraFxModel = require("./CameraFxModel")
+local Clarity = require("../Settings/Clarity")
 
 local BIND_NAME = "ElementalCameraFx"
 
@@ -51,6 +52,11 @@ local function update(dt: number)
 		return
 	end
 	local offsets = CameraFxModel.step(state, dt)
+	-- the player's own limit on every nudge, punch and shake; the dive's slow widening is no shake
+	local share = if Clarity.reducedMotion then 0 else Clarity.shake
+	for channel, value in offsets :: any do
+		(offsets :: any)[channel] = value * share
+	end
 	offsets.fov += fovBiasShown
 
 	local base = cam.CFrame
@@ -117,6 +123,24 @@ function CameraFx.impact(weight: number)
 	CameraFx.start()
 	CameraFxModel.punch(state, CameraFxModel.impactImpulse(weight))
 	CameraFxModel.shake(state, 0.18 * weight, 0.35)
+end
+
+-- A nudge along a direction in the world (a blow taken, a parry given), with a touch of shake. `strength` 0 to 1.
+function CameraFx.push(direction: Vector3, strength: number)
+	local camera = workspace.CurrentCamera
+	if not camera or not (strength > 0) or direction.Magnitude < 0.01 then
+		return
+	end
+	CameraFx.start()
+	local own = camera.CFrame:VectorToObjectSpace(direction.Unit) * strength
+	CameraFxModel.punch(state, {
+		x = own.X * 0.12,
+		z = own.Z * 0.12,
+		yaw = -own.X * 0.9,
+		roll = -own.X * 0.7,
+		pitch = own.Z * 0.6,
+	})
+	CameraFxModel.shake(state, 0.16 * strength, 0.16)
 end
 
 function CameraFx.shake(intensity: number, seconds: number)

@@ -2,10 +2,8 @@
 --[[
 	Pure display math for the HUD's "obsidian / ember / crimson Domain" theme. No Roblox APIs, so Lune tests it.
 	Nothing here changes gameplay or cooldown math: it only turns numbers the HUD already has into what the
-	theme draws (server tier badge, the Awakened glow and timer, the combo pips, damage-number sizes).
+	theme draws (the Awakened glow and timer, the combo pips, damage-number sizes).
 ]]
-
-export type TierBadge = { label: string, hex: string, glowHex: string }
 
 export type AwakenedView = {
 	fraction: number, -- 1 -> 0 over the Awakening, drives the timer bar
@@ -34,18 +32,8 @@ export type Emblem = {
 	name: string,
 	coreHex: string,
 	glowHex: string,
-	intensity: number, -- 0.25 (Lv 1) .. 1 (Lv 250): how hard the crest glows
+	intensity: number, -- 0.25 (Lv 1) .. 1 (the level cap): how hard the crest glows
 }
-
-local TIER_BADGES: { [string]: TierBadge } = {
-	NOVICE = { label = "NOVICE", hex = "#9AA7B8", glowHex = "#525E70" },
-	SKY = { label = "SKY", hex = "#FFB627", glowHex = "#FF6A1A" },
-	DOMAIN = { label = "DOMAIN", hex = "#FF4455", glowHex = "#D7263D" },
-}
-for _, badge in TIER_BADGES do
-	table.freeze(badge)
-end
-table.freeze(TIER_BADGES)
 
 local HudThemeModel = {}
 
@@ -54,19 +42,12 @@ local EMBLEM_BLAZE = table.freeze({ name = "BLAZE", coreHex = "#FF6A1A", glowHex
 local EMBLEM_MOLTEN = table.freeze({ name = "MOLTEN", coreHex = "#FFD93D", glowHex = "#D7263D" })
 
 HudThemeModel.URGENT_SECONDS = 5
+-- Shared/PlayerLevel.MAX (tests/HudTheme.spec keeps them equal); this pure client module cannot require it.
+HudThemeModel.LEVEL_CAP = 500
+local MOLTEN_LEVEL = 250
 
 local function isFinite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
-end
-
--- Badge for a server tier name ("Novice", "SKY", " domain "...). nil for anything unknown or empty, so a
--- missing or junk attribute simply shows no badge.
-function HudThemeModel.tierBadge(name: unknown): TierBadge?
-	if type(name) ~= "string" then
-		return nil
-	end
-	local key = string.upper((string.gsub(name, "%s+", "")))
-	return TIER_BADGES[key]
 end
 
 -- remaining: seconds left of the Awakening (nil when unknown); total: its full length; clock: any
@@ -106,13 +87,18 @@ end
 -- Crest colours by level: Lv 1-99 amber, 100-249 blazing orange, 250+ molten crimson and gold. The glow
 -- strength rises with the level so a high-level crest reads brighter at a glance.
 function HudThemeModel.emblem(level: unknown): Emblem
-	local lv = if isFinite(level) then math.clamp(math.floor(level :: number), 1, 250) else 1
-	local tier = if lv >= 250 then EMBLEM_MOLTEN elseif lv >= 100 then EMBLEM_BLAZE else EMBLEM_AMBER
+	local lv = if isFinite(level)
+		then math.clamp(math.floor(level :: number), 1, HudThemeModel.LEVEL_CAP)
+		else 1
+	local tier = if lv >= MOLTEN_LEVEL
+		then EMBLEM_MOLTEN
+		elseif lv >= 100 then EMBLEM_BLAZE
+		else EMBLEM_AMBER
 	return {
 		name = tier.name,
 		coreHex = tier.coreHex,
 		glowHex = tier.glowHex,
-		intensity = 0.25 + 0.75 * (lv - 1) / 249,
+		intensity = 0.25 + 0.75 * (lv - 1) / (HudThemeModel.LEVEL_CAP - 1),
 	}
 end
 

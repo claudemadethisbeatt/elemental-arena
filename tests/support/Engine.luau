@@ -336,6 +336,9 @@ local function implement()
 	method("BindableFunction", "Invoke", function(self, ...)
 		return callbacks[keyOf(self)](...)
 	end)
+	method("Workspace", "Spherecast", function(_, from, radius, direction)
+		return if current.sphere then current.sphere(from, radius, direction) else nil
+	end)
 	method("Workspace", "Blockcast", function()
 		return current.wall
 	end)

@@ -136,23 +136,31 @@ local function read(solid: Solid)
 	solid.faces = facesOf(solid)
 end
 
+local function key(x: number, y: number, z: number): number
+	return (x + 1000) * 4000000 + (y + 1000) * 2000 + z + 1000
+end
+
+local function keyOf(at: Vec): number
+	return key(at[1] // CELL, at[2] // CELL, at[3] // CELL)
+end
+
 local function cellsOf(low: Vec, high: Vec, look: (key: number) -> ())
 	for x = low[1] // CELL, high[1] // CELL do
 		for y = low[2] // CELL, high[2] // CELL do
 			for z = low[3] // CELL, high[3] // CELL do
-				look((x + 1000) * 4000000 + (y + 1000) * 2000 + z + 1000)
+				look(key(x, y, z))
 			end
 		end
 	end
 end
 
 local function enter(index: Index, solid: Solid)
-	cellsOf(solid.low, solid.high, function(key)
-		local cell = index.grid[key]
+	cellsOf(solid.low, solid.high, function(place)
+		local cell = index.grid[place]
 		if cell then
 			table.insert(cell, solid)
 		else
-			index.grid[key] = { solid }
+			index.grid[place] = { solid }
 		end
 	end)
 end
@@ -183,11 +191,11 @@ end
 
 -- After a part has been moved or resized.
 function Planes.renew(index: Index, solid: Solid)
-	cellsOf(solid.low, solid.high, function(key)
-		local cell = index.grid[key]
-		local place = cell and table.find(cell, solid)
-		if place then
-			table.remove(cell, place)
+	cellsOf(solid.low, solid.high, function(place)
+		local cell = index.grid[place]
+		local spot = cell and table.find(cell, solid)
+		if spot then
+			table.remove(cell, spot)
 		end
 	end)
 	read(solid)
@@ -213,6 +221,17 @@ local function holds(solid: Solid, at: Vec): boolean
 		return y / half[2] <= z / half[3]
 	end
 	return solid.shape == "Block"
+end
+
+-- Is this point inside anything solid?
+function Planes.filled(index: Index, at: Vec): boolean
+	local cell: { Solid } = index.grid[keyOf(at)] or {}
+	for _, solid in cell do
+		if solid.part.CanCollide and holds(solid, at) then
+			return true
+		end
+	end
+	return false
 end
 
 -- What two flat shapes on one plane share (Sutherland and Hodgman).
@@ -286,11 +305,7 @@ local function seen(index: Index, at: Vec, a: Solid, b: Solid, ground: Ground?):
 	if ground and ground(at[1], at[2], at[3]) > at[2] + 0.02 then
 		return false
 	end
-	local key = (at[1] // CELL + 1000) * 4000000
-		+ (at[2] // CELL + 1000) * 2000
-		+ at[3] // CELL
-		+ 1000
-	local cell: { Solid } = index.grid[key] or {}
+	local cell: { Solid } = index.grid[keyOf(at)] or {}
 	for _, solid in cell do
 		if solid ~= a and solid ~= b and solid.opaque and holds(solid, at) then
 			return false
@@ -407,8 +422,8 @@ function Planes.around(
 ): { Clash }
 	local out: { Clash } = {}
 	local met: { [Solid]: boolean } = { [solid] = true }
-	cellsOf(solid.low, solid.high, function(key)
-		local cell: { Solid } = index.grid[key] or {}
+	cellsOf(solid.low, solid.high, function(place)
+		local cell: { Solid } = index.grid[place] or {}
 		for _, other in cell do
 			if not met[other] then
 				met[other] = true
@@ -432,8 +447,8 @@ function Planes.clashes(index: Index, near: number, ground: Ground?): { Clash }
 	local out: { Clash } = {}
 	for _, solid in index.solids do
 		local met: { [Solid]: boolean } = {}
-		cellsOf(solid.low, solid.high, function(key)
-			for _, other in index.grid[key] do
+		cellsOf(solid.low, solid.high, function(place)
+			for _, other in index.grid[place] do
 				if other.index > solid.index and not met[other] then
 					met[other] = true
 					compare(index, solid, other, near, ground, nil, function(clash)

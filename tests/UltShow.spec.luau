@@ -109,6 +109,133 @@ suite["four cameras: each goes its own way, never through the ground, never past
 	end
 end
 
+local function shots(engine: any, class: string): any
+	local cutscene = engine.client("Vfx/AwakeningCutscene")
+	return engine.client("Vfx/UltCameras").shot(class, {
+		release = cutscene.RELEASE,
+		holdUntil = cutscene.HOLD_UNTIL,
+	})
+end
+
+suite["no camera is lower than the fighter's eyes, and none looks up at him, at any moment of the nine seconds"] = function()
+	local engine = Engine.new()
+	local cameras = engine.client("Vfx/UltCameras")
+	local hold = engine.client("Vfx/AwakeningCutscene").HOLD_UNTIL
+	TestKit.truthy(cameras.LEAST >= 4.5, "eye height of a fighter 5.2 studs tall")
+	for _, class in FOUR do
+		local shot = shots(engine, class)
+		local lowest = math.huge
+		for _, forward in { Vector3.new(0, 0, -1), Vector3.new(0.6, 0, 0.8) } do
+			local ground = Vector3.new(3, 40, 8)
+			for step = 0, math.floor(hold / 0.01) do
+				local t = step * 0.01
+				local frame, _, at = shot(ground, forward, t)
+				local over = frame.Position.Y - ground.Y
+				lowest = math.min(lowest, over)
+				local where = string.format("%s at %.2f s", class, t)
+				TestKit.truthy(over >= cameras.LEAST, where .. " is " .. over .. " studs up")
+				TestKit.truthy(frame.LookVector.Y <= 1e-3, where .. " looks up")
+				TestKit.truthy(at.Y <= frame.Position.Y, where .. " aims above itself")
+			end
+		end
+		TestKit.truthy(lowest < 9, class .. " still comes down to him: " .. lowest)
+	end
+end
+
+-- The free way through a few boxes ({ low corner, high corner }), found by walking along it with room round the lens.
+local function through(boxes: { { any } }, room: number): any
+	local function stopped(at: any): boolean
+		for _, box in boxes do
+			local low, high = box[1], box[2]
+			if
+				at.X > low.X - room
+				and at.X < high.X + room
+				and at.Y > low.Y - room
+				and at.Y < high.Y + room
+				and at.Z > low.Z - room
+				and at.Z < high.Z + room
+			then
+				return true
+			end
+		end
+		return false
+	end
+	return function(from: any, way: any): number
+		local long = way.Magnitude
+		local unit = way.Unit
+		for walked = 0, long, 0.1 do
+			if stopped(from + unit * walked) then
+				return math.max(0, walked - 0.1)
+			end
+		end
+		return if stopped(from + way) then math.max(0, long - 0.2) else long
+	end,
+		stopped
+end
+
+suite["walls, stairs, a ledge and a low roof: every camera stays out of them, sees him, and moves without a jolt"] = function()
+	local engine = Engine.new()
+	local cameras = engine.client("Vfx/UltCameras")
+	local hold = engine.client("Vfx/AwakeningCutscene").HOLD_UNTIL
+	local V = Vector3.new
+	local stairs = {}
+	for i = 1, 14 do
+		table.insert(stairs, { V(-20, -5, -2 - i * 2), V(20, i, -i * 2) })
+	end
+	local places: { [string]: { { any } } } = {
+		["in the open"] = { { V(-200, -5, -200), V(200, 0, 200) } },
+		["a wall behind him"] = {
+			{ V(-200, -5, -200), V(200, 0, 200) },
+			{ V(-60, 0, 3), V(60, 30, 6) },
+		},
+		["a corner"] = {
+			{ V(-200, -5, -200), V(200, 0, 200) },
+			{ V(-60, 0, -5), V(60, 12, -3) },
+			{ V(3, 0, -60), V(5, 12, 60) },
+		},
+		["at the foot of stairs"] = stairs,
+		["between two walls"] = {
+			{ V(-200, -5, -200), V(200, 0, 200) },
+			{ V(-7, 0, -60), V(-4, 14, 60) },
+			{ V(4, 0, -60), V(7, 14, 60) },
+		},
+		["under a roof"] = {
+			{ V(-200, -5, -200), V(200, 0, 200) },
+			{ V(-30, 11, -30), V(30, 13, 30) },
+		},
+	}
+	table.insert(places["at the foot of stairs"], { V(-200, -5, -200), V(200, 0, 200) })
+	for where, boxes in places do
+		local reach, stopped = through(boxes, 0.5)
+		for _, class in FOUR do
+			local shot = shots(engine, class)
+			local guard = cameras.guard(reach)
+			local eyes = V(0, cameras.EYES, 0)
+			local last: any, lastWanted: any = nil, nil
+			local jolts = 0
+			for step = 0, math.floor(hold * 60) do
+				local t = step / 60
+				local wanted = shot(V(0, 0, 0), V(0, 0, -1), t).Position
+				local at = guard(eyes, wanted, t)
+				local when = string.format("%s, %s at %.2f s", where, class, t)
+				TestKit.falsy(stopped(at), when .. ": the lens is in it")
+				TestKit.truthy(at.Y >= cameras.EYES - 0.01, when .. ": " .. at.Y .. " up")
+				TestKit.truthy(
+					reach(eyes, at - eyes) >= (at - eyes).Magnitude - 0.25,
+					when .. ": he is hidden"
+				)
+				if where == "in the open" then
+					TestKit.truthy((at - wanted).Magnitude < 0.01, when .. ": nothing to avoid")
+				elseif last and (wanted - lastWanted).Magnitude < 3 then
+					jolts += if (at - last).Magnitude > 5 then 1 else 0
+				end
+				last, lastWanted = at, wanted
+			end
+			TestKit.truthy(jolts <= 4, where .. ", " .. class .. " jolts " .. jolts .. " times")
+		end
+	end
+end
+
 suite["four shows at every level: their own shapes, nothing solid, nothing over a fighter's head, all gone after"] = function()
 	local seen: { [string]: string } = {}
 	for _, class in FOUR do

@@ -580,6 +580,65 @@ suite["no two level tops share a plane, so nothing shimmers"] = function()
 	TestKit.equal(clashes, 0, "coplanar tops: " .. table.concat(list, "; "))
 end
 
+suite["an Awakening at a shrine, on a bridge, on stairs or by a wall: no camera is in the masonry or the ground"] = function()
+	local built = BuiltWorld.get()
+	local planes = built.engine.server("World/Builder/Planes")
+	local cameras = built.engine.client("Vfx/UltCameras")
+	local ground = built.engine.server("World/Builder/Separate").ground(built.land)
+	local index = planes.index(built.parts)
+	local function filled(at: any): boolean
+		return planes.filled(index, { at.X, at.Y, at.Z }) or ground(at.X, at.Y, at.Z) > at.Y
+	end
+	local function reach(from: any, way: any): number
+		local long = way.Magnitude
+		local unit = way.Unit
+		for walked = 0, long, 0.4 do
+			if filled(from + unit * walked) then
+				return math.max(0, walked - 0.8)
+			end
+		end
+		return if filled(from + way) then math.max(0, long - 0.8) else long
+	end
+	local spots: { any } = {}
+	for i, model in tagged("ValleyBeacon") do
+		local place = model:GetAttribute("Place")
+		table.insert(spots, (place * CFrame.new(0, 0, if i % 2 == 0 then -7 else 7)).Position)
+	end
+	for _, path in built.shape.PATHS do
+		local middle = path.points[math.ceil(#path.points / 2)]
+		table.insert(spots, Vector3.new(middle.x, built.shape.height(middle.x, middle.z), middle.z))
+	end
+	TestKit.truthy(#spots > 30, "places looked at: " .. #spots)
+	local clock = { release = 3.4, holdUntil = 7.4 }
+	for i, spot in spots do
+		local feet = BuiltWorld.support(spot.X, spot.Y + 5, spot.Z)
+		local base = Vector3.new(spot.X, feet, spot.Z)
+		local eyes = base + Vector3.new(0, cameras.EYES, 0)
+		if filled(eyes) then
+			continue
+		end
+		local class = cameras.CLASSES[i % 4 + 1]
+		local shot, guard = cameras.shot(class, clock), cameras.guard(reach)
+		local turn = i * 1.7
+		local forward = Vector3.new(math.sin(turn), 0, math.cos(turn))
+		for t = 0, 7.4, 0.15 do
+			local at = guard(eyes, shot(base, forward, t).Position, t)
+			TestKit.falsy(
+				filled(at),
+				string.format(
+					"%s at %.0f %.0f %.0f, %.2f s: the camera is inside",
+					class,
+					base.X,
+					base.Y,
+					base.Z,
+					t
+				)
+			)
+			TestKit.truthy(at.Y >= eyes.Y - 0.01, class .. " below his eyes")
+		end
+	end
+end
+
 suite["nobody walks out of the valley, and every biome lies inside the ring"] = function()
 	local built = BuiltWorld.get()
 	local ring = {}

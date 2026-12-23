@@ -5,9 +5,12 @@
 	for a second press, because it takes the bindings and the layout with it.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
+local ClassVoice = require("../Audio/ClassVoice")
+local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local HudKit = require("../Hud/HudKit")
 local Input = require("../Input")
 local InputConfig = require(ReplicatedStorage.Shared.Config.Input)
@@ -20,6 +23,7 @@ local SettingsStore = require("./SettingsStore")
 local SfxController = require("../Audio/SfxController")
 local SlotModel = require("../Hud/SlotModel")
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
+local VoicePool = require("../Audio/VoicePool")
 
 export type Options = {
 	-- what an action is bound to now, as its key plate shows it
@@ -35,6 +39,8 @@ local SettingsPanel = {}
 
 local SIZE = Vector2.new(680, 470)
 local ROW = 42
+-- What the sound page can be tried with: the cue, in the voice of the class being played (Audio/ClassVoice).
+local TRIES = { { "HIT", "HitConfirm" }, { "DASH", "DashBurst" }, { "ULT", "AwakeningActivate" } }
 local CONFIRM_MS = 3000
 
 local function page(body: Frame, name: string): ScrollingFrame
@@ -242,6 +248,47 @@ local function choice(parent: Frame, field: Settings.Field): (any) -> ()
 	end
 end
 
+-- Under the sliders: three sounds of this player's own class to set them by, and whether every sound is loaded yet.
+local function tryOut(parent: Instance)
+	local line = row(parent, 90, "Try it", "")
+	local state = line:FindFirstChild("Hint") :: TextLabel
+	for i, try in TRIES do
+		HudKit.button(
+			line,
+			"Test" .. try[1],
+			try[1],
+			UDim2.new(1, -8 - (#TRIES - i + 1) * 76, 0.5, -15),
+			UDim2.fromOffset(70, 30),
+			function()
+				local character = Players.LocalPlayer.Character
+				if
+					character and not CombatLock.isPeaceful(character, workspace:GetServerTimeNow())
+				then
+					SfxController.play("UiDenied") -- in a fight one listens to the fight
+					return
+				end
+				local classId = Players.LocalPlayer:GetAttribute("ClassId")
+				local own = if type(classId) == "string" then classId else nil
+				-- one at a time: a second press starts it again
+				SfxController.play(ClassVoice.of(own, try[2]), nil, { channel = "try" })
+			end,
+			"plain"
+		).TextSize =
+			12
+	end
+	VoicePool.onChanged(function(now)
+		state.Text = if now.done
+			then "Audio ready"
+			elseif now.all > 0 then string.format(
+				"Loading sounds, %d of %d",
+				now.ready,
+				now.all
+			)
+			else "Sounds load as they are heard"
+		state.TextColor3 = if now.done then PAPER.FAINT else PAPER.EMBER
+	end)
+end
+
 -- The panel, and how to turn it to one of its pages ("Audio" has a button of its own on the rail).
 function SettingsPanel.build(
 	screen: ScreenGui,
@@ -292,6 +339,8 @@ function SettingsPanel.build(
 			elseif field.kind == "toggle" then toggle(line, field)
 			else choice(line, field)
 	end
+
+	tryOut(pages.Audio)
 
 	-- bindings
 	local keyButtons: { [string]: TextButton } = {}

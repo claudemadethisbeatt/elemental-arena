@@ -200,5 +200,8 @@ for _, shrine in LIST do
 	byId[shrine.id] = shrine
 end
 Shrines.BY_ID = table.freeze(byId)
+-- The shrine of the hub, where everybody lands: one may always go back there, found or not.
+Shrines.HOME = "Confluence"
+assert(byId[Shrines.HOME], "the hub has a shrine")
 
 return table.freeze(Shrines)

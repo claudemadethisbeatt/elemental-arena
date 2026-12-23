@@ -21,7 +21,11 @@ local Shrines = require(ReplicatedStorage.Shared.Config.Shrines)
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 local Treasures = require(ReplicatedStorage.Shared.Config.Treasures)
 
-export type Travel = { panel: Panel.Panel, step: (dt: number) -> () }
+export type Travel = {
+	panel: Panel.Panel,
+	step: (dt: number) -> (),
+	home: () -> string?, -- to the hub; why not, in words, when it cannot be now
+}
 
 local TravelPanel = {}
 
@@ -33,7 +37,7 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 	local panel = Panel.build(screen, "Travel", "SHRINES", SIZE)
 	local list = Instance.new("ScrollingFrame")
 	list.Name = "List"
-	list.Size = UDim2.new(1, 0, 1, -34)
+	list.Size = UDim2.new(1, 0, 1, -40)
 	list.BackgroundTransparency = 1
 	list.BorderSizePixel = 0
 	list.ScrollBarThickness = 3
@@ -51,9 +55,10 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 		"",
 		13,
 		PAPER.MUTED,
-		UDim2.new(0, 0, 1, -24),
-		UDim2.new(1, 0, 0, 24)
+		UDim2.new(0, 0, 1, -27),
+		UDim2.new(1, -160, 0, 24)
 	)
+	foot.TextTruncate = Enum.TextTruncate.AtEnd
 
 	local buttons: { [string]: TextButton } = {}
 	local rows: { [string]: { title: TextLabel, place: TextLabel, frame: Frame } } = {}
@@ -71,18 +76,38 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 		)
 	end
 
-	local function ask(id: string)
+	-- Sent, or why not. The server applies the same rules again.
+	local function ask(id: string): string?
 		local now = os.clock()
-		if why() ~= nil or now - askedAt < Ms.seconds(Timings.warpCooldownMs) then
+		local reason = why()
+		local left = Ms.seconds(Timings.warpCooldownMs) - (now - askedAt)
+		if reason == nil and left > 0 then
+			reason = string.format("Ready in %d s", math.ceil(left))
+		end
+		if reason then
 			SfxController.play("UiDenied")
-			return
+			return reason
 		end
 		if Requests.fire("FastTravelRequest", { shrine = id }) then
 			askedAt = now
 			SfxController.play("UiConfirm")
 			panel.close()
+			return nil
 		end
+		return "No answer from the server"
 	end
+	HudKit.button(
+		panel.body,
+		"Home",
+		"RETURN TO HUB",
+		UDim2.new(1, -150, 1, -30),
+		UDim2.fromOffset(150, 30),
+		function()
+			ask(Shrines.HOME)
+		end,
+		"primary"
+	).TextSize =
+		12
 
 	for i, shrine in Shrines.LIST do
 		local frame = HudKit.cell(list, shrine.id, UDim2.new(), UDim2.new(1, -10, 0, 40))
@@ -124,7 +149,7 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 	local function refresh()
 		local found, secrets = 0, 0
 		for _, shrine in Shrines.LIST do
-			local known = Profile.hasShrine(shrine.id)
+			local known = Profile.hasShrine(shrine.id) or shrine.id == Shrines.HOME
 			local line = rows[shrine.id]
 			if known then
 				found += 1
@@ -157,6 +182,9 @@ function TravelPanel.build(screen: ScreenGui, curtain: Frame): Travel
 	local dark = 0
 	return {
 		panel = panel,
+		home = function()
+			return ask(Shrines.HOME)
+		end,
 		step = function(dt)
 			waited += dt
 			if panel.isOpen() and waited > Ms.seconds(CHECK_EVERY_MS) then

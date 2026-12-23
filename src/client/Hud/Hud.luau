@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local AbilityBar = require("./Widgets/AbilityBar")
+local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local AwakeningMeter = require("./Widgets/AwakeningMeter")
 local Banner = require("./Widgets/Banner")
 local ClashFx = require("../Feedback/ClashFx")
@@ -23,6 +24,7 @@ local CombatActions = require("../CombatActions")
 local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local Compass = require("./Widgets/Compass")
 local CrowdFx = require("../World/CrowdFx")
+local DamageArc = require("./Widgets/DamageArc")
 local DeviceClass = require("../DeviceClass")
 local DuelHud = require("./DuelHud")
 local DuelShots = require("../Duel/DuelShots")
@@ -31,6 +33,7 @@ local EyeOverlay = require("./EyeOverlay")
 local Features = require(ReplicatedStorage.Shared.Config.Features)
 local Fighters = require("../Feedback/Fighters")
 local FirstPerson = require("../Feedback/FirstPerson")
+local HitTick = require("./HitTick")
 local HubHud = require("./HubHud")
 local HubLife = require("../World/HubLife")
 local HudKit = require("./HudKit")
@@ -45,7 +48,9 @@ local Ms = require(ReplicatedStorage.Shared.Ms)
 local NametagController = require("./NametagController")
 local Palette = require("./Palette")
 local Panel = require("./Panel")
+local PeaceModel = require("./PeaceModel")
 local PhotoMode = require("./PhotoMode")
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Profile = require("../Profile")
 local ProfilePanel = require("./ProfilePanel")
 local Rail = require("./Rail")
@@ -90,6 +95,7 @@ local menuScreen: ScreenGui? = nil
 local levelToast: ((number, number, { string }) -> ())? = nil
 local opens: { [string]: () -> () } = {} -- what each menu action opens, beside the older ones below
 local touchControls = false
+local quiet = 0 -- how far the combat plates have stepped back (Hud/PeaceModel)
 
 local function viewport(): Vector2
 	local camera = workspace.CurrentCamera
@@ -110,7 +116,7 @@ local function apply()
 		frame.Position = UDim2.fromScale(w.posX, w.posY)
 		frame.Size = UDim2.fromOffset(w.width, w.height)
 		scales[id].Scale = HudLayoutModel.pixelScale(w, size.X, size.Y, hudScale());
-		(frame :: CanvasGroup).GroupTransparency = 1 - w.opacity
+		(frame :: CanvasGroup).GroupTransparency = 1 - w.opacity * PeaceModel.opacity(id, quiet)
 		-- in the editor a hidden widget is still there to be shown again
 		frame.Visible = w.visible or LayoutEditor.isOpen()
 	end
@@ -218,6 +224,58 @@ local function busy(): string?
 	return CombatLock.reason(
 		CombatLock.read(character, humanoid.Health > 0, workspace:GetServerTimeNow())
 	)
+end
+
+-- Is there nothing here that the combat plates are needed for?
+local function calm(): boolean
+	local character = Players.LocalPlayer.Character
+	local root = character and character:FindFirstChild("HumanoidRootPart")
+	if not (character and root and root:IsA("BasePart")) or LayoutEditor.isOpen() then
+		return false
+	end
+	local now = workspace:GetServerTimeNow()
+	local facts = CombatLock.read(character, true, now)
+	local actedAt, holding = CombatActions.activity()
+	local velocity = root.AssemblyLinearVelocity
+	local health, most =
+		character:GetAttribute("CombatHealth"), character:GetAttribute("CombatMaxHealth")
+	return PeaceModel.calm({
+		on = SettingsStore.get("quietHud") == true,
+		peaceful = CombatLock.isPeaceful(character, now),
+		idle = facts.combatState == nil or facts.combatState == "Idle",
+		engaged = facts.duel == true
+			or facts.domain == true
+			or facts.dropState == "Diving"
+			or (facts.awakeningUntil or 0) > now,
+		holding = holding,
+		speed = Vector3.new(velocity.X, 0, velocity.Z).Magnitude,
+		sinceActed = os.clock() - actedAt,
+		hurt = type(health) == "number" and type(most) == "number" and health < most,
+	})
+end
+
+-- How long until the class may be changed: what is left, and of how much. In a duel there is no number.
+local swappedAt = -math.huge
+local function swapWait(): (number, number)
+	local character = Players.LocalPlayer.Character
+	if not character then
+		return 0, 1
+	end
+	local now = workspace:GetServerTimeNow()
+	local facts = CombatLock.read(character, true, now)
+	if facts.duel then
+		return math.huge, 1
+	end
+	local left, whole = CombatLock.leftMs(facts) / 1000, Ms.seconds(Timings.outOfCombatMs)
+	local power = (facts.awakeningUntil or 0) - now
+	if power > left then
+		left, whole = power, AwakeningConfig.durationSeconds
+	end
+	local again = Ms.seconds(Timings.classSwitchMs) - (os.clock() - swappedAt)
+	if again > left then
+		left, whole = again, Ms.seconds(Timings.classSwitchMs)
+	end
+	return left, whole
 end
 
 -- Does something else have the player's hands: the layout editor or photo mode? Then no key fights.
@@ -411,12 +469,57 @@ function Hud.start(options: Options): boolean
 		item("Profile", "Profile", "Profile"),
 		item("Wardrobe", "Wardrobe", "Wardrobe"),
 		item("Slots", "Fighters", "Slots"),
+		item("Home", "Return to hub", "Home"),
 		item("View", "First person", "View"),
 		item("Leaders", "Leaderboard", "Leaders"),
 		item("Spectate", "Watch a duel", "Spectate"),
 		item("Audio", "Audio", "Audio"),
 		item("Settings", "Settings", "Settings"),
 	})
+	rail.fit()
+	-- the wait before another class, round the button that changes it
+	table.insert(steps, function()
+		local left, whole = swapWait()
+		rail.cool(
+			"Fighters",
+			math.clamp(left / whole, 0, 1),
+			if left < math.huge then math.max(0, left) else 0
+		)
+	end)
+	local playing: string? = nil
+	Profile.onChanged(function(state)
+		if playing ~= nil and state.classId ~= playing then
+			swappedAt = os.clock()
+		end
+		playing = state.classId
+	end)
+	opens.Home = function()
+		if not travel then
+			return
+		end
+		local reason = travel.home()
+		if reason then
+			notices.show({
+				title = "Not now",
+				line = reason,
+				color = Palette.CRIMSON,
+				holdMs = 1400,
+			})
+		end
+	end
+	table.insert(steps, function(dt)
+		local before = quiet
+		quiet = PeaceModel.step(quiet, calm(), dt)
+		if quiet ~= before then
+			for id in PeaceModel.LEFT do
+				local frame, w = frames[id], layout.widgets[id]
+				if frame and w then
+					(frame :: CanvasGroup).GroupTransparency = 1
+						- w.opacity * PeaceModel.opacity(id, quiet)
+				end
+			end
+		end
+	end)
 	local leaders = LeadersPanel.build(menus)
 	table.insert(steps, leaders.step)
 	opens.Leaders = leaders.panel.toggle
@@ -471,7 +574,16 @@ function Hud.start(options: Options): boolean
 	local eyes = HudKit.screen(playerGui, "ElementalEyes", 3, false)
 	local overlay = EyeOverlay.build(eyes)
 	table.insert(steps, overlay.step)
+	-- round the true middle of the screen, where the camera looks, not the middle under the top bar
+	local aim = HudKit.screen(playerGui, "ElementalAim", 4, false)
+	local arcs, tick = DamageArc.build(aim), HitTick.build(aim)
+	table.insert(steps, arcs.step)
+	table.insert(steps, tick.step)
 	options.listen("CombatHappened", function(event)
+		if Presentation.check(event) then
+			arcs.onEvent(event, Fighters.characterOf)
+			tick.onEvent(event)
+		end
 		overlay.onEvent(event, Fighters.characterOf)
 		CrowdFx.onEvent(event, Fighters.characterOf)
 		HubLife.onEvent(event, Fighters.characterOf)
@@ -504,6 +616,7 @@ function Hud.start(options: Options): boolean
 
 	PhotoMode.start(function(open)
 		screen.Enabled = not open
+		aim.Enabled = not open
 		if open then
 			CombatActions.releaseAll()
 		end
@@ -524,6 +637,7 @@ function Hud.start(options: Options): boolean
 		wardrobe.panel.fit(now)
 		profile.fit(now)
 		leaders.panel.fit(now)
+		rail.fit()
 	end
 	if camera then
 		camera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)

@@ -101,14 +101,25 @@ suite["footsteps: each ground has its own voice, a sprint is heavier, and none o
 	TestKit.equal(FootstepModel.surface("Sand", true), "Water", "wet sand is water")
 	TestKit.equal(FootstepModel.surface("Slate", false, "Flats"), "Glass", "the glass flats")
 	TestKit.equal(FootstepModel.surface("Sand", false, "Flats"), "Sand", "but not its dust")
-	-- steps a second that are heard: a beat, not a rattle, and quiet under everything else
-	for _, speed in { 4, 9, 20, 29, 40, 60 } do
-		local beat = FootstepModel.beat(speed)
-		TestKit.truthy(beat >= 0.3 and beat <= 0.6, speed .. " studs/s: one every " .. beat .. " s")
+	-- steps a second: a guard's slow ones, a jog, a run
+	for speed, wanted in { [9] = 1.8, [20] = 3.9, [29] = 4.5 } do
+		local rate = 1 / FootstepModel.beat(speed)
+		TestKit.truthy(
+			math.abs(rate - wanted) < 0.15,
+			string.format("%d studs/s: %.2f steps a second", speed, rate)
+		)
 	end
-	for _, cue in { "Footstep", "SprintStep" } do
+	for _, speed in { 4, 9, 20, 29, 40, 60 } do
+		TestKit.truthy(FootstepModel.beat(speed) > 0.2, speed .. " studs/s is no rattle")
+	end
+	-- each is over, its fade with it, before the next foot comes down
+	for cue, speed in { Footstep = 20, SprintStep = 29 } do
 		local pool = SfxConfig.POOLS[cue]
-		TestKit.truthy(pool.trimMs and pool.trimMs < 300, cue .. " ends before the next one begins")
+		local over = ((pool.trimMs :: number) + SfxConfig.TRIM_FADE_MS) / 1000
+		TestKit.truthy(
+			over < FootstepModel.beat(speed),
+			string.format("%s lasts %.2f s of %.2f", cue, over, FootstepModel.beat(speed))
+		)
 		TestKit.truthy(SfxConfig.SOUNDS[cue].volume <= 0.22, cue .. " stays in the background")
 		TestKit.truthy(SfxConfig.SOUNDS[cue].pitchJitter <= 0.05, cue .. " does not chirp")
 	end
@@ -123,6 +134,39 @@ suite["footsteps: each ground has its own voice, a sprint is heavier, and none o
 		"left, where its thigh is forward"
 	)
 	TestKit.equal(FootstepModel.plant(math.pi * 1.5 + 0.01) % 2, 1, "right, half a turn on")
+end
+
+suite["footsteps: every foot that comes down is heard, and only those, at any speed and frame rate"] = function()
+	for _, fps in { 30, 60, 144 } do
+		for _, speed in { 6, 9, 20, 25, 29, 40 } do
+			local phase, last, steppedAt = 0, nil :: number?, -math.huge
+			local plants, heard, closest = 0, 0, math.huge
+			local seconds = 20
+			for frame = 1, seconds * fps do
+				local now = frame / fps
+				phase += FootstepModel.turning(speed) / fps
+				local plant = FootstepModel.plant(phase)
+				if last and plant ~= last then
+					plants += 1
+					if now - steppedAt >= FootstepModel.gap(speed) then
+						closest = math.min(closest, now - steppedAt)
+						steppedAt = now
+						heard += 1
+					end
+				end
+				last = plant
+			end
+			local where = string.format("%d studs/s at %d frames", speed, fps)
+			TestKit.equal(heard, plants, where)
+			TestKit.truthy(
+				math.abs(heard / seconds - 1 / FootstepModel.beat(speed)) < 0.1,
+				where .. ": " .. heard / seconds .. " a second"
+			)
+			TestKit.truthy(closest > 0.15, where .. ": two within " .. closest)
+		end
+	end
+	-- a body whose speed jumps about: a foot that comes down twice at once is heard once
+	TestKit.truthy(FootstepModel.gap(29) > 0.12)
 end
 
 suite["the mix: sliders are gains, one blow does not duck, an exchange does, and it comes back"] = function()

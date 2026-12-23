@@ -23,6 +23,8 @@
 ]]
 
 local AssetManifest = require("../Config/AssetManifest")
+local AwakeningScore = require("./AwakeningScore")
+local ZoneScore = require("./ZoneScore")
 
 export type SoundCategory =
 	"Combat"
@@ -130,6 +132,7 @@ SfxConfig.DEDUPE_WINDOW_SECONDS = 0.04 -- prevents Anim + VFX double-firing the 
 -- A Sound that has not loaded this long after it started (a private, moderated or non-audio id) is dropped, so a
 -- bad id can never sit in one of the MAX_ACTIVE_VOICES slots and push real sounds out.
 SfxConfig.LOAD_TIMEOUT_SECONDS = 6
+SfxConfig.TRIM_FADE_MS = 90 -- how long a recording that is cut short takes to fade
 
 --[[
 	OPTIONAL PLAYTEST OVERRIDES (default empty so Dev2Feel.spec stays 100% green).
@@ -658,6 +661,14 @@ local SOUNDS: { [string]: SfxEntry } = {
 	DistantThunder = cue("DistantThunder", "World", 0.28, 1, 0.08, 6, 420),
 	WayHum = cue("WayHum", "World", 0.16, 1, 0, 2, 95),
 	TideChime = cue("TideChime", "World", 0.3, 1, 0.01, 5, 90),
+	LanternClang = cue("LanternClang", "World", 0.3, 1, 0.03, 5, 60),
+	ZoneWarm = cue("ZoneWarm", "Ambience", 0.34, 1, 0, 4),
+	ZoneWater = cue("ZoneWater", "Ambience", 0.32, 1, 0, 4),
+	ZoneEmber = cue("ZoneEmber", "Ambience", 0.42, 1, 0, 4),
+	ZoneFrost = cue("ZoneFrost", "Ambience", 0.3, 1, 0, 4),
+	ZoneDeep = cue("ZoneDeep", "Ambience", 0.36, 1, 0, 4),
+	ZoneHigh = cue("ZoneHigh", "Ambience", 0.36, 1, 0, 4),
+	ZoneGlass = cue("ZoneGlass", "Ambience", 0.3, 1, 0, 4),
 	IdleVoice = cue("IdleVoice", "Ability", 0.1, 1, 0.08, 1, 26),
 	VoltIdle = cue("VoltIdle", "Ability", 0.12, 1, 0.14, 1, 28),
 	RimeIdle = cue("RimeIdle", "Ability", 0.1, 1, 0.03, 1, 26),
@@ -816,6 +827,25 @@ local HUM = {
 	136256864824038,
 }
 
+local function family(ids: { number }): { string }
+	local out: { string } = {}
+	for _, id in ids do
+		table.insert(out, asset(id))
+	end
+	return table.freeze(out)
+end
+-- The same recordings by family, for what is played from more than one of them (Audio/AwakeningScore).
+SfxConfig.RECORDINGS = table.freeze({
+	Roar = family(ROAR),
+	Landing = family(LANDING),
+	Clang = family(CLANG),
+	Breath = family(BREATH),
+	Wind = family(WIND),
+	Brace = family(BRACE),
+	Step = family(STEP),
+	Hum = family(HUM),
+}) :: { [string]: { string } }
+
 -- cue key -> pool. The cue must exist in SOUNDS.
 local POOLS: { [string]: Pool } = {
 	-- Reported for these cues
@@ -826,8 +856,9 @@ local POOLS: { [string]: Pool } = {
 	DiveWind = own(WIND, 0.6),
 	BlockParry = own(CLANG, 0.7),
 	ShockBrace = own(BRACE, 0.6),
-	SprintStep = own(STEP, 0.5, 230),
-	Footstep = own(STEP, 0.5, 210),
+	-- with the fade that follows the cut, each is over before the next foot comes down (Audio/FootstepModel.beat)
+	SprintStep = own(STEP, 0.5, 120),
+	Footstep = own(STEP, 0.5, 150),
 	HaloHum = own(HUM, 0.5),
 
 	-- Interface: a muffled step, a breath of air, a low thud. The menu bleeps these replaced are gone on purpose.
@@ -910,6 +941,15 @@ local POOLS: { [string]: Pool } = {
 	DistantThunder = standIn(LANDING, 0.38, 0.8, 3200),
 	WayHum = standIn(HUM, 1.15, 0.8, nil),
 	TideChime = standIn(HUM, 0.72, 1, 2600),
+	LanternClang = standIn(CLANG, 1.2, 0.5, 300),
+	-- played as scores (Audio/ZoneScore); these say which recording each is mostly made of
+	ZoneWarm = standIn(WIND, 0.78, 1, 2000),
+	ZoneWater = standIn(CLANG, 1.32, 1, 1800),
+	ZoneEmber = standIn(LANDING, 0.42, 1, 2000),
+	ZoneFrost = standIn(CLANG, 2.2, 1, 1600),
+	ZoneDeep = standIn(HUM, 0.5, 1, 2000),
+	ZoneHigh = standIn(WIND, 1.05, 1, 2000),
+	ZoneGlass = standIn(HUM, 1.5, 1, 2000),
 	UltFlight = standIn(BREATH, 0.75, 0.9, nil),
 	UltSignal = standIn(HUM, 1.7, 0.8, nil),
 	UltSkate = standIn(WIND, 2.2, 0.7, nil),
@@ -981,6 +1021,67 @@ for key, poolDef in POOLS do
 	for _, id in poolDef.alternates do
 		assert(AssetManifest.isValidAssetId(id), "bad id in the " .. key .. " pool")
 	end
+end
+
+-- The cues that are more than one recording at a time.
+local scores: { [string]: AwakeningScore.Score } = {}
+for _, list in { AwakeningScore.OF, ZoneScore.OF } do
+	for key, score in list do
+		assert(SOUNDS[key], "a score for an unknown cue: " .. key)
+		scores[key] = score
+	end
+end
+SfxConfig.SCORES = table.freeze(scores)
+
+-- Every recording the game can play, once each, in the order they should be there: the Awakenings', then by how much a
+-- cue matters. `chosen` is what a cue plays instead of its pool (a bound id).
+function SfxConfig.recordings(chosen: { [string]: string }?): { string }
+	local out: { string } = {}
+	local known: { [string]: boolean } = {}
+	local function add(id: string?)
+		if id and id ~= "" and not known[id] then
+			known[id] = true
+			table.insert(out, id)
+		end
+	end
+	local scored: { string } = {}
+	for key in SfxConfig.SCORES do
+		table.insert(scored, key)
+	end
+	-- the Awakenings' before the lands'
+	table.sort(scored, function(a, b)
+		local one, two = AwakeningScore.OF[a] ~= nil, AwakeningScore.OF[b] ~= nil
+		return if one == two then a < b else one
+	end)
+	for _, key in scored do
+		for _, layer in SfxConfig.SCORES[key].layers do
+			add(SfxConfig.RECORDINGS[layer.from][layer.take])
+		end
+	end
+	local keys: { string } = {}
+	for key in SOUNDS do
+		table.insert(keys, key)
+	end
+	table.sort(keys, function(a, b)
+		local one, two = SOUNDS[a].priority, SOUNDS[b].priority
+		return if one == two then a < b else one > two
+	end)
+	for _, key in keys do
+		add(if chosen and chosen[key] then chosen[key] else SOUNDS[key].soundId)
+		local pool = POOLS[key]
+		if pool then
+			add(pool.primary)
+		end
+	end
+	for _, key in keys do
+		local pool = POOLS[key]
+		if pool then
+			for _, id in pool.alternates do
+				add(id)
+			end
+		end
+	end
+	return out
 end
 
 return table.freeze(SfxConfig)

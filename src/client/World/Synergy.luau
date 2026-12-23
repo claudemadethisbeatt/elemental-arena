@@ -130,6 +130,62 @@ function Synergy.touch(
 	end
 end
 
+-- What a running or dashing foot leaves behind, for a second: a cinder that cools, a fleck of frost, a snap, a mote. Every
+-- kind is a couple of small things from the shared pools, low enough and gone soon enough that no arena is harder to read.
+-- Presets that draw no trails draw none of this.
+Synergy.TRAIL_LIFE = 1.3
+function Synergy.trail(
+	classId: string?,
+	at: Vector3,
+	along: Vector3,
+	surface: FootstepModel.Surface
+)
+	if not Quality.preset.trails or surface == "Water" then
+		return
+	end
+	local flat = Vector3.new(along.X, 0, along.Z)
+	if flat.Magnitude < 1 then
+		return
+	end
+	local id = classId or "InfernoBrawler"
+	local accent = Palette.accent(id)
+	local way = flat.Unit
+	local across = Vector3.new(-way.Z, 0, way.X)
+	local function spot(): Vector3
+		return at + across * ((math.random() - 0.5) * 1.1) - way * (math.random() * 0.8)
+	end
+	if id == "VoltHerald" then
+		local from = spot() + Vector3.new(0, 0.1, 0)
+		FxParts.bar(from, from + across * 0.7 - way * 0.5, 0.05, accent.core, 110, 0.15)
+		return
+	elseif id == "DawnTemplar" then
+		local from = spot() + Vector3.new(0, 0.15, 0)
+		FxParts.show({
+			shape = "Block",
+			color = accent.glow,
+			from = CFrame.new(from),
+			to = CFrame.new(from + Vector3.new(0, 0.9, 0)) * CFrame.Angles(1, 2, 0),
+			size = Vector3.one * 0.13,
+			grow = Vector3.one * 0.04,
+			alpha = 0.35,
+			ms = 900,
+		})
+		return
+	end
+	local ice = id == "RimeWarden"
+	for i = 1, 2 do
+		local size = 0.16 + math.random() * 0.14
+		mark(
+			CFrame.new(spot() + Vector3.new(0, 0.05 + i * 0.012, 0))
+				* CFrame.Angles(0, math.random() * 3, 0),
+			if ice then Vector3.new(size * 1.6, 0.05, size * 0.7) else Vector3.new(size, 0.05, size),
+			if ice then FROST elseif i == 1 then accent.glow else CHAR,
+			if ice then 0.35 else 0.3,
+			Synergy.TRAIL_LIFE
+		)
+	end
+end
+
 -- One footprint of a sprint, pressed into soft ground.
 function Synergy.print(at: Vector3, along: Vector3, surface: FootstepModel.Surface)
 	if surface == "Water" or HARD[surface] or surface == "Wood" then

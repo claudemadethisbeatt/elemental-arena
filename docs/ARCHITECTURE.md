@@ -562,6 +562,28 @@ anything left over.
 - **Spectators.** `Server/RimService` and the galleries of `Zones/Arenas`; `Duel/RimFx` shows the plates.
 - **The picture.** Only the scene's own light grades it. `Vfx/Cinema` works at the edges.
 
+### 12h. After the first playtest (built, not yet run in Studio again; D-033)
+
+- **Shimmer.** `Builder/Planes` finds every pair of visible faces that look the same way from planes closer than a given
+  distance: block sides, wedges, cylinder ends and rounds. `Builder/Separate` runs it once everything stands and the ground is
+  cut, and moves the lesser face of each pair by steps of 0.055 studs until none is left. Same order, no chance: same bake.
+  `tests/WorldBuild.spec` runs the finder over the whole valley at 0.05 studs and expects nothing.
+- **Dressing a body.** `Cosmetics/Dressing` acts at once on the `Look` attribute and on a new body, waits until every limb the
+  look hangs on has arrived (`Dresser.ready`), and dresses again when a limb was replaced (`whole`) or recoloured (`tint`).
+  `Shared/Cosmetics.changes` says limb by limb what another look would change.
+- **Sound that is there in time.** `Audio/VoicePool` loads every recording at the start (`SfxConfig.recordings`, the Awakenings'
+  first) and lends out Sounds that have theirs. A cue may be a *score* (`SfxConfig.SCORES`): several fixed takes on one bus with
+  its own tone and room, counted as one voice (`AwakeningScore`, `ZoneScore`). `Audio/AwakeningVoice` plays the onset on the key
+  press, and takes it back if the server has not confirmed within 1.5 s.
+- **Awakening cameras.** `Vfx/UltCameras` keeps every shot at or above `LEAST` and never aims it upward. `UltCameras.guard`,
+  given a function that says how far the view is free, lifts a shot over what is in the way or draws it in.
+- **Comfort.** `Hud/PeaceModel` (quiet HUD), `Hud/HitTick`, `Hud/Widgets/DamageArc`, the wait ring in `Hud/Rail`, and
+  `CombatActions.onQueued / onSwing / activity`, which only report. Aim marks live in their own screen, `ElementalAim`, centred
+  on the view and not under the top bar.
+- **Duel history.** `ProfileSchema.duels` cleans, orders and caps it; `DuelService.record` writes one entry per duel to both.
+- **Life.** `Audio/ZoneStinger`, `Vfx/IdleProps`, `FoliageSway.boop`, `Synergy.trail`, `World/HorizonFx`, and
+  `World/DummyFaces` on the rules of `World/MoodModel`. All draw from the shared pools.
+
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 
 The server alone writes WalkSpeed (`Shared/Stride`). `Shared/Stamina` is one per life in `Server/Combat`.

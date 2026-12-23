@@ -424,6 +424,88 @@ suite["the sky over the spawn is open"] = function()
 	end
 end
 
+-- Walls, ends, undersides and slopes as well as tops, whatever they are made of, at any size, and also when they are not
+-- quite on one plane: from across the valley the depth buffer cannot tell five hundredths of a stud apart.
+suite["no two faces anybody can see lie within 0.05 studs of one plane, whichever way they look"] = function()
+	local built = BuiltWorld.get()
+	local planes = built.engine.server("World/Builder/Planes")
+	local separate = built.engine.server("World/Builder/Separate")
+	local index = planes.index(built.parts)
+	TestKit.truthy(#index.solids > 25000, "solids looked at: " .. #index.solids)
+	local clashes = planes.clashes(index, 0.05, separate.ground(built.land))
+	local shown = {}
+	for i = 1, math.min(8, #clashes) do
+		local clash = clashes[i]
+		table.insert(
+			shown,
+			string.format(
+				"%s / %s, %.3f apart at %.0f, %.0f, %.0f",
+				clash.a.part.Name,
+				clash.b.part.Name,
+				clash.gap,
+				clash.at[1],
+				clash.at[2],
+				clash.at[3]
+			)
+		)
+	end
+	TestKit.equal(#clashes, 0, "faces that shimmer: " .. table.concat(shown, "; "))
+	TestKit.equal(built.stats.shimmer, 0, "the builder knows of none either")
+	TestKit.truthy(built.stats.parted > 4000, "and it had work to do: " .. built.stats.parted)
+	-- a foot must not find a ledge where the eye was to be pleased
+	TestKit.truthy(built.stats.lip < 0.17, "what one stands on moved by " .. built.stats.lip)
+end
+
+suite["the finder sees walls, ends, rounds and slopes, and leaves alone what cannot shimmer"] = function()
+	local engine = BuiltWorld.get().engine
+	local planes = engine.server("World/Builder/Planes")
+	local kit = engine.server("World/Builder/Kit")
+	local folder = Engine.roblox.Instance.new("Folder")
+	local skin = kit.SKIN.stone
+	local function count(...: any): number
+		return #planes.clashes(planes.index({ ... }), 0.05)
+	end
+	local function box(x: number, y: number, z: number, size: any, turn: number?): any
+		return kit.part(
+			folder,
+			"Box",
+			CFrame.new(x, y, z) * CFrame.Angles(0, turn or 0, 0),
+			size,
+			skin
+		)
+	end
+	local cube = Vector3.new(4, 4, 4)
+	TestKit.equal(count(box(0, 0, 0, cube), box(9, 0, 0, cube)), 0, "apart")
+	-- overlapping by half along X: top, bottom, front and back are shared
+	TestKit.equal(count(box(0, 0, 0, cube), box(2, 0, 0, cube)), 4, "side by side")
+	TestKit.equal(count(box(0, 0, 0, cube), box(4, 0, 0, cube)), 0, "they only meet")
+	TestKit.equal(count(box(0, 0, 0, cube), box(2, 0.06, 0.06, cube)), 0, "a step between them")
+	TestKit.equal(count(box(0, 0, 0, cube), box(2, 0.04, 0.06, cube)), 2, "too small a step")
+	TestKit.equal(count(box(0, 0, 0, cube), box(2, 0, 0, cube, 0.3)), 2, "turned: only the ends")
+	-- a third part over all of it
+	local lid = box(0, 0, 0, Vector3.new(12, 12, 12))
+	TestKit.equal(count(box(0, 0, 0, cube), box(2, 0.01, 0, cube), lid), 0, "nobody sees it")
+	TestKit.equal(
+		count(box(0, 0, 0, cube), box(2, 0, 0, cube), lid),
+		1,
+		"but tops at exactly one height count: the cover may break"
+	)
+	local glass = box(0, 0, 0, Vector3.new(12, 12, 12))
+	glass.Transparency = 0.5
+	TestKit.equal(count(box(0, 0, 0, cube), box(2, 0, 0, cube), glass), 4, "seen through glass")
+	local function drum(y: number, wide: number): any
+		return kit.drum(folder, "Drum", CFrame.new(0, y, 0), 3, wide, skin)
+	end
+	TestKit.equal(count(drum(0, 4), drum(1, 4)), 1, "two rounds on one axis")
+	TestKit.equal(count(drum(0, 4), drum(1, 4.2)), 0, "one wider")
+	TestKit.equal(count(drum(0, 4), drum(0, 5)), 2, "both ends")
+	local function wedge(x: number): any
+		return kit.wedge(folder, "Wedge", CFrame.new(x, 0, 0), cube, skin)
+	end
+	TestKit.equal(count(wedge(0), wedge(2)), 3, "bottom, back and slope")
+	folder:Destroy()
+end
+
 suite["no two level tops share a plane, so nothing shimmers"] = function()
 	local cells: { [string]: { any } } = {}
 	local shown: { [string]: number } = {}
@@ -503,6 +585,65 @@ suite["no two level tops share a plane, so nothing shimmers"] = function()
 	end
 	table.sort(list)
 	TestKit.equal(clashes, 0, "coplanar tops: " .. table.concat(list, "; "))
+end
+
+suite["an Awakening at a shrine, on a bridge, on stairs or by a wall: no camera is in the masonry or the ground"] = function()
+	local built = BuiltWorld.get()
+	local planes = built.engine.server("World/Builder/Planes")
+	local cameras = built.engine.client("Vfx/UltCameras")
+	local ground = built.engine.server("World/Builder/Separate").ground(built.land)
+	local index = planes.index(built.parts)
+	local function filled(at: any): boolean
+		return planes.filled(index, { at.X, at.Y, at.Z }) or ground(at.X, at.Y, at.Z) > at.Y
+	end
+	local function reach(from: any, way: any): number
+		local long = way.Magnitude
+		local unit = way.Unit
+		for walked = 0, long, 0.4 do
+			if filled(from + unit * walked) then
+				return math.max(0, walked - 0.8)
+			end
+		end
+		return if filled(from + way) then math.max(0, long - 0.8) else long
+	end
+	local spots: { any } = {}
+	for i, model in tagged("ValleyBeacon") do
+		local place = model:GetAttribute("Place")
+		table.insert(spots, (place * CFrame.new(0, 0, if i % 2 == 0 then -7 else 7)).Position)
+	end
+	for _, path in built.shape.PATHS do
+		local middle = path.points[math.ceil(#path.points / 2)]
+		table.insert(spots, Vector3.new(middle.x, built.shape.height(middle.x, middle.z), middle.z))
+	end
+	TestKit.truthy(#spots > 30, "places looked at: " .. #spots)
+	local clock = { release = 3.4, holdUntil = 7.4 }
+	for i, spot in spots do
+		local feet = BuiltWorld.support(spot.X, spot.Y + 5, spot.Z)
+		local base = Vector3.new(spot.X, feet, spot.Z)
+		local eyes = base + Vector3.new(0, cameras.EYES, 0)
+		if filled(eyes) then
+			continue
+		end
+		local class = cameras.CLASSES[i % 4 + 1]
+		local shot, guard = cameras.shot(class, clock), cameras.guard(reach)
+		local turn = i * 1.7
+		local forward = Vector3.new(math.sin(turn), 0, math.cos(turn))
+		for t = 0, 7.4, 0.15 do
+			local at = guard(eyes, shot(base, forward, t).Position, t)
+			TestKit.falsy(
+				filled(at),
+				string.format(
+					"%s at %.0f %.0f %.0f, %.2f s: the camera is inside",
+					class,
+					base.X,
+					base.Y,
+					base.Z,
+					t
+				)
+			)
+			TestKit.truthy(at.Y >= eyes.Y - 0.01, class .. " below his eyes")
+		end
+	end
 end
 
 suite["nobody walks out of the valley, and every biome lies inside the ring"] = function()

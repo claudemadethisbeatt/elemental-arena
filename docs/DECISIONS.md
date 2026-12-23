@@ -407,3 +407,25 @@ has been played. Both developers should confirm it before a merge.
   - The part budget in `tests/WorldBuild.spec` went from 29,000 to 32,000, for the dressing and the galleries.
 - **Not built, on purpose:** faces. Clips and states already announce themselves (`ProceduralAnimator.isPlaying`, the
   CombatState, UltMode and SwapPhase attributes) for whoever builds them.
+
+### D-033 After the first playtest: fixes, comfort and a livelier valley (2026-12-23)
+
+Requested in writing by a human developer after a solo Studio playtest, on `feat/neon-polish-and-qol`. Every number is
+**Provisional**; nothing in it has been played since. Both developers should confirm it before a merge.
+
+- **Requested.** No shimmer left in the valley; a Wardrobe that works, with previews; four Awakenings that sound different and
+  at once; a footstep for every footfall; Awakening cameras that never look up from below or stand in a wall; eight comforts
+  on the interface; six small signs of life in the world.
+- **Agent choices, to confirm or change:**
+  - Faces that share a plane are parted by one pass at the end of the build (`Builder/Separate`), not by hand in each zone.
+    A server that has no baked valley takes some seconds longer to build it.
+  - A press in the last 140 ms of a stun is now kept and goes out when the stun ends, as presses in a cooldown always were.
+    Without that the input buffer indicator would show something untrue. It is the one change here a fight can feel.
+  - The hit tick is shown faintly before the server answers, by asking the server's own reach rule about what this screen
+    sees. It can be wrong for a moment under latency; it decides nothing.
+  - The hub's shrine may be travelled to without having been found. Combat, duel and cooldown rules hold for it as for any.
+  - The last five duels are kept on the profile without a new save version: a higher number would lock servers of the older
+    version out of a player's save. The opponent's display name at the time is stored with them.
+  - The input buffer indicator and the quiet HUD ship switched off.
+  - `HaloHum` is the Dawn Templar's alone now; it used to lie under every class's Awakening.
+- **Left for later, as asked:** a further graphics preset, and the trees' geometry.

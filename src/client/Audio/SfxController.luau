@@ -5,6 +5,8 @@
 	- Clean no-op when a SoundId is nil or empty ("[MISSING]") so gameplay/testing never warns.
 	- Same-frame cue deduplication (0.04 s) so Anim + VFX hooks firing FireCast together play once.
 	- Per-play pitch and volume jitter, priority-based ducking, and hard voice cap eviction (SfxConfig.MAX_ACTIVE_VOICES).
+	- A Sound that has its recording already is taken from Audio/VoicePool and given back, so nothing waits to be loaded.
+	- An Awakening's cues and a land's are scores (SfxConfig.SCORES): several recordings on one bus of their own, one voice.
 	- Every play is its own Sound instance, so playing a cue again (or picking a different sound from its
 	  reported pool) never touches one that is still sounding. A voice ends on Ended, Stopped, AND
 	  AncestryChanged (e.g. parent BasePart destroyed), and a Sound that never loads (a private, moderated or
@@ -25,12 +27,13 @@ local TweenService = game:GetService("TweenService")
 
 local Ms = require(ReplicatedStorage.Shared.Ms)
 
+local AwakeningScore = require("./AwakeningScore")
 local Mixer = require("./Mixer")
 local Rig = require("../Feedback/Rig")
 local SfxConfig = require("./SfxConfig")
 local SfxEngine = require("./SfxEngine")
+local VoicePool = require("./VoicePool")
 
-local TRIM_FADE_MS = 90 -- how long a shortened stand-in takes to fade
 local LOOP_IN_MS = 350
 local HANDOVER_MS = 45 -- how long a voice takes to leave its channel to the next
 local NEAR = 45 -- studs from the camera within which another fighter counts as part of this fight
@@ -45,6 +48,9 @@ type LiveVoice = {
 	ownedHost: Instance?, -- optional Terrain Attachment destroyed with the voice
 	connections: { RBXScriptConnection },
 	channel: string?,
+	-- a score's: its bus, whose volume is the voice's, and the layers beside `sound`
+	bus: SoundGroup?,
+	layers: { Sound }?,
 }
 
 local SfxController = {}
@@ -53,6 +59,7 @@ local rng = Random.new()
 local engine = SfxEngine.new()
 local liveVoices: { [number]: LiveVoice } = {}
 local channels: { [string]: number } = {} -- the voice each channel holds
+local gliding: { [number]: { Tween } } = {} -- what still moves of each voice
 local soundFolder: Folder? = nil
 local warnedFailedIds: { [string]: boolean } = {}
 
@@ -90,13 +97,37 @@ local function getSoundFolder(): Folder
 	return folder
 end
 
-local function destroyLiveVoice(voiceId: number)
+-- Moves something of a voice. It stops with the voice: a Sound that is given back and taken again must not be turned down
+-- by the last blow's fade.
+local function glide(
+	voiceId: number,
+	what: Instance,
+	seconds: number,
+	goal: { [string]: any },
+	style: Enum.EasingStyle?
+)
+	local tween = TweenService:Create(what, TweenInfo.new(seconds, style), goal)
+	local list = gliding[voiceId] or {}
+	gliding[voiceId] = list
+	table.insert(list, tween)
+	tween:Play()
+end
+
+-- `lost`: the body it hung on is going, and takes the Sound with it.
+local function destroyLiveVoice(voiceId: number, lost: boolean?)
 	local live = liveVoices[voiceId]
 	if not live then
 		SfxEngine.release(engine, voiceId)
 		return
 	end
 	liveVoices[voiceId] = nil
+	local moving = gliding[voiceId]
+	if moving then
+		gliding[voiceId] = nil
+		for _, tween in moving do
+			tween:Cancel()
+		end
+	end
 	if live.channel and channels[live.channel] == voiceId then
 		channels[live.channel] = nil
 	end
@@ -105,8 +136,21 @@ local function destroyLiveVoice(voiceId: number)
 		conn:Disconnect()
 	end
 	table.clear(live.connections)
-	if live.sound.Parent then
-		live.sound:Destroy()
+	local function let(sound: Sound)
+		if lost == true or sound.Parent == nil then
+			sound:Destroy()
+		else
+			VoicePool.give(sound)
+		end
+	end
+	if live.layers then
+		for _, layer in live.layers do
+			let(layer)
+		end
+	end
+	let(live.sound)
+	if live.bus then
+		live.bus:Destroy()
 	end
 	if live.ownedHost and live.ownedHost.Parent then
 		live.ownedHost:Destroy()
@@ -121,14 +165,16 @@ local function pruneDeadVoices()
 		end
 	end
 	for _, id in deadIds do
-		destroyLiveVoice(id)
+		destroyLiveVoice(id, true)
 	end
 end
 
 local function syncLiveVolumes()
 	for _, record in engine.voices do
 		local live = liveVoices[record.id]
-		if live and live.sound.Parent then
+		if live and live.bus then
+			live.bus.Volume = record.effectiveVolume
+		elseif live and live.sound.Parent then
 			live.sound.Volume = record.effectiveVolume
 		end
 	end
@@ -155,7 +201,7 @@ local function fadeOut(voiceId: number, seconds: number)
 	end
 	SfxEngine.release(engine, voiceId) -- no duck or volume sync may bring it back while it fades
 	if seconds > 0 and live.sound.Parent then
-		TweenService:Create(live.sound, TweenInfo.new(seconds), { Volume = 0 }):Play()
+		glide(voiceId, live.bus or live.sound, seconds, { Volume = 0 })
 		task.delay(seconds, destroyLiveVoice, voiceId)
 	else
 		destroyLiveVoice(voiceId)
@@ -234,6 +280,133 @@ function SfxController.stopChannel(channel: string)
 	end
 end
 
+-- One layer of a score, on its bus: struck or swelled, held, and let go.
+local function layer(
+	voiceId: number,
+	host: Instance,
+	bus: SoundGroup,
+	key: string,
+	part: AwakeningScore.Layer
+): (Sound, () -> ())
+	local sound = VoicePool.take(SfxConfig.RECORDINGS[part.from][part.take])
+	sound.Name = key
+	sound.SoundGroup = bus
+	sound.Looped = part.loop == true
+	sound.PlaybackSpeed = part.pitch
+	local swell = Ms.seconds(part.swellMs or 0)
+	sound.Volume = if swell > 0 then 0 else part.volume
+	if part.buzz then
+		local tremble = Instance.new("TremoloSoundEffect")
+		tremble.Frequency = part.buzz
+		tremble.Depth = 0.85
+		tremble.Duty = 0.5
+		tremble.Parent = sound
+	end
+	if part.grit then
+		local grit = Instance.new("DistortionSoundEffect")
+		grit.Level = part.grit
+		grit.Parent = sound
+	end
+	sound.Parent = host
+	local function on()
+		sound:Play()
+		if swell > 0 then
+			glide(voiceId, sound, swell, { Volume = part.volume }, Enum.EasingStyle.Sine)
+		end
+		local whole = AwakeningScore.ends(part) - (part.waitMs or 0)
+		if part.to then
+			glide(
+				voiceId,
+				sound,
+				Ms.seconds(whole),
+				{ PlaybackSpeed = part.to },
+				Enum.EasingStyle.Sine
+			)
+		end
+	end
+	return sound, on
+end
+
+-- A whole score as one voice. It is over by the clock, not when its first recording ends.
+local function startScore(
+	key: string,
+	score: AwakeningScore.Score,
+	record: SfxEngine.VoiceRecord,
+	host: Instance,
+	ownedHost: Instance?,
+	maxDistance: number?,
+	shape: Shape?
+)
+	local bus = Instance.new("SoundGroup")
+	bus.Name = key
+	bus.Volume = record.effectiveVolume
+	bus.Parent =
+		Mixer.group(SfxConfig.groupOf(key, whose(host, if shape then shape.owner else nil)))
+	local tone = Instance.new("EqualizerSoundEffect")
+	tone.LowGain, tone.MidGain, tone.HighGain = score.low, score.mid, score.high
+	tone.Parent = bus
+	if score.room then
+		local room = Instance.new("ReverbSoundEffect")
+		room.DecayTime = score.room.seconds
+		room.WetLevel = score.room.wet
+		room.DryLevel = 0
+		room.Parent = bus
+	end
+	local voiceId = record.id
+	local sounds: { Sound } = {}
+	for _, part in score.layers do
+		local sound, on = layer(voiceId, host, bus, key, part)
+		if maxDistance then
+			sound.RollOffMode = Enum.RollOffMode.InverseTapered
+			sound.RollOffMinDistance = 12
+			sound.RollOffMaxDistance = maxDistance
+		end
+		table.insert(sounds, sound)
+		local function still(work: () -> ()): () -> ()
+			return function()
+				local live = liveVoices[voiceId]
+				if live and live.bus == bus and sound.Parent then
+					work()
+				end
+			end
+		end
+		local decay = Ms.seconds(part.decayMs)
+		task.delay(
+			Ms.seconds(AwakeningScore.ends(part)) - decay,
+			still(function()
+				glide(voiceId, sound, decay, { Volume = 0 })
+			end)
+		)
+		if part.waitMs then
+			task.delay(Ms.seconds(part.waitMs), still(on))
+		else
+			on() -- in this very frame
+		end
+	end
+	local first = table.remove(sounds, 1) :: Sound
+	local channel = if shape then shape.channel else nil
+	liveVoices[voiceId] = {
+		id = voiceId,
+		key = key,
+		sound = first,
+		ownedHost = ownedHost,
+		connections = {
+			first.Destroying:Once(function()
+				destroyLiveVoice(voiceId, true)
+			end),
+		},
+		channel = channel,
+		bus = bus,
+		layers = sounds,
+	}
+	if channel then
+		channels[channel] = voiceId
+	end
+	task.delay(Ms.seconds(AwakeningScore.length(score)) + 0.05, function()
+		destroyLiveVoice(voiceId)
+	end)
+end
+
 local function startSound(
 	key: string,
 	hostParent: Instance?,
@@ -268,9 +441,25 @@ local function startSound(
 
 	local record = result.voice
 	local soundId = result.soundId
-	local sound = Instance.new("Sound")
+	local score = if engine.overrides[key] == nil and SfxConfig.SOUNDS[key].soundId == ""
+		then SfxConfig.SCORES[key]
+		else nil
+	if score then
+		startScore(
+			key,
+			score,
+			record,
+			hostParent or getSoundFolder(),
+			ownedHost,
+			if hostParent then result.maxDistance else nil,
+			shape
+		)
+		syncLiveVolumes()
+		scheduleDuckRelease()
+		return true
+	end
+	local sound = VoicePool.take(soundId)
 	sound.Name = key
-	sound.SoundId = soundId
 	sound.PlaybackSpeed = record.pitch
 	sound.Volume = record.effectiveVolume
 	sound.SoundGroup =
@@ -300,7 +489,7 @@ local function startSound(
 		connections,
 		sound.AncestryChanged:Connect(function()
 			if not sound:IsDescendantOf(game) then
-				destroyLiveVoice(voiceId)
+				destroyLiveVoice(voiceId, true)
 			end
 		end)
 	)
@@ -309,7 +498,7 @@ local function startSound(
 	table.insert(
 		connections,
 		sound.Destroying:Once(function()
-			destroyLiveVoice(voiceId)
+			destroyLiveVoice(voiceId, true)
 		end)
 	)
 
@@ -339,7 +528,7 @@ local function startSound(
 		task.delay(Ms.seconds(trimMs), function()
 			local live = liveVoices[voiceId]
 			if live and live.sound == sound then
-				fadeOut(voiceId, Ms.seconds(TRIM_FADE_MS))
+				fadeOut(voiceId, Ms.seconds(SfxConfig.TRIM_FADE_MS))
 			end
 		end)
 	end
@@ -406,6 +595,11 @@ end
 function SfxController.getActiveVoiceCount(): number
 	pruneDeadVoices()
 	return #engine.voices
+end
+
+-- Loads every recording there is, behind the player's back (Audio/VoicePool).
+function SfxController.warm()
+	VoicePool.warm(SfxConfig.recordings(engine.overrides))
 end
 
 -- Bulk-bind { [sfxKey]: "rbxassetid://..." | "" } overrides at runtime.

@@ -289,4 +289,55 @@ suite["two rushes meet: both held, nobody hurt, the slower one thrown"] = functi
 	TestKit.truthy(a.humanoid.WalkSpeed > 0, "and free again")
 end
 
+suite["a finished duel is on both profiles, each from its own side, and a rematch is another"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, player = g.engine, g.player
+	local foe = Play.join(engine, "B", Vector3.new(0, 3, 4))
+	foe.DisplayName = "Rival"
+	local pad = Vector3.new(-14, 3, 30)
+	Play.go(engine, player, pad)
+	Play.go(engine, foe, pad)
+	engine.advance(5.2)
+	local combat = engine.server("Combat")
+	local stats = engine.shared("Presentation")
+	-- two parries inside the round
+	for _ = 1, 2 do
+		for _, observer in combat.observers() do
+			observer(stats.hit(player.UserId, foe.UserId, nil, 0, true, "Parry"))
+		end
+	end
+	engine.advance(2)
+	for round = 1, 2 do
+		combat.areaHit(player, foe.UserId, player.root.Position, 500, 0)
+		engine.advance(if round == 1 then 5.6 else 3)
+	end
+	local mine = engine.client("Profile").get().duels
+	TestKit.equal(#mine, 1, "one duel, not one round")
+	local duel = mine[1]
+	TestKit.truthy(duel.won and not duel.left)
+	TestKit.equal(duel.foe, "Rival")
+	TestKit.equal(duel.foeClass, foe:GetAttribute("ClassId"))
+	TestKit.equal(duel.parries, 2, "only what happened in it")
+	TestKit.truthy(
+		duel.fastestKoMs > 0 and duel.fastestKoMs < 4000,
+		"the quicker of the two rounds: " .. duel.fastestKoMs
+	)
+	local theirs = engine.take("ProfileChanged", foe)
+	local last = theirs[#theirs].duels[1]
+	TestKit.falsy(last.won, "the other side of it")
+	TestKit.equal(last.fastestKoMs, 0)
+	-- again, and this time the other gives up
+	engine.advance(3.5)
+	engine.request(player, "DuelRequest", { action = "Rematch" })
+	engine.request(foe, "DuelRequest", { action = "Rematch" })
+	engine.advance(6)
+	engine.request(foe, "DuelRequest", { action = "Leave" })
+	engine.advance(0.5)
+	mine = engine.client("Profile").get().duels
+	TestKit.equal(#mine, 2, "the rematch is its own")
+	TestKit.truthy(mine[1].left and mine[1].won, "they left")
+	TestKit.equal(mine[1].parries, 0, "counted anew")
+end
+
 return suite

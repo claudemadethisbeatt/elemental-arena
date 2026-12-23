@@ -61,6 +61,16 @@ function ReactiveEnvironmentClient.blow(character: Model, at: Vector3, radius: n
 	end
 end
 
+-- A fist or a blade through the air in front of somebody: enough for a lantern (Feedback's Swing events).
+local SWING = 60 -- as fast as a dash
+function ReactiveEnvironmentClient.swing(character: Model)
+	local _, root = FighterSensor.parts(character)
+	if root then
+		local look = root.CFrame.LookVector
+		FoliageSway.boop(root.Position + look * 3 + Vector3.new(0, 1.5, 0), look * SWING, 4.5)
+	end
+end
+
 -- The scenery's share of any shockwave.
 function ReactiveEnvironmentClient.wave(
 	at: Vector3,
@@ -174,6 +184,7 @@ function ReactiveEnvironmentClient.step(dt: number)
 		local kept = watch :: Watch
 		kept.flying = flying
 		table.insert(bodies, { at = at, velocity = velocity })
+		FoliageSway.boop(at, velocity)
 		WaterFx.step(player, at, velocity, now)
 	end
 	FoliageSway.brush(bodies, passed)

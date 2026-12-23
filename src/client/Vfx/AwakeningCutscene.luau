@@ -37,6 +37,8 @@ AwakeningCutscene.HARD_LIMIT = AwakeningCutscene.TOTAL + 0.8 -- failsafe, never 
 local SHAKE_SECONDS = 0.8
 local LONG_CLIP = "AwakeningSlamLong"
 
+local LENS = 0.9 -- studs of room round the lens
+
 local token = 0
 local running = false
 local stopShot: (() -> ())? = nil
@@ -82,6 +84,34 @@ local function registerLongClip()
 end
 registerLongClip()
 
+-- How far the view is free from a point: past nothing solid, and with room round the lens. A sphere that starts in a wall does
+-- not see it, so a plain ray goes along.
+local function reachPast(character: Model): UltCameras.Reach
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.IgnoreWater = true
+	params.RespectCanCollide = true
+	local bodies: { Instance } = { character }
+	for _, player in Players:GetPlayers() do
+		if player.Character then
+			table.insert(bodies, player.Character)
+		end
+	end
+	params.FilterDescendantsInstances = bodies
+	return function(from, way)
+		local far = way.Magnitude
+		local wide = workspace:Spherecast(from, LENS, way, params)
+		if wide then
+			far = math.min(far, wide.Distance)
+		end
+		local thin = workspace:Raycast(from, way, params)
+		if thin then
+			far = math.min(far, thin.Distance - LENS)
+		end
+		return math.max(0, far)
+	end
+end
+
 -- Where the camera sits at time t (seconds) in a class's cutscene, as a CFrame, and the field of view.
 function AwakeningCutscene.cameraAt(
 	classId: string?,
@@ -89,10 +119,11 @@ function AwakeningCutscene.cameraAt(
 	forward: Vector3,
 	t: number
 ): (CFrame, number)
-	return UltCameras.shot(classId, {
+	local frame, fov = UltCameras.shot(classId, {
 		release = AwakeningCutscene.RELEASE,
 		holdUntil = AwakeningCutscene.HOLD_UNTIL,
 	})(ground, forward, t)
+	return frame, fov
 end
 
 function AwakeningCutscene.isPlaying(): boolean
@@ -127,6 +158,8 @@ function AwakeningCutscene.play(character: Model): boolean
 		release = AwakeningCutscene.RELEASE,
 		holdUntil = AwakeningCutscene.HOLD_UNTIL,
 	})
+	local guard = UltCameras.guard(reachPast(character))
+	local eyes = ground + Vector3.new(0, UltCameras.EYES, 0)
 	local shake =
 		ConserveMotion.shake(UltCameras.SHAKE[class.id] or UltCameras.SHAKE.InfernoBrawler)
 
@@ -151,7 +184,8 @@ function AwakeningCutscene.play(character: Model): boolean
 					UltRules.AWAKENED_SECONDS - AwakeningCutscene.RELEASE
 				)
 			end
-			local cf, fov = shot(ground, forward, t)
+			local wanted, fov, at, roll = shot(ground, forward, t)
+			local cf = UltCameras.aim(guard(eyes, wanted.Position, t), at, roll)
 			-- the release is felt: a slow shake by the square of what is left of it, never a rattle
 			local since = t - AwakeningCutscene.RELEASE
 			if shake > 0 and since > 0 and since < SHAKE_SECONDS then

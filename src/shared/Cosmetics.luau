@@ -85,6 +85,43 @@ function Cosmetics.worn(
 	return out
 end
 
+export type Changes = { limbs: { [string]: "shape" | "finish" }, shapes: number, finish: boolean }
+
+local function piecesOf(id: string): { [string]: string }
+	local out: { [string]: string } = {}
+	local look = Config.BY_ID[id]
+	local blocks: { Config.Block } = if look then look.set.blocks else {}
+	for _, block in blocks do
+		local place = table.concat(block.size, " ") .. "|" .. table.concat(block.at, " ")
+		out[block.limb] = (out[block.limb] or "") .. block.shape .. block.role .. place .. ";"
+	end
+	return out
+end
+
+-- What another look changes, limb by limb: other pieces on it, or the same ones in another finish.
+function Cosmetics.changes(fromId: string, toId: string): Changes
+	local from, to = Config.BY_ID[fromId], Config.BY_ID[toId]
+	local finish = (from and from.finish.id) ~= (to and to.finish.id)
+		or (from and from.classId) ~= (to and to.classId)
+	local out: Changes = { limbs = {}, shapes = 0, finish = finish }
+	local before, after = piecesOf(fromId), piecesOf(toId)
+	for limb in before do
+		if after[limb] ~= before[limb] then
+			out.limbs[limb] = "shape"
+			out.shapes += 1
+		elseif finish then
+			out.limbs[limb] = "finish"
+		end
+	end
+	for limb in after do
+		if before[limb] == nil then
+			out.limbs[limb] = "shape"
+			out.shapes += 1
+		end
+	end
+	return out
+end
+
 -- The names of everything a class gains between two levels, for the level-up notice.
 function Cosmetics.opened(classId: string, from: number, to: number): { string }
 	local out: { string } = {}

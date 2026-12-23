@@ -42,7 +42,11 @@ export type RingSpec = {
 local Kit = {}
 
 -- The shadow of anything shorter than this is lost under it, and costs as much as a wall's.
-local SHADOW_LEAST = 2.65
+Kit.SHADOW_LEAST = 2.65
+-- Between the tops of two stones that overlap in a ring, and between those of two rings that touch at their corners: what
+-- Separate would ask for, given here so that paving is level by plan and not by repair.
+Kit.STEP = 0.06
+Kit.BAND = 0.12
 
 local origin = CFrame.new()
 local rng = Random.new(7)
@@ -223,7 +227,7 @@ function Kit.part(
 	made.CanTouch = false
 	made.CanQuery = solid
 	made.CastShadow = (if opts.shadow ~= nil then opts.shadow else solid)
-		and math.max(size.X, size.Y, size.Z) >= SHADOW_LEAST
+		and math.max(size.X, size.Y, size.Z) >= Kit.SHADOW_LEAST
 	made.Parent = parent
 	count += 1
 	return made
@@ -369,7 +373,7 @@ function Kit.ring(
 	options: Options?
 ): { Part }
 	local made: { Part } = {}
-	local step = spec.step or 0.03
+	local step = spec.step or Kit.STEP
 	local outer = spec.radius + spec.depth / 2
 	local width = 2 * outer * math.tan(math.pi / spec.segments) + (spec.overlap or 0.05)
 	for index = 0, spec.segments - 1 do

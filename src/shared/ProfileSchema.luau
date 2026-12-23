@@ -13,6 +13,8 @@
 	  2  { version, xp, treasures, shrines, settings, keybinds, layout }
 	  3  one save per class: { version, active, slots = { [classId] = ClassSlot }, treasures, shrines, settings, keybinds }.
 	     An older save becomes the Inferno Brawler's, the only class there was
+	     `duels`, the last few duels, came later and needed no new number: a save without it has none yet, and a server
+	     that does not know it carries it along in `extra`. A higher number would lock such a server out of the save
 ]]
 
 local ClassSlot = require("./ClassSlot")
@@ -22,6 +24,17 @@ local PlayerLevel = require("./PlayerLevel")
 local SettingsRules = require("./SettingsRules")
 
 export type Claims = { [string]: boolean }
+-- One finished duel, as the profile shows it.
+export type Duel = {
+	at: number, -- os.time at its end: also what tells two of them apart
+	foe: string, -- the name the opponent showed; "Somebody" when there was none to show
+	foeClass: string,
+	class: string,
+	won: boolean,
+	left: boolean, -- it ended because one of them went away
+	parries: number,
+	fastestKoMs: number, -- of this player's, from the bell; 0: none
+}
 export type Profile = {
 	version: number,
 	-- The class being played, nil until this player has chosen one (then the first-time picker is shown).
@@ -29,6 +42,7 @@ export type Profile = {
 	slots: { [string]: ClassSlot.Slot },
 	treasures: Claims, -- XP treasures collected, once each, for good
 	shrines: Claims, -- shrines discovered: where this player may fast travel
+	duels: { Duel }, -- the last MOST_DUELS, the newest first
 	settings: SettingsRules.Values,
 	keybinds: SettingsRules.Keybinds,
 	extra: { [string]: any },
@@ -46,6 +60,7 @@ local KNOWN: { [string]: boolean } = {
 	xp = true,
 	treasures = true,
 	shrines = true,
+	duels = true,
 	settings = true,
 	keybinds = true,
 	layout = true,
@@ -58,6 +73,8 @@ local KNOWN: { [string]: boolean } = {
 local ProfileSchema = {}
 
 ProfileSchema.VERSION = VERSION
+ProfileSchema.MOST_DUELS = 5
+local MAX_NAME = 24
 
 -- A class a player may choose.
 function ProfileSchema.isClass(id: unknown): boolean
@@ -108,6 +125,69 @@ local function finite(value: unknown): number?
 	return nil
 end
 
+local function count(value: unknown, most: number): number
+	local number = finite(value) or 0
+	return math.floor(math.clamp(number, 0, most))
+end
+
+-- One duel, with everything about it valid; nil when it says neither when it was nor against which class.
+function ProfileSchema.duel(raw: unknown): Duel?
+	if type(raw) ~= "table" then
+		return nil
+	end
+	local source = raw :: { [string]: unknown }
+	local at = count(source.at, 1e11)
+	if at <= 0 or not ProfileSchema.isClass(source.foeClass) then
+		return nil
+	end
+	local name = if type(source.foe) == "string"
+		then string.gsub(source.foe :: string, "[%c<>]", "")
+		else ""
+	-- cut by letters, not by bytes: half a letter cannot be saved
+	local long = utf8.len(name)
+	if long == nil then
+		name = ""
+	elseif long > MAX_NAME then
+		name = string.sub(name, 1, (utf8.offset(name, MAX_NAME + 1) :: number) - 1)
+	end
+	return {
+		at = at,
+		foe = if string.find(name, "%S") then name else "Somebody",
+		foeClass = source.foeClass :: string,
+		class = if ProfileSchema.isClass(source.class) then source.class :: string else FIRST_CLASS,
+		won = source.won == true,
+		left = source.left == true,
+		parries = count(source.parries, 999),
+		fastestKoMs = count(source.fastestKoMs, 36e5),
+	}
+end
+
+-- Lists of duels as one: each once, the newest first, no more than are kept.
+function ProfileSchema.duels(...: unknown): { Duel }
+	local out: { Duel } = {}
+	local known: { [string]: boolean } = {}
+	for _, list in { ... } do
+		if type(list) ~= "table" then
+			continue
+		end
+		for i, raw in list :: { [any]: any } do
+			local duel = if type(i) == "number" then ProfileSchema.duel(raw) else nil
+			local key = if duel then duel.at .. " " .. duel.foe else ""
+			if duel and not known[key] then
+				known[key] = true
+				table.insert(out, duel)
+			end
+		end
+	end
+	table.sort(out, function(a, b)
+		return if a.at == b.at then a.foe < b.foe else a.at > b.at
+	end)
+	for i = #out, ProfileSchema.MOST_DUELS + 1, -1 do
+		out[i] = nil
+	end
+	return out
+end
+
 -- The XP of a profile without a version. The old saves held a level, and xp counted inside it.
 local function legacyXp(source: { [string]: unknown }): number
 	local level = finite(source.level) or finite(source.PlayerLevel) or finite(source.Level)
@@ -129,6 +209,7 @@ function ProfileSchema.new(): Profile
 		slots = {},
 		treasures = {},
 		shrines = {},
+		duels = {},
 		settings = SettingsRules.defaults(),
 		keybinds = {},
 		extra = {},
@@ -148,6 +229,7 @@ function ProfileSchema.migrate(raw: unknown): Profile
 	profile.version = if profile.future then version else VERSION
 	profile.treasures = claims(source.treasures)
 	profile.shrines = claims(source.shrines)
+	profile.duels = ProfileSchema.duels(source.duels)
 	profile.settings = SettingsRules.sanitize(source.settings)
 	profile.keybinds = SettingsRules.sanitizeKeybinds(source.keybinds)
 	if version >= 3 then
@@ -189,6 +271,7 @@ function ProfileSchema.serialize(profile: Profile): { [string]: any }
 	end
 	out.treasures = table.clone(profile.treasures)
 	out.shrines = table.clone(profile.shrines)
+	out.duels = ProfileSchema.duels(profile.duels)
 	out.settings = SettingsRules.sanitize(profile.settings)
 	out.keybinds = SettingsRules.sanitizeKeybinds(profile.keybinds)
 	return out
@@ -213,6 +296,7 @@ function ProfileSchema.merge(stored: Profile, session: Profile): Profile
 			merged.extra[key] = value
 		end
 	end
+	merged.duels = ProfileSchema.duels(session.duels, stored.duels)
 	merged.settings = session.settings
 	merged.keybinds = session.keybinds
 	return merged

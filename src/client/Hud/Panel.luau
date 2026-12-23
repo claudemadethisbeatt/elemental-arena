@@ -21,6 +21,7 @@ export type Panel = {
 	close: () -> (),
 	toggle: () -> (),
 	fit: (viewport: Vector2) -> (),
+	resize: (size: Vector2) -> (), -- another shape of sheet, for another shape of screen; fit it afterwards
 }
 
 local Panel = {}
@@ -43,9 +44,10 @@ function Panel.build(
 	screen: ScreenGui,
 	name: string,
 	heading: string,
-	size: Vector2,
+	designed: Vector2,
 	onToggle: ((open: boolean) -> ())?
 ): Panel
+	local size = designed
 	local group = Instance.new("CanvasGroup")
 	group.Name = name
 	group.AnchorPoint = Vector2.new(0.5, 0.5)
@@ -143,6 +145,10 @@ function Panel.build(
 				set(not open)
 			end
 		end,
+		resize = function(wanted)
+			size = wanted
+			group.Size = UDim2.fromOffset(size.X, size.Y)
+		end,
 		fit = function(viewport)
 			fitted = math.clamp(
 				math.min((viewport.X - 24) / size.X, (viewport.Y - 24) / size.Y),
@@ -157,8 +163,8 @@ function Panel.build(
 		group,
 		"Close",
 		"CLOSE",
-		UDim2.new(1, -88, 0, 18),
-		UDim2.fromOffset(66, 28),
+		UDim2.new(1, -96, 0, 12),
+		UDim2.fromOffset(74, 36),
 		function()
 			set(false)
 		end,

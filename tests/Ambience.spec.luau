@@ -94,6 +94,39 @@ suite["the stinger is played when the camera comes into a land, and never in a d
 	end
 end
 
+suite["a greeting ends with its land, and at the first blow; the next land has the slot to itself"] = function()
+	local engine, player = started()
+	local camera = engine.workspace.CurrentCamera
+	local controller = engine.client("Audio/SfxController")
+	local stinger = engine.client("Audio/ZoneStinger")
+	engine.advance(3)
+	camera.CFrame = CFrame.new(-300, 40, 0) -- the Caldera
+	for _ = 1, 30 do
+		if controller.holds("land") then
+			break
+		end
+		engine.advance(0.05)
+	end
+	TestKit.truthy(controller.holds("land"), "it greets")
+	camera.CFrame = CFrame.new(0, 40, -300)
+	engine.advance(0.5)
+	TestKit.falsy(controller.holds("land"), "and stops as one walks out")
+	-- another one, cut by a blow
+	engine.advance(8)
+	camera.CFrame = CFrame.new(300, 40, 0)
+	for _ = 1, 30 do
+		if controller.holds("land") then
+			break
+		end
+		engine.advance(0.05)
+	end
+	TestKit.truthy(controller.holds("land"), "the next land greets")
+	player.Character:SetAttribute("InCombatUntil", engine.now() + 5)
+	engine.advance(0.1)
+	TestKit.falsy(controller.holds("land"), "a fight has the ears")
+	stinger.stop()
+end
+
 suite["beside a lantern or a pond each class's own small thing happens, and stops with the first step"] = function()
 	for _, class in FOUR do
 		local engine, player = started()

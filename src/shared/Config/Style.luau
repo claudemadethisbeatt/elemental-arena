@@ -163,7 +163,8 @@ local inferno: StyleProfile = {
 		CastIgnitionFist = sound(0.6, "RightHand", "FireCast", true),
 		CastCrimsonRush = sound(0.6, "Root", "RushCast", true),
 		CastInfernalRoar = sound(0.7, "Chest", "RoarCast", true),
-		CastAwaken = sound(0.8, "Chest", "ShockBrace"),
+		-- a warning to the others; the one who does it hears the Awakening itself already (Audio/AwakeningVoice)
+		CastAwaken = sound(0.8, "Chest", "ShockBrace", true),
 		-- The moment an ability leaves, for everybody: the wind-up above is the promise, this is the blow.
 		LaunchIgnitionFist = sound(0.8, "RightHand", "FireImpact"),
 		LaunchCrimsonRush = sound(0.8, "Root", "DashBurst"),

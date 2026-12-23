@@ -165,7 +165,6 @@ or heard through something else, `silent` has nothing.
 | UltRumble | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.UltRumble` |
 | UltSignal | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UltSignal` |
 | UltSkate | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UltSkate` |
-| UltVigil | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UltVigil` |
 | VoltAwaken | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltAwaken` |
 | VoltCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltCast` |
 | VoltDash | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltDash` |

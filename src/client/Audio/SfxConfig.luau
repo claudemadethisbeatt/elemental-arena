@@ -59,6 +59,35 @@ export type SfxEntry = {
 local SfxConfig = {}
 
 SfxConfig.MAX_ACTIVE_VOICES = 24
+-- Hard caps under that one (Audio/SfxEngine). One cue sounds at most this often at once: past it, its oldest voice makes
+-- way for the next. And one category at most so often: past it, its least important, oldest voice does.
+local CUE_MOST: { [string]: number } = {
+	-- every fighter has one of either (Audio/Footsteps): four pairs of feet are all one can tell apart
+	Footstep = 4,
+	SprintStep = 4,
+	-- there is one of these in the world, or for this player alone
+	DiveWind = 1,
+	RingOutWind = 1,
+	CrowdRoar = 1,
+	HubGong = 1,
+	DistantThunder = 1,
+	WorldSeal = 1,
+}
+local CUE_MOST_OF: { [SoundCategory]: number } = { UI = 1, Music = 1, Ambience = 1 }
+local CUE_MOST_ELSE = 3
+local SCORE_MOST = 2 -- each is several recordings at once
+SfxConfig.CATEGORY_MOST = table.freeze({
+	Combat = 8,
+	Movement = 7,
+	Ability = 6,
+	Reaction = 3,
+	World = 6,
+	UI = 3,
+	Ambience = 1,
+	Music = 2,
+}) :: { [SoundCategory]: number }
+SfxConfig.LOOPS_MOST = 16 -- held sounds (SfxController.loopOn) at once
+SfxConfig.LONGEST_MS = 8000 -- no one-shot lasts longer, whatever its recording holds
 -- Interface sounds are never pitched above this, whatever a cue or a pool says: high ones pierce a fight.
 SfxConfig.UI_MAX_PITCH = 1.15
 local BUS_OF: { [SoundCategory]: Bus } = {
@@ -72,6 +101,14 @@ local BUS_OF: { [SoundCategory]: Bus } = {
 	Music = "Music",
 }
 SfxConfig.BUS_OF = table.freeze(BUS_OF)
+
+-- How many voices of one cue may sound at once.
+function SfxConfig.mostOf(key: string): number
+	if SfxConfig.SCORES[key] and SfxConfig.SOUNDS[key].category ~= "Ambience" then
+		return SCORE_MOST
+	end
+	return CUE_MOST[key] or CUE_MOST_OF[SfxConfig.SOUNDS[key].category] or CUE_MOST_ELSE
+end
 
 local STEPS: { [string]: boolean } = { Footstep = true, SprintStep = true }
 -- Cues of the Combat category that a body makes by itself: a blow swung is its own, a blow landed is an impact.
@@ -596,12 +633,12 @@ local SOUNDS: { [string]: SfxEntry } = {
 		soundId = AssetManifest.SOUNDS.HaloHum, -- [MISSING] "" (the HaloHum pool below binds it)
 		category = "Ability",
 		voiceGroup = "Ability",
-		volume = 0.35,
+		volume = 0.3,
 		volumeJitter = 0.02,
 		pitch = 1.0,
 		pitchJitter = 0.02,
-		priority = 6,
-		maxDistance = 60,
+		priority = 20,
+		maxDistance = 110,
 	},
 
 	-- Interface: soft, low and short. Nothing here may pierce a fight (UI_MAX_PITCH, the UI bus's treble cut).
@@ -650,11 +687,10 @@ local SOUNDS: { [string]: SfxEntry } = {
 	KoImpact = cue("KoImpact", "Combat", 0.95, 1, 0.03, 36, 130, 0.45, 0.45),
 	RingOutWind = cue("RingOutWind", "Movement", 0.6, 1, 0.03, 15),
 	-- what a fighter left in peace is heard doing, close by (Vfx/IdleFx)
-	-- the Awakened ways of moving (Vfx/UltModeFx): a loop for each, and what they are heard to do
+	-- the Awakened ways of moving (Vfx/UltModeFx): a loop for each (the Templar's is HaloHum), and what they are heard to do
 	UltFlight = cue("UltFlight", "Ability", 0.4, 1, 0, 20, 130),
 	UltSignal = cue("UltSignal", "Ability", 0.34, 1, 0, 20, 160),
 	UltSkate = cue("UltSkate", "Ability", 0.3, 1, 0, 20, 90),
-	UltVigil = cue("UltVigil", "Ability", 0.3, 1, 0, 20, 110),
 	UltBeat = cue("UltBeat", "Ability", 0.6, 1, 0.01, 24, 260),
 	UltChime = cue("UltChime", "Ability", 0.55, 1, 0, 24, 140),
 	UltDive = cue("UltDive", "Ability", 0.7, 1, 0.03, 30, 160),
@@ -855,7 +891,7 @@ local POOLS: { [string]: Pool } = {
 	FireBreath = own(BREATH, 0.7),
 	DiveWind = own(WIND, 0.6),
 	BlockParry = own(CLANG, 0.7),
-	ShockBrace = own(BRACE, 0.6),
+	ShockBrace = own(BRACE, 0.6, 600),
 	-- with the fade that follows the cut, each is over before the next foot comes down (Audio/FootstepModel.beat)
 	SprintStep = own(STEP, 0.5, 120),
 	Footstep = own(STEP, 0.5, 150),
@@ -953,7 +989,6 @@ local POOLS: { [string]: Pool } = {
 	UltFlight = standIn(BREATH, 0.75, 0.9, nil),
 	UltSignal = standIn(HUM, 1.7, 0.8, nil),
 	UltSkate = standIn(WIND, 2.2, 0.7, nil),
-	UltVigil = standIn(HUM, 0.95, 0.9, nil),
 	UltBeat = standIn(LANDING, 0.62, 0.8, 420),
 	UltChime = standIn(HUM, 1.6, 1, 1100),
 	UltDive = standIn(BREATH, 0.95, 1, 900),

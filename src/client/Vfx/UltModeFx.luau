@@ -51,7 +51,7 @@ local FAR = 320 -- studs from the camera past which a fighter's mode draws nothi
 local MOST_FROST = 72
 local AWAY = CFrame.new(0, -960, 0)
 local LOOPS: { [string]: string } =
-	{ Flight = "UltFlight", Signal = "UltSignal", Skate = "UltSkate", Vigil = "UltVigil" }
+	{ Flight = "UltFlight", Signal = "UltSignal", Skate = "UltSkate", Vigil = "HaloHum" }
 local HIJACK = 260 -- studs the Volt Herald's beat reaches: the whole of an arena and its stands
 local CHILL_EVERY = 0.35
 

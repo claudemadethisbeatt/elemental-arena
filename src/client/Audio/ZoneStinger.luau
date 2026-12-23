@@ -2,7 +2,8 @@
 --[[
 	Plays a land's own two seconds (Audio/ZoneScore) as one walks into it. A border is not a line one crosses once: the
 	stinger waits until one has stayed a moment, never follows another closely, and a land just left does not greet again
-	for a good while. Silent in a duel and in a fight.
+	for a good while. Silent in a duel and in a fight, and it does not outlast its land: walking out, falling, a blow or a
+	duel fades what is left of it.
 ]]
 
 local Players = game:GetService("Players")
@@ -10,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local BiomeController = require("../World/BiomeController")
 local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
+local Ms = require(ReplicatedStorage.Shared.Ms)
 local SfxController = require("./SfxController")
 
 export type Memory = {
@@ -72,20 +74,39 @@ function ZoneStinger.look(memory: Memory, name: string, now: number): string?
 	return cue
 end
 
+local CHANNEL = "land"
+local LEAVE_MS = 400
+
 local memory: Memory? = nil
+local greeting: string? = nil -- the land that speaks now
+
+local function hush()
+	if greeting then
+		greeting = nil
+		SfxController.stopChannel(CHANNEL, nil, Ms.seconds(LEAVE_MS))
+	end
+end
+
+-- The world is gone, and with it what one remembers of it.
+function ZoneStinger.stop()
+	hush()
+	memory = nil
+end
 
 function ZoneStinger.step()
 	local mine = memory or ZoneStinger.new(BiomeController.name)
 	memory = mine
 	local cue = ZoneStinger.look(mine, BiomeController.name, os.clock())
 	local character = Players.LocalPlayer.Character
-	if
-		cue
-		and character
+	local calm = character ~= nil
 		and character:GetAttribute("InDuel") ~= true
+		and character:GetAttribute("CombatState") ~= "Dead"
 		and CombatLock.isPeaceful(character, workspace:GetServerTimeNow())
-	then
-		SfxController.play(cue)
+	if not calm or greeting ~= BiomeController.name then
+		hush()
+	end
+	if cue and calm and SfxController.play(cue, nil, { channel = CHANNEL }) then
+		greeting = BiomeController.name
 	end
 end
 

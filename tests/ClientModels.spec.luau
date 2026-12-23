@@ -74,9 +74,6 @@ suite["footsteps: each ground has its own voice, a sprint is heavier, and none o
 		local key = voice.pitch .. "/" .. voice.volume
 		TestKit.equal(voices[key], nil, surface .. " sounds like " .. tostring(voices[key]))
 		voices[key] = surface
-		if voice.layer then
-			TestKit.truthy(SfxConfig.SOUNDS[voice.layer], surface .. "'s layer is a cue")
-		end
 		local walk = FootstepModel.voice(surface, 20, 0, true)
 		local sprint = FootstepModel.voice(surface, 29, 0, true)
 		TestKit.truthy(sprint.volume > walk.volume, surface .. ": a sprint is heavier")
@@ -136,10 +133,10 @@ suite["footsteps: each ground has its own voice, a sprint is heavier, and none o
 	TestKit.equal(FootstepModel.plant(math.pi * 1.5 + 0.01) % 2, 1, "right, half a turn on")
 end
 
-suite["footsteps: every foot that comes down is heard, and only those, at any speed and frame rate"] = function()
+suite["footsteps: every other foot that comes down is heard, and only those, at any speed and frame rate"] = function()
 	for _, fps in { 30, 60, 144 } do
 		for _, speed in { 6, 9, 20, 25, 29, 40 } do
-			local phase, last, steppedAt = 0, nil :: number?, -math.huge
+			local phase, last, heardAt = 0, nil :: number?, -math.huge
 			local plants, heard, closest = 0, 0, math.huge
 			local seconds = 20
 			for frame = 1, seconds * fps do
@@ -148,25 +145,26 @@ suite["footsteps: every foot that comes down is heard, and only those, at any sp
 				local plant = FootstepModel.plant(phase)
 				if last and plant ~= last then
 					plants += 1
-					if now - steppedAt >= FootstepModel.gap(speed) then
-						closest = math.min(closest, now - steppedAt)
-						steppedAt = now
+					if FootstepModel.heard(plants) then
+						closest = math.min(closest, now - heardAt)
+						heardAt = now
 						heard += 1
 					end
 				end
 				last = plant
 			end
 			local where = string.format("%d studs/s at %d frames", speed, fps)
-			TestKit.equal(heard, plants, where)
+			TestKit.equal(heard, math.floor(plants / 2), where)
 			TestKit.truthy(
-				math.abs(heard / seconds - 1 / FootstepModel.beat(speed)) < 0.1,
+				math.abs(heard / seconds - 0.5 / FootstepModel.beat(speed)) < 0.1,
 				where .. ": " .. heard / seconds .. " a second"
 			)
-			TestKit.truthy(closest > 0.15, where .. ": two within " .. closest)
+			TestKit.truthy(closest > 0.38, where .. ": two within " .. closest)
 		end
 	end
-	-- a body whose speed jumps about: a foot that comes down twice at once is heard once
-	TestKit.truthy(FootstepModel.gap(29) > 0.12)
+	for count = 1, 9 do
+		TestKit.truthy(FootstepModel.heard(count) ~= FootstepModel.heard(count + 1), "turn about")
+	end
 end
 
 suite["the mix: sliders are gains, one blow does not duck, an exchange does, and it comes back"] = function()

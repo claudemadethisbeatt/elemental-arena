@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AmbientCulling = require("./AmbientCulling")
+local AwakeningVoice = require("../Audio/AwakeningVoice")
 local DebrisPool = require("./DebrisPool")
 local DoubleJumpController = require("./DoubleJumpController")
 local FighterSensor = require(ReplicatedStorage.Shared.World.FighterSensor)
@@ -131,11 +132,13 @@ local function show(impact: ImpactRules.Impact, character: Model)
 				Vector3.zero
 			)
 		end
-		SfxController.playAtPosition(
-			"WorldGround",
-			hit.Position,
-			{ volume = math.clamp(impact.scar / 7, 0.4, 1) }
-		)
+		if not AwakeningVoice.sounding(character) then -- that has a blow of its own in it
+			SfxController.playAtPosition(
+				"WorldGround",
+				hit.Position,
+				{ owner = character, volume = math.clamp(impact.scar / 7, 0.4, 1) }
+			)
+		end
 	end
 end
 

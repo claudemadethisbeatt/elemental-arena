@@ -3,6 +3,7 @@ local fs = require("@lune/fs")
 
 local AssetManifest = require("../src/client/Config/AssetManifest")
 local AwakeningScore = require("../src/client/Audio/AwakeningScore")
+local Engine = require("./support/Engine")
 local Play = require("./support/Play")
 local SfxConfig = require("../src/client/Audio/SfxConfig")
 local SfxEngine = require("../src/client/Audio/SfxEngine")
@@ -89,24 +90,100 @@ end
 
 suite["a full house keeps louder sounds: a quieter cue is skipped, an equal or louder one takes the oldest slot"] = function()
 	local engine = SfxEngine.new()
-	SfxEngine.applyManifest(engine, {
-		FireImpact = "rbxassetid://1000004", -- priority 32
-		UiClick = "rbxassetid://1000001", -- priority 5
-	})
-	local first: number? = nil
-	for i = 1, SfxConfig.MAX_ACTIVE_VOICES do
-		local played = SfxEngine.acquire(engine, "FireImpact", i, 0, 0)
-		TestKit.truthy(played.accepted, "voice " .. i)
-		first = first or (played.voice :: SfxEngine.VoiceRecord).id
+	-- no cue and no category fills the house alone, so it takes several of each
+	local keys = {}
+	for key, entry in SfxConfig.SOUNDS do
+		if entry.priority >= 9 and entry.category ~= "UI" and SfxConfig.SCORES[key] == nil then
+			table.insert(keys, key)
+		end
 	end
+	table.sort(keys)
+	local of: { [string]: number } = {}
+	for i, key in keys do
+		local category = SfxConfig.SOUNDS[key].category
+		if
+			#engine.voices < SfxConfig.MAX_ACTIVE_VOICES
+			and (of[category] or 0) < SfxConfig.CATEGORY_MOST[category]
+		then
+			local played = SfxEngine.acquire(engine, key, i, 0, 0, 0, 0)
+			TestKit.truthy(played.accepted and not played.evictedVoiceId, key)
+			of[category] = (of[category] or 0) + 1
+		end
+	end
+	TestKit.equal(#engine.voices, SfxConfig.MAX_ACTIVE_VOICES, "a full house")
 	local quiet = SfxEngine.acquire(engine, "UiClick", 100, 0, 0)
 	TestKit.falsy(quiet.accepted, "a click does not cut an impact off")
 	TestKit.equal(quiet.reason, "voice_cap")
 	TestKit.equal(quiet.evictedVoiceId, nil)
 	TestKit.equal(#engine.voices, SfxConfig.MAX_ACTIVE_VOICES)
-	local equal = SfxEngine.acquire(engine, "FireImpact", 101, 0, 0)
-	TestKit.truthy(equal.accepted, "an equal-priority cue takes a slot")
-	TestKit.equal(equal.evictedVoiceId, first, "the oldest of the lowest priority goes")
+	-- a clash, louder than all of them: the least important, oldest blow goes
+	local first: SfxEngine.VoiceRecord? = nil
+	for _, voice in engine.voices do
+		if
+			voice.category == "Combat"
+			and (
+				first == nil
+				or voice.priority < first.priority
+				or (voice.priority == first.priority and voice.startedAt < first.startedAt)
+			)
+		then
+			first = voice
+		end
+	end
+	local loud = SfxEngine.acquire(engine, "KoImpact", 1001, 0, 0, 0, 0)
+	TestKit.truthy(loud.accepted and first, "a louder cue takes a slot")
+	TestKit.equal(loud.evictedVoiceId, (first :: SfxEngine.VoiceRecord).id)
+	TestKit.equal(#engine.voices, SfxConfig.MAX_ACTIVE_VOICES)
+end
+
+suite["hard caps: no cue and no category ever sounds more often than it may, and the oldest makes way"] = function()
+	local engine = SfxEngine.new()
+	local ids = {}
+	for i = 1, 8 do
+		local played = SfxEngine.acquire(engine, "FireImpact", i, 0, 0, 0, 0)
+		TestKit.truthy(played.accepted, "the newest is always heard")
+		ids[i] = (played.voice :: SfxEngine.VoiceRecord).id
+		TestKit.equal(
+			played.evictedVoiceId,
+			ids[i - SfxConfig.mostOf("FireImpact")],
+			"oldest first"
+		)
+	end
+	-- everything the game has, over and over, faster than any of it ends
+	engine = SfxEngine.new()
+	local at = 0
+	for _ = 1, 4 do
+		for key in SfxConfig.SOUNDS do
+			at += 0.05
+			SfxEngine.acquire(engine, key, at, 0, 0, 0, 0)
+			local cues: { [string]: number }, kinds: { [string]: number } = {}, {}
+			for _, voice in engine.voices do
+				cues[voice.key] = (cues[voice.key] or 0) + 1
+				kinds[voice.category] = (kinds[voice.category] or 0) + 1
+				TestKit.truthy(cues[voice.key] <= SfxConfig.mostOf(voice.key), voice.key)
+				TestKit.truthy(
+					kinds[voice.category] <= SfxConfig.CATEGORY_MOST[voice.category],
+					voice.category
+				)
+			end
+			TestKit.truthy(#engine.voices <= SfxConfig.MAX_ACTIVE_VOICES, "in all")
+		end
+	end
+	-- a voice that takes over from another ends that one and no other, however quiet it is
+	engine = SfxEngine.new()
+	local sprint = SfxEngine.acquire(engine, "SprintStep", 1, 0, 0, 0, 0)
+	local walk = SfxEngine.acquire(
+		engine,
+		"Footstep",
+		1.1,
+		0,
+		0,
+		0,
+		0,
+		{ replaces = (sprint.voice :: SfxEngine.VoiceRecord).id }
+	)
+	TestKit.equal(walk.evictedVoiceId, (sprint.voice :: SfxEngine.VoiceRecord).id)
+	TestKit.equal(#engine.voices, 1)
 end
 
 suite["a duck lifts by the clock: step() puts every voice back at its own volume"] = function()
@@ -210,20 +287,87 @@ suite["the four Awakenings: each its own recordings or its own pitch, colour, pa
 	end
 	-- the characters they were given
 	local of = AwakeningScore.OF
-	TestKit.truthy(of.AwakeningActivate.low > 0 and of.VoltAwaken.low < -15, "deep, and not")
-	TestKit.truthy(of.RimeAwaken.room and of.DawnAwaken.room, "ice and sun stand in a large room")
-	TestKit.truthy(#of.VoltAwaken.layers >= 6, "lightning stutters")
+	TestKit.truthy(of.AwakeningActivate.low > 0 and of.VoltAwaken.low < 0, "deep, and not")
+	TestKit.truthy(of.RimeAwaken.room and not of.DawnAwaken.room, "only ice stands in a room")
+	local cracks = 0
+	for _, layer in of.VoltAwaken.layers do
+		cracks += if layer.from == "Clang" then 1 else 0
+	end
+	TestKit.equal(cracks, 3, "lightning stutters")
 	TestKit.truthy(
 		AwakeningScore.length(of.VoltAwaken) < AwakeningScore.length(of.DawnAwaken) / 2,
 		"and is over while the chord still opens"
 	)
-	local chord = {}
-	for _, layer in of.DawnUlt.layers do
-		if layer.from == "Hum" then
-			table.insert(chord, string.format("%.0f", layer.pitch / 0.15))
+end
+
+suite["the Awakenings are full, not hollow: no copies, no slapback, no wash, no extremes, one voice in front"] = function()
+	-- how loud a layer is `at` ms after the cue
+	local function level(layer: AwakeningScore.Layer, at: number): number
+		local own = at - (layer.waitMs or 0)
+		local swell, hold = layer.swellMs or 0, layer.holdMs or 0
+		if own < 0 or own >= swell + hold + layer.decayMs then
+			return 0
+		elseif own < swell then
+			return layer.volume * own / swell
+		elseif own <= swell + hold then
+			return layer.volume
 		end
+		return layer.volume * (1 - (own - swell - hold) / layer.decayMs)
 	end
-	TestKit.equal(table.concat(chord, " "), "4 5 6 8", "a major chord")
+	for cue, score in AwakeningScore.OF do
+		TestKit.truthy(#score.layers <= 4, cue .. " is " .. #score.layers .. " recordings")
+		local seen: { [string]: boolean } = {}
+		local strikes: { number } = {}
+		for _, layer in score.layers do
+			local recording = layer.from .. layer.take
+			TestKit.falsy(seen[recording], cue .. " plays " .. recording .. " against itself")
+			seen[recording] = true
+			TestKit.truthy(
+				layer.pitch >= 0.6 and layer.pitch <= 2.5,
+				cue .. " pitch " .. layer.pitch
+			)
+			TestKit.truthy((layer.to or 1) >= 0.6 and (layer.to or 1) <= 2.5, cue .. " to")
+			if layer.swellMs == nil then
+				table.insert(strikes, layer.waitMs or 0)
+			end
+		end
+		table.sort(strikes)
+		for i = 2, #strikes do
+			local gap = strikes[i] - strikes[i - 1]
+			TestKit.truthy(gap == 0 or gap >= 120, cue .. ": a blow and its echo, " .. gap .. " ms")
+		end
+		for _, gain in { score.low, score.mid, score.high } do
+			TestKit.truthy(math.abs(gain) <= 8, cue .. " is bent by " .. gain .. " dB")
+		end
+		local room = score.room
+		TestKit.truthy(room == nil or (room.seconds <= 2 and room.wet <= -10), cue .. " drowns")
+		-- gain staging: never past what the bus carries, never a hole while it lasts, and at the start one leads
+		local length = AwakeningScore.length(score)
+		for at = 0, length - 400, 20 do
+			local sum = 0
+			for _, layer in score.layers do
+				sum += level(layer, at)
+			end
+			TestKit.truthy(sum <= 2, string.format("%s: %.2f at %d ms", cue, sum, at))
+			TestKit.truthy(sum >= 0.1, string.format("%s: a hole at %d ms", cue, at))
+		end
+		TestKit.truthy(level(score.layers[1], 0) >= 0.7, cue .. " opens at once")
+	end
+	-- the onset is over before the power lets go, and that before the way of moving begins with a loop of its own
+	local rules = require("../src/shared/UltRules")
+	for _, cue in { "AwakeningActivate", "VoltAwaken", "RimeAwaken", "DawnAwaken" } do
+		TestKit.truthy(
+			AwakeningScore.length(AwakeningScore.OF[cue]) < rules.chargeSeconds("Heavy") * 1000,
+			cue
+		)
+	end
+	for _, cue in { "UltRumble", "VoltUlt", "RimeUlt", "DawnUlt" } do
+		TestKit.truthy(
+			AwakeningScore.length(AwakeningScore.OF[cue])
+				< (rules.CUTSCENE_SECONDS - rules.chargeSeconds("Heavy")) * 1000,
+			cue
+		)
+	end
 end
 
 suite["every recording is loaded ahead, once, the Awakenings' first, and a bound id among them"] = function()
@@ -289,6 +433,212 @@ suite["a Sound that is loaded is used again, clean, and a fade of its last life 
 		end
 	end
 	TestKit.equal(controller.getActiveVoiceCount(), 0)
+	TestKit.equal(pool.lent(), 0, "every Sound is back")
+end
+
+-- The Sounds of this name that play now, anywhere.
+local function playing(engine: any, name: string): { any }
+	local list = {}
+	for _, root in { engine.workspace, engine.game:GetService("SoundService") } do
+		for _, item in root:GetDescendants() do
+			if item:IsA("Sound") and item.Name == name and item.IsPlaying and item.Volume > 0 then
+				table.insert(list, item)
+			end
+		end
+	end
+	return list
+end
+
+suite["asked for again, a sound of a fighter's starts over: the old one goes, and a refused one ends nothing"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, me = g.engine, g.player.Character
+	local controller, pool = engine.client("Audio/SfxController"), engine.client("Audio/VoicePool")
+	engine.advance(8)
+	for i = 1, 12 do
+		TestKit.truthy(controller.at(me, nil, "GuardBreak"), "heard " .. i)
+		engine.advance(0.05)
+		TestKit.truthy(#playing(engine, "GuardBreak") <= 1, "one of them")
+	end
+	-- the same cue in the same frame is dropped, and what sounds goes on sounding
+	engine.advance(2)
+	controller.at(me, nil, "GuardBreak", { channel = "guard" })
+	TestKit.falsy(controller.at(me, nil, "GuardBreak", { channel = "guard" }))
+	TestKit.equal(#playing(engine, "GuardBreak"), 1)
+	TestKit.truthy(controller.holds("guard", me))
+	-- what was put off for a voice that is gone does nothing to the next one in its slot
+	engine.advance(2)
+	controller.at(me, nil, "GuardBreak", { channel = "guard" }) -- its trim is due in 0.7 s
+	engine.advance(0.6)
+	controller.at(me, nil, "GuardBreak", { channel = "guard" })
+	engine.advance(0.2)
+	TestKit.truthy(controller.holds("guard", me), "the trim of the first does not cut the second")
+	engine.advance(1)
+	TestKit.falsy(controller.holds("guard", me), "its own does")
+	-- two fighters are two slots
+	local other = Play.join(engine, "Other", Engine.roblox.Vector3.new(6, 3, 6)).Character
+	engine.advance(4)
+	controller.at(me, nil, "GuardBreak")
+	engine.advance(0.05)
+	controller.at(other, nil, "GuardBreak")
+	TestKit.equal(#playing(engine, "GuardBreak"), 2)
+	-- a recording that runs on and on is ended all the same
+	engine.advance(2)
+	controller.at(me, nil, "SkyDropImpact")
+	engine.advance(9)
+	TestKit.equal(#playing(engine, "SkyDropImpact"), 0)
+	TestKit.equal(controller.getActiveVoiceCount(), 0)
+	TestKit.equal(pool.lent(), 0)
+end
+
+suite["what a fighter made goes with the body: what hangs on it, what it left behind, what it held"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine = g.engine
+	local controller, pool = engine.client("Audio/SfxController"), engine.client("Audio/VoicePool")
+	local guest = Play.join(engine, "Guest", Engine.roblox.Vector3.new(6, 3, 6))
+	engine.advance(8)
+	local body = guest.Character
+	local at = body.HumanoidRootPart.Position
+	local loops = controller.getLoopCount()
+	controller.at(body, nil, "DashBurst")
+	controller.playAtPosition("UltRumble", at, { owner = body, channel = "awakening" })
+	local held = controller.loop(body, "Root", "UltFlight")
+	TestKit.equal(controller.getLoopCount(), loops + 1)
+	-- a second one on the same point takes the first one's place, and the first one's stop comes too late to matter
+	local again = controller.loop(body, "Root", "UltFlight")
+	TestKit.equal(controller.getLoopCount(), loops + 1)
+	held.stop(0.1)
+	engine.advance(0.2)
+	TestKit.truthy(again.sound.IsPlaying, "the new one goes on")
+	engine.leave(guest)
+	engine.advance(0.3)
+	TestKit.equal(#playing(engine, "UltRumble"), 0, "the rumble it left in the ground")
+	TestKit.equal(controller.getLoopCount(), loops)
+	TestKit.falsy(controller.holds("awakening", body))
+	engine.advance(4)
+	TestKit.equal(pool.lent(), 0)
+	-- an effect that comes late, for somebody who has left, holds nothing
+	local gone = Engine.roblox.Instance.new("Model")
+	controller.playAtPosition("ImpactBass", at, { owner = gone, channel = "late" })
+	TestKit.falsy(controller.holds("late", gone))
+	engine.client("Audio/AwakeningVoice").release(gone, "UltRumble", at)
+	TestKit.equal(#playing(engine, "UltRumble"), 0, "nobody is there to let go")
+	-- and there is an end to how many are held
+	local parts = {}
+	for i = 1, SfxConfig.LOOPS_MOST + 6 do
+		local part = Engine.roblox.Instance.new("Part")
+		part.Parent = engine.workspace
+		parts[i] = part
+		controller.loopOn(part, "WayHum")
+		TestKit.truthy(controller.getLoopCount() <= SfxConfig.LOOPS_MOST)
+	end
+	controller.stop()
+	TestKit.equal(controller.getLoopCount(), 0, "stop is all of it")
+	TestKit.equal(controller.getActiveVoiceCount(), 0)
+end
+
+suite["an Awakening is one voice to a fighter, and ends with it: broken, fallen, over"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, me = g.engine, g.player.Character
+	local voice = engine.client("Audio/AwakeningVoice")
+	local presentation = require("../src/shared/Presentation")
+	engine.advance(8)
+	local ground = me.HumanoidRootPart.Position
+	-- the release takes over from the onset
+	voice.on(me)
+	TestKit.truthy(#playing(engine, "AwakeningActivate") > 0)
+	engine.advance(1)
+	voice.release(me, "UltRumble", ground)
+	engine.advance(0.3)
+	TestKit.equal(#playing(engine, "AwakeningActivate"), 0, "no onset under the release")
+	TestKit.truthy(#playing(engine, "UltRumble") > 0)
+	-- the Awakening ends early
+	me:SetAttribute(presentation.awakeningUntilAttribute(), engine.now() + 5)
+	engine.advance(0.05)
+	TestKit.truthy(voice.sounding(me), "it goes on while the Awakening does")
+	me:SetAttribute(presentation.awakeningUntilAttribute(), nil)
+	engine.advance(0.3)
+	TestKit.equal(#playing(engine, "UltRumble"), 0)
+	TestKit.falsy(voice.sounding(me))
+	-- a cast that is broken before the server has said yes
+	voice.press(me)
+	TestKit.truthy(voice.sounding(me))
+	me:SetAttribute("CombatState", "Stunned")
+	engine.advance(0.02)
+	TestKit.falsy(voice.sounding(me))
+	engine.advance(0.1)
+	-- pressed again soon: the answer the first one waited for must not end the second
+	voice.press(me)
+	voice.on(me)
+	engine.advance(1.6)
+	TestKit.truthy(voice.sounding(me), "confirmed, and still there")
+	me:SetAttribute("CombatState", "Dead")
+	engine.advance(0.02)
+	TestKit.falsy(voice.sounding(me), "fallen")
+end
+
+suite["a cast that is broken takes its breath back"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, me = g.engine, g.player.Character
+	local controller = engine.client("Audio/SfxController")
+	local sounds = engine.client("Feedback/Sounds")
+	engine.advance(8)
+	controller.at(me, nil, "RoarCast")
+	engine.advance(0.1)
+	TestKit.equal(#playing(engine, "RoarCast"), 1)
+	sounds.onEvent(
+		require("../src/shared/Presentation").interrupted(g.player.UserId, "InfernalRoar")
+	)
+	engine.advance(0.1)
+	TestKit.equal(#playing(engine, "RoarCast"), 0)
+end
+
+suite["feet: one voice to a body, every other footfall, through starts, stops, sprints and landings"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, player = g.engine, g.player
+	local model = engine.client("Audio/FootstepModel")
+	local animator = engine.client("Animation/ProceduralAnimator")
+	local me = player.Character
+	engine.advance(6)
+	local Vector3 = Engine.roblox.Vector3
+	local function go(speed: number, seconds: number): (number, number)
+		local falls, heard = 0, 0
+		local last = model.plant(animator.stride())
+		me.Humanoid.MoveDirection = if speed > 0 then Vector3.new(0, 0, -1) else Vector3.zero
+		for _ = 1, seconds * 60 do
+			player.root.AssemblyLinearVelocity = Vector3.new(0, 0, -speed)
+			engine.played = {}
+			engine.advance(1 / 60)
+			local now = model.plant(animator.stride())
+			if now > last and speed > 0 then
+				falls += 1
+			end
+			last = now
+			local steps = 0
+			for _, name in engine.played do
+				steps += if name == "Footstep" or name == "SprintStep" then 1 else 0
+			end
+			TestKit.truthy(steps <= 1, "two at once")
+			heard += steps
+			TestKit.truthy(
+				#playing(engine, "Footstep") + #playing(engine, "SprintStep") <= 1,
+				"one pair of feet, one voice"
+			)
+		end
+		return falls, heard
+	end
+	local all, sounded = 0, 0
+	for _, leg in { { 20, 2 }, { 0, 0.3 }, { 20, 0.4 }, { 29, 2 }, { 0, 0.2 }, { 9, 2 } } do
+		local falls, heard = go(leg[1], leg[2])
+		all += falls
+		sounded += heard
+	end
+	TestKit.truthy(all > 14, "it walked: " .. all)
+	TestKit.truthy(math.abs(sounded - all / 2) <= 1, sounded .. " heard of " .. all)
 end
 
 return suite

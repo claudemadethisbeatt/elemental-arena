@@ -33,7 +33,6 @@ local GroundFx = require("./GroundFx")
 local LightningFx = require("./LightningFx")
 local OwnerLook = require("./OwnerLook")
 local Quality = require("../World/Quality")
-local SfxController = require("../Audio/SfxController")
 local UltShows = require("./UltShows")
 
 export type CastParams = {
@@ -327,11 +326,7 @@ function UltPresentation.cast(params: CastParams)
 				end)
 			end
 		end
-		local rumble = voice("UltRumble")
-		SfxController.playAtPosition(rumble, ground, { owner = caster })
-		if rumble == "UltRumble" then
-			SfxController.playAtPosition("ImpactBass", ground, { owner = caster }) -- the Brawler's thump under his roar
-		end
+		AwakeningVoice.release(caster, voice("UltRumble"), ground)
 		after(cast, hold + fade + 0.3, function()
 			-- the environment fades on its own timeline; only the visuals are removed here
 			if diedConn then

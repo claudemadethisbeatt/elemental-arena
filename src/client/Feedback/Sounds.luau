@@ -7,8 +7,9 @@
 	A sound is an `EA_Sound` Instance on the fighter's own body point (Feedback/Rig), so it is heard from where it
 	happens. Every fighter in view is heard, not only the local player: sound is not replicated by the Animator.
 	A one-shot is removed when it ends, with a Debris fallback in case it never does. The charge's loop
-	(ChargeLoop) is one Looped sound per fighter, started by ChargeStart and ended by ChargeEnd, by defeat, by
-	the character going away and by stop(), so it can never be left playing.
+	(ChargeLoop) is one Looped sound per fighter, started by ChargeStart and ended by ChargeEnd, by the fighter doing
+	anything but charging (a blow that broke it, defeat), by the character going away and by stop(), so it can never be
+	left playing.
 
 	A sound with no id of its own (all of them until a human uploads and reports one) plays the Audio/SfxConfig cue
 	its definition names (SoundDef.cue): that is where the reported sound pools live, so there is one sound
@@ -30,6 +31,7 @@ local Style = require(ReplicatedStorage.Shared.Config.Style)
 local StyleCues = require(ReplicatedStorage.Shared.StyleCues)
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 
+local ClassVoice = require(script.Parent.Parent.Audio.ClassVoice)
 local Fighters = require(script.Parent.Fighters)
 local Mixer = require(script.Parent.Parent.Audio.Mixer)
 local OwnerLook = require(script.Parent.Parent.Vfx.OwnerLook)
@@ -43,7 +45,8 @@ local FALLBACK_SECONDS = 10 -- a one-shot that never reports Ended is removed af
 -- shortcut: one style for every fighter (Style.profile), until fighters say which style they use.
 local profile = Style.profile
 
-type Loop = { sound: Sound, watchers: { RBXScriptConnection } }
+type Loop = { sound: Sound, rise: Tween, watchers: { RBXScriptConnection } }
+local LOOP_OUT_MS = 90 -- a hum that is cut off fades this fast, so that it does not click
 
 local Sounds = {}
 
@@ -125,7 +128,12 @@ local function stopLoop(character: Model)
 	for _, watcher in loop.watchers do
 		watcher:Disconnect()
 	end
-	loop.sound:Destroy()
+	loop.rise:Cancel()
+	local sound = loop.sound
+	TweenService:Create(sound, TweenInfo.new(Ms.seconds(LOOP_OUT_MS)), { Volume = 0 }):Play()
+	task.delay(Ms.seconds(LOOP_OUT_MS), function()
+		sound:Destroy()
+	end)
 end
 
 local function startLoop(character: Model)
@@ -139,27 +147,11 @@ local function startLoop(character: Model)
 	end
 	sound.Name = LOOP_NAME
 	sound.Looped = true
-	local watchers: { RBXScriptConnection } = {}
-	loops[character] = { sound = sound, watchers = watchers }
-	table.insert(
-		watchers,
-		character:GetAttributeChangedSignal("CombatState"):Connect(function()
-			if isDead(character) then
-				stopLoop(character)
-			end
-		end)
-	)
-	table.insert(
-		watchers,
-		character.Destroying:Once(function()
-			stopLoop(character)
-		end)
-	)
 	sound.Volume *= 0.5
 	sound.PlaybackSpeed *= 0.8
 	sound:Play()
 	-- it climbs while the power gathers, and arrives with the last of it (Vfx/ChargeFx quickens to the same clock)
-	TweenService:Create(
+	local rise = TweenService:Create(
 		sound,
 		TweenInfo.new(
 			Ms.seconds(Timings.chargeRiseMs),
@@ -167,7 +159,25 @@ local function startLoop(character: Model)
 			Enum.EasingDirection.In
 		),
 		{ Volume = sound.Volume * 2, PlaybackSpeed = sound.PlaybackSpeed * 1.7 }
-	):Play()
+	)
+	rise:Play()
+	-- the state may arrive after the event, so what ends the hum is leaving it, not being without it
+	local charging = character:GetAttribute("CombatState") == "Charging"
+	local watchers: { RBXScriptConnection } = {
+		character:GetAttributeChangedSignal("CombatState"):Connect(function()
+			local now = character:GetAttribute("CombatState") == "Charging"
+			if isDead(character) or (charging and not now) then
+				stopLoop(character)
+			end
+			charging = now
+		end),
+		character.AncestryChanged:Connect(function()
+			if not character:IsDescendantOf(game) then
+				stopLoop(character)
+			end
+		end),
+	}
+	loops[character] = { sound = sound, rise = rise, watchers = watchers }
 end
 
 -- Play the profile's sound `key` from `character` (for a moment no event marks: Imbue's AwakenExpire).
@@ -187,6 +197,14 @@ function Sounds.onEvent(event: Presentation.Event)
 	local loop = StyleCues.loop(event)
 	if loop == "stop" then
 		stopLoop(character) -- also for a fighter that just fell: the loop must end
+	end
+	if event.kind == "Interrupted" then
+		-- the breath of a cast that never came
+		local look = OwnerLook.of(character)
+		for _, cue in ClassVoice.CASTS do
+			SfxController.stopChannel(look.cue(cue), character)
+			SfxController.stopChannel(look.cue("Evolved" .. cue), character)
+		end
 	end
 	if isDead(character) then
 		return

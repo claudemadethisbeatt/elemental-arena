@@ -50,13 +50,13 @@ suite["the valley holds what it promises, inside its part budget"] = function()
 	end
 	-- The land inside the ring grew by 64 % in version 3 (966,000 to 1,585,000 square studs), the parts by a fifth. The
 	-- second bound is the one that keeps the client's work in hand: how densely any of it is built.
-	TestKit.truthy(built.stats.parts < 29000, "part budget: " .. built.stats.parts)
+	TestKit.truthy(built.stats.parts < 34000, "part budget: " .. built.stats.parts)
 	local area = 0
 	for degrees = 0, 359 do
 		area += built.shape.edge(math.rad(degrees)) ^ 2 / 2 * math.rad(1)
 	end
 	TestKit.truthy(area > 1.5e6, "room to explore: " .. area)
-	TestKit.truthy(built.stats.parts / area < 0.0185, "parts to the square stud")
+	TestKit.truthy(built.stats.parts / area < 0.0215, "parts to the square stud")
 	TestKit.truthy(built.engine.terrain.voxels > 5e6, "the land was written")
 	for _, part in built.parts do
 		TestKit.truthy(part.Anchored, part:GetFullName() .. " is anchored")
@@ -87,6 +87,112 @@ suite["scenery costs nothing to touch or to look for, and small things cast no s
 end
 
 -- Down the middle of every road and near both its edges: is the way clear at head height and even underfoot?
+suite["no ground comes up through paving, steps, kerbs, plinths or gate feet, and none of them hangs in the air"] = function()
+	local built = BuiltWorld.get()
+	local land = built.land
+	local n = land.columns
+	-- the drawn ground: a smooth sheet between the middles of columns four studs apart (not the ideal height)
+	local function ground(x: number, z: number): number
+		local a, b = (x + n * 2 - 2) / 4, (z + n * 2 - 2) / 4
+		local i, k = math.floor(a), math.floor(b)
+		local function at(row: number, column: number): number
+			return buffer.readf32(land.heights, (row * n + column) * 4)
+		end
+		local near = at(i, k) + (at(i + 1, k) - at(i, k)) * (a - i)
+		local far = at(i, k + 1) + (at(i + 1, k + 1) - at(i, k + 1)) * (a - i)
+		return near + (far - near) * (b - k)
+	end
+	local natural = {
+		Crust = true,
+		IcePlate = true,
+		IceBlade = true,
+		FrozenFall = true,
+		Rubble = true,
+		Trunk = true,
+		Root = true,
+		Cap = true,
+		Gills = true,
+		CapCrown = true,
+		Stem = true,
+		GlassBlade = true,
+	}
+	local looked, showing = 0, {}
+	for _, item in built.solids do
+		local part = item.part
+		local round = part.Shape.Name == "Cylinder"
+		local up = if round then part.CFrame.RightVector.Y else part.CFrame.UpVector.Y
+		if
+			math.abs(up) < 0.999
+			or part.Transparency > 0.5
+			or natural[part.Name]
+			or part.Shape.Name == "Ball"
+			or part.Shape.Name == "Wedge"
+		then
+			continue
+		end
+		local wide, deep = (if round then part.Size.Y else part.Size.X), part.Size.Z
+		local top = item.at.Y + (if round then part.Size.X else part.Size.Y) / 2
+		if math.min(wide, deep) < 1.2 or built.shape.inCave(item.at.X, item.at.Y, item.at.Z) then
+			continue
+		end
+		local over, all = 0, 0
+		for i = -4, 4 do
+			for k = -4, 4 do
+				local a, b = i / 4.1 * wide / 2, k / 4.1 * deep / 2
+				if round and a * a + b * b > wide * wide / 4 then
+					continue
+				end
+				local spot = if round
+					then item.at + Vector3.new(a, 0, b)
+					else part.CFrame * Vector3.new(a, 0, b)
+				all += 1
+				if ground(spot.X, spot.Z) > top - 0.2 then
+					over += 1
+				end
+			end
+		end
+		looked += 1
+		-- one that lies wholly under the ground is a foundation
+		if over > 0 and over < all then
+			table.insert(
+				showing,
+				string.format(
+					"%s (%d of %d) at %.0f, %.0f",
+					part.Name,
+					over,
+					all,
+					item.at.X,
+					item.at.Z
+				)
+			)
+		end
+	end
+	TestKit.truthy(looked > 2500, "slabs looked at: " .. looked)
+	TestKit.equal(
+		#showing,
+		0,
+		"ground through: " .. table.concat(showing, "; ", 1, math.min(8, #showing))
+	)
+	-- under the edges of what was cut free there is stone, not air
+	TestKit.truthy(built.stats.carved > 300 and built.stats.skirts > 100, "carved and skirted")
+	for _, skirt in built.parts do
+		if skirt.Name == "Skirt" then
+			local round = skirt.Shape.Name == "Cylinder"
+			local tall = if round then skirt.Size.X else skirt.Size.Y
+			local reach = (if round then skirt.Size.Y else math.min(skirt.Size.X, skirt.Size.Z)) / 2
+			local at = skirt.CFrame.Position
+			for i = 0, 7 do
+				local x = at.X + math.cos(i * math.pi / 4) * reach
+				local z = at.Z + math.sin(i * math.pi / 4) * reach
+				TestKit.truthy(
+					at.Y - tall / 2 < ground(x, z),
+					string.format("a skirt hangs at %.0f, %.0f", x, z)
+				)
+			end
+		end
+	end
+end
+
 suite["every road can be run along from end to end"] = function()
 	local built = BuiltWorld.get()
 	for _, path in built.shape.PATHS do

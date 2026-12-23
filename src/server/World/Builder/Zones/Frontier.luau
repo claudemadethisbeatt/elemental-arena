@@ -132,7 +132,7 @@ local function roadside(folder: Instance)
 	end
 	-- wayside ruins on the outer trail
 	for _, place in
-		{ { -158, -120, 30 }, { 152, -114, 150 }, { 148, 112, 200 }, { -155, 114, 330 } }
+		{ { -120, -112, 30 }, { 152, -114, 150 }, { 148, 112, 200 }, { -155, 114, 330 } }
 	do
 		local at = Kit.stand(place[1], place[2], place[3])
 		Architecture.pillar(

@@ -907,6 +907,64 @@ do
 		{ family = "Emote" }
 	)
 
+	-- Both arms up, twice, on the toes for the second
+	local up = G({
+		drop = 0.06,
+		wp = 8,
+		hp = 12,
+		lax = 166,
+		laz = -18,
+		le = 14,
+		rax = 172,
+		raz = 14,
+		re = 10,
+		llx = 10,
+		rlx = -6,
+	})
+	register(
+		"EmoteCheer",
+		seq(1.7, {
+			{
+				0.18,
+				G({ drop = 0.42, wp = -14, lax = 60, le = 120, rax = 60, re = 120 }),
+				"windup",
+			},
+			{ 0.32, up, "snap" },
+			{ 0.62, withSpec(up, { drop = 0.3, wp = -2, le = 60, re = 60 }), "settle" },
+			{ 0.8, withSpec(up, { wp = 12, hp = 16 }), "snap" },
+			{ 1.25, up, "hold" },
+		}),
+		{ family = "Emote" }
+	)
+	-- One arm straight up with something in the hand, the other shading the eyes to watch it go
+	local aloft = G({
+		drop = 0.08,
+		ry = 12,
+		wp = 6,
+		hp = 26,
+		rax = 178,
+		raz = 6,
+		re = 2,
+		lax = 112,
+		laz = 16,
+		le = 118,
+		llx = 12,
+		rlx = -10,
+	})
+	register(
+		"EmoteFlare",
+		seq(2.2, {
+			{
+				0.24,
+				G({ drop = 0.34, ry = -16, wp = -10, rax = 20, re = 60, lax = 30, le = 40 }),
+				"windup",
+			},
+			{ 0.4, aloft, "snap" },
+			{ 1.7, withSpec(aloft, { hp = 38, wp = 9 }), "smooth" },
+		}),
+		{ family = "Emote" }
+	)
+
 	-- Dragon roar flex: chest out, head back, arms flexed high and wide, held while the wing and aura flare
 	local flex = G({
 		drop = 0.5,

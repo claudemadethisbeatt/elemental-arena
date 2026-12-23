@@ -186,10 +186,15 @@ end
 -- voice of the engine's: it neither counts against the others nor gives way to them. nil when the cue has no sound.
 export type Loop = { sound: Sound, stop: (seconds: number) -> () }
 function SfxController.loop(character: Model, limb: string, key: string): Loop?
+	local point = Rig.point(character, limb)
+	return if point then SfxController.loopOn(point, key, character) else nil
+end
+
+-- The same on anything in the world: a part, a point. `owner` is whose it is, when it is somebody's.
+function SfxController.loopOn(point: Instance, key: string, owner: Model?): Loop?
 	local entry = SfxConfig.SOUNDS[key]
 	local id, pitch, volume = SfxController.resolve(key)
-	local point = Rig.point(character, limb)
-	if entry == nil or id == "" or point == nil then
+	if entry == nil or id == "" then
 		return nil
 	end
 	local sound = Instance.new("Sound")
@@ -201,7 +206,7 @@ function SfxController.loop(character: Model, limb: string, key: string): Loop?
 	sound.RollOffMode = Enum.RollOffMode.InverseTapered
 	sound.RollOffMinDistance = 8
 	sound.RollOffMaxDistance = entry.maxDistance or 80
-	sound.SoundGroup = Mixer.group(SfxConfig.groupOf(key, whose(point, character)))
+	sound.SoundGroup = Mixer.group(SfxConfig.groupOf(key, whose(point, owner)))
 	sound.Parent = point
 	sound:Play()
 	TweenService

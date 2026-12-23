@@ -24,6 +24,7 @@ local GroundFx = require("./GroundFx")
 local OwnerLook = require("./OwnerLook")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Quality = require("../World/Quality")
+local ReactiveEnvironmentClient = require("../World/ReactiveEnvironmentClient")
 local Rig = require("../Feedback/Rig")
 local Ring = require("./Ring")
 local SfxController = require("../Audio/SfxController")
@@ -375,7 +376,7 @@ local MOVES: { [string]: (character: Model, ink: Ink, at: Vector3, to: Vector3, 
 		end,
 		Slam = function(character, ink, at)
 			local up = Vector3.new(0, 0.2, 0)
-			GroundFx.crack(at, 2.6, ink.glow)
+			ReactiveEnvironmentClient.blow(character, at, 24, 9)
 			FxParts.ring(at + up, UltModeConfig.dive.radius * 1.1, ink.glow, 460, 0.45)
 			FxParts.ring(at + up, UltModeConfig.dive.radius * 0.7, ink.core, 340, 0.4, 60)
 			for i = 1, 12 do
@@ -460,7 +461,7 @@ local MOVES: { [string]: (character: Model, ink: Ink, at: Vector3, to: Vector3, 
 					i * 60
 				)
 			end
-			FoliageSway.shock(at, radius * 1.6, 0.9, 0, 0)
+			ReactiveEnvironmentClient.blow(character, ground, radius, 7)
 			SfxController.at(character, "Chest", "DawnImpact")
 		end,
 	}

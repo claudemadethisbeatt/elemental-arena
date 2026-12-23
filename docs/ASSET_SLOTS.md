@@ -90,6 +90,7 @@ or heard through something else, `silent` has nothing.
 | DawnRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnRush` |
 | DawnSwing | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnSwing` |
 | DawnUlt | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnUlt` |
+| DistantThunder | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DistantThunder` |
 | DiveWind | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.DiveWind` |
 | DuelBell | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DuelBell` |
 | DuelIntro | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DuelIntro` |
@@ -149,6 +150,7 @@ or heard through something else, `silent` has nothing.
 | StaggerHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerHeavy` |
 | StaggerLight | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerLight` |
 | SteamHiss | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.SteamHiss` |
+| TideChime | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.TideChime` |
 | UiClick | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiClick` |
 | UiConfirm | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiConfirm` |
 | UiDenied | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.UiDenied` |
@@ -175,6 +177,7 @@ or heard through something else, `silent` has nothing.
 | VoltRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltRush` |
 | VoltSwing | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltSwing` |
 | VoltUlt | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltUlt` |
+| WayHum | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WayHum` |
 | WorldAirJump | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldAirJump` |
 | WorldBigSplash | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldBigSplash` |
 | WorldCrack | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.WorldCrack` |

@@ -15,12 +15,14 @@ local FighterSensor = require(ReplicatedStorage.Shared.World.FighterSensor)
 local FoliageSway = require("./FoliageSway")
 local FootstepModel = require("../Audio/FootstepModel")
 local FxPool = require("./FxPool")
+local FxTint = require("../Vfx/FxTint")
 local GroundScars = require("./GroundScars")
 local ImpactRules = require(ReplicatedStorage.Shared.World.ImpactRules)
 local OwnerLook = require("../Vfx/OwnerLook")
 local SfxController = require("../Audio/SfxController")
 local Synergy = require("./Synergy")
 local WaterFx = require("./WaterFx")
+local ZoneReactions = require("./ZoneReactions")
 
 local STEP = 1 / 30 -- a rate, not a delay: at most this often
 
@@ -44,6 +46,21 @@ local function characters(): { Instance }
 	return list
 end
 
+-- Whose power a mark in the ground is, for GroundScars.
+function ReactiveEnvironmentClient.look(character: Model): GroundScars.Look
+	local tint = FxTint.forCharacter(character)
+	return { class = OwnerLook.classOf(character), core = tint.core, glow = tint.glow }
+end
+
+-- A heavy blow of somebody's own (Vfx/UltModeFx): the scenery, the place itself, and the mark it leaves.
+function ReactiveEnvironmentClient.blow(character: Model, at: Vector3, radius: number, scar: number)
+	ReactiveEnvironmentClient.wave(at, radius, 1, 0, 0)
+	ZoneReactions.answer(at, OwnerLook.classOf(character), 1)
+	if scar > 0 then
+		GroundScars.stamp(at, scar, 1, characters(), ReactiveEnvironmentClient.look(character))
+	end
+end
+
 -- The scenery's share of any shockwave.
 function ReactiveEnvironmentClient.wave(
 	at: Vector3,
@@ -59,6 +76,9 @@ end
 local function show(impact: ImpactRules.Impact, character: Model)
 	local at = Vector3.new(impact.x, impact.y, impact.z)
 	ReactiveEnvironmentClient.wave(at, impact.radius, impact.power, impact.dx, impact.dz)
+	if impact.power >= 0.9 then
+		ZoneReactions.answer(at, OwnerLook.classOf(character), impact.power)
+	end
 	if impact.scar <= 0 then
 		return
 	end
@@ -68,7 +88,13 @@ local function show(impact: ImpactRules.Impact, character: Model)
 		Synergy.touch(OwnerLook.classOf(character), water, "Water", 1)
 		return
 	end
-	local hit = GroundScars.stamp(at, impact.scar, HEAT[impact.kind] or 0, characters())
+	local hit = GroundScars.stamp(
+		at,
+		impact.scar,
+		HEAT[impact.kind] or 0,
+		characters(),
+		ReactiveEnvironmentClient.look(character)
+	)
 	if hit then
 		Synergy.touch(
 			OwnerLook.classOf(character),

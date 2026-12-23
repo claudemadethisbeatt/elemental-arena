@@ -16,6 +16,7 @@ local DuelService = require(script.Parent.DuelService)
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Network = require(script.Parent.Network)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
+local RimService = require(script.Parent.RimService)
 local SparRules = require(ReplicatedStorage.Shared.SparRules)
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
@@ -36,7 +37,8 @@ type Dojo = {
 local HubService = {}
 
 local STEP_MS = 100
-local EMOTES: { [string]: boolean } = { bow = true, flex = true, ignite = true, roar = true }
+local EMOTES: { [string]: boolean } =
+	{ bow = true, flex = true, ignite = true, roar = true, cheer = true, flare = true }
 local GONG_REACH, BELL_REACH = 9, 8
 local DOJO_REACH = 15
 local RECORD_SECONDS = 3
@@ -262,6 +264,10 @@ end
 local function onRequest(player: Player, payload: { action: string, id: string? })
 	if payload.action == "Emote" and payload.id then
 		emote(player, payload.id)
+	elseif payload.action == "Rim" then
+		RimService.join(player)
+	elseif payload.action == "Home" then
+		RimService.leave(player)
 	elseif payload.action == "Spar" then
 		spar(player)
 	else

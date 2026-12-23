@@ -29,6 +29,7 @@ export type HubHud = {
 
 local HubHud = {}
 
+local EMOTE = 63 -- pixels from one gesture to the next: six of them fit across a phone
 local LOOK_EVERY_MS = 200
 local DOJO_REACH = 15
 
@@ -58,7 +59,7 @@ function HubHud.build(screen: ScreenGui): HubHud
 		screen,
 		"Emotes",
 		UDim2.new(0.5, 0, 1, -210),
-		UDim2.fromOffset(#EmoteFx.LIST * 92 - 8, 34)
+		UDim2.fromOffset(#EmoteFx.LIST * EMOTE - 8, 34)
 	)
 	emotes.AnchorPoint = Vector2.new(0.5, 1)
 	emotes.Visible = false
@@ -68,8 +69,8 @@ function HubHud.build(screen: ScreenGui): HubHud
 			emotes,
 			entry.name,
 			string.upper(entry.name),
-			UDim2.fromOffset((i - 1) * 92, 0),
-			UDim2.fromOffset(84, 34),
+			UDim2.fromOffset((i - 1) * EMOTE, 0),
+			UDim2.fromOffset(EMOTE - 8, 34),
 			function()
 				EmoteFx.ask(entry.id)
 				wanted = false

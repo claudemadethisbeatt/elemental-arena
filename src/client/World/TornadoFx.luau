@@ -143,7 +143,7 @@ local function near(dt: number)
 			local breath = flash or Instance.new("ColorCorrectionEffect")
 			flash = breath
 			breath.Name = "TornadoFlash"
-			breath.Brightness = 0.07
+			breath.Brightness = 0.03 -- as much as the lighting guide lets anything lift the picture
 			breath.Parent = Lighting
 			task.delay(Ms.seconds(FLASH_MS), function()
 				breath.Brightness = 0

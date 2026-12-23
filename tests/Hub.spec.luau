@@ -203,4 +203,65 @@ suite["watching a duel: a view beside the ring that ends with it; the crowd stay
 	end
 end
 
+suite["the gallery: a watcher sees the fighters' plates, may only cheer, stays where they are put, and gets home"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, me = g.engine, g.player
+	local CFrame = Engine.roblox.CFrame
+	local rims = engine.server("RimService")
+	local a = Play.join(engine, "B", Vector3.new(0, 3, 4))
+	local b = Play.join(engine, "C", Vector3.new(4, 3, 4))
+	for _, player in { a, b } do
+		player.place(Vector3.new(-14, 3, 30))
+	end
+	engine.advance(1.5)
+	local centre = engine.server("DuelService").running()[1]
+	TestKit.truthy(centre, "somebody fights")
+	local gallery = Engine.roblox.Instance.new("Model")
+	gallery.Name = "Gallery"
+	gallery:SetAttribute("Frame", CFrame.new(centre + Vector3.new(0, 12, 50)))
+	gallery:SetAttribute("Width", 25)
+	gallery.Parent = engine.workspace
+	gallery:AddTag("ValleyRim")
+	rims.adopt(engine.workspace)
+	local home = me.root.Position
+	Play.tap(engine, "K")
+	engine.advance(1)
+	TestKit.truthy(rims.isWatching(me), "taken there")
+	TestKit.truthy(
+		(me.root.Position - (centre + Vector3.new(0, 12, 50))).Magnitude < 14,
+		"to the parapet"
+	)
+	TestKit.equal(engine.client("Duel/RimFx").count(), 2, "a plate over each of the two")
+	-- nothing leaves the gallery, and nothing reaches it
+	local combat = engine.server("Combat")
+	TestKit.equal(combat.lightAttack(me), false)
+	TestKit.equal(combat.dash(me, { action = "Dash", seq = 0, dx = 1, dz = 0 }), false)
+	TestKit.equal(combat.areaHit(a, me.UserId, centre, 50, 1), 0)
+	engine.request(me, "HubRequest", { action = "Emote", id = "cheer" })
+	engine.advance(0.1)
+	TestKit.equal(me.Character:GetAttribute("Emote"), "cheer", "but one may cheer")
+	-- a client that walks its own body into the ring
+	me.place(centre + Vector3.new(0, 3, 0))
+	engine.advance(0.7)
+	TestKit.truthy((me.root.Position - centre).Magnitude > 40, "is put back")
+	-- a duelist sees no plates
+	TestKit.equal(rims.join(a), false, "one who fights is no spectator")
+	Play.tap(engine, "K")
+	engine.advance(0.5)
+	TestKit.falsy(rims.isWatching(me), "home on the same key")
+	TestKit.truthy((me.root.Position - home).Magnitude < 3, "where they stood")
+	TestKit.falsy(me.Character:GetAttribute("Invulnerable"), "and like anybody else again")
+	TestKit.equal(engine.client("Duel/RimFx").count(), 0)
+	-- and by itself when the duel is over
+	engine.advance(1)
+	Play.tap(engine, "K")
+	engine.advance(1)
+	TestKit.truthy(rims.isWatching(me))
+	engine.leave(a)
+	engine.leave(b)
+	engine.advance(16)
+	TestKit.falsy(rims.isWatching(me), "over is over")
+end
+
 return suite

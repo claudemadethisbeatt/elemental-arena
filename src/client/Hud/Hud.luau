@@ -48,6 +48,7 @@ local PhotoMode = require("./PhotoMode")
 local Profile = require("../Profile")
 local ProfilePanel = require("./ProfilePanel")
 local Rail = require("./Rail")
+local Requests = require("../Requests")
 local Reticle = require("./Reticle")
 local SettingsPanel = require("../Settings/SettingsPanel")
 local SettingsStore = require("../Settings/SettingsStore")
@@ -55,6 +56,8 @@ local SfxController = require("../Audio/SfxController")
 local SoftTarget = require("../Feedback/SoftTarget")
 local Telemetry = require("./Widgets/Telemetry")
 local TouchControls = require("./TouchControls")
+local Ms = require(ReplicatedStorage.Shared.Ms)
+local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 local TravelPanel = require("./TravelPanel")
 local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 local Vitals = require("./Widgets/Vitals")
@@ -438,8 +441,27 @@ function Hud.start(options: Options): boolean
 	opens.Emotes = hub.toggleEmotes
 	opens.Spectate = function()
 		Panel.closeAll()
-		if DuelShots.isWatching() then
+		local character = Players.LocalPlayer.Character
+		if character and character:GetAttribute("OnRim") ~= nil then
+			Requests.fire("HubRequest", { action = "Home" })
+		elseif DuelShots.isWatching() then
 			DuelShots.leave()
+		elseif #DuelHud.state().duels > 0 and busy() == nil and DuelState.mine() == nil then
+			-- to a gallery over the ring, in the flesh; in the middle of something, only through the camera
+			Requests.fire("HubRequest", { action = "Rim" })
+			task.delay(Ms.seconds(Timings.rimAnswerMs), function()
+				local body = Players.LocalPlayer.Character
+				if body and body:GetAttribute("OnRim") ~= nil then
+					notices.show({
+						title = "The gallery",
+						line = "Cheer with a gesture; press again to go home",
+						color = Palette.GOLD,
+						holdMs = 1800,
+					})
+				elseif not DuelShots.isWatching() then
+					DuelShots.next() -- no gallery to be had: through the camera, then
+				end
+			end)
 		elseif #DuelHud.state().duels > 0 then
 			DuelShots.next()
 		else

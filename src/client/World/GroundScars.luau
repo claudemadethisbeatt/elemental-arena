@@ -1,7 +1,9 @@
 --!strict
 --[[
 	Craters and scorch marks. Each scar is a pooled set of thin pieces laid on the surface that was hit, along its
-	normal: a scorched core, crooked radial cracks, heaved rubble and a glow that cools. The preset caps how many
+	normal: a scorched core, crooked radial cracks, heaved rubble and a glow that cools. Whose power it was shows in how the
+	same pieces are laid (LAYOUTS): Inferno's crater is cracked volcanic glass, Volt's fork like lightning in wood, Rime's
+	are a six-armed crystal with every angle exact, Dawn's a ring of the sun let into the stone. The preset caps how many
 	exist; a new one over the cap replaces the oldest. Slots sit at slightly different heights, so overlapping
 	scars never share a plane.
 ]]
@@ -18,6 +20,21 @@ local RUBBLE = 7
 local LIFE = Ms.seconds(Timings.scarMs)
 local FADE = Ms.seconds(Timings.scarFadeMs)
 local GLOW = Ms.seconds(3200) -- how long the cracks take to cool
+
+-- Whose scar it is, and in what light. nil for one nobody's power made.
+export type Look = { class: string?, core: Color3, glow: Color3 }
+-- How one class's pieces lie: for crack `i` of a scar of `radius`, its frame on the ground, its length and its width.
+type Arm = (i: number, radius: number) -> (CFrame, number, number)
+type Layout = {
+	arm: Arm,
+	core: number, -- the core's share of the radius
+	coreSkin: Enum.Material,
+	coreColor: Color3,
+	crackSkin: Enum.Material,
+	crackColor: Color3,
+	rubble: boolean,
+	glowWidth: number,
+}
 
 type Slot = {
 	core: Part,
@@ -45,6 +62,113 @@ params.RespectCanCollide = true -- decoration and effects are looked through
 function GroundScars.start(parent: Instance)
 	folder = parent
 end
+
+local function turned(angle: number): CFrame
+	return CFrame.Angles(0, angle, 0)
+end
+
+local BROKEN: Layout = {
+	arm = function(i, radius)
+		local long = radius * (0.55 + math.random() * 0.5)
+		return turned((i + math.random() * 0.5) / CRACKS * math.pi * 2) * CFrame.new(
+			0,
+			i % 2 * 0.012,
+			-radius * 0.12 - long / 2
+		) * turned((math.random() - 0.5) * 0.35),
+			long,
+			radius * (0.05 + math.random() * 0.05)
+	end,
+	core = 0.85,
+	coreSkin = Enum.Material.Slate,
+	coreColor = Color3.fromRGB(34, 28, 30),
+	crackSkin = Enum.Material.Slate,
+	crackColor = Color3.fromRGB(26, 22, 26),
+	rubble = true,
+	glowWidth = 0.018,
+}
+
+local LAYOUTS: { [string]: Layout } = {
+	InfernoBrawler = {
+		arm = BROKEN.arm,
+		core = 0.95,
+		coreSkin = Enum.Material.Glass, -- the ground itself, melted and set
+		coreColor = Color3.fromRGB(26, 16, 18),
+		crackSkin = Enum.Material.CrackedLava,
+		crackColor = Color3.fromRGB(44, 24, 22),
+		rubble = true,
+		glowWidth = 0.03,
+	},
+	VoltHerald = {
+		-- three strokes, and two branches off each: no two forks at the same place
+		arm = function(i, radius)
+			local stroke = math.floor((i - 1) / 3)
+			local part = (i - 1) % 3
+			local trunk = turned(stroke * math.pi * 2 / 3 + math.random() * 0.7)
+			if part == 0 then
+				local long = radius * 1.1
+				return trunk * CFrame.new(0, 0, -long / 2), long, radius * 0.045
+			end
+			local long = radius * (0.4 + math.random() * 0.25)
+			local from = radius * (0.35 + part * 0.22)
+			local lean = (if part == 1 then 1 else -1) * (0.5 + math.random() * 0.35)
+			return trunk * CFrame.new(0, 0.012 * part, -from) * turned(lean) * CFrame.new(
+				0,
+				0,
+				-long / 2
+			),
+				long,
+				radius * 0.03
+		end,
+		core = 0.3,
+		coreSkin = Enum.Material.Slate,
+		coreColor = Color3.fromRGB(24, 26, 40),
+		crackSkin = Enum.Material.Slate,
+		crackColor = Color3.fromRGB(28, 30, 46),
+		rubble = false,
+		glowWidth = 0.024,
+	},
+	RimeWarden = {
+		-- six arms and a bar across every other one
+		arm = function(i, radius)
+			if i <= 6 then
+				return turned(i * math.pi / 3) * CFrame.new(0, i % 2 * 0.012, -radius * 0.5),
+					radius,
+					radius * 0.07
+			end
+			return turned((i - 6) * math.pi * 2 / 3)
+				* CFrame.new(0, 0.024, -radius * 0.62)
+				* turned(math.pi / 2),
+				radius * 0.56,
+				radius * 0.05
+		end,
+		core = 0.7,
+		coreSkin = Enum.Material.Ice,
+		coreColor = Color3.fromRGB(196, 226, 240),
+		crackSkin = Enum.Material.Glacier,
+		crackColor = Color3.fromRGB(176, 214, 236),
+		rubble = true,
+		glowWidth = 0.02,
+	},
+	DawnTemplar = {
+		-- a ring of nine straight pieces, inlaid
+		arm = function(i, radius)
+			local side = 2 * radius * 0.78 * math.tan(math.pi / CRACKS)
+			return turned(i / CRACKS * math.pi * 2)
+				* CFrame.new(0, i % 2 * 0.006, -radius * 0.78)
+				* turned(math.pi / 2),
+				side * 1.02,
+				radius * 0.09
+		end,
+		core = 0.42,
+		coreSkin = Enum.Material.Marble,
+		coreColor = Color3.fromRGB(214, 188, 128),
+		crackSkin = Enum.Material.Marble,
+		crackColor = Color3.fromRGB(196, 156, 84),
+		rubble = false,
+		glowWidth = 0.035,
+	},
+}
+GroundScars.LAYOUTS = LAYOUTS
 
 local function piece(name: string, material: Enum.Material, color: Color3): Part
 	local part = FxPool.plain(name)
@@ -141,7 +265,8 @@ function GroundScars.stamp(
 	at: Vector3,
 	radius: number,
 	heat: number,
-	ignore: { Instance }
+	ignore: { Instance },
+	look: Look?
 ): RaycastResult?
 	params.FilterDescendantsInstances = ignore
 	local hit = workspace:Raycast(at + Vector3.new(0, 1, 0), Vector3.new(0, -12, 0), params)
@@ -159,22 +284,24 @@ function GroundScars.stamp(
 	local frame = CFrame.fromMatrix(hit.Position + up * slot.lift, right, up)
 		* CFrame.Angles(0, math.random() * 6.28, 0)
 
-	slot.core.Size = Vector3.new(0.06, radius * 0.85, radius * 0.85)
+	local layout = (if look and look.class then LAYOUTS[look.class] else nil) or BROKEN
+	local lightColor = if look then look.glow else Color3.fromRGB(255, 120, 44)
+	slot.core.Material, slot.core.Color = layout.coreSkin, layout.coreColor
+	slot.core.Size = Vector3.new(0.06, radius * layout.core, radius * layout.core)
 	slot.core.CFrame = frame * CFrame.new(0, -0.02, 0) * CFrame.Angles(0, 0, math.pi / 2)
 	slot.core.Transparency = 0.35
 	for i = 1, CRACKS do
-		local turn = (i + math.random() * 0.5) / CRACKS * math.pi * 2
-		local long = radius * (0.55 + math.random() * 0.5)
-		local arm = frame
-			* CFrame.Angles(0, turn, 0)
-			* CFrame.new(0, i % 2 * 0.012, -radius * 0.12 - long / 2)
-			* CFrame.Angles(0, (math.random() - 0.5) * 0.35, 0)
-		slot.cracks[i].Size = Vector3.new(radius * (0.05 + math.random() * 0.05), 0.08, long)
-		slot.cracks[i].CFrame = arm
-		slot.cracks[i].Transparency = 0.05
-		slot.glows[i].Size = Vector3.new(radius * 0.018 + 0.03, 0.09, long * 0.72)
-		slot.glows[i].CFrame = arm * CFrame.new(0, 0.012, long * 0.1)
-		slot.glows[i].Transparency = if heat > 0 then 0.1 else 1
+		local place, long, wide = layout.arm(i, radius)
+		local arm = frame * place
+		local crack, glow = slot.cracks[i], slot.glows[i]
+		crack.Material, crack.Color = layout.crackSkin, layout.crackColor
+		crack.Size = Vector3.new(wide, 0.08, long)
+		crack.CFrame = arm
+		crack.Transparency = 0.05
+		glow.Color = lightColor
+		glow.Size = Vector3.new(radius * layout.glowWidth + 0.03, 0.09, long * 0.72)
+		glow.CFrame = arm * CFrame.new(0, 0.012, long * 0.1)
+		glow.Transparency = if heat > 0 then 0.1 else 1
 	end
 	local stone = hit.Material
 	local tint = if hit.Instance:IsA("Terrain")
@@ -189,7 +316,7 @@ function GroundScars.stamp(
 			* CFrame.new(0, big * 0.12, -radius * (0.72 + math.random() * 0.25))
 			* CFrame.Angles(0.5 + math.random() * 0.5, math.random() * 3, math.random())
 		rock.Color = tint
-		rock.Transparency = if radius > 3 then 0 else 1
+		rock.Transparency = if radius > 3 and layout.rubble then 0 else 1
 	end
 	return hit
 end

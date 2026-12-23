@@ -217,6 +217,9 @@ local HUB_ACTIONS: { [string]: boolean } = table.freeze({
 	DojoRecord = true,
 	DojoPlay = true,
 	DojoStop = true,
+	-- to a gallery over somebody's duel, and home from it (Server/RimService)
+	Rim = true,
+	Home = true,
 })
 
 local function validateHub(payload: unknown): boolean

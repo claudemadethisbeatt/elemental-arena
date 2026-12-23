@@ -11,15 +11,13 @@
 	CameraFx, which already pulls it wider while you fall.
 ]]
 
-local Debris = game:GetService("Debris")
-local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 
 local SpawnDropRules = require(ReplicatedStorage.Shared.SpawnDropRules)
 
 local AwakeningCutscene = require("./AwakeningCutscene")
 local CameraFeel = require("../Feedback/CameraFeel")
+local Cinema = require("./Cinema")
 local ConserveMotion = require("../Settings/ConserveMotion")
 local OwnerLook = require("./OwnerLook")
 
@@ -85,7 +83,6 @@ type Session = {
 }
 
 local session: Session? = nil
-local flashEffect: ColorCorrectionEffect? = nil
 
 local function ease(t: number): number
 	local x = math.clamp(t, 0, 1)
@@ -186,31 +183,12 @@ function DropCamera.flash(strength: number)
 	if AwakeningCutscene.isPlaying() then
 		return
 	end
-	local s = ConserveMotion.flash(if strength == strength then math.clamp(strength, 0, 1) else 0)
-	if flashEffect then
-		flashEffect:Destroy()
-	end
-	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Name = "DropImpactFlash"
-	cc.Brightness = 0.32 * s
-	cc.Contrast = 0.26 * s
-	cc.TintColor = Color3.fromRGB(255, 236, 205)
-	cc.Parent = Lighting
-	flashEffect = cc
-	TweenService:Create(
-		cc,
-		TweenInfo.new(0.1 + 0.2 * s, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Brightness = 0, Contrast = 0, TintColor = Color3.new(1, 1, 1) }
-	):Play()
-	Debris:AddItem(cc, 0.6)
+	local s = if strength == strength then math.clamp(strength, 0, 1) else 0
+	Cinema.edge(0.7 * s, 0.2 + 0.25 * s)
 end
 
 -- Immediate cleanup for death, reset, leaving, teardown: ends the shot now and restores the camera
 function DropCamera.clearAll()
-	if flashEffect then
-		flashEffect:Destroy()
-		flashEffect = nil
-	end
 	local s = session
 	if s then
 		session = nil

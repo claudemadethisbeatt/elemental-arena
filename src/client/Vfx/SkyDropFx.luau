@@ -15,7 +15,6 @@
 ]]
 
 local Debris = game:GetService("Debris")
-local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -29,8 +28,8 @@ local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
 local CharacterWatch = require("./CharacterWatch")
 local Chunks = require("./Chunks")
+local Cinema = require("./Cinema")
 local ClassFx = require("./ClassFx")
-local ConserveMotion = require("../Settings/ConserveMotion")
 local DropCamera = require("./DropCamera")
 local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
@@ -155,17 +154,9 @@ local function debris(position: Vector3, count: number)
 	end
 end
 
+-- The landing is felt at the edges of the view; the picture itself is never whitened.
 local function skyFlash()
-	local cc = Instance.new("ColorCorrectionEffect")
-	cc.Name = "SkyDropFlash"
-	cc.Brightness = ConserveMotion.flash(0.3)
-	cc.Contrast = ConserveMotion.flash(0.2)
-	cc.Parent = Lighting
-	TweenService:Create(cc, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Brightness = 0,
-		Contrast = 0,
-	}):Play()
-	Debris:AddItem(cc, 0.8)
+	Cinema.edge(0.5, 0.5)
 end
 
 -- Landing effects, by aura tier

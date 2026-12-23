@@ -81,6 +81,17 @@ function DuelService.of(player: Player): any
 	return inDuel[player]
 end
 
+-- The middle of every ring in which two are fighting now.
+function DuelService.running(): { Vector3 }
+	local list: { Vector3 } = {}
+	for _, arena in arenas do
+		if arena.duel then
+			table.insert(list, arena.centre)
+		end
+	end
+	return list
+end
+
 local function pairKey(a: number, b: number): string
 	return math.min(a, b) .. ":" .. math.max(a, b)
 end

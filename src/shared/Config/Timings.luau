@@ -40,6 +40,9 @@ return table.freeze({
 	duelTradeMs = 180, -- two who fall this close together both fell
 	clashWindowMs = 240, -- how close together two rushes must begin to lock
 	clashMs = 1500,
+	rimLookMs = 500, -- how often the server looks whether its spectators are where they should be
+	rimAnswerMs = 700, -- how long the screen waits for the server to take a spectator there
+	rimStayMs = 5000, -- how long they stay in the gallery after the last duel there
 	clashHeavyWindowMs = 420, -- the heaviest take longer to wind up, and longer to meet
 	clashHeavyMs = 3000, -- two ults or two of the heaviest abilities
 	clashLeastMs = 1200, -- not over sooner, however one-sided
@@ -83,10 +86,11 @@ return table.freeze({
 
 	-- Reactive props
 	propRegenMs = 25000,
+	minorRegenMs = 60000, -- crates, cairns and the small lanterns
 	propHealMs = 40000,
 	sealShatterMs = 4000, -- after a seal opens, when its flown-apart pieces are put away
 	debrisMs = 3500,
-	scarMs = 13000,
+	scarMs = 15000,
 	scarFadeMs = 4000,
 
 	-- Interface

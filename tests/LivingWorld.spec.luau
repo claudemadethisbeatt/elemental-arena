@@ -214,7 +214,7 @@ suite["a small thing broken stays broken for a minute, and is whole again"] = fu
 	crate:SetAttribute("RegenMs", Timings.minorRegenMs)
 	local box = Engine.roblox.Instance.new("Part")
 	box.Size = Vector3.new(2, 2, 2)
-	box.Position = Vector3.new(300, 5, 300)
+	box.CFrame = Engine.roblox.CFrame.new(300, 5, 300)
 	box.Parent = crate
 	crate.Parent = world
 	crate:AddTag("ReactiveProp")

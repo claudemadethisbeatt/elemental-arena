@@ -28,6 +28,7 @@ local DEFINES = { "Config/AssetManifest", "Audio/SfxConfig" }
 local CALLS = {
 	"SfxController%.play",
 	"SfxController%.playAtPosition",
+	"SfxController%.at",
 	"SfxController%.stopCue",
 	"SfxController%.resolve",
 	"playCue",

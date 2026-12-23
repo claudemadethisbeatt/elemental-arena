@@ -57,6 +57,38 @@ function Afterimage.snap(character: Model, color: Color3, lifetime: number?)
 	end
 end
 
+-- The body slips out of its place and back, like a picture losing its signal: three torn ghosts, a few hundredths of a
+-- second each, every limb a little to one side. The Volt Herald's, on a heavy blow and a dash.
+function Afterimage.glitch(character: Model, color: Color3, core: Color3)
+	local camera = workspace.CurrentCamera
+	local side = if camera then camera.CFrame.RightVector else Vector3.xAxis
+	local now = os.clock()
+	for tear = 0, 2 do
+		local shift = (if tear % 2 == 0 then 1 else -1) * (0.35 + math.random() * 0.5)
+		for _, child in character:GetChildren() do
+			if
+				child:IsA("BasePart")
+				and child.Name ~= "HumanoidRootPart"
+				and child.Transparency < 0.95
+				and math.random() < 0.6
+				and liveParts(now) < MAX_LIVE_PARTS * Quality.extra()
+			then
+				FxParts.show({
+					shape = "Block",
+					color = if math.random() < 0.3 then core else color,
+					from = child.CFrame + side * (shift * (0.5 + math.random())),
+					size = child.Size * Vector3.new(1.05, 0.55 + math.random() * 0.4, 1.05),
+					alpha = 0.45,
+					ms = 55 + math.random() * 40,
+					waitMs = tear * 50,
+					ease = "line",
+				})
+				table.insert(ends, now + 0.2)
+			end
+		end
+	end
+end
+
 -- Repeated ghosts every `interval` seconds for `seconds` (a new trail replaces the old one)
 function Afterimage.trail(character: Model, color: Color3, seconds: number, interval: number?)
 	local token = (trails[character] or 0) + 1

@@ -37,6 +37,7 @@ ClassVoice.PARTS = table.freeze({
 	AwakeningActivate = "Awaken",
 	ClassLanding = "Land",
 	UltRumble = "Ult",
+	IdleVoice = "Idle",
 }) :: { [string]: string }
 
 ClassVoice.VOICES = table.freeze({
@@ -51,6 +52,7 @@ ClassVoice.VOICES = table.freeze({
 	"Land",
 	"Awaken",
 	"Ult",
+	"Idle",
 })
 -- The general cue of each ability slot's wind-up.
 ClassVoice.CASTS = table.freeze({ "FireCast", "RushCast", "RoarCast" })

@@ -91,21 +91,38 @@ suite["footsteps: each ground has its own voice, a sprint is heavier, and none o
 			Snow = "Snow",
 			LeafyGrass = "Grass",
 			Granite = "Stone",
+			Glass = "Glass",
+			Ice = "Glass",
 			Nonsense = "Stone",
 		}
 	do
 		TestKit.equal(FootstepModel.surface(material, false), wanted, material)
 	end
 	TestKit.equal(FootstepModel.surface("Sand", true), "Water", "wet sand is water")
-	TestKit.truthy(FootstepModel.stride(29) > FootstepModel.stride(20), "a sprint strides longer")
-	-- steps a second: not a machine gun, not a stroll
-	for _, speed in { 9, 20, 29 } do
-		local rate = speed / FootstepModel.stride(speed)
-		TestKit.truthy(
-			rate > 1.5 and rate < 4.2,
-			speed .. " studs/s: " .. rate .. " steps a second"
-		)
+	TestKit.equal(FootstepModel.surface("Slate", false, "Flats"), "Glass", "the glass flats")
+	TestKit.equal(FootstepModel.surface("Sand", false, "Flats"), "Sand", "but not its dust")
+	-- steps a second that are heard: a beat, not a rattle, and quiet under everything else
+	for _, speed in { 4, 9, 20, 29, 40, 60 } do
+		local beat = FootstepModel.beat(speed)
+		TestKit.truthy(beat >= 0.3 and beat <= 0.6, speed .. " studs/s: one every " .. beat .. " s")
 	end
+	for _, cue in { "Footstep", "SprintStep" } do
+		local pool = SfxConfig.POOLS[cue]
+		TestKit.truthy(pool.trimMs and pool.trimMs < 300, cue .. " ends before the next one begins")
+		TestKit.truthy(SfxConfig.SOUNDS[cue].volume <= 0.22, cue .. " stays in the background")
+		TestKit.truthy(SfxConfig.SOUNDS[cue].pitchJitter <= 0.05, cue .. " does not chirp")
+	end
+	TestKit.truthy(
+		FootstepModel.landing(80) > FootstepModel.landing(30),
+		"a longer fall lands heavier"
+	)
+	-- the feet take turns
+	TestKit.equal(
+		FootstepModel.plant(math.pi / 2 + 0.01) % 2,
+		0,
+		"left, where its thigh is forward"
+	)
+	TestKit.equal(FootstepModel.plant(math.pi * 1.5 + 0.01) % 2, 1, "right, half a turn on")
 end
 
 suite["the mix: sliders are gains, one blow does not duck, an exchange does, and it comes back"] = function()

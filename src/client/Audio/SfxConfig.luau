@@ -35,7 +35,9 @@ export type SoundCategory =
 	| "Music"
 
 -- The volume slider a category answers to (Audio/Mixer).
-export type Bus = "SFX" | "UI" | "Ambience" | "Music"
+export type Bus = "SFX" | "UI" | "WorldAmbient" | "Music"
+-- Who a sound comes from: this player's own fighter, another's near by, or one far off.
+export type Whose = "mine" | "theirs" | "distant"
 
 export type SfxEntry = {
 	soundId: string, -- "" until uploaded; never invent IDs
@@ -64,10 +66,64 @@ local BUS_OF: { [SoundCategory]: Bus } = {
 	Reaction = "SFX",
 	World = "SFX",
 	UI = "UI",
-	Ambience = "Ambience",
+	Ambience = "WorldAmbient",
 	Music = "Music",
 }
 SfxConfig.BUS_OF = table.freeze(BUS_OF)
+
+local STEPS: { [string]: boolean } = { Footstep = true, SprintStep = true }
+-- Cues of the Combat category that a body makes by itself: a blow swung is its own, a blow landed is an impact.
+local SWUNG = table.freeze({ "Whoosh", "Swing", "Heavy" })
+
+-- The mixer group a cue belongs in, by what it is and whose. Without an owner it is this player's own screen's.
+function SfxConfig.groupOf(key: string, whose: Whose?): string
+	local entry = SfxConfig.SOUNDS[key]
+	local category = if entry then entry.category else "Combat"
+	if STEPS[key] then
+		return "Footsteps"
+	elseif category == "World" then
+		return "World"
+	elseif category == "UI" or category == "Ambience" or category == "Music" then
+		return BUS_OF[category]
+	end
+	local body = category == "Movement" or category == "Ability"
+	if category == "Combat" and key ~= "HitConfirmHeavy" then
+		for _, word in SWUNG do
+			body = body or string.find(key, word, 1, true) ~= nil
+		end
+	end
+	if not body then
+		return "CombatImpacts"
+	end
+	return if whose == "theirs"
+		then "CharacterRemote"
+		elseif whose == "distant" then "CharacterDistant"
+		else "CharacterLocal"
+end
+
+-- The point of a body (Feedback/Rig) a cue comes from when whoever plays it does not say.
+SfxConfig.LIMBS = table.freeze({
+	MeleeWhoosh1 = "LeftHand",
+	MeleeWhoosh2 = "RightHand",
+	MeleeWhoosh3 = "LeftHand",
+	MeleeWhoosh4 = "RightHand",
+	DashBurst = "Root",
+	JumpBurst = "RightFoot",
+	FireCast = "RightHand",
+	RushCast = "Chest",
+	RoarCast = "Chest",
+	FireBreath = "Chest",
+	GuardRaise = "LeftForearm",
+	BlockClang = "LeftForearm",
+	BlockParry = "RightForearm",
+	GuardBreak = "Chest",
+	AwakeningActivate = "Chest",
+	AwakeningExpire = "Chest",
+	ClassLanding = "RightFoot",
+	SkyDropImpact = "RightFoot",
+	WorldAirJump = "RightFoot",
+	PerfectDodge = "Chest",
+}) :: { [string]: string }
 SfxConfig.DEFAULT_DUCK_FACTOR = 0.55
 SfxConfig.DEFAULT_DUCK_SECONDS = 0.18
 SfxConfig.DEDUPE_WINDOW_SECONDS = 0.04 -- prevents Anim + VFX double-firing the same cue on one frame
@@ -107,7 +163,8 @@ local function cue(
 	priority: number,
 	maxDistance: number?,
 	duck: number?,
-	duckSeconds: number?
+	duckSeconds: number?,
+	dedupeWindow: number?
 ): SfxEntry
 	return {
 		soundId = AssetManifest.SOUNDS[key],
@@ -121,6 +178,7 @@ local function cue(
 		maxDistance = maxDistance,
 		duckFactor = duck,
 		duckSeconds = duckSeconds,
+		dedupeWindow = dedupeWindow,
 	}
 end
 
@@ -522,13 +580,14 @@ local SOUNDS: { [string]: SfxEntry } = {
 		soundId = AssetManifest.SOUNDS.SprintStep, -- [MISSING] "" (the SprintStep pool below binds it)
 		category = "Movement",
 		voiceGroup = "Movement",
-		volume = 0.3,
-		volumeJitter = 0.04,
-		pitch = 1.0,
-		pitchJitter = 0.08,
+		volume = 0.2,
+		volumeJitter = 0.02,
+		pitch = 0.96,
+		pitchJitter = 0.04,
 		priority = 4,
-		dedupeWindow = 0.08,
-		maxDistance = 45,
+		-- two fighters may step together; one fighter's steps are kept apart by Audio/Footsteps
+		dedupeWindow = 0,
+		maxDistance = 42,
 	},
 	HaloHum = {
 		soundId = AssetManifest.SOUNDS.HaloHum, -- [MISSING] "" (the HaloHum pool below binds it)
@@ -550,7 +609,7 @@ local SOUNDS: { [string]: SfxEntry } = {
 	GuardRaise = cue("GuardRaise", "Combat", 0.4, 1, 0.04, 13, 45),
 	GuardBreak = cue("GuardBreak", "Combat", 0.85, 1, 0.03, 34, 95, 0.55, 0.3),
 	-- Every step of every fighter; Audio/FootstepController shapes it by the ground
-	Footstep = cue("Footstep", "Movement", 0.34, 1, 0.07, 2, 48),
+	Footstep = cue("Footstep", "Movement", 0.18, 0.96, 0.04, 2, 38, nil, nil, 0),
 	-- The world (client/World)
 	WorldCrack = cue("WorldCrack", "World", 0.5, 1, 0.08, 8, 90),
 	WorldShatter = cue("WorldShatter", "World", 0.6, 1, 0.1, 12, 140),
@@ -587,6 +646,11 @@ local SOUNDS: { [string]: SfxEntry } = {
 	LevelUp = cue("LevelUp", "UI", 0.42, 1, 0.01, 9, 80),
 	KoImpact = cue("KoImpact", "Combat", 0.95, 1, 0.03, 36, 130, 0.45, 0.45),
 	RingOutWind = cue("RingOutWind", "Movement", 0.6, 1, 0.03, 15),
+	-- what a fighter left in peace is heard doing, close by (Vfx/IdleFx)
+	IdleVoice = cue("IdleVoice", "Ability", 0.1, 1, 0.08, 1, 26),
+	VoltIdle = cue("VoltIdle", "Ability", 0.12, 1, 0.14, 1, 28),
+	RimeIdle = cue("RimeIdle", "Ability", 0.1, 1, 0.03, 1, 26),
+	DawnIdle = cue("DawnIdle", "Ability", 0.12, 1, 0.02, 1, 30),
 	RushCast = cue("RushCast", "Ability", 0.7, 1, 0.06, 28, 80, 0.6, 0.22),
 	RoarCast = cue("RoarCast", "Ability", 0.75, 1, 0.05, 29, 90, 0.6, 0.25),
 	-- The voices of the three new classes (Audio/ClassVoice says which general cue each answers)
@@ -687,8 +751,9 @@ local function build(
 	})
 end
 
-local function own(ids: { number }, primaryChance: number): Pool
-	return build(ids, primaryChance, false, 1, 1, nil)
+-- `trimMs`: a recording that runs on is cut there (one footfall out of a long take).
+local function own(ids: { number }, primaryChance: number, trimMs: number?): Pool
+	return build(ids, primaryChance, false, 1, 1, trimMs)
 end
 
 local function standIn(
@@ -750,8 +815,8 @@ local POOLS: { [string]: Pool } = {
 	DiveWind = own(WIND, 0.6),
 	BlockParry = own(CLANG, 0.7),
 	ShockBrace = own(BRACE, 0.6),
-	SprintStep = own(STEP, 0.5),
-	Footstep = own(STEP, 0.5),
+	SprintStep = own(STEP, 0.5, 230),
+	Footstep = own(STEP, 0.5, 210),
 	HaloHum = own(HUM, 0.5),
 
 	-- Interface: a muffled step, a breath of air, a low thud. The menu bleeps these replaced are gone on purpose.
@@ -831,6 +896,10 @@ local POOLS: { [string]: Pool } = {
 	LevelUp = standIn(HUM, 1.1, 1, 1300),
 	KoImpact = standIn(LANDING, 0.72, 0.95, 1100),
 	RingOutWind = standIn(WIND, 1.35, 1, 1500),
+	IdleVoice = standIn(BREATH, 1.8, 0.6, 420),
+	VoltIdle = standIn(HUM, 2.2, 0.8, 380),
+	RimeIdle = standIn(BREATH, 0.8, 0.5, 1100),
+	DawnIdle = standIn(HUM, 1.3, 0.8, 1700),
 	-- Classes: metal, high and very short, for lightning; the same metal lower and longer for ice; hums for the sun
 	VoltSwing = standIn(CLANG, 2.1, 0.55, 90),
 	VoltHeavy = standIn(CLANG, 1.75, 0.7, 170),

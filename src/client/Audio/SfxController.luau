@@ -10,11 +10,15 @@
 	  AncestryChanged (e.g. parent BasePart destroyed), and a Sound that never loads (a private, moderated or
 	  non-audio id) is dropped after SfxConfig.LOAD_TIMEOUT_SECONDS, so a bad id cannot hold a slot.
 	- A duck is lifted by the clock, not by the next sound: when it runs out, every voice goes back to its volume.
-	- 3D world-point playback via playAtPosition() using a self-cleaning Terrain Attachment so
-	  short-lived VFX destruction never chops off audio tails.
+	- What a fighter does sounds from the part of the body that does it: at() hangs the sound on a point of the character
+	  (Feedback/Rig), so it moves with the hand or the foot. What happens to a PLACE is playAtPosition(), on a
+	  self-cleaning Terrain Attachment, so short-lived VFX destruction never chops off audio tails.
+	- A play may name a `channel`: one voice at a time, the next takes it over. Every fighter's steps have one.
+	- Each voice goes to the mixer group of what it is and whose (SfxConfig.groupOf, Audio/Mixer).
 	- Presentation-only: zero remotes, zero gameplay state.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
@@ -22,10 +26,16 @@ local TweenService = game:GetService("TweenService")
 local Ms = require(ReplicatedStorage.Shared.Ms)
 
 local Mixer = require("./Mixer")
+local Rig = require("../Feedback/Rig")
 local SfxConfig = require("./SfxConfig")
 local SfxEngine = require("./SfxEngine")
 
 local TRIM_FADE_MS = 90 -- how long a shortened stand-in takes to fade
+local HANDOVER_MS = 45 -- how long a voice takes to leave its channel to the next
+local NEAR = 45 -- studs from the camera within which another fighter counts as part of this fight
+
+-- `channel`: at most one voice of that name sounds. `owner`: the fighter it comes from, when it does not hang on one.
+export type Shape = { pitch: number?, volume: number?, channel: string?, owner: Model? }
 
 type LiveVoice = {
 	id: number,
@@ -33,6 +43,7 @@ type LiveVoice = {
 	sound: Sound,
 	ownedHost: Instance?, -- optional Terrain Attachment destroyed with the voice
 	connections: { RBXScriptConnection },
+	channel: string?,
 }
 
 local SfxController = {}
@@ -40,6 +51,7 @@ local SfxController = {}
 local rng = Random.new()
 local engine = SfxEngine.new()
 local liveVoices: { [number]: LiveVoice } = {}
+local channels: { [string]: number } = {} -- the voice each channel holds
 local soundFolder: Folder? = nil
 local warnedFailedIds: { [string]: boolean } = {}
 
@@ -84,6 +96,9 @@ local function destroyLiveVoice(voiceId: number)
 		return
 	end
 	liveVoices[voiceId] = nil
+	if live.channel and channels[live.channel] == voiceId then
+		channels[live.channel] = nil
+	end
 	SfxEngine.release(engine, voiceId)
 	for _, conn in live.connections do
 		conn:Disconnect()
@@ -146,13 +161,45 @@ local function fadeOut(voiceId: number, seconds: number)
 	end
 end
 
+-- Whose sound this is: the fighter it was given to, or the one it hangs on.
+local function whose(host: Instance?, owner: Model?): SfxConfig.Whose?
+	local body = owner
+	if body == nil and host then
+		body = host:FindFirstAncestorOfClass("Model")
+	end
+	if body == nil then
+		return nil
+	end
+	if body == Players.LocalPlayer.Character then
+		return "mine"
+	end
+	local root = body:FindFirstChild("HumanoidRootPart")
+	local camera = workspace.CurrentCamera
+	if not (root and root:IsA("BasePart") and camera) then
+		return nil
+	end
+	return if (root.Position - camera.CFrame.Position).Magnitude < NEAR then "theirs" else "distant"
+end
+
+function SfxController.stopChannel(channel: string)
+	local held = channels[channel]
+	if held then
+		channels[channel] = nil
+		fadeOut(held, Ms.seconds(HANDOVER_MS))
+	end
+end
+
 local function startSound(
 	key: string,
 	hostParent: Instance?,
 	ownedHost: Instance?,
-	shape: SfxEngine.Shape?
+	shape: Shape?
 ): boolean
 	pruneDeadVoices()
+	local channel = if shape then shape.channel else nil
+	if channel then
+		SfxController.stopChannel(channel)
+	end
 
 	local result = SfxEngine.acquire(
 		engine,
@@ -162,7 +209,7 @@ local function startSound(
 		rng:NextNumber(-1, 1),
 		rng:NextNumber(),
 		rng:NextNumber(),
-		shape
+		if shape then { pitch = shape.pitch, volume = shape.volume } else nil
 	)
 	if result.evictedVoiceId ~= nil then
 		destroyLiveVoice(result.evictedVoiceId)
@@ -181,10 +228,11 @@ local function startSound(
 	sound.SoundId = soundId
 	sound.PlaybackSpeed = record.pitch
 	sound.Volume = record.effectiveVolume
-	sound.SoundGroup = Mixer.group(SfxConfig.BUS_OF[SfxConfig.SOUNDS[key].category])
+	sound.SoundGroup =
+		Mixer.group(SfxConfig.groupOf(key, whose(hostParent, if shape then shape.owner else nil)))
 	if result.maxDistance and hostParent then
 		sound.RollOffMode = Enum.RollOffMode.InverseTapered
-		sound.RollOffMinDistance = 10
+		sound.RollOffMinDistance = 8
 		sound.RollOffMaxDistance = result.maxDistance
 	end
 	sound.Parent = hostParent or getSoundFolder()
@@ -212,13 +260,25 @@ local function startSound(
 		end)
 	)
 
+	-- the body it hung on is gone: respawned, left, or let go
+	table.insert(
+		connections,
+		sound.Destroying:Once(function()
+			destroyLiveVoice(voiceId)
+		end)
+	)
+
 	liveVoices[voiceId] = {
 		id = voiceId,
 		key = key,
 		sound = sound,
 		ownedHost = ownedHost,
 		connections = connections,
+		channel = channel,
 	}
+	if channel then
+		channels[channel] = voiceId
+	end
 
 	syncLiveVolumes()
 	scheduleDuckRelease()
@@ -245,17 +305,24 @@ end
 -- Play a configured SFX key. Optional parent attaches 3D audio to a BasePart/Attachment.
 -- Returns true if a sound was started, false if skipped (unknown key, [MISSING] ID, deduped, or a full house
 -- of louder sounds). A cue with a reported pool and no SoundId of its own plays one of the pool's sounds.
-function SfxController.play(key: string, parent: Instance?, shape: SfxEngine.Shape?): boolean
+function SfxController.play(key: string, parent: Instance?, shape: Shape?): boolean
 	return startSound(key, parent, nil, shape)
+end
+
+-- Play an SFX on a fighter, from the part of the body that makes it: `limb` is a point of Feedback/Rig, or nil for the one
+-- the cue usually comes from (SfxConfig.LIMBS). A body without that part sounds from its middle.
+function SfxController.at(character: Model, limb: string?, key: string, shape: Shape?): boolean
+	local point = Rig.point(character, limb or SfxConfig.LIMBS[key] or "Chest")
+		or Rig.point(character, "Root")
+	if point == nil then
+		return false
+	end
+	return startSound(key, point, nil, shape)
 end
 
 -- Play a 3D positional SFX at a world Vector3 using a self-cleaning Terrain Attachment, so
 -- destroying a short-lived VFX projectile/eruption never chops off the sound tail.
-function SfxController.playAtPosition(
-	key: string,
-	worldPosition: Vector3,
-	shape: SfxEngine.Shape?
-): boolean
+function SfxController.playAtPosition(key: string, worldPosition: Vector3, shape: Shape?): boolean
 	local terrain = workspace.Terrain
 	if not terrain then
 		return startSound(key, nil, nil, shape)
@@ -310,6 +377,7 @@ function SfxController.stop()
 	for _, id in ids do
 		destroyLiveVoice(id)
 	end
+	table.clear(channels)
 	SfxEngine.reset(engine)
 	if soundFolder then
 		soundFolder:Destroy()

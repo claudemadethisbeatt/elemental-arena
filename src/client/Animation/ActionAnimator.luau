@@ -16,6 +16,7 @@
 local AnimationConfig = require("./AnimationConfig")
 local AnimationState = require("./AnimationState")
 local OwnerLook = require("../Vfx/OwnerLook")
+local SfxConfig = require("../Audio/SfxConfig")
 local SfxController = require("../Audio/SfxController")
 
 type TrackMap = { [string]: AnimationTrack }
@@ -197,8 +198,14 @@ function ActionAnimator.play(actionKey: string, force: boolean?): boolean
 	end
 
 	if decision.sfxKey then
-		local parent = boundCharacter and boundCharacter:FindFirstChild("HumanoidRootPart")
-		SfxController.play(OwnerLook.of(boundCharacter).cue(decision.sfxKey), parent)
+		local character = boundCharacter
+		if character then
+			SfxController.at(
+				character,
+				SfxConfig.LIMBS[decision.sfxKey],
+				OwnerLook.of(character).cue(decision.sfxKey)
+			)
+		end
 	end
 
 	return true

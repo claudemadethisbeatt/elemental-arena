@@ -1057,9 +1057,21 @@ function Engine.new(options: {
 
 	-- Destroy a body as the engine does: it leaves the world first, and says so.
 	function self.destroyBody(character: any)
+		-- Roblox tells the body and everything in it, both times
+		local all = character:GetDescendants()
+		table.insert(all, 1, character)
+		local destroying, moved = {}, {}
+		for _, item in all do -- looked up first: a listener may destroy some of them
+			table.insert(destroying, signalOf(item, "Destroying"))
+			table.insert(moved, signalOf(item, "AncestryChanged"))
+		end
+		for _, told in destroying do
+			told:Fire()
+		end
 		character.Parent = nil
-		signalOf(character, "AncestryChanged"):Fire()
-		signalOf(character, "Destroying"):Fire()
+		for _, told in moved do
+			told:Fire()
+		end
 		character:Destroy()
 	end
 

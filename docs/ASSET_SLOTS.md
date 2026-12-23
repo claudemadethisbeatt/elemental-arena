@@ -84,6 +84,7 @@ or heard through something else, `silent` has nothing.
 | DawnFinish | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnFinish` |
 | DawnHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnHeavy` |
 | DawnHit | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnHit` |
+| DawnIdle | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnIdle` |
 | DawnImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnImpact` |
 | DawnLand | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnLand` |
 | DawnRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DawnRush` |
@@ -110,6 +111,7 @@ or heard through something else, `silent` has nothing.
 | HubGong | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HubGong` |
 | HubSnore | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HubSnore` |
 | HubWings | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.HubWings` |
+| IdleVoice | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.IdleVoice` |
 | ImpactBass | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ImpactBass` |
 | JumpBurst | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.JumpBurst` |
 | KoImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.KoImpact` |
@@ -132,6 +134,7 @@ or heard through something else, `silent` has nothing.
 | RimeFinish | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeFinish` |
 | RimeHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeHeavy` |
 | RimeHit | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeHit` |
+| RimeIdle | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeIdle` |
 | RimeImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeImpact` |
 | RimeLand | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeLand` |
 | RimeRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RimeRush` |
@@ -159,6 +162,7 @@ or heard through something else, `silent` has nothing.
 | VoltFinish | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltFinish` |
 | VoltHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltHeavy` |
 | VoltHit | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltHit` |
+| VoltIdle | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltIdle` |
 | VoltImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltImpact` |
 | VoltLand | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltLand` |
 | VoltRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.VoltRush` |

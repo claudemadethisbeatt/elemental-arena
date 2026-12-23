@@ -17,9 +17,12 @@
 
 local RunService = game:GetService("RunService")
 
+local ClassIdle = require("./ClassIdle")
 local ClipFamilies = require("./ClipFamilies")
 local ClipLibrary = require("./ClipLibrary")
+local FootstepModel = require("../Audio/FootstepModel")
 local PoseBuilder = require("./PoseBuilder")
+local Secondary = require("./Secondary")
 local Tempo = require("./Tempo")
 
 type JointKey = PoseBuilder.JointKey
@@ -61,6 +64,11 @@ local elapsed = 0
 local idleTime = 0
 local runPhase = 0
 local runWeight = 0
+local atEase = false -- nobody is fighting this fighter (setAtEase)
+local stillFor = 0
+local calm = 0
+local sway = Secondary.new()
+local struck = true -- the clip playing has already thrown its weight
 local blendElapsed = 0
 local blendDuration = BLEND_IN_SECONDS
 local blending = false
@@ -266,7 +274,7 @@ local function getBaseLocomotionPose(dt: number): Pose
 		local horizSpeed = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
 		if horizSpeed > 1.5 then
 			targetRun = math.clamp((horizSpeed - 1.5) / 14, 0, 1)
-			runPhase += dt * math.clamp(horizSpeed * 0.62, 5.5, 13.0)
+			runPhase += dt * FootstepModel.turning(horizSpeed)
 		end
 	end
 	-- Rate-limited so stopping always settles in ~0.17 s, then smoothstepped for the visible curve
@@ -276,7 +284,20 @@ local function getBaseLocomotionPose(dt: number): Pose
 		runWeight = math.max(targetRun, runWeight - dt / RUN_OUT_SECONDS)
 	end
 
-	local idlePose = computeCombatIdlePose(idleTime, empoweredWeight, stancePatch)
+	local left = atEase and targetRun == 0 and not airborne and not empowered
+	stillFor = if left then stillFor + dt else 0
+	calm = math.clamp(
+		calm
+			+ (
+				if stillFor > ClassIdle.SETTLE_SECONDS
+					then dt / ClassIdle.EASE_SECONDS
+					else -dt / ClassIdle.LEAVE_SECONDS
+			),
+		0,
+		1
+	)
+	local idlePose =
+		computeCombatIdlePose(idleTime, empoweredWeight, stancePatch, currentClass, calm)
 	local airAlpha = airWeight * airWeight * (3 - 2 * airWeight)
 	if runWeight < 0.005 then
 		return withAir(idlePose, airAlpha)
@@ -303,6 +324,18 @@ local function beginBlend(duration: number)
 	blendDuration = math.max(0.02, duration)
 end
 
+-- The body's own weight, over whatever is playing (Animation/Secondary).
+local function settleWeight(dt: number): { [JointKey]: CFrame }?
+	local root = boundRoot
+	if root == nil or root.Parent == nil then
+		return nil
+	end
+	local along = root.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity)
+	local look = root.CFrame.LookVector
+	Secondary.step(sway, currentClass, along.X, along.Z, math.atan2(-look.X, -look.Z), dt)
+	return Secondary.offsets(sway)
+end
+
 local function clearClip()
 	activeClipName = nil
 	activeClip = nil
@@ -323,6 +356,12 @@ local function update(frameSeconds: number)
 	local clip = activeClip
 	if clip ~= nil then
 		elapsed += dt
+		stillFor, calm = 0, 0
+		local phases = clip.phases
+		if not struck and phases and elapsed >= phases.anticipation + phases.snap then
+			struck = true -- the blow is out: the shoulders go on after it
+			Secondary.kick(sway, -70, if math.random() < 0.5 then 45 else -45, 0)
+		end
 		if elapsed >= clip.duration and clip.looped then
 			local span = math.max(1e-3, clip.duration - clip.loopStart)
 			elapsed = clip.loopStart + (elapsed - clip.loopStart) % span
@@ -370,12 +409,17 @@ local function update(frameSeconds: number)
 	local clearance = if clearanceShown > 0.001
 		then PoseBuilder.clearanceOffsets(clearanceShown)
 		else nil
+	local weight = settleWeight(dt)
 	for key, entry in joints do
 		if entry.instance.Parent then
 			local target = pose[key] or CFrame.identity
 			local extra = if clearance then clearance[key] else nil
 			if extra then
 				target = target * extra
+			end
+			local carried = if weight then weight[key] else nil
+			if carried then
+				target = target * carried
 			end
 			local final = if blending
 				then (blendFromPose[key] or CFrame.identity):Lerp(target, blendAlpha)
@@ -482,6 +526,8 @@ function ProceduralAnimator.unbind()
 	table.clear(blendFromPose)
 	blending = false
 	runWeight = 0
+	stillFor, calm = 0, 0
+	sway = Secondary.new()
 	boundRoot = nil
 	restoreAll()
 	table.clear(joints)
@@ -533,6 +579,9 @@ function ProceduralAnimator.bindCharacter(character: Model)
 			function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
 				airborne = new == Enum.HumanoidStateType.Freefall
 					or new == Enum.HumanoidStateType.Jumping
+				if new == Enum.HumanoidStateType.Landed then
+					Secondary.kick(sway, -90, 0, 0)
+				end
 				if
 					new == Enum.HumanoidStateType.Landed
 					and (activeClip == nil or activeClipName == "Jump")
@@ -547,6 +596,11 @@ function ProceduralAnimator.bindCharacter(character: Model)
 			ProceduralAnimator.collapse()
 		end)
 	end
+end
+
+-- How far the legs have turned (Audio/FootstepModel.plant says which foot is down).
+function ProceduralAnimator.stride(): number
+	return runPhase
 end
 
 function ProceduralAnimator.getBoundJointCount(): number
@@ -574,6 +628,21 @@ end
 -- attribute and passes it in). Persists across respawns until turned off.
 function ProceduralAnimator.setEmpowered(on: boolean)
 	empowered = on
+end
+
+-- Nobody is fighting this fighter: standing still, it may settle into its own idle (Animation/ClassIdle).
+function ProceduralAnimator.setAtEase(on: boolean)
+	atEase = on
+end
+
+-- How far it has settled, 0 to 1.
+function ProceduralAnimator.getCalm(): number
+	return calm
+end
+
+-- The body takes a jolt: degrees a second of pitch, yaw and roll (Animation/Secondary).
+function ProceduralAnimator.jolt(pitch: number, yaw: number, roll: number)
+	Secondary.kick(sway, pitch, yaw, roll)
 end
 
 -- Accessory/bounds clearance 0..1 for characters whose head accessories clip the guard hands.
@@ -695,6 +764,7 @@ function ProceduralAnimator.play(clipName: string): boolean
 	activeClipName = resolved
 	activeClip = clip
 	elapsed = 0
+	struck = false
 	return true
 end
 

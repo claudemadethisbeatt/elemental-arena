@@ -16,6 +16,7 @@ local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local AwakeningCutscene = require("./Vfx/AwakeningCutscene")
 local ClassFx = require("./Vfx/ClassFx")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
+local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local InfernoAscension = require("./Vfx/InfernoAscension")
 local InfernoMoves = require("./Vfx/InfernoMoves")
 local InfernoVfx = require("./Vfx/InfernoVfx")
@@ -70,7 +71,7 @@ local function ignite(character: Model, seconds: number)
 		InfernoAscension.activate(character, seconds)
 	end
 	ClassFx.awaken(character)
-	SfxController.play(OwnerLook.of(character).cue("AwakeningActivate"), rootOf(character))
+	SfxController.at(character, "Chest", OwnerLook.of(character).cue("AwakeningActivate"))
 end
 
 local function bind(character: Model)
@@ -92,7 +93,7 @@ local function bind(character: Model)
 					if new == Enum.HumanoidStateType.Jumping then
 						ProceduralAnimator.play("Jump")
 						InfernoMoves.jump(character)
-						SfxController.play("JumpBurst", rootOf(character))
+						SfxController.at(character, nil, "JumpBurst")
 					end
 				end)
 			)
@@ -122,6 +123,10 @@ local function step()
 	if type(health) == "number" and type(most) == "number" and most > 0 then
 		ProceduralAnimator.setHealthFraction(health / most)
 	end
+	ProceduralAnimator.setAtEase(
+		character:GetAttribute("CombatState") == "Idle"
+			and CombatLock.isPeaceful(character, workspace:GetServerTimeNow())
+	)
 	-- how far big hats or wings push the guard hands out, 0 to 1
 	local clearance = character:GetAttribute("AnimClearance")
 	if type(clearance) == "number" and clearance ~= lastClearance then
@@ -146,7 +151,7 @@ local function step()
 		published = on
 		ProceduralAnimator.setEmpowered(on)
 		if not on then
-			SfxController.play("AwakeningExpire", rootOf(character))
+			SfxController.at(character, nil, "AwakeningExpire")
 		elseif left > AwakeningConfig.durationSeconds - Ms.seconds(FRESH_WINDOW_MS) then
 			ignite(character, left)
 		end

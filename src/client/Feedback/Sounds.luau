@@ -20,12 +20,15 @@
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local FeedbackLook = require(ReplicatedStorage.Shared.FeedbackLook)
+local Ms = require(ReplicatedStorage.Shared.Ms)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Style = require(ReplicatedStorage.Shared.Config.Style)
 local StyleCues = require(ReplicatedStorage.Shared.StyleCues)
+local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 
 local Fighters = require(script.Parent.Fighters)
 local Mixer = require(script.Parent.Parent.Audio.Mixer)
@@ -79,7 +82,12 @@ local function make(character: Model, def: Style.SoundDef): Sound?
 	sound.SoundId = id
 	sound.PlaybackSpeed = pitch
 	sound.Volume = volume
-	sound.SoundGroup = Mixer.group("SFX")
+	sound.RollOffMode = Enum.RollOffMode.InverseTapered
+	sound.RollOffMinDistance = 8
+	sound.RollOffMaxDistance = 70
+	sound.SoundGroup = Mixer.group(
+		if character == Players.LocalPlayer.Character then "CharacterLocal" else "CharacterRemote"
+	)
 	sound.Parent = point
 	return sound
 end
@@ -89,7 +97,7 @@ local function playOnce(character: Model, def: Style.SoundDef)
 		local point = Rig.point(character, def.limb)
 		if point and not (def.predicted and character == Players.LocalPlayer.Character) then
 			-- in the voice of whoever makes it (Audio/ClassVoice)
-			SfxController.playAtPosition(OwnerLook.of(character).cue(def.cue), point.WorldPosition)
+			SfxController.at(character, def.limb, OwnerLook.of(character).cue(def.cue))
 		end
 		return
 	end
@@ -147,7 +155,19 @@ local function startLoop(character: Model)
 			stopLoop(character)
 		end)
 	)
+	sound.Volume *= 0.5
+	sound.PlaybackSpeed *= 0.8
 	sound:Play()
+	-- it climbs while the power gathers, and arrives with the last of it (Vfx/ChargeFx quickens to the same clock)
+	TweenService:Create(
+		sound,
+		TweenInfo.new(
+			Ms.seconds(Timings.chargeRiseMs),
+			Enum.EasingStyle.Sine,
+			Enum.EasingDirection.In
+		),
+		{ Volume = sound.Volume * 2, PlaybackSpeed = sound.PlaybackSpeed * 1.7 }
+	):Play()
 end
 
 -- Play the profile's sound `key` from `character` (for a moment no event marks: Imbue's AwakenExpire).

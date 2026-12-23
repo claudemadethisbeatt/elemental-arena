@@ -227,6 +227,12 @@ local function makeFullRig(name: string)
 		Name = "HumanoidRootPart",
 		Parent = true,
 		AssemblyLinearVelocity = { X = 0, Y = 0, Z = 0 },
+		CFrame = {
+			LookVector = { X = 0, Y = 0, Z = -1 },
+			VectorToObjectSpace = function(_self: any, v: any)
+				return v
+			end,
+		},
 		IsA = function(_self: any, cls: string)
 			return cls == "BasePart"
 		end,

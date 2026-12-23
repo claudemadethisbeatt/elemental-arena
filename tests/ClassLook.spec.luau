@@ -143,7 +143,7 @@ end
 
 suite["every class voice exists, and no two classes answer a cue alike"] = function()
 	local cues = ClassVoice.all()
-	TestKit.equal(#cues, 33, "eleven sounds for each of the three")
+	TestKit.equal(#cues, 36, "twelve sounds for each of the three")
 	for _, cue in cues do
 		TestKit.truthy(SfxConfig.SOUNDS[cue], cue .. " is a cue")
 		TestKit.truthy(SfxConfig.POOLS[cue], cue .. " is heard")

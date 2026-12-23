@@ -5,6 +5,7 @@
 	Generated families (health tiers, styles, reactions, class moves) live in ClipFamilies.luau.
 ]]
 
+local ClassIdle = require("./ClassIdle")
 local PoseBuilder = require("./PoseBuilder")
 
 export type Pose = PoseBuilder.Pose
@@ -68,35 +69,22 @@ local FALL: Pose = build({
 	rk = 58,
 })
 
--- Breathing chest, rhythmic bounce, weight shifting between the feet
--- `e` (0..1) is the Awakening / empowered weight: wider and lower stance, flared guard, faster
--- heaving breath (smooth, never a vibration).
-local function computeCombatIdlePose(t: number, e: number, stance: Spec?): Pose
-	t *= 1 + 0.8 * e
+-- Standing: the class's guard, alive the way that class is (Animation/ClassIdle). `e` (0..1) is the Awakened weight, `calm`
+-- (0..1) how far a fighter left in peace has settled.
+local function computeCombatIdlePose(
+	t: number,
+	e: number,
+	stance: Spec?,
+	class: string?,
+	calm: number?
+): Pose
 	local base = if stance then withSpec(GUARD_SPEC, stance) else GUARD_SPEC
-	local breathe = math.sin(t * 2.7)
-	local bounce = math.sin(t * 3.4)
-	local shift = math.sin(t * 1.55)
-	local n = PoseBuilder.num
-	local spec = withSpec(base, {
-		drop = n(base.drop) + bounce * 0.03 + 0.08 * e,
-		llz = n(base.llz) - 9 * e,
-		rlz = n(base.rlz) + 9 * e,
-		laz = n(base.laz) - 14 * e,
-		raz = n(base.raz) + 14 * e,
-		ox = shift * 0.06,
-		rr = shift * 2.5,
-		ry = n(base.ry) + shift * 2.5,
-		wp = n(base.wp) + breathe * 2.4,
-		hp = n(base.hp) + breathe * 1.2,
-		lax = n(base.lax) + breathe * 2.5,
-		rax = n(base.rax) + breathe * 2.5,
-		le = n(base.le) + breathe * 2.5,
-		re = n(base.re) - breathe * 2.5,
-		llx = n(base.llx) + shift * 3.5,
-		rlx = n(base.rlx) - shift * 3.5,
-	})
-	return build(spec)
+	local spec, joints = ClassIdle.spec(class or "InfernoBrawler", base, t, e, calm or 0)
+	local pose = build(spec)
+	for key, degrees in joints do
+		pose[key] = pose[key] * CFrame.Angles(degrees * PoseBuilder.RAD, 0, 0)
+	end
+	return pose
 end
 
 -- Aggressive forward sprint: ~25 degrees of lean, opposing arm pump, torso twist synced to stride

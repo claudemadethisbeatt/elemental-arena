@@ -324,9 +324,9 @@ function UltPresentation.cast(params: CastParams)
 			end
 		end
 		local rumble = voice("UltRumble")
-		SfxController.playAtPosition(rumble, ground)
+		SfxController.playAtPosition(rumble, ground, { owner = caster })
 		if rumble == "UltRumble" then
-			SfxController.playAtPosition("ImpactBass", ground) -- the Brawler's thump under his roar
+			SfxController.playAtPosition("ImpactBass", ground, { owner = caster }) -- the Brawler's thump under his roar
 		end
 		after(cast, hold + fade + 0.3, function()
 			-- the environment fades on its own timeline; only the visuals are removed here

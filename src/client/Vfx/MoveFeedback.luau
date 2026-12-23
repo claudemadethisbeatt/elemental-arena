@@ -1,7 +1,7 @@
 --!strict
 --[[
 	What OTHER fighters' moves look like: the swing, the wind-up and release of an ability, the dash trail, the Awakening
-	burst and the charge wisp, drawn from the server's CombatHappened events (Feedback/FeedbackController is the one
+	burst and the charge (Vfx/ChargeFx), drawn from the server's CombatHappened events (Feedback/FeedbackController is the one
 	router). A class with shapes and a voice of its own (Vfx/ClassFx) uses those; the rest use the library's. The local
 	fighter's own moves are drawn the moment the button is pressed (CombatActions), so this skips it; a landed hit is
 	Vfx/HitFeedback.
@@ -18,6 +18,7 @@ local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Styles = require(ReplicatedStorage.Shared.Config.Styles)
 
 local Afterimage = require("./Afterimage")
+local ChargeFx = require("./ChargeFx")
 local ClassFx = require("./ClassFx")
 local FxTint = require("./FxTint")
 local InfernoMoves = require("./InfernoMoves")
@@ -42,11 +43,16 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 			or kind == "Dash"
 			or kind == "Awakened"
 			or kind == "ChargeStart"
+			or kind == "ChargeEnd"
 		)
 	then
 		return
 	end
 	local character = characterOf(who)
+	if character and kind == "ChargeEnd" then
+		ChargeFx.finish(character, event.reason == "Full") -- our own too: only the server knows it is full
+		return
+	end
 	if character == nil or character == Players.LocalPlayer.Character then
 		return
 	end
@@ -93,8 +99,8 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 		if not ClassFx.awaken(character) then
 			InfernoVfx.playAwakeningBurst(root.CFrame * CFrame.new(0, -2.5, 0), character)
 		end
-	elseif not ClassFx.wisp(character) then
-		InfernoVfx.playChargeWisp(root.CFrame, character)
+	else
+		ChargeFx.begin(character)
 	end
 end
 

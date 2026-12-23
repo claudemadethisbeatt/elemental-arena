@@ -24,6 +24,7 @@ type Entry = {
 	joints: { [JointKey]: any },
 	clip: ClipDef,
 	clipStart: number,
+	leaving: boolean, -- let go of: only blending out
 	startedAt: number,
 	endsAt: number,
 	chain: string?,
@@ -155,6 +156,7 @@ function RemotePoser.play(character: Model, clipName: string, seconds: number): 
 		startedAt = now,
 		endsAt = now + math.clamp(seconds, 0.1, MAX_SECONDS),
 		chain = ClipFamilies.CHAINS[clipName],
+		leaving = false,
 		ancestry = character.AncestryChanged:Connect(function()
 			if not character:IsDescendantOf(game) then
 				release(character)
@@ -168,11 +170,17 @@ function RemotePoser.play(character: Model, clipName: string, seconds: number): 
 end
 
 function RemotePoser.isPlaying(character: Model): boolean
-	return active[character] ~= nil
+	local entry = active[character]
+	return entry ~= nil and not entry.leaving
 end
 
+-- Let go of a body, blending out of the pose it holds.
 function RemotePoser.stop(character: Model)
-	release(character)
+	local entry = active[character]
+	if entry then
+		entry.endsAt = math.min(entry.endsAt, os.clock() + BLEND_OUT)
+		entry.leaving = true
+	end
 end
 
 function RemotePoser.clearAll()

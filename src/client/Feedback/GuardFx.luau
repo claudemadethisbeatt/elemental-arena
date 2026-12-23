@@ -204,7 +204,7 @@ function GuardFx.raise(character: Model)
 	local root = rootOf(character)
 	if root then
 		show(facing(root, nil), RAISE, FxTint.forCharacter(character).glow, 1)
-		SfxController.playAtPosition("GuardRaise", root.Position)
+		SfxController.at(character, nil, "GuardRaise")
 	end
 end
 
@@ -256,7 +256,7 @@ function GuardFx.onEvent(event: Presentation.Event, characterOf: (id: number) ->
 		look, color, cue = BREAK, tint.accent, "GuardBreak"
 	end
 	show(at, look, color, opacity)
-	SfxController.playAtPosition(cue, at.Position)
+	SfxController.at(defender, nil, cue)
 
 	if mine then
 		CameraFx.push(at.LookVector * -1, look.shake)

@@ -13,17 +13,23 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local ClassIdle = require("./ClassIdle")
 local ClipFamilies = require("./ClipFamilies")
 local ClipLibrary = require("./ClipLibrary")
+local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
+local FootstepModel = require("../Audio/FootstepModel")
 local OwnerLook = require("../Vfx/OwnerLook")
 local PoseBuilder = require("./PoseBuilder")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local RemotePoser = require("./RemotePoser")
+local Secondary = require("./Secondary")
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
 local Tempo = require("./Tempo")
 
 local NEAR, FAR = 90, 240 -- studs from the camera
-local GUARD_SECONDS = 12 -- of one guard pose, before it is taken up afresh
+local HOLD_SECONDS = 12 -- of one held pose, before it is taken up afresh
+-- What a body holds for as long as the server says this is its state.
+local HELD: { [string]: string } = { Blocking = "Block", Charging = "EnergyCharge" }
 local ABILITY_CLIPS = { "Fire1EmberBurst", "Fire2BrawlerRush", "Fire3FlameUpper" }
 
 type Body = {
@@ -34,7 +40,10 @@ type Body = {
 	run: number,
 	air: number,
 	owed: number, -- seconds since this body was last posed
-	blocking: boolean,
+	held: string?,
+	still: number, -- seconds stood still and in peace
+	calm: number,
+	sway: Secondary.State,
 }
 
 local RemoteAnimator = {}
@@ -78,26 +87,57 @@ local function adopt(character: Model)
 		run = 0,
 		air = 0,
 		owed = 0,
-		blocking = false,
+		held = nil,
+		still = 0,
+		calm = 0,
+		sway = Secondary.new(),
 	}
 end
 
-local function pose(character: Model, body: Body, dt: number)
+local function pose(character: Model, body: Body, dt: number, near: boolean)
 	local class = OwnerLook.classOf(character) or "InfernoBrawler"
 	local velocity = body.root.AssemblyLinearVelocity
 	local speed = math.sqrt(velocity.X * velocity.X + velocity.Z * velocity.Z)
 	body.idle += dt
 	local wanted = if speed > 1.5 then math.clamp((speed - 1.5) / 14, 0, 1) else 0
 	if speed > 1.5 then
-		body.phase += dt * math.clamp(speed * 0.62, 5.5, 13)
+		body.phase += dt * FootstepModel.turning(speed)
 	end
 	body.run += math.clamp(wanted - body.run, -dt * 6, dt * 6)
 	body.air += math.clamp((if math.abs(velocity.Y) > 9 then 1 else 0) - body.air, -dt * 9, dt * 9)
 
 	local awake = character:GetAttribute(Presentation.awakeningUntilAttribute())
 	local lit = if type(awake) == "number" and awake > workspace:GetServerTimeNow() then 1 else 0
-	local stance =
-		ClipLibrary.computeCombatIdlePose(body.idle, lit, ClipFamilies.getStancePatch(class))
+	local peace = wanted == 0
+		and body.air <= 0
+		and lit == 0
+		and character:GetAttribute("CombatState") == "Idle"
+		and CombatLock.isPeaceful(character, workspace:GetServerTimeNow())
+	body.still = if peace then body.still + dt else 0
+	body.calm = math.clamp(
+		body.calm
+			+ (
+				if body.still > ClassIdle.SETTLE_SECONDS
+					then dt / ClassIdle.EASE_SECONDS
+					else -dt / ClassIdle.LEAVE_SECONDS
+			),
+		0,
+		1
+	)
+	local stance = ClipLibrary.computeCombatIdlePose(
+		body.idle,
+		lit,
+		ClipFamilies.getStancePatch(class),
+		class,
+		body.calm
+	)
+	local weights: { [string]: CFrame }? = nil
+	if near then
+		local along = body.root.CFrame:VectorToObjectSpace(velocity)
+		local look = body.root.CFrame.LookVector
+		Secondary.step(body.sway, class, along.X, along.Z, math.atan2(-look.X, -look.Z), dt)
+		weights = Secondary.offsets(body.sway)
+	end
 	local weight = body.run * body.run * (3 - 2 * body.run)
 	local run: PoseBuilder.Pose? = if weight > 0.01
 		then ClipLibrary.computeRunPose(
@@ -114,6 +154,10 @@ local function pose(character: Model, body: Body, dt: number)
 			end
 			if body.air > 0.01 then
 				at = at:Lerp(ClipLibrary.FALL[key] or CFrame.identity, body.air)
+			end
+			local carried = if weights then weights[key] else nil
+			if carried then
+				at = at * carried
 			end
 			joint.Transform = at
 		end
@@ -145,18 +189,18 @@ local function step(dt: number)
 		then
 			continue
 		end
-		pose(character, body, math.min(body.owed, 0.1) * Tempo.scale())
+		pose(character, body, math.min(body.owed, 0.1) * Tempo.scale(), distance <= NEAR)
 		body.owed = 0
-		local blocking = character:GetAttribute("CombatState") == "Blocking"
-		if blocking ~= body.blocking then
-			body.blocking = blocking
-			if not blocking then
+		local held = HELD[tostring(character:GetAttribute("CombatState"))]
+		if held ~= body.held then
+			if body.held then
 				RemotePoser.stop(character)
 			end
+			body.held = held
 		end
-		if blocking and not RemotePoser.isPlaying(character) then
+		if held and not RemotePoser.isPlaying(character) then
 			-- up when it is raised, and up again after a blow it took: down only when the server says so
-			RemoteAnimator.play(character, "Block", GUARD_SECONDS)
+			RemoteAnimator.play(character, held, HOLD_SECONDS)
 		end
 	end
 	RemotePoser.step() -- the clips, over what was just posed
@@ -220,6 +264,18 @@ function RemoteAnimator.stop()
 	RemotePoser.driven = false
 	RemotePoser.clearAll()
 	table.clear(bodies)
+end
+
+-- How far another fighter's legs have turned; still for a body nobody poses.
+function RemoteAnimator.stride(character: Model): number
+	local body = bodies[character]
+	return if body then body.phase else 0
+end
+
+-- How far another fighter has settled into its idle, 0 to 1.
+function RemoteAnimator.calmOf(character: Model): number
+	local body = bodies[character]
+	return if body then body.calm else 0
 end
 
 function RemoteAnimator.count(): number

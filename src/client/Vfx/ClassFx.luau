@@ -14,11 +14,13 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
+local Afterimage = require("./Afterimage")
 local ClassVoice = require("../Audio/ClassVoice")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local FxParts = require("./FxParts")
 local FxTint = require("./FxTint")
 local OwnerLook = require("./OwnerLook")
+local SfxConfig = require("../Audio/SfxConfig")
 local SfxController = require("../Audio/SfxController")
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
 
@@ -595,9 +597,15 @@ function ClassFx.has(character: Model): boolean
 	return KITS[OwnerLook.classOf(character) or ""] ~= nil
 end
 
--- The voice of a fighter's class for a general cue, from where it stands.
-local function say(character: Model, cue: string, at: Vector3)
-	SfxController.playAtPosition(OwnerLook.of(character).cue(cue), at)
+-- The voice of a fighter's class for a general cue: from the part of the body that makes it, or from `at` for a blow, which
+-- sounds where it lands.
+local function say(character: Model, cue: string, at: Vector3?)
+	local voice = OwnerLook.of(character).cue(cue)
+	if at then
+		SfxController.playAtPosition(voice, at, { owner = character })
+	else
+		SfxController.at(character, SfxConfig.LIMBS[cue], voice)
+	end
 end
 
 local function level(root: BasePart): CFrame
@@ -608,6 +616,13 @@ local function level(root: BasePart): CFrame
 		else root.CFrame
 end
 
+-- The Volt Herald is not always quite where he is.
+local function flicker(character: Model, ink: Ink)
+	if OwnerLook.classOf(character) == "VoltHerald" then
+		Afterimage.glitch(character, ink.glow, ink.core)
+	end
+end
+
 function ClassFx.swing(character: Model, stage: number): boolean
 	local kit, ink = inkOf(character)
 	local root = rootOf(character)
@@ -616,7 +631,10 @@ function ClassFx.swing(character: Model, stage: number): boolean
 	end
 	local which = math.clamp(math.floor(stage), 1, 4)
 	kit.swing(root.CFrame, which, ink)
-	say(character, "MeleeWhoosh" .. which, root.Position)
+	if which == 4 then
+		flicker(character, ink)
+	end
+	say(character, "MeleeWhoosh" .. which)
 	return true
 end
 
@@ -627,7 +645,8 @@ function ClassFx.dash(character: Model, way: Vector3): boolean
 		return false
 	end
 	kit.dash(root.CFrame, way.Unit, ink)
-	say(character, "DashBurst", root.Position)
+	flicker(character, ink)
+	say(character, "DashBurst")
 	return true
 end
 
@@ -644,7 +663,7 @@ function ClassFx.ability(character: Model, slot: number, awake: boolean?): boole
 	end
 	local def = (if awake then AbilitiesConfig.awakened[id] else nil) or AbilitiesConfig.defs[id]
 	draw(level(root), ink, def)
-	say(character, ClassVoice.CASTS[slot], root.Position)
+	say(character, ClassVoice.CASTS[slot])
 	return true
 end
 

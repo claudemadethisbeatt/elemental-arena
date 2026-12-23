@@ -9,7 +9,8 @@
 	moment too early is kept for BUFFER_MS and tried again.
 
 	Held actions. A guard whose raise was refused (mid-swing, stunned) goes up by itself as soon as it may while the key
-	is still down. Sprint is asked for only while the fighter is moving. A release the server never got is sent again.
+	is still down, and so does a charge; dashing, striking, casting or guarding ends one at once, on the server and here.
+	Sprint is asked for only while the fighter is moving. A release the server never got is sent again.
 ]]
 
 local Players = game:GetService("Players")
@@ -20,6 +21,7 @@ local ActionAnimator = require("./Animation/ActionAnimator")
 local Afterimage = require("./Vfx/Afterimage")
 local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local CameraFx = require("./Vfx/CameraFx")
+local ChargeFx = require("./Vfx/ChargeFx")
 local ClashFx = require("./Feedback/ClashFx")
 local ClassFx = require("./Vfx/ClassFx")
 local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
@@ -47,6 +49,8 @@ local BUFFER_MS = 140
 local LIGHT_LEAST_MS = 170 -- between two swings drawn ahead of the server's word, whatever the class
 local COMBO_RESET_MS = 950
 local GUARD_RETRY_MS = 160
+local CHARGE_RETRY_MS = 200
+local CHARGE_SHOWN_MS = 450 -- shown ahead of the server's word for this long at most
 local RELEASE_RETRY_MS = 400
 local RELEASE_RETRIES = 3
 local AWAKEN_EVERY_MS = 1000
@@ -78,6 +82,8 @@ local awakenAt = -math.huge
 local buffered: { action: string, untilTime: number }? = nil
 local guardHeld, guardShown = false, false
 local guardAskedAt = -math.huge
+local chargeHeld, chargeShown = false, false
+local chargeAskedAt = -math.huge
 local sprintHeld, sprintSent = false, false
 local releases: { [string]: number } = { ChargeEnd = 0, BlockEnd = 0 }
 
@@ -157,6 +163,19 @@ local function energy(character: Model): number
 		character:GetAttribute(Presentation.chargeGainAtAttribute()),
 		workspace:GetServerTimeNow()
 	)
+end
+
+-- The Awakening meter now, with what a charge has added since the server last said (0 to AwakeningConfig.meterMax).
+function CombatActions.meter(character: Model?): number
+	return if character
+		then Energy.predictMeter(
+			EnergyConfig,
+			character:GetAttribute(Presentation.awakeningMeterAttribute()),
+			AwakeningConfig.meterMax,
+			character:GetAttribute(Presentation.chargeGainAtAttribute()),
+			workspace:GetServerTimeNow()
+		)
+		else 0
 end
 
 local function tell(list: { (string) -> () }, action: string)
@@ -300,7 +319,7 @@ local function ability(me: Facts, slot: number): boolean?
 end
 
 local function awaken(me: Facts): boolean?
-	local meter = number(me.character, Presentation.awakeningMeterAttribute(), 0)
+	local meter = CombatActions.meter(me.character)
 	local now = os.clock()
 	if meter < AwakeningConfig.meterMax or now - awakenAt < Ms.seconds(AWAKEN_EVERY_MS) then
 		return nil
@@ -343,6 +362,37 @@ local function guard(me: Facts): boolean?
 		GuardFx.raise(me.character)
 	end
 	return true
+end
+
+local function hideCharge()
+	if chargeShown then
+		chargeShown = false
+		ProceduralAnimator.stopClip("EnergyCharge")
+		local character = Players.LocalPlayer.Character
+		if character then
+			ChargeFx.finish(character, false)
+		end
+	end
+end
+
+-- Is there anything for a charge to fill?
+local function chargeRoom(me: Facts): boolean
+	return energy(me.character) < EnergyConfig.max
+		or (
+			number(me.character, Presentation.awakeningUntilAttribute(), 0) <= me.serverNow
+			and CombatActions.meter(me.character) < AwakeningConfig.meterMax
+		)
+end
+
+local function charge(me: Facts)
+	chargeAskedAt = os.clock()
+	releases.ChargeEnd += 1 -- a retry of an older release must not end this charge
+	Requests.send("ChargeStart")
+	if not chargeShown and me.state == "Idle" then
+		chargeShown = true
+		ProceduralAnimator.play("EnergyCharge")
+		ChargeFx.begin(me.character)
+	end
 end
 
 -- Send a release, and again while the server still shows the held state: a lost one would leave a guard up.
@@ -405,6 +455,8 @@ function CombatActions.press(action: string)
 	DuelShots.skip()
 	if action == "Block" then
 		guardHeld = true
+		chargeHeld = false
+		hideCharge()
 		local me = facts()
 		if me and not isBlockedState(me) then
 			guard(me)
@@ -414,11 +466,28 @@ function CombatActions.press(action: string)
 		sprintHeld = true
 		return
 	elseif action == "Charge" then
-		releases.ChargeEnd += 1
-		Requests.send("ChargeStart")
+		local me = facts()
+		if me and not isBlockedState(me) then
+			if chargeRoom(me) then
+				chargeHeld = true
+				charge(me)
+			else
+				SfxController.play("UiDenied")
+				tell(denied, action)
+			end
+		end
 		return
 	end
 	local done = perform(action)
+	if done == true and chargeHeld then
+		-- out of the charge and into this: the key has to come up and go down again
+		chargeHeld, chargeShown = false, false
+		local character = Players.LocalPlayer.Character
+		if character then
+			ChargeFx.finish(character, false)
+		end
+		release("ChargeEnd", "Charging") -- should the server refuse the move, the charge still ends
+	end
 	if done == true then
 		buffered = nil
 		tell(used, action)
@@ -441,7 +510,11 @@ function CombatActions.release(action: string)
 		sprintHeld = false
 		endSprint()
 	elseif action == "Charge" then
-		release("ChargeEnd", "Charging")
+		if chargeHeld then
+			chargeHeld = false
+			hideCharge()
+			release("ChargeEnd", "Charging")
+		end
 	end
 end
 
@@ -449,6 +522,7 @@ end
 function CombatActions.releaseAll()
 	CombatActions.release("Block")
 	CombatActions.release("Sprint")
+	CombatActions.release("Charge")
 	buffered = nil
 end
 
@@ -487,6 +561,7 @@ local function step()
 	local me = facts()
 	if not me then
 		hideGuard()
+		hideCharge()
 		sprintSent = false
 		return
 	end
@@ -501,6 +576,21 @@ local function step()
 		then
 			hideGuard()
 		end
+	end
+	local asked = os.clock() - chargeAskedAt
+	if chargeHeld and me.state == "Idle" and asked > Ms.seconds(CHARGE_RETRY_MS) then
+		if chargeRoom(me) then
+			charge(me) -- refused before (mid-swing, landing) or knocked out of it: again, while the key is down
+		else
+			chargeHeld = false -- it ended because everything is full
+		end
+	end
+	if
+		chargeShown
+		and me.state ~= "Charging"
+		and (not chargeHeld or asked > Ms.seconds(CHARGE_SHOWN_MS))
+	then
+		hideCharge()
 	end
 	local moving = me.humanoid.MoveDirection.Magnitude > 0.1
 	if sprintHeld and moving and not sprintSent then
@@ -529,6 +619,7 @@ function CombatActions.start()
 			dashBurst, awakenAt = 0, -math.huge
 			buffered = nil
 			guardShown, sprintSent = false, false
+			chargeHeld, chargeShown = false, false
 		end)
 	)
 end
@@ -540,6 +631,7 @@ function CombatActions.stop()
 	table.clear(connections)
 	started = false
 	guardHeld, guardShown, sprintHeld, sprintSent = false, false, false, false
+	chargeHeld, chargeShown = false, false
 	buffered = nil
 end
 

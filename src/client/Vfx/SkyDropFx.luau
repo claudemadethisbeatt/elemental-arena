@@ -481,12 +481,12 @@ local function onLanded(player: Player?, character: Model)
 		return
 	end
 	local ground = GroundFx.groundPoint(root.Position)
-	SfxController.playAtPosition("SkyDropImpact", ground)
+	SfxController.at(character, nil, "SkyDropImpact")
 	local cam = workspace.CurrentCamera
 	local near = cam == nil or (cam.CFrame.Position - ground).Magnitude < 260
 	slam(ground, tint, near)
 	if ClassFx.landing(character, ground) then
-		SfxController.playAtPosition(OwnerLook.of(character).cue("ClassLanding"), ground)
+		SfxController.at(character, "RightFoot", OwnerLook.of(character).cue("ClassLanding"))
 	end
 
 	if player == Players.LocalPlayer then

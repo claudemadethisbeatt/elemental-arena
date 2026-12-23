@@ -23,6 +23,7 @@ local Arenas = require("./Zones/Arenas")
 local Caldera = require("./Zones/Caldera")
 local Cascades = require("./Zones/Cascades")
 local Colosseum = require("./Zones/Colosseum")
+local Dressing = require("./Zones/Dressing")
 local Dunes = require("./Zones/Dunes")
 local Fen = require("./Zones/Fen")
 local Flats = require("./Zones/Flats")
@@ -155,6 +156,7 @@ function Main.build(terrain: Terrain, wanted: Vector3, known: LandCode.Land?): (
 			Frontier.build,
 			Social.build,
 			Arenas.build,
+			Dressing.build, -- last: it fits itself in round the rest
 		}
 	do
 		build(root)

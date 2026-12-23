@@ -43,6 +43,9 @@ WorldConfig.TAGS = table.freeze({
 	path = "ValleyPath", -- one point of a walk round the shrine (Part)
 	perch = "ValleyPerch", -- where birds sit (Part)
 	secret = "ValleySecret", -- a small thing to find (Model)
+	way = "ValleyWay", -- a tower of pipes that says where a shrine lies (Model)
+	tide = "ValleyTide", -- the drowned ring in Mirrormere (Model)
+	rim = "ValleyRim", -- a spectators' gallery over a duelling ring (Model)
 	detail = "ValleyDetail", -- one map cell of small trim, drawn only when it is near (Folder)
 })
 

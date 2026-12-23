@@ -27,7 +27,7 @@ Carve.CLEAR = 0.6 -- studs of air between the top of a slab and the ground under
 local LEAST = 1.2 -- nothing narrower is paving
 local STEEP = 0.6 -- up vector: a ramp is paving, a leaning stone is not
 local LIP = 0.35 -- how far a skirt stands out from its slab
-local SKIRT_CLEAR = 0.3 -- the same air for a skirt's own top
+local SKIRT_CLEAR = 0.5 -- the same air for a skirt's own top
 local SUNK = 2.4 -- and how far it goes into the ground
 local PASSES = 5
 
@@ -291,7 +291,8 @@ function Carve.run(root: Folder, land: LandCode.Land): Result
 					frame + Vector3.new(0, head - slab.middle.Y - deep, 0),
 					deep,
 					slab.halfX * 2 + LIP * 2,
-					skin
+					skin,
+					{ shadow = false } -- its slab's own shadow covers it
 				)
 			)
 		else
@@ -302,7 +303,8 @@ function Carve.run(root: Folder, land: LandCode.Land): Result
 					"Skirt",
 					frame + Vector3.new(0, head - slab.middle.Y - deep / 2, 0),
 					Vector3.new(slab.halfX * 2 + LIP * 2, deep, slab.halfZ * 2 + LIP * 2),
-					skin
+					skin,
+					{ shadow = false }
 				)
 			)
 		end

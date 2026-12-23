@@ -168,6 +168,9 @@ function Kit.folder(parent: Instance, name: string): Folder
 	return folder
 end
 
+-- A folder inside a zone, for parts that belong together and move apart from nothing.
+Kit.group = Kit.folder
+
 -- A model that would stream in whole, so the runtime never sees half a lantern.
 function Kit.model(parent: Instance, name: string): Model
 	local model = Instance.new("Model")

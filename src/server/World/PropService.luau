@@ -27,6 +27,7 @@ type Entry = {
 	lights: { PointLight },
 	touchedAt: number,
 	brokenAt: number,
+	regenMs: number,
 }
 
 local PropService = {}
@@ -133,7 +134,7 @@ end
 -- Regrowth. `bodies` are the fighters' positions: a wall never closes on one.
 function PropService.step(now: number, bodies: { Vector3 })
 	for _, entry in props do
-		if entry.stage == 2 and now - entry.brokenAt >= Ms.seconds(Timings.propRegenMs) then
+		if entry.stage == 2 and now - entry.brokenAt >= Ms.seconds(entry.regenMs) then
 			local clear = true
 			for _, body in bodies do
 				local offset = body - entry.centre
@@ -185,6 +186,7 @@ function PropService.start(world: Instance)
 				lights = lights,
 				touchedAt = 0,
 				brokenAt = 0,
+				regenMs = (model:GetAttribute("RegenMs") :: number?) or Timings.propRegenMs,
 			}
 			table.insert(props, entry)
 		end

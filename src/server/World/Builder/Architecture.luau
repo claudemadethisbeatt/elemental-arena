@@ -723,16 +723,21 @@ function Architecture.wall(
 		)
 		box(parent, "WallCourse", at, 0, tall / 2, 0, bay + 0.04, tall, thick, masonry.body)
 		-- proud blocks break the flat face
-		for _ = 1, 3 do
+		for block = 1, 3 do
+			local across = Kit.random(-0.36, 0.36) * bay
+			local top = Kit.random(0.25, 0.8) * tall + 0.6
+			local wide, high = Kit.random(1.4, 2.6), Kit.random(0.9, 1.5)
+			-- a block ends between the quarter studs that plinths, courses and caps end on, and never with its neighbour
+			top = math.floor(top * 4) / 4 + 0.165 + block * 0.021 + i % 2 * 0.009
 			box(
 				parent,
 				"WallBlock",
 				at,
-				Kit.random(-0.36, 0.36) * bay,
-				Kit.random(0.25, 0.85) * tall,
+				across,
+				top - high / 2,
 				0,
-				Kit.random(1.4, 2.6),
-				Kit.random(0.9, 1.5),
+				wide,
+				high,
 				thick + Kit.random(0.24, 0.5),
 				masonry.trim,
 				TRIM

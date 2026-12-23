@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Architecture = require("./Architecture")
 local Kit = require("./Kit")
+local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 
 local SKIN = Kit.SKIN
@@ -40,6 +41,93 @@ function Props.start(parent: Instance, name: string, kind: string, health: numbe
 	Kit.tag(model, WorldConfig.TAGS.prop)
 	made += 1
 	return model
+end
+
+-- Something small that breaks at a touch: a dash through it is enough. It stays broken longer than cover does, because
+-- nobody needs it back.
+function Props.minor(parent: Instance, name: string, kind: string): Model
+	local model = Props.start(parent, name, kind, 12)
+	model:SetAttribute("RegenMs", Timings.minorRegenMs)
+	return model
+end
+
+function Props.crate(parent: Instance, frame: CFrame, size: number)
+	local model = Props.minor(parent, "Crate", "Wood")
+	box(model, "CrateBody", frame, 0, size / 2 - 0.1, 0, size, size, size, SKIN.wood)
+	for _, side in { -1, 1 } do
+		box(
+			model,
+			"CrateSlat",
+			frame,
+			0,
+			size / 2 - 0.1,
+			side * (size / 2 + 0.04),
+			size + 0.12,
+			size * 0.2,
+			0.14,
+			SKIN.woodDark,
+			TRIM
+		)
+		box(
+			model,
+			"CrateSlat",
+			frame,
+			side * (size / 2 + 0.04),
+			size / 2 - 0.1,
+			0,
+			0.14,
+			size + 0.1,
+			size * 0.2,
+			SKIN.woodDark,
+			TRIM
+		)
+	end
+	box(
+		model,
+		"CrateLid",
+		frame,
+		0,
+		size - 0.06,
+		0,
+		size * 0.9,
+		0.14,
+		size * 0.9,
+		SKIN.woodDark,
+		TRIM
+	)
+end
+
+-- Four stones somebody balanced.
+function Props.cairn(parent: Instance, frame: CFrame, skin: Kit.Skin)
+	local model = Props.minor(parent, "Cairn", "Stone")
+	local y = -0.2
+	for i, wide in { 2.4, 1.9, 1.3, 0.8 } do
+		local tall = wide * 0.46
+		box(
+			model,
+			"CairnStone",
+			frame * CFrame.Angles(0, i * 0.9, 0.05 * (i % 2)),
+			0,
+			y + tall / 2,
+			0,
+			wide,
+			tall,
+			wide * 0.86,
+			skin
+		)
+		y += tall - 0.03
+	end
+end
+
+function Props.stone(parent: Instance, frame: CFrame, size: number)
+	Kit.part(
+		parent,
+		"Rock",
+		frame * CFrame.new(0, size * 0.2, 0) * CFrame.Angles(0.3, 0, 0.2),
+		Vector3.new(size, size * 0.8, size * 0.9),
+		SKIN.rock,
+		{ solid = false, shadow = false }
+	)
 end
 
 function Props.pillar(

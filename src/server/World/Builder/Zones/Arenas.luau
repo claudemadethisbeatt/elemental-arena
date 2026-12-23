@@ -68,6 +68,126 @@ local function stand(
 	box(parent, "StandCap", frame, 0, 8.3, 7.9, width + 2, 0.7, 1.8, masonry.trim, TRIM)
 end
 
+-- A gallery over the back of a stand, for people who came to watch: a floor, a parapet to lean on, and a cage of clear
+-- air nobody can step out of. It stands behind the solid back of the stand, out of reach of anything cast in the ring.
+local function gallery(
+	parent: Instance,
+	frame: CFrame,
+	width: number,
+	masonry: Architecture.Masonry,
+	arena: string
+)
+	local model = Kit.model(parent, "Gallery")
+	local top, near, deep = 9.6, 9.2, 7
+	local middle = near + deep / 2
+	box(model, "GalleryFloor", frame, 0, top - 0.6, middle, width, 1.2, deep, masonry.body, GROUND)
+	box(
+		model,
+		"GalleryUnder",
+		frame,
+		0,
+		top - 3,
+		middle,
+		width - 3,
+		3.6,
+		deep - 2,
+		masonry.dark,
+		GROUND
+	)
+	box(
+		model,
+		"GalleryParapet",
+		frame,
+		0,
+		top + 0.8,
+		near + 0.4,
+		width,
+		1.6,
+		0.8,
+		masonry.trim,
+		GROUND
+	)
+	box(
+		model,
+		"GalleryCoping",
+		frame,
+		0,
+		top + 1.7,
+		near + 0.4,
+		width + 0.4,
+		0.24,
+		1.2,
+		masonry.dark,
+		TRIM
+	)
+	box(model, "GalleryBack", frame, 0, top + 2.4, near + deep - 0.3, width, 4.8, 0.6, masonry.dark)
+	for _, side in { -1, 1 } do
+		box(
+			model,
+			"GalleryEnd",
+			frame,
+			side * (width / 2 - 0.3),
+			top + 2.36,
+			middle,
+			0.6,
+			4.8,
+			deep,
+			masonry.dark,
+			GROUND
+		)
+		Architecture.lantern(
+			parent,
+			(frame * CFrame.new(side * (width / 2 - 1.6), top + 6.2, near + deep - 1)).Position,
+			0.4,
+			1.4,
+			SKIN.warmGlow,
+			false
+		)
+	end
+	for _, wall in
+		{
+			{ 0, near - 0.2, width, 0.6 },
+			{ 0, near + deep + 0.3, width, 0.6 },
+			{ -width / 2 - 0.3, middle, 0.6, deep + 1.2 },
+			{ width / 2 + 0.3, middle, 0.6, deep + 1.2 },
+		}
+	do
+		box(
+			model,
+			"GalleryAir",
+			frame,
+			wall[1],
+			top + 9,
+			wall[2],
+			wall[3],
+			18,
+			wall[4],
+			SKIN.stone,
+			{
+				shadow = false,
+				transparency = 1,
+			}
+		)
+	end
+	box(
+		model,
+		"GalleryAir",
+		frame,
+		0,
+		top + 18,
+		middle,
+		width,
+		0.6,
+		deep + 1.2,
+		SKIN.stone,
+		{ shadow = false, transparency = 1 }
+	)
+	model:SetAttribute("Arena", arena)
+	model:SetAttribute("Frame", Kit.worldFrame(frame * CFrame.new(0, top + 3.1, middle + 0.6)))
+	model:SetAttribute("Width", width - 5)
+	Kit.tag(model, "ValleyRim")
+end
+
 local function begin(
 	root: Instance,
 	name: string,
@@ -158,6 +278,7 @@ local function skybridge(root: Instance, name: string, at: Vector3, sign: boolea
 		-- the stands float beside the bridge, across a gap nobody jumps
 		local side_ = base * CFrame.new(side * 38, 1, 0) * CFrame.Angles(0, side * math.pi / 2, 0)
 		stand(folder, side_, 40, CLIFF, sign and side > 0)
+		gallery(folder, side_, 34, CLIFF, name .. "Ring")
 		box(folder, "StandRock", side_, 0, -6, 4, 36, 8, 11, SKIN.rock)
 		box(folder, "StandRock", side_, 3, -12, 4, 22, 6, 8, SKIN.stoneDark)
 	end
@@ -272,6 +393,7 @@ local function caldera(root: Instance, name: string, at: Vector3)
 			* CFrame.new(0, 1, side * 47)
 			* CFrame.Angles(0, if side > 0 then 0 else math.pi, 0)
 		stand(folder, place, 36, FORGE, false)
+		gallery(folder, place, 30, FORGE, name .. "Ring")
 		box(folder, "StandRock", place, 0, -7, 4, 32, 10, 11, SKIN.basalt)
 	end
 	Kit.emitter(

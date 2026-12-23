@@ -541,6 +541,27 @@ after six. Code that draws decoration multiplies by `Quality.extra()`; nothing a
 `Shared/Cleanup` is the one way to end several things together, and `tests/Leaks.spec` plays an evening and fails on
 anything left over.
 
+### 12g. Identity, awakened movement and the answering world (built, never run in Studio; D-032)
+
+- **Awakened movement.** `Config/UltModes` is the data, `Shared/UltModeRules` the pure rules, `Server/UltModes` the bodies. It
+  steers a flying body with one bounded LinearVelocity and tells `MotionGuard`; on foot a mode is `Combat.setPace` and a hip
+  height. Beats are reckoned from `UltModeAt` and the server's clock, so no message carries them; the specials are `UltMove`
+  events. `Vfx/UltModeFx` draws, `Animation/UltStances` poses.
+- **Standing still.** `Animation/ClassIdle` (pure) is how a class stands, in a fight and in peace; `Animation/Secondary` (pure)
+  is the body's own weight over any pose. Both animators use both. `Vfx/IdleFx` adds the small signs.
+- **Charging.** `Server/Combat` counts it and `Shared/Energy` says what it has given; `CombatActions` shows it from the press;
+  `Vfx/ChargeFx` draws every class's.
+- **Changing class.** `Server/ClassService` holds the fighter for the scene and publishes `SwapPhase`; `Vfx/SwapFx` plays it.
+- **Sound from bodies.** `SfxController.at` hangs a sound on a point of the body (`Feedback/Rig`), `channel` lets one replace the
+  last, `loop` keeps one. `SfxConfig.groupOf` sends each to `CharacterLocal`, `CharacterRemote`, `CharacterDistant`,
+  `CombatImpacts`, `Footsteps`, `World`, `WorldAmbient`, `UI` or `Music`; `Mixer` draws the world back while its fighter is
+  awakened or badly hurt.
+- **The valley.** `Builder/Carve` cuts the survey under every slab before the ground is written; `Zones/Dressing` is built last
+  and asks what is free. `World/ZoneReactions`, `World/MicroWeather` and `World/WayFx` are the clients' share, on the shared rings
+  of parts (`Vfx/FxParts`, `World/GroundScars`), each with a cap.
+- **Spectators.** `Server/RimService` and the galleries of `Zones/Arenas`; `Duel/RimFx` shows the plates.
+- **The picture.** Only the scene's own light grades it. `Vfx/Cinema` works at the edges.
+
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 
 The server alone writes WalkSpeed (`Shared/Stride`). `Shared/Stamina` is one per life in `Server/Combat`.

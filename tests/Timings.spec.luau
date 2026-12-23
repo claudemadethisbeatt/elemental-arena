@@ -14,6 +14,8 @@ local FOLLOWS = {
 	"src/server/World",
 	"src/server/AirJumpService.luau",
 	"src/server/ProfileService.luau",
+	"src/server/RimService.luau",
+	"src/client/Vfx/SwapFx.luau",
 	"src/server/RigLock.luau",
 	"src/server/Teleport.luau",
 	"src/client/World",

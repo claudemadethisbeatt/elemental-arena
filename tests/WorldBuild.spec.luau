@@ -50,13 +50,13 @@ suite["the valley holds what it promises, inside its part budget"] = function()
 	end
 	-- The land inside the ring grew by 64 % in version 3 (966,000 to 1,585,000 square studs), the parts by a fifth. The
 	-- second bound is the one that keeps the client's work in hand: how densely any of it is built.
-	TestKit.truthy(built.stats.parts < 34000, "part budget: " .. built.stats.parts)
+	TestKit.truthy(built.stats.parts < 32000, "part budget: " .. built.stats.parts)
 	local area = 0
 	for degrees = 0, 359 do
 		area += built.shape.edge(math.rad(degrees)) ^ 2 / 2 * math.rad(1)
 	end
 	TestKit.truthy(area > 1.5e6, "room to explore: " .. area)
-	TestKit.truthy(built.stats.parts / area < 0.0215, "parts to the square stud")
+	TestKit.truthy(built.stats.parts / area < 0.0202, "parts to the square stud")
 	TestKit.truthy(built.engine.terrain.voxels > 5e6, "the land was written")
 	for _, part in built.parts do
 		TestKit.truthy(part.Anchored, part:GetFullName() .. " is anchored")

@@ -66,7 +66,7 @@ check reads positions when its far end arrives; a stun cancels a cast and refund
 
 | | Configured | Studio | Sim |
 |---|---|---|---|
-| Dash (`Dash`) | 14 studs in 250 ms, then 150 ms recovery; cooldown 450 ms from start; Idle only; stops at fighters and walls; not invulnerable | about 11 of 14 delivered, before the overhaul | |
+| Dash (`Dash`) | 22 studs in 320 ms (the last 70 ms stopping), then 120 ms recovery; cooldown 550 ms from start; from Idle or out of a charge; stops at fighters and walls, and on an edge it would pass by at most 7 studs; held to the slope it runs along; not invulnerable | not measured since it grew | |
 | Stamina (`Stamina`) | max 100; +30/s, starting 600 ms after the last use (1100 ms after running out); sprint 7/s; dash 14, and 7 more for each dash within 1300 ms of the last, so four in a row from full; a raised guard 3/s, a blocked blow 6 + 1.5 per point of damage | not measured | not simulated |
 | Parry and guard break (`Block`) | a guard raised at most 180 ms before the blow takes nothing, refunds 18 stamina and stuns a melee attacker for 750 ms; a guard out of stamina breaks for 1100 ms | not measured | not simulated |
 | Block (`Block`) | front arc ±80° (160°); damage ×0.25; stun and knockback ignored; Idle only; cooldown 0.6 s from press; the server drops it after 5 s even if the key is held | not measured | a permanent blocker lives about 3× longer (review, scenario 4) |
@@ -128,3 +128,20 @@ different slots, and none in the Brawler's:
 | Dawn 1 Horizon Cleave | 18 x 15 | 0.42 | stuns through a guard |
 | Dawn 2 Noon Charge | 7 x 9 | 0.30 | pushes 8 studs |
 | Dawn 3 First Light | 18 x 12 | 0.55 | pushes 6 studs |
+
+## Charging, clashes and the awakened ways of moving (D-032, Provisional, never played)
+
+| | Configured |
+|---|---|
+| Charge (`Energy`) | hold R: nothing for 350 ms, then 15 energy and 4 Awakening meter a second; an empty meter takes 25 s; ends by itself when both are full or after 30 s; a dash, strike, guard or cast leaves it at once; letting go, or a blow, costs 200 ms of recovery |
+| Clash (`ClashRules`) | two dashes within 240 ms: 1.5 s, no damage, the loser thrown 9 studs. Two third abilities, Awakenings or awakened specials within 420 ms: up to 3 s, the loser takes 14 and is thrown 18 studs. At most 12 answers a second count; 14 ahead decides it, not before 1.2 s |
+| Class change | out of combat for 6 s, not within 3 s of the last; 1.6 s held and untouchable, unable to act |
+
+| Way of moving (`UltModes`), for the 11 s after the cutscene | Moves at | Special (the Awakening key) |
+|---|---|---|
+| Inferno, Thermal Flight | 46 studs/s in the air, 92 for 450 ms on a boost every 1.4 s, at most 34 studs up | Meteor Dive: 380 ms of warning, then 22 at the middle and 11 at the rim of 15 studs, 0.6 s stun, throws 15; every 5 s |
+| Volt, Signal Takeover | 34 on foot | Tether: up to 48 studs to a fighter or a lantern; 7 to at most three within 13 studs; every 1.1 s |
+| Rime, Black Ice | 44 on foot; the trail lasts 4 s and slows by 38 % | Shatter: 9 to whoever stands within 5 studs of the trail, 0.35 s stun; every 3.5 s |
+| Dawn, Vanguard Aura | 28, 2.2 studs off the ground; every 2.4 s pushes 8 studs within 13 and turns shots back | Vesper: 10 within 19 studs, throws 14; every 4 s |
+
+All four specials can be blocked. A stun ends a dive or a tether and drops a flier.

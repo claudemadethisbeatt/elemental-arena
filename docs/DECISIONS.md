@@ -383,3 +383,27 @@ has been played. Both developers should confirm it before a merge.
     with a second bound on parts per square stud.
   - The ground outside the four realms and the corners is woodland on purpose, with four chests no road leads to.
   - Awakened forms of the three newer classes changed reach, push and guard breaks, never damage (COMBAT_BALANCE).
+
+### D-032 Identity, awakened movement and a valley that answers (2026-12-23)
+
+Requested in writing by the human developer who runs `dev2/classes-duels-polish`. Every number is **Provisional** and nothing
+has been played. Both developers should confirm it before a merge.
+
+- **Requested.** White menus; ground cut from under paving; footsteps that never overlap; a charge that is seen to work; a
+  longer dash; four personalities; four awakened ways of moving; class-change scenes; clashes with a loser who is hurt; a
+  sharper perfect dodge; sounds from the body that makes them; dressing, scars, reactions, weather, wayfinding, spectators and
+  a hint of a fifth element.
+- **Replaces part of D-030.** "A clash hurts nobody" now holds for two dashes only. **Replaces part of D-023.** A full energy
+  bar no longer refuses a charge while the Awakening meter has room, and a charge may be left without recovery by acting.
+- **Agent choices, to confirm or change:**
+  - The awakened ways of moving begin after the nine-second scene and end with the Awakening, so they last eleven seconds.
+  - Only flight is moved by a constraint of the server's; the other three are a pace and a hip height, so they answer the
+    player's own controls with no delay (`Server/UltModes`).
+  - The Volt Herald's hold on the arena (failing lanterns, the beat) is for show. It changes no number of anybody else's.
+  - Two frames of black and white on a knockout, and the white flash of a landing, are gone: `Vfx/Cinema` now works only at
+    the edges of the view, and `tests/LivingWorld.spec` keeps colour grading to the scene's own light.
+  - A spectator in a gallery is untouchable, and the untouchable cannot act; the server also looks where they stand.
+  - The drowned shrine in Mirrormere says nothing about itself. No Tidal kit is on the roster.
+  - The part budget in `tests/WorldBuild.spec` went from 29,000 to 32,000, for the dressing and the galleries.
+- **Not built, on purpose:** faces. Clips and states already announce themselves (`ProceduralAnimator.isPlaying`, the
+  CombatState, UltMode and SwapPhase attributes) for whoever builds them.

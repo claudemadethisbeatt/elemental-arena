@@ -1379,7 +1379,7 @@ Click once in the game view and wait 2 s before the first read, so the baseline 
    pulling you back if the check at the end fired: report that exactly), and any difference between a run in
    Studio's local server and one with 2 players.
 
-Failure: a dash that goes much farther than 14 studs, flings the character, lifts it or leaves it moving after
+Failure: a dash that goes much farther than the planned 22 studs (`Config/Dash`), flings the character, lifts it or leaves it moving after
 the end; a dash through a wall; a queued dash after an attack; rubber-banding at every dash.
 
 **S10-6. A dash in the air (a recorder, then real keys in one client window, about 3 min).**
@@ -3763,3 +3763,48 @@ words, nothing cut off, the rematch buttons can be pressed.
 | Find the eight new shrines (two on each outland, one of each pair hidden) and twelve new chests | Each opens once. Four chests lie behind the corner biomes, where no road goes. |
 | Walk into the mountains all the way round | You are stopped before the slopes; you never see the edge of the land. |
 | Settings, *FPS and ping*, on Low and High, from the shrine and from the top of Galewatch Tor | Note the numbers and the client's memory. |
+
+## S41. Charge, dash and sound (D-032, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Hold R with a full energy bar, as each class | The class's own stance, power drawn in from the ground, a hum that climbs, the Awakening percentage rising. Letting go, Q, a strike, F or a blow ends it at once. |
+| Hold R until the meter is full, then press it again | It lets go by itself; then "Fully charged". |
+| Q on the flat, up a slope, off the top of one, toward a ledge, at a wall | About 22 studs; no lift-off at the top; it stops on a ledge it would only just pass; it stops at the wall. Note the distance travelled. |
+| Walk, sprint, stop, turn on the spot, jump, on stone, grass, wood, in the mere and on the Glass Flats | One quiet step at a time, on the foot that lands, different on each ground; none in the air or standing. A long fall lands heavier. |
+| Have a second player run round you with headphones on | Their steps and blows come from where their feet and hands are. |
+| Awaken, or drop under 30 health | The wind and the distant fight draw back; they return slowly. |
+
+## S42. Who they are, and how they move awakened (D-032, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Stand still for three seconds out of combat as each class | Four different people. Any key takes them out of it at once. |
+| Awaken as the Inferno Brawler; WASD, jump, Left Ctrl, Q, G | Flight, up, down, boost, and a dive on the ring you marked. No jitter. Note the delay you feel when you turn. |
+| Volt Herald, G at a fighter and at a lantern | He is there. Lanterns fail on his beat, on every screen at the same time. |
+| Rime Warden, skate in circles round somebody, then G | They are slowed on the ice and hurt when it breaks. |
+| Dawn Templar, stand before a Tidal Lance or an Infernal Roar | On a chime it goes back the way it came. |
+| Let each run out in the air, on the ground, in a duel and at the edge of a ring | Everything is given back: pace, height, jump. |
+
+## S43. Changing class, clashing, dodging (D-032, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| Change class in the open, watched by a second player, in every combination | An exit and an entrance on both screens; the body is hidden between them and comes back whole, hats and all. |
+| Try it within six seconds of a blow | "Not now", and the seconds left. |
+| Two players loose their third abilities at each other at once | About three seconds of pushing; the loser is hurt and thrown. Tap, then try holding. |
+| The same, and one of them leaves or resets | The other is free at once. |
+| Dash through a blow as it lands | A short hold, dark edges, a pale copy left behind, one clear ring. |
+
+## S44. The valley (D-032, never run in Studio)
+
+| Do | Expect |
+|---|---|
+| In the development place: run `World/Bake` again and save (`WorldConfig.VERSION` is 4) | No `[World] built in` line on Play. |
+| Walk every paved place: shrine, courts, bridges, gate feet, the outlands | No grass through stone, no shimmering floors, nothing floating. |
+| Ult and slam in the Vale, on the Flats, by the mere and on the Moor, as each class | Four answers; four kinds of scar, gone in fifteen seconds; a little weather that lifts after you. |
+| Dash through crates, cairns and small lanterns | They break, and are back after a minute. |
+| Follow a chime tower and the stones in the ring road | You reach a shrine without opening a menu. |
+| While two others duel, press K; then H and *Cheer* or *Flare*; then K | A gallery over the ring, small plates over both fighters, no way down into it, and home again. |
+| Stand in the far shallows of Mirrormere | Something is there. |
+| *FPS and ping* on Low and High, in the Vale and during two ults at once | Note the numbers. |

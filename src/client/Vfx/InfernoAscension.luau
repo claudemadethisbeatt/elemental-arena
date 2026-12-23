@@ -1,6 +1,8 @@
 --!strict
 --[[
-	Inferno Ascension: the procedural rig overlay of an awakened Inferno Brawler. While active, on every client:
+	The overlay an awakened fighter wears, for every class: this module starts it, keeps its time, pulses it before the
+	end, dissolves it and removes it. What it looks like is the class's. The Volt Herald, the Rime Warden and the Dawn
+	Templar have theirs in Vfx/AwakenedForms; the Inferno Brawler's, Inferno Ascension, is here:
 	  - half-scaled crimson left arm and leg: dark armour sleeves, layered scale plates with glowing edges
 	    and a claw silhouette on the hand and foot
 	  - a left-cheek scale mark and glowing crimson eyes with soft sparks
@@ -14,17 +16,24 @@
 ]]
 
 local Debris = game:GetService("Debris")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
+local UltRules = require(ReplicatedStorage.Shared.UltRules)
 
+local AwakenedForms = require("./AwakenedForms")
 local CharacterWatch = require("./CharacterWatch")
+local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
+local OwnerLook = require("./OwnerLook")
 
 -- The attribute the server publishes while a fighter is Awakened (server time): every client, the local one too,
 -- puts the Inferno Ascension on a fighter from it, so nobody has to be told twice.
 local AWAKENED_UNTIL = Presentation.awakeningUntilAttribute()
+-- How long it is worn: from the moment the power lets go to the end of the Awakening. The attribute is there from the cast.
+local WORN_SECONDS = UltRules.AWAKENED_SECONDS - UltRules.chargeSeconds("Heavy")
 
 local InfernoAscension = {}
 
@@ -55,6 +64,10 @@ type State = {
 	dissolveStart: number,
 	nextRippleAt: number,
 	nextStepEmberAt: number,
+	-- what falls off it and what glows under its feet
+	light: Color3,
+	deep: Color3,
+	animate: AwakenedForms.Animate?, -- a form of Vfx/AwakenedForms; nil for the Brawler's own
 }
 
 local CRIMSON = Color3.fromRGB(190, 24, 36)
@@ -420,8 +433,8 @@ local function shedFromBody(state: State, perLimb: number, includeAsh: boolean)
 	for _, name in { "LeftUpperArm", "LeftUpperLeg", "UpperTorso", "RightUpperArm" } do
 		local seg = limb(state.character, name)
 		if seg then
-			emitBurst(seg, GOLD, CRIMSON, perLimb)
-			if includeAsh then
+			emitBurst(seg, state.light, state.deep, perLimb)
+			if includeAsh and state.animate == nil then
 				emitBurst(
 					seg,
 					Color3.fromRGB(120, 30, 26),
@@ -440,14 +453,14 @@ local function shedFromBody(state: State, perLimb: number, includeAsh: boolean)
 	end
 end
 
-local function spawnFootEmber(position: Vector3)
+local function spawnFootEmber(position: Vector3, light: Color3, deep: Color3)
 	local p = Instance.new("Part")
 	p.Name = "DFFootEmber"
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.CastShadow =
 		true, false, false, false, false
 	p.Material = Enum.Material.Neon
 	p.Shape = Enum.PartType.Ball
-	p.Color = if math.random() > 0.4 then CRIMSON else GOLD
+	p.Color = if math.random() > 0.4 then deep else light
 	p.Transparency = 0.25
 	p.Size = Vector3.new(0.45, 0.12, 0.45)
 	p.Position = position
@@ -547,6 +560,9 @@ local function step()
 			local rootPart = root :: BasePart
 			local speed = rootPart.AssemblyLinearVelocity.Magnitude
 			local running = speed > 18 or now < state.dashUntil
+			if state.animate then
+				state.animate(t, state.flare, running)
+			end
 			if state.scarf then
 				state.scarf.Enabled = running
 			end
@@ -557,12 +573,12 @@ local function step()
 			-- Living ground: periodic lightweight heat-ripple fissure under awakened caster
 			if now >= state.nextRippleAt then
 				state.nextRippleAt = now + 2.4
-				GroundFx.crack(rootPart.Position, 0.85, GOLD)
+				GroundFx.crack(rootPart.Position, 0.85, state.light)
 			end
 			-- Footstep scorch/ember trail while sprinting awakened
 			if speed > 18 and now >= state.nextStepEmberAt then
 				state.nextStepEmberAt = now + 0.18
-				spawnFootEmber(rootPart.Position)
+				spawnFootEmber(rootPart.Position, state.light, state.deep)
 			end
 		end
 	end
@@ -577,41 +593,9 @@ function InfernoAscension.isAwakened(character: Model): boolean
 	return states[character] ~= nil
 end
 
-function InfernoAscension.activate(character: Model, seconds: number)
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	if not humanoid or humanoid.Health <= 0 then
-		return
-	end
-	local existing = states[character]
-	if existing then
-		existing.endsAt = math.max(existing.endsAt, os.clock() + seconds)
-		return
-	end
-	local state: State = {
-		character = character,
-		endsAt = os.clock() + math.clamp(seconds, 0.5, 60),
-		folder = Instance.new("Folder"),
-		extras = {},
-		baseTransp = {},
-		baseLight = {},
-		emitters = {},
-		wing = nil,
-		torso = nil,
-		scarf = nil,
-		scarfEmbers = nil,
-		flare = 0.6,
-		dashUntil = 0,
-		t0 = os.clock(),
-		lastPulseBeat = 0,
-		dissolving = false,
-		dissolveStart = 0,
-		nextRippleAt = os.clock() + 1.8,
-		nextStepEmberAt = 0,
-	}
-	state.folder.Name = "InfernoAscension"
-	state.folder.Parent = character
-	states[character] = state
-
+-- The Inferno Brawler's own: the armoured left side, the face, the wing and the scarf.
+local function buildInferno(state: State)
+	local character = state.character
 	for _, name in
 		{ "LeftUpperArm", "LeftLowerArm", "LeftHand", "LeftUpperLeg", "LeftLowerLeg", "LeftFoot" }
 	do
@@ -636,6 +620,113 @@ function InfernoAscension.activate(character: Model, seconds: number)
 		state.torso = torso
 		buildWing(state, torso)
 		buildScarf(state, torso)
+	end
+end
+
+-- What a form may ask for: parts on this fighter's limbs, a light, a trickle of particles, all of them this overlay's.
+local function makerFor(state: State, ink: AwakenedForms.Ink): AwakenedForms.Maker
+	return {
+		ink = ink,
+		limb = function(name)
+			return limb(state.character, name)
+		end,
+		hang = function(name, to, offset, size, color, material, transparency)
+			local made = newPart(state.folder, "Form" .. name, size, color, material, transparency)
+			made.CFrame = to.CFrame * offset
+			local w = Instance.new("Weld")
+			w.Part0, w.Part1 = to, made
+			w.C0 = offset
+			w.Parent = made
+			return made, w
+		end,
+		lamp = function(to, color, range, brightness)
+			local light = Instance.new("PointLight")
+			light.Color = color
+			light.Range = range
+			light.Brightness = brightness
+			light.Shadows = false
+			light.Parent = to
+			table.insert(state.extras, light)
+		end,
+		dust = function(to, rate, from, into, options)
+			local at = Instance.new("Attachment")
+			at.Name = "FormDust"
+			at.Parent = to
+			table.insert(state.extras, at)
+			local e = Instance.new("ParticleEmitter")
+			e.Color = ColorSequence.new(from, into)
+			e.Rate = rate
+			e.Lifetime = NumberRange.new(options.life * 0.6, options.life)
+			e.Speed = NumberRange.new(options.speed * 0.4, options.speed)
+			e.SpreadAngle = Vector2.new(options.spread, options.spread)
+			e.EmissionDirection = if options.front
+				then Enum.NormalId.Front
+				else Enum.NormalId.Bottom
+			e.Acceleration = Vector3.new(0, -(options.fall or 0), 0)
+			e.LightEmission = if options.soft then 0.2 else 1
+			e.Size = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, options.size),
+				NumberSequenceKeypoint.new(1, if options.soft then options.size * 2 else 0),
+			})
+			e.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, if options.soft then 0.65 else 0.15),
+				NumberSequenceKeypoint.new(1, 1),
+			})
+			e.Parent = at
+			table.insert(state.emitters, e)
+		end,
+	}
+end
+
+function InfernoAscension.activate(character: Model, seconds: number)
+	local humanoid = character:FindFirstChildOfClass("Humanoid")
+	if not humanoid or humanoid.Health <= 0 then
+		return
+	end
+	local existing = states[character]
+	if existing and not existing.dissolving then
+		existing.endsAt = math.max(existing.endsAt, os.clock() + seconds)
+		return
+	end
+	remove(character) -- one that is already dissolving cannot be put on again
+	local form = AwakenedForms.OF[OwnerLook.classOf(character) or ""]
+	local tint = FxTint.forPlayer(Players:GetPlayerFromCharacter(character))
+	local state: State = {
+		character = character,
+		endsAt = os.clock() + math.clamp(seconds, 0.5, 60),
+		folder = Instance.new("Folder"),
+		extras = {},
+		baseTransp = {},
+		baseLight = {},
+		emitters = {},
+		wing = nil,
+		torso = nil,
+		scarf = nil,
+		scarfEmbers = nil,
+		flare = 0.6,
+		dashUntil = 0,
+		t0 = os.clock(),
+		lastPulseBeat = 0,
+		dissolving = false,
+		dissolveStart = 0,
+		nextRippleAt = os.clock() + 1.8,
+		nextStepEmberAt = 0,
+		light = if form then tint.glow else GOLD,
+		deep = if form then tint.accent else CRIMSON,
+		animate = nil,
+	}
+	state.folder.Name = "InfernoAscension"
+	state.folder.Parent = character
+	states[character] = state
+
+	if form then
+		state.animate =
+			form(makerFor(state, { core = tint.core, glow = tint.glow, accent = tint.accent }))
+		if state.animate then
+			state.animate(0, state.flare, false) -- in place before the first frame
+		end
+	else
+		buildInferno(state)
 	end
 
 	-- Snapshot initial transparencies, lights, and emitters for smooth pulse & dissolve outro
@@ -693,11 +784,20 @@ end
 
 local function sync(character: Model)
 	local until_ = character:GetAttribute(AWAKENED_UNTIL)
-	if type(until_) == "number" then
-		local remaining = until_ - workspace:GetServerTimeNow()
-		if remaining > 0.5 then
-			InfernoAscension.activate(character, remaining)
-		end
+	if type(until_) ~= "number" then
+		return
+	end
+	local remaining = until_ - workspace:GetServerTimeNow()
+	local early = remaining - WORN_SECONDS
+	if early > 0.05 then
+		-- still gathering: the change belongs to the release, on this screen as on the fighter's own
+		task.delay(early, function()
+			if watched[character] and character:GetAttribute(AWAKENED_UNTIL) == until_ then
+				sync(character)
+			end
+		end)
+	elseif remaining > 0.5 then
+		InfernoAscension.activate(character, remaining)
 	end
 end
 

@@ -186,14 +186,14 @@ function DropCamera.flash(strength: number)
 	if AwakeningCutscene.isPlaying() then
 		return
 	end
-	local s = if strength == strength then math.clamp(strength, 0, 1) else 0
+	local s = ConserveMotion.flash(if strength == strength then math.clamp(strength, 0, 1) else 0)
 	if flashEffect then
 		flashEffect:Destroy()
 	end
 	local cc = Instance.new("ColorCorrectionEffect")
 	cc.Name = "DropImpactFlash"
-	cc.Brightness = 0.2 + 0.35 * s
-	cc.Contrast = 0.15 + 0.3 * s
+	cc.Brightness = 0.32 * s
+	cc.Contrast = 0.26 * s
 	cc.TintColor = Color3.fromRGB(255, 236, 205)
 	cc.Parent = Lighting
 	flashEffect = cc

@@ -75,9 +75,9 @@ local ANIMATIONS: { [string]: AnimationEntry } = {
 		0.10,
 		false,
 		0.05,
-		"FireCast"
+		"RushCast"
 	),
-	Fire3FlameUpper = makeEntry("Fire3FlameUpper", "Action4", 0.06, 0.12, false, 0.075, "FireCast"),
+	Fire3FlameUpper = makeEntry("Fire3FlameUpper", "Action4", 0.06, 0.12, false, 0.075, "RoarCast"),
 	HitReactLight = makeEntry("HitReactLight", "Action4", 0.02, 0.08, false, 0.04, "HitConfirm"),
 	HitReactHeavy = makeEntry("HitReactHeavy", "Action4", 0.02, 0.10, false, 0.07, "HitConfirm"),
 	HitReactStun = makeEntry("HitReactStun", "Action4", 0.04, 0.10, true, 0, nil),

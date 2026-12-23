@@ -49,7 +49,7 @@ local Classes: { [string]: ClassDef } = {
 		status = "Implemented",
 		abilities = { "Tidal Lance", "Current Shift", "Crushing Wave" },
 		ult = { id = "TidalSurge", name = "Tidal Surge", weight = "Light" },
-		palette = { core = "E6FBFF", glow = "35B6FF", accent = "1A5BC8" },
+		palette = { core = "E2FFFB", glow = "19C7B8", accent = "0F5E9C" },
 	},
 	TempestDancer = {
 		id = "TempestDancer",
@@ -92,7 +92,7 @@ local Classes: { [string]: ClassDef } = {
 		status = "Implemented",
 		abilities = { "Arc Lash", "Skybolt Step", "Thunder Bell" },
 		ult = { id = "StormVerdict", name = "Storm Verdict", weight = "Heavy" },
-		palette = { core = "FFFDE6", glow = "FFE14A", accent = "5A4BD6" },
+		palette = { core = "EFFDFF", glow = "22D8FF", accent = "8B46FF" },
 	},
 	RimeWarden = {
 		id = "RimeWarden",
@@ -104,8 +104,8 @@ local Classes: { [string]: ClassDef } = {
 		blurb = "Hold them at the edge of your reach until they shatter.",
 		status = "Implemented",
 		abilities = { "Frost Fang", "Glacial Lance", "Shatter Nova" },
-		ult = { id = "LongWinter", name = "Long Winter", weight = "Light" },
-		palette = { core = "F4FCFF", glow = "9BE4FF", accent = "3E6FA8" },
+		ult = { id = "LongWinter", name = "Long Winter", weight = "Heavy" },
+		palette = { core = "F4FAFF", glow = "A9CBFF", accent = "37409E" },
 	},
 	DawnTemplar = {
 		id = "DawnTemplar",
@@ -118,7 +118,7 @@ local Classes: { [string]: ClassDef } = {
 		status = "Implemented",
 		abilities = { "Dawn Cleave", "Sun Charge", "Daybreak Pillar" },
 		ult = { id = "FirstLight", name = "First Light", weight = "Heavy" },
-		palette = { core = "FFFFFF", glow = "FFE9B0", accent = "C79A3C" },
+		palette = { core = "FFFDF3", glow = "FFD66B", accent = "B8862B" },
 	},
 }
 

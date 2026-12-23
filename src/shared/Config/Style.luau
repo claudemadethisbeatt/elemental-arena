@@ -159,10 +159,10 @@ local inferno: StyleProfile = {
 		Swing2 = sound(0.5, "LeftHand", nil, nil, "MeleeWhoosh2"),
 		Swing3 = sound(0.55, "RightHand", nil, nil, "MeleeWhoosh3"),
 		Swing4 = sound(0.7, "RightHand", nil, nil, "MeleeWhoosh4"),
-		-- Developer 2's clips play FireCast for every ability's wind-up (Animation/AnimationConfig)
+		-- the clips play the same three on the caster's own screen (Animation/AnimationConfig)
 		CastIgnitionFist = sound(0.6, "RightHand", "FireCast", true),
-		CastCrimsonRush = sound(0.6, "Root", "FireCast", true),
-		CastInfernalRoar = sound(0.7, "Chest", "FireCast", true),
+		CastCrimsonRush = sound(0.6, "Root", "RushCast", true),
+		CastInfernalRoar = sound(0.7, "Chest", "RoarCast", true),
 		CastAwaken = sound(0.8, "Chest", "ShockBrace"),
 		-- The moment an ability leaves, for everybody: the wind-up above is the promise, this is the blow.
 		LaunchIgnitionFist = sound(0.8, "RightHand", "FireImpact"),

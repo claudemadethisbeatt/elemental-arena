@@ -233,14 +233,15 @@ local function light(me: Facts): boolean?
 	ProceduralAnimator.play(clip)
 	local weight = TIER_WEIGHT[ProceduralAnimator.getTier()] or 1
 	CameraFx.strikePunch(stage, MELEE_ARMS[stage], weight)
-	local front = me.root.CFrame * CFrame.new(0, 0, -3.5)
-	InfernoVfx.playMeleeHit(front, stage, me.character)
-	InfernoVfx.playImpactKick(front, STAGE_WEIGHT[stage] * weight, me.character)
+	-- a class with shapes of its own draws those and nothing of the Brawler's
+	if not ClassFx.swing(me.character, stage) then
+		local front = me.root.CFrame * CFrame.new(0, 0, -3.5)
+		InfernoVfx.playMeleeHit(front, stage, me.character)
+		InfernoVfx.playImpactKick(front, STAGE_WEIGHT[stage] * weight, me.character)
+		InfernoMoves.swing(me.character, stage)
+	end
 	if stage == 4 then
 		Afterimage.snap(me.character, FxTint.forPlayer(Players.LocalPlayer).glow, 0.3)
-	end
-	if not ClassFx.swing(me.character, stage) then
-		InfernoMoves.swing(me.character, stage)
 	end
 	return true
 end
@@ -267,9 +268,9 @@ local function dash(me: Facts): boolean?
 	local along = me.root.CFrame:VectorToObjectSpace(me.humanoid.MoveDirection)
 	ProceduralAnimator.play(ProceduralAnimator.dashClipFor(along.X, along.Z))
 	local direction = moveAim(me.humanoid) or me.root.CFrame.LookVector
-	InfernoVfx.playDashBurst(me.root.CFrame, direction, me.character)
 	Afterimage.trail(me.character, FxTint.forPlayer(Players.LocalPlayer).glow, 0.35, 0.06)
 	if not ClassFx.dash(me.character, direction) then
+		InfernoVfx.playDashBurst(me.root.CFrame, direction, me.character)
 		InfernoMoves.dash(me.character)
 	end
 	return true
@@ -291,7 +292,8 @@ local function ability(me: Facts, slot: number): boolean?
 	end
 	Requests.send("Ability", lookAim(), slot)
 	ProceduralAnimator.play(ABILITY_CLIPS[slot])
-	if not ClassFx.ability(me.character, slot) then
+	local awakenedUntil = number(me.character, Presentation.awakeningUntilAttribute(), 0)
+	if not ClassFx.ability(me.character, slot, awakenedUntil > me.serverNow) then
 		InfernoMoves.play(me.character, slot)
 	end
 	return true

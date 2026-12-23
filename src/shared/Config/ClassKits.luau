@@ -251,64 +251,76 @@ local function form(id: string, changes: { [string]: any }): any
 	return table.freeze(made)
 end
 
--- The same three trades the Brawler's Awakening makes (Config/Abilities): the first ability is not stopped by a
--- guard, the second lands wider, the third reaches farther and pulls instead of pushing.
+-- What Awakening makes of each kit. The Brawler's breaks a guard with the first ability, widens the second and pulls with
+-- the third (Config/Abilities); none of these makes the same trade in the same place:
+--   Volt    farther and faster: the whip reaches across a street, the step goes through a guard, the bell throws away
+--   Rime    nobody leaves: the jaw reaches, the spear is a harpoon and drags in, the nova holds behind a guard as well
+--   Dawn    nothing stops it: the cleave is a horizon and cuts through a guard, the charge and the pillar move people
 ClassKits.awakened = table.freeze({
 	ArcLash = form("ArcLash", {
 		displayName = "Storm Lash",
-		castSeconds = 0.27,
-		rangeStuds = 17,
+		rangeStuds = 22,
+		widthStuds = 4.5,
+		speedStudsPerSecond = 190,
+		slices = 3,
+	}),
+	SkyboltStep = form("SkyboltStep", {
+		displayName = "Thunderbolt Step",
+		castSeconds = 0.24,
+		rangeStuds = 5,
 		widthStuds = 6,
+		lungeStuds = 18,
 		ignoresBlockStun = true,
 	}),
-	SkyboltStep = form(
-		"SkyboltStep",
-		{ displayName = "Thunderbolt Step", rangeStuds = 6, widthStuds = 7 }
-	),
 	ThunderBell = form("ThunderBell", {
 		displayName = "Cloudsplitter",
 		castSeconds = 0.42,
 		rangeStuds = 11,
 		widthStuds = 18,
-		knockbackToward = true,
+		knockbackStuds = 7.5,
 	}),
 	FrostFang = form("FrostFang", {
 		displayName = "Winter's Jaw",
 		castSeconds = 0.33,
-		rangeStuds = 9,
-		widthStuds = 8,
-		ignoresBlockStun = true,
+		rangeStuds = 11,
+		widthStuds = 7,
 	}),
-	GlacialLance = form(
-		"GlacialLance",
-		{ displayName = "Glacier Spear", rangeStuds = 38, widthStuds = 4 }
-	),
+	GlacialLance = form("GlacialLance", {
+		displayName = "Glacier Spear",
+		rangeStuds = 38,
+		widthStuds = 3.5,
+		speedStudsPerSecond = 120,
+		knockbackStuds = 6,
+		knockbackToward = true,
+	}),
 	ShatterNova = form("ShatterNova", {
 		displayName = "Long Winter",
 		castSeconds = 0.5,
 		rangeStuds = 10,
 		widthStuds = 20,
-		knockbackStuds = 6,
-		knockbackToward = true,
+		ignoresBlockStun = true,
 	}),
 	DawnCleave = form("DawnCleave", {
 		displayName = "Horizon Cleave",
-		castSeconds = 0.37,
-		rangeStuds = 15,
-		widthStuds = 12,
+		castSeconds = 0.42,
+		rangeStuds = 18,
+		widthStuds = 15,
+		slices = 3,
 		ignoresBlockStun = true,
 	}),
-	SunCharge = form(
-		"SunCharge",
-		{ displayName = "Noon Charge", rangeStuds = 6.5, widthStuds = 8 }
-	),
+	SunCharge = form("SunCharge", {
+		displayName = "Noon Charge",
+		castSeconds = 0.3,
+		rangeStuds = 7,
+		widthStuds = 9,
+		knockbackStuds = 8,
+	}),
 	DaybreakPillar = form("DaybreakPillar", {
 		displayName = "First Light",
 		castSeconds = 0.55,
-		rangeStuds = 16,
-		widthStuds = 10,
+		rangeStuds = 18,
+		widthStuds = 12,
 		knockbackStuds = 6,
-		knockbackToward = true,
 	}),
 })
 

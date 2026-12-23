@@ -98,6 +98,13 @@ function OwnerLook.of(owner: Instance?): Look
 	}
 end
 
+-- The sound a class makes where a general one is asked for, by its id alone.
+function OwnerLook.voiceOf(classId: string?): (string) -> string
+	return function(cue: string)
+		return ClassVoice.of(classId, cue)
+	end
+end
+
 -- A transparency, thinned by the look's opacity.
 function OwnerLook.fade(look: Look, transparency: number): number
 	return 1 - (1 - transparency) * look.opacity

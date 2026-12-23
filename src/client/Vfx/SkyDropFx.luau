@@ -30,6 +30,7 @@ local CameraFx = require("./CameraFx")
 local CharacterWatch = require("./CharacterWatch")
 local Chunks = require("./Chunks")
 local ClassFx = require("./ClassFx")
+local ConserveMotion = require("../Settings/ConserveMotion")
 local DropCamera = require("./DropCamera")
 local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
@@ -157,8 +158,8 @@ end
 local function skyFlash()
 	local cc = Instance.new("ColorCorrectionEffect")
 	cc.Name = "SkyDropFlash"
-	cc.Brightness = 0.55
-	cc.Contrast = 0.25
+	cc.Brightness = ConserveMotion.flash(0.3)
+	cc.Contrast = ConserveMotion.flash(0.2)
 	cc.Parent = Lighting
 	TweenService:Create(cc, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Brightness = 0,

@@ -167,6 +167,10 @@ function RemotePoser.play(character: Model, clipName: string, seconds: number): 
 	return true
 end
 
+function RemotePoser.isPlaying(character: Model): boolean
+	return active[character] ~= nil
+end
+
 function RemotePoser.stop(character: Model)
 	release(character)
 end

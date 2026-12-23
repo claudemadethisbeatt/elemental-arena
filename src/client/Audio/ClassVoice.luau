@@ -21,19 +21,39 @@ ClassVoice.PARTS = table.freeze({
 	MeleeWhoosh3 = "Swing",
 	MeleeWhoosh4 = "Heavy",
 	DashBurst = "Dash",
+	HitConfirm = "Hit",
+	HitConfirmHeavy = "Impact",
+	-- one breath for each of the three abilities
 	FireCast = "Cast",
 	EvolvedFireCast = "Cast",
-	EvolvedRushCast = "Cast",
-	EvolvedRoarCast = "Cast",
-	FireBreath = "Cast",
+	RushCast = "Rush",
+	EvolvedRushCast = "Rush",
+	RoarCast = "Finish",
+	EvolvedRoarCast = "Finish",
+	FireBreath = "Finish",
 	FireImpact = "Impact",
 	EvolvedFireImpact = "Impact",
 	EvolvedRoarImpact = "Impact",
 	AwakeningActivate = "Awaken",
 	ClassLanding = "Land",
+	UltRumble = "Ult",
 }) :: { [string]: string }
 
-ClassVoice.VOICES = table.freeze({ "Swing", "Heavy", "Dash", "Cast", "Impact", "Land", "Awaken" })
+ClassVoice.VOICES = table.freeze({
+	"Swing",
+	"Heavy",
+	"Hit",
+	"Dash",
+	"Cast",
+	"Rush",
+	"Finish",
+	"Impact",
+	"Land",
+	"Awaken",
+	"Ult",
+})
+-- The general cue of each ability slot's wind-up.
+ClassVoice.CASTS = table.freeze({ "FireCast", "RushCast", "RoarCast" })
 
 function ClassVoice.of(classId: string?, cue: string): string
 	local prefix = if classId then ClassVoice.PREFIX[classId] else nil

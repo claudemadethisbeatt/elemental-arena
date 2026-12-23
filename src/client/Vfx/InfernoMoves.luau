@@ -7,7 +7,9 @@
 	  2 Crimson Rush    flames gather BEHIND a low stance, a flame-propelled shoulder-first charge with a
 	                    directional trail, a concentrated burst at the end
 	  3 Infernal Roar   energy gathered into a scream (cheek and mouth embers, camera creeping in), then a
-	                    sustained layered flame torrent from the mouth over a telegraphed cone, camera snap-back
+	                    layered torrent from the mouth over a telegraphed cone, with arcs of ember running out along
+	                    the ground, the air shimmering in front of them, and a rim of light on the one who roars.
+	                    All of it stays inside the cone: whoever stands beside it, or behind it, sees the fight
 	  MeleeHit4         spiral ember burst and a short rising spark pillar on contact (Crimson Lotus homage)
 	Showcase flair at Lv 250+ or while awakened: ember arcs off both arms on the fist, golden-yellow lightning
 	threaded through the rush trail and burst, a wider torrent full of golden sparks, a gold-rimmed eruption.
@@ -30,6 +32,7 @@ local UltRules = require(ReplicatedStorage.Shared.UltRules)
 
 local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
+local FxParts = require("./FxParts")
 local GroundFx = require("./GroundFx")
 local InfernoAscension = require("./InfernoAscension")
 local LightningFx = require("./LightningFx")
@@ -74,6 +77,7 @@ type EmitterOpts = {
 	dir: Enum.NormalId?,
 	accel: Vector3?,
 	alpha: number?,
+	glow: number?, -- LightEmission; 0.9 when left out. Thick flame uses little: it adds up to a white-out
 }
 
 local function emitter(parent: Instance, o: EmitterOpts): ParticleEmitter
@@ -91,7 +95,7 @@ local function emitter(parent: Instance, o: EmitterOpts): ParticleEmitter
 		NumberSequenceKeypoint.new(0, OwnerLook.fade(look, o.alpha or 0.15)),
 		NumberSequenceKeypoint.new(1, 1),
 	})
-	e.LightEmission = 0.9
+	e.LightEmission = o.glow or 0.9
 	e.LightInfluence = 0
 	e.EmissionDirection = o.dir or Enum.NormalId.Top
 	if o.accel then
@@ -572,6 +576,9 @@ local function crimsonRush(character: Model)
 	-- shoulder-first impact: a concentrated burst at the lead shoulder, back to idle
 	later(RUSH_PREP + RUSH_SECONDS, function()
 		stopAfter(jets, 0)
+		if local_ then
+			CameraFx.setFovBias(0) -- also when the body is gone by now: the lens is the player's, not the body's
+		end
 		if not root.Parent then
 			return
 		end
@@ -594,7 +601,6 @@ local function crimsonRush(character: Model)
 			LightningFx.burst(shoulder, 7.5, 7, 0.3)
 		end
 		if local_ then
-			CameraFx.setFovBias(0)
 			CameraFx.impact(1.4)
 			CameraFx.shake(0.5, 0.3)
 		end
@@ -637,6 +643,64 @@ local function roarTelegraph(root: BasePart, reach: number, halfArc: number)
 	end
 end
 
+-- What runs out along the ground with the wave the server resolves: arcs of ember at its speed and width, and behind each
+-- a pane of hot air that only bends what is seen through it.
+local function roarWave(root: BasePart, roar: AbilitiesConfig.AbilityDef)
+	local ground = GroundFx.groundPoint(root.Position) + Vector3.new(0, 0.25, 0)
+	local ahead = CFrame.lookAt(ground, ground + flatLook(root))
+	local seconds = roar.rangeStuds / (roar.speedStudsPerSecond or 55)
+	local half = math.atan2(roar.widthStuds / 2 + 1.5, roar.rangeStuds)
+	local arcs = 4
+	for i = 1, arcs do
+		local out = roar.rangeStuds * i / arcs
+		local waitMs = seconds * 1000 * (i - 0.5) / arcs
+		local last: Vector3? = nil
+		for k = 0, 6 do
+			local angle = half * (k / 3 - 1)
+			local at = (ahead * CFrame.Angles(0, angle, 0) * CFrame.new(0, 0, -out)).Position
+			if last then
+				FxParts.bar(
+					last,
+					at,
+					0.34,
+					look.tint(if (k + i) % 2 == 0 then GOLD else ORANGE),
+					360,
+					OwnerLook.fade(look, 0.15),
+					waitMs + math.abs(k - 3) * 12
+				)
+			end
+			last = at
+		end
+		FxParts.show({
+			shape = "Cylinder",
+			color = Color3.new(1, 1, 1),
+			from = ahead * CFrame.new(0, 1.6, -out * 0.8) * CFrame.Angles(0, math.pi / 2, 0),
+			to = ahead * CFrame.new(0, 1.9, -out) * CFrame.Angles(0, math.pi / 2, 0),
+			size = Vector3.new(0.1, 3, 3),
+			grow = Vector3.new(0.05, 4 + i, 4 + i),
+			alpha = 0.93,
+			ms = 380,
+			waitMs = waitMs,
+			material = Enum.Material.Glass,
+		})
+	end
+end
+
+-- The edge of a body lit for a moment, never its face.
+local function rimLight(character: Model, color: Color3, seconds: number)
+	local rim = Instance.new("Highlight")
+	rim.Name = "RoarRim"
+	rim.FillTransparency = 1
+	rim.OutlineColor = color
+	rim.OutlineTransparency = OwnerLook.fade(look, 0.1)
+	rim.DepthMode = Enum.HighlightDepthMode.Occluded
+	rim.Parent = character
+	TweenService:Create(rim, TweenInfo.new(seconds, Enum.EasingStyle.Quad), {
+		OutlineTransparency = 1,
+	}):Play()
+	Debris:AddItem(rim, seconds + 0.1)
+end
+
 local function infernalRoar(character: Model)
 	local head = limb(character, "Head")
 	local root = limb(character, "HumanoidRootPart")
@@ -675,64 +739,73 @@ local function infernalRoar(character: Model)
 	end
 	local glow = Instance.new("PointLight")
 	glow.Color = look.tint(ORANGE)
-	glow.Range = 12
+	glow.Range = 9
 	glow.Brightness = 0
 	glow.Shadows = false
 	glow.Parent = head
-	TweenService:Create(glow, TweenInfo.new(ROAR_PREP), { Brightness = 3 }):Play()
+	TweenService:Create(glow, TweenInfo.new(ROAR_PREP), { Brightness = 1.8 }):Play()
 	Debris:AddItem(glow, ROAR_PREP + ROAR_SECONDS + 0.4)
 	if local_ then
 		CameraFx.setFovBias(-8) -- the camera creeps in over the shoulder as the breath is drawn
 	end
 
 	later(ROAR_PREP, function()
+		if local_ then
+			CameraFx.setFovBias(0)
+		end
 		if not head.Parent then
 			return
 		end
 		local mouth = attach(head, CFrame.new(0, -0.28, -0.62), ROAR_SECONDS + 1.4)
-		local widen = if showcase then 1.35 else 1
-		local speedUp = if showcase then 1.2 else 1
-		-- layered torrent: white-hot core, orange body, crimson-and-smoke outer sheath
+		local widen = if showcase then 1.2 else 1
+		local speedUp = if showcase then 1.1 else 1
+		roarWave(root, roar)
+		rimLight(character, look.tint(GOLD), ROAR_SECONDS)
+		-- layered torrent: white-hot core, orange body, and a sheath that is smoke, not light. It lives as long as it
+		-- takes to cross the cone, so it ends where the blow does
 		local core = emitter(mouth, {
 			c0 = WHITE_HOT,
 			c1 = GOLD,
-			rate = 150,
+			rate = 90,
 			life0 = 0.3,
 			life1 = 0.42,
 			speed0 = 58 * speedUp,
 			speed1 = 74 * speedUp,
-			size0 = 1.5,
-			size1 = 0.5,
+			size0 = 1,
+			size1 = 0.4,
 			spread = 5 * widen,
 			dir = Enum.NormalId.Front,
-			alpha = 0.05,
+			alpha = 0.15,
 		})
 		local body = emitter(mouth, {
-			c0 = ORANGE,
-			c1 = CRIMSON,
-			rate = 120,
-			life0 = 0.45,
-			life1 = 0.6,
+			c0 = GOLD,
+			c1 = ORANGE,
+			rate = 64,
+			life0 = 0.35,
+			life1 = 0.5,
 			speed0 = 40 * speedUp,
-			speed1 = 56 * speedUp,
-			size0 = 2.4,
-			size1 = 1,
-			spread = 13 * widen,
+			speed1 = 52 * speedUp,
+			size0 = 1.4,
+			size1 = 0.6,
+			spread = 11 * widen,
 			dir = Enum.NormalId.Front,
+			alpha = 0.35,
+			glow = 0.6,
 		})
 		local sheath = emitter(mouth, {
-			c0 = CRIMSON,
+			c0 = ORANGE,
 			c1 = SMOKE,
-			rate = 70,
-			life0 = 0.6,
-			life1 = 0.85,
-			speed0 = 28 * speedUp,
-			speed1 = 42 * speedUp,
-			size0 = 3.2,
-			size1 = 1.4,
-			spread = 24 * widen,
+			rate = 26,
+			life0 = 0.45,
+			life1 = 0.65,
+			speed0 = 26 * speedUp,
+			speed1 = 38 * speedUp,
+			size0 = 1.6,
+			size1 = 1.1,
+			spread = 16 * widen,
 			dir = Enum.NormalId.Front,
-			alpha = 0.45,
+			alpha = 0.7,
+			glow = 0.15,
 			accel = Vector3.new(0, 3, 0),
 		})
 		local all = { core, body, sheath }
@@ -740,7 +813,7 @@ local function infernalRoar(character: Model)
 			local sparks = emitter(mouth, {
 				c0 = LightningFx.WHITE_GOLD,
 				c1 = GOLD,
-				rate = 100,
+				rate = 50,
 				life0 = 0.35,
 				life1 = 0.6,
 				speed0 = 70,
@@ -778,9 +851,7 @@ local function infernalRoar(character: Model)
 			stopAfter(e, ROAR_SECONDS)
 		end
 		if local_ then
-			-- violent snap-back on release
-			CameraFx.setFovBias(0)
-			CameraFx.impact(2.4)
+			CameraFx.impact(2.4) -- and a violent snap back on release
 			CameraFx.shake(0.9, 0.55)
 		end
 		if showcase then

@@ -196,7 +196,7 @@ local function settle(character: Model, state: Held, limb: string)
 	local plan: Imbuement.Plan? = nil
 	if not state.dead then
 		if state.awakened and isSustained(limb) then
-			plan = Imbuement.sustained()
+			plan = Imbuement.sustained(styleOf(character))
 		elseif isResting(limb) then
 			plan = Imbuement.resting(styleOf(character))
 		end
@@ -289,12 +289,12 @@ local function follow(character: Model, state: Held)
 		local now = awakenedNow(character) and character:GetAttribute("CombatState") ~= "Dead"
 		state.awakened = now
 		if now and not was then
-			apply(character, state, Imbuement.sustained())
+			apply(character, state, Imbuement.sustained(styleOf(character)))
 		elseif was and not now then
 			settleAll(character, state)
 			-- Running out flares; a defeat just goes dark.
 			if character:GetAttribute("CombatState") ~= "Dead" then
-				apply(character, state, Imbuement.expired())
+				apply(character, state, Imbuement.expired(styleOf(character)))
 				Sounds.play(character, "AwakenExpire")
 				Effects.play(character, "AwakenExpire")
 			end

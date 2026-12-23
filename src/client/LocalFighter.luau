@@ -163,7 +163,9 @@ local function step()
 		local root = rootOf(character)
 		if root then
 			wispAt = now
-			InfernoVfx.playChargeWisp(root.CFrame, character)
+			if not ClassFx.wisp(character) then
+				InfernoVfx.playChargeWisp(root.CFrame, character)
+			end
 		end
 	end
 end
@@ -180,7 +182,7 @@ function LocalFighter.debugAwaken(): boolean
 	ProceduralAnimator.setEmpowered(true)
 	ignite(character, AwakeningConfig.durationSeconds)
 	local root = rootOf(character)
-	if root then
+	if root and not ClassFx.has(character) then
 		InfernoVfx.playAwakeningBurst(root.CFrame * CFrame.new(0, -2.5, 0), character)
 	end
 	local classId = player:GetAttribute("ClassId")

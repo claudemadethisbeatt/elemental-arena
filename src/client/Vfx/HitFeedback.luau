@@ -90,13 +90,14 @@ local function playHit(
 	local tint = FxTint.forPlayer(player)
 	local weight = STAGE_WEIGHT[stageIndex]
 
-	-- everyone sees the impact
+	-- everyone sees the impact, in the attacker's way: his class's own, or the library's fire
 	local hitCFrame = targetRoot.CFrame
-	InfernoVfx.playMeleeHit(hitCFrame, stageIndex, target)
-	InfernoVfx.playImpactKick(hitCFrame, weight, target)
-	InfernoVfx.playHitReact(hitCFrame, finisher or killed, target)
+	if not ClassFx.hit(attacker, targetRoot.Position, stageIndex, ability ~= nil) then
+		InfernoVfx.playMeleeHit(hitCFrame, stageIndex, attacker)
+		InfernoVfx.playImpactKick(hitCFrame, weight, attacker)
+	end
+	InfernoVfx.playHitReact(hitCFrame, finisher or killed, attacker)
 	flash(target, tint.glow)
-	ClassFx.hit(attacker, targetRoot.Position)
 	if Clarity.damageNumbers then
 		DamageNumbers.show(targetRoot.Position, damage, stageIndex, killed, tint.glow)
 	end
@@ -165,6 +166,11 @@ function HitFeedback.onEvent(event: Presentation.Event, characterOf: (id: number
 	if event.kind == "Swing" then
 		local swinger = characterOf(event.who :: number)
 		if swinger then
+			if lastStage[swinger] == nil then
+				swinger.Destroying:Once(function()
+					lastStage[swinger] = nil -- one body a life: an evening of them must not pile up here
+				end)
+			end
 			lastStage[swinger] = event.stage :: number
 		end
 		return

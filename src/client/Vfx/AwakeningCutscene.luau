@@ -1,15 +1,13 @@
 --!strict
 --[[
-	Inferno Awakening, the local player's 9 s real-time cutscene (UltRules.CUTSCENE_SECONDS):
-	  0.0-1.4  a low-angle swoop in on the crouched one-fist ground slam, head down
-	  1.4-3.4  a slow orbit round the fighter while the crimson/gold energy condenses (the ult's charge
-	           stage, UltRules.chargeSeconds("Heavy"), the camera ends in front of the face)
-	  3.4      the beam releases: the head snaps up and Inferno Ascension ignites
-	  3.4-7.4  a sweeping hero pull-back and tilt-up while the beam roars; FOV spike, shake
-	  7.4-9.0  the camera blends back into the normal gameplay camera
-	The cutscene ends one second BEFORE the beam stops (UltRules.BEAM_STOP_SECONDS = 10 s), so the last second
-	of the beam roars up into the sky while the player already has their camera back. The beam, ground fracture,
-	golden lightning and the Level 250 Domain sky come from UltPresentation at the same moment (castLocal).
+	The Awakening, the local player's 9 s real-time cutscene (UltRules.CUTSCENE_SECONDS). Three moments are the same for
+	every class; what happens between them is not:
+	  0.0   the fighter gathers: the class's own pose (Animation/ClassMoves, ClipLibrary) and camera (Vfx/UltCameras)
+	  3.4   the power lets go (UltRules.chargeSeconds("Heavy")): the class's show (Vfx/UltShows) and its awakened form
+	  7.4   the camera blends back into the normal gameplay camera, done at 9.0
+	The cutscene ends one second BEFORE the show stops (UltRules.BEAM_STOP_SECONDS = 10 s), so the last second of it
+	still stands while the player already has their camera back. The show and the Level 250 sky come from UltPresentation
+	at the same moment (castLocal).
 
 	Safe by construction: the camera belongs to Feedback/CameraFeel, which hands it back (with the blend above) at
 	7.4 s and also on death, on losing the character, on any error and after a hard 9.8 s limit (above the 9.0 s the
@@ -25,8 +23,10 @@ local UltRules = require(ReplicatedStorage.Shared.UltRules)
 local CameraFeel = require("../Feedback/CameraFeel")
 local ClipFamilies = require("../Animation/ClipFamilies")
 local ClipLibrary = require("../Animation/ClipLibrary")
+local ConserveMotion = require("../Settings/ConserveMotion")
 local InfernoAscension = require("./InfernoAscension")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
+local UltCameras = require("./UltCameras")
 
 local AwakeningCutscene = {}
 
@@ -34,30 +34,24 @@ AwakeningCutscene.TOTAL = UltRules.CUTSCENE_SECONDS
 AwakeningCutscene.RELEASE = UltRules.chargeSeconds("Heavy")
 AwakeningCutscene.HOLD_UNTIL = AwakeningCutscene.TOTAL - 1.6 -- the scripted camera hands over here
 AwakeningCutscene.HARD_LIMIT = AwakeningCutscene.TOTAL + 0.8 -- failsafe, never shorter than the cutscene
-local SWOOP_END = 1.4
 local LONG_CLIP = "AwakeningSlamLong"
 
 local token = 0
 local running = false
 local stopShot: (() -> ())? = nil
 
-local function smooth(x: number): number
-	local c = math.clamp(x, 0, 1)
-	return c * c * (3 - 2 * c)
-end
-
 local function lerp(a: number, b: number, t: number): number
 	return a + (b - a) * t
 end
 
--- The short AwakeningSlam clip (crouch, slam, head-down hold, snap-up, flare) stretched over the whole
+-- The Brawler's: his short AwakeningSlam clip (crouch, slam, head-down hold, snap-up, flare) stretched over the whole
 -- cutscene with its own keyframes: the slam still lands at 0.2 s, then the head-down hold slowly deepens
 -- until just before the release, the snap-up lands exactly ON the release, the flare holds until the
--- camera hands back, and it eases into the guard at the end. Built once from the library's clip.
--- `prefix` is "" for the library's own and "<Class>." for a class that has another (ClassClips).
-local function registerLongClip(prefix: string)
-	local base = ClipFamilies.CLIPS[prefix .. "AwakeningSlam"]
-	if not base or ClipLibrary.CLIPS[prefix .. LONG_CLIP] then
+-- camera hands back, and it eases into the guard at the end. The other classes have nine seconds of their own
+-- (Animation/ClassMoves). Made once, when this module loads, so other people's fighters can play it too.
+local function registerLongClip()
+	local base = ClipFamilies.CLIPS.AwakeningSlam
+	if not base or ClipLibrary.CLIPS[LONG_CLIP] then
 		return
 	end
 	-- original time -> stretched time, piecewise linear between these anchors
@@ -83,47 +77,21 @@ local function registerLongClip(prefix: string)
 	for _, k in base.keyframes do
 		table.insert(frames, { time = remap(k.time), pose = k.pose, ease = k.ease })
 	end
-	ClipLibrary.CLIPS[prefix .. LONG_CLIP] = ClipLibrary.freeClip(total, frames)
+	ClipLibrary.CLIPS[LONG_CLIP] = ClipLibrary.freeClip(total, frames)
 end
+registerLongClip()
 
--- Where the camera sits at time t (seconds), as a CFrame looking at the fighter, and the FOV.
-function AwakeningCutscene.cameraAt(ground: Vector3, forward: Vector3, t: number): (CFrame, number)
-	local release, holdUntil = AwakeningCutscene.RELEASE, AwakeningCutscene.HOLD_UNTIL
-	local radius: number
-	local angle: number
-	local height: number
-	local lookY: number
-	local fov: number
-	if t < SWOOP_END then
-		-- low, from behind the fighter's shoulder, swooping in
-		local u = smooth(t / SWOOP_END)
-		radius = lerp(9, 5.2, u)
-		angle = math.rad(lerp(170, 140, u))
-		height = lerp(0.6, 1.1, u)
-		lookY = 1.1
-		fov = lerp(70, 56, u)
-	elseif t < release then
-		-- a slow orbit as the energy condenses: round to the front, rising and tightening
-		local u = smooth((t - SWOOP_END) / (release - SWOOP_END))
-		radius = lerp(5.2, 4.3, u)
-		angle = math.rad(lerp(140, 0, u))
-		height = lerp(1.1, 1.9, u)
-		lookY = lerp(1.1, 1.7, u)
-		fov = lerp(56, 48, u)
-	else
-		-- the hero pull-back: away, up, tilting to follow the beam, drifting a little round
-		local v = smooth((t - release) / (holdUntil - release))
-		radius = lerp(4.3, 17, v)
-		angle = math.rad(lerp(0, -28, v))
-		height = lerp(1.9, 8.5, v)
-		lookY = lerp(1.7, 14, v)
-		-- a spike as the head snaps up, settling wider than the build-up
-		local spike = smooth(math.min((t - release) / 0.35, 1))
-		fov = lerp(48, 90, spike) + (76 - 90) * smooth((t - release - 0.3) / 1.4)
-	end
-	local dir = CFrame.Angles(0, angle, 0) * forward
-	local position = ground + dir * radius + Vector3.new(0, height, 0)
-	return CFrame.lookAt(position, ground + Vector3.new(0, lookY, 0)), fov
+-- Where the camera sits at time t (seconds) in a class's cutscene, as a CFrame, and the field of view.
+function AwakeningCutscene.cameraAt(
+	classId: string?,
+	ground: Vector3,
+	forward: Vector3,
+	t: number
+): (CFrame, number)
+	return UltCameras.shot(classId, {
+		release = AwakeningCutscene.RELEASE,
+		holdUntil = AwakeningCutscene.HOLD_UNTIL,
+	})(ground, forward, t)
 end
 
 function AwakeningCutscene.isPlaying(): boolean
@@ -146,9 +114,6 @@ function AwakeningCutscene.play(character: Model): boolean
 	if class.ult.weight ~= "Heavy" then
 		return false
 	end
-	for _, prefix in { "", "VoltHerald.", "RimeWarden.", "DawnTemplar." } do
-		registerLongClip(prefix)
-	end
 	AwakeningCutscene.clearAll()
 	token += 1
 	local myToken = token
@@ -157,6 +122,12 @@ function AwakeningCutscene.play(character: Model): boolean
 	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
 	local forward = if look.Magnitude < 0.01 then Vector3.new(0, 0, -1) else look.Unit
 	local snapped = false
+	local shot = UltCameras.shot(class.id, {
+		release = AwakeningCutscene.RELEASE,
+		holdUntil = AwakeningCutscene.HOLD_UNTIL,
+	})
+	local shake =
+		ConserveMotion.shake(UltCameras.SHAKE[class.id] or UltCameras.SHAKE.InfernoBrawler)
 
 	local release = CameraFeel.play({
 		frame = function(t)
@@ -172,17 +143,21 @@ function AwakeningCutscene.play(character: Model): boolean
 			end
 			if not snapped and t >= AwakeningCutscene.RELEASE then
 				snapped = true
-				-- Inferno Ascension lights as the beam releases and ends with the Awakening (cast + AWAKENED_SECONDS),
-				-- the same moment the crimson sky starts to dissolve
+				-- the awakened form lights as the power lets go and ends with the Awakening (cast + AWAKENED_SECONDS),
+				-- the same moment the sky starts to dissolve
 				InfernoAscension.activate(
 					character,
 					UltRules.AWAKENED_SECONDS - AwakeningCutscene.RELEASE
 				)
 			end
-			local cf, fov = AwakeningCutscene.cameraAt(ground, forward, t)
+			local cf, fov = shot(ground, forward, t)
 			-- a short shake right after the release
-			if t > AwakeningCutscene.RELEASE and t < AwakeningCutscene.RELEASE + 0.35 then
-				local k = (1 - (t - AwakeningCutscene.RELEASE) / 0.35) * 0.35
+			if
+				shake > 0
+				and t > AwakeningCutscene.RELEASE
+				and t < AwakeningCutscene.RELEASE + 0.35
+			then
+				local k = (1 - (t - AwakeningCutscene.RELEASE) / 0.35) * shake
 				cf = cf * CFrame.new((math.random() - 0.5) * k, (math.random() - 0.5) * k, 0)
 			end
 			return cf, fov

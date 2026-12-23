@@ -1,6 +1,6 @@
 --!strict
--- Every class moves, sounds and strikes like itself: its own clips on all thirteen joints, its own voice, and other
--- players' fighters are posed too.
+-- Every class moves, sounds and strikes like itself: its own clips on all thirteen joints, far enough apart to tell in
+-- silhouette, its own voice, and other players' fighters are posed too.
 local ClassVoice = require("../src/client/Audio/ClassVoice")
 local Classes = require("../src/shared/Config/Classes")
 local Engine = require("./support/Engine")
@@ -17,6 +17,12 @@ local OWN = {
 	"MeleeHit3",
 	"MeleeHit4",
 	"DirectionalDash",
+	"DashBack",
+	"DashLeft",
+	"DashRight",
+	"Jump",
+	"Land",
+	"EnergyCharge",
 	"Block",
 	"Fire1EmberBurst",
 	"Fire2BrawlerRush",
@@ -79,9 +85,65 @@ suite["each of the four resolves every move to its own clip, on all thirteen joi
 	TestKit.equal(brawler, "MeleeHit1", "the Brawler's clips are the library's own")
 end
 
+-- The mean angle between two clips, over all joints and the whole of both, each on its own time.
+local function apart(a: any, b: any): number
+	local function at(clip: any, share: number): (any, any, number)
+		local time = share * clip.duration
+		local keys = clip.keyframes
+		for i = 1, #keys - 1 do
+			if time <= keys[i + 1].time then
+				local span = math.max(1e-6, keys[i + 1].time - keys[i].time)
+				return keys[i].pose, keys[i + 1].pose, (time - keys[i].time) / span
+			end
+		end
+		return keys[#keys].pose, keys[#keys].pose, 0
+	end
+	local function turn(p: any, q: any): number
+		return math.deg(math.acos(math.clamp(p:Dot(q), -1, 1)))
+	end
+	local sum, count = 0, 0
+	for step = 0, 20 do
+		local a1, a2, u = at(a, step / 20)
+		local b1, b2, v = at(b, step / 20)
+		for joint in a1 do
+			local p, q = a1[joint]:Lerp(a2[joint], u), b1[joint]:Lerp(b2[joint], v)
+			sum += math.max(turn(p.LookVector, q.LookVector), turn(p.UpVector, q.UpVector))
+			count += 1
+		end
+	end
+	return sum / count
+end
+
+suite["no class is another in a different colour: every move is a different movement"] = function()
+	local families = Engine.new().client("Animation/ClipFamilies")
+	for _, name in OWN do
+		-- a landing on two feet can only differ so much; everything else is told apart at a glance
+		local least = if name == "Land" then 10 else 13
+		for i = 1, #FOUR do
+			for j = i + 1, #FOUR do
+				local one =
+					families.resolve(name, { class = FOUR[i], tier = "High", style = "Classic" })
+				local other =
+					families.resolve(name, { class = FOUR[j], tier = "High", style = "Classic" })
+				local gap = apart(one, other)
+				TestKit.truthy(
+					gap >= least,
+					string.format(
+						"%s: %s and %s are %.0f degrees apart",
+						name,
+						FOUR[i],
+						FOUR[j],
+						gap
+					)
+				)
+			end
+		end
+	end
+end
+
 suite["every class voice exists, and no two classes answer a cue alike"] = function()
 	local cues = ClassVoice.all()
-	TestKit.equal(#cues, 21)
+	TestKit.equal(#cues, 33, "eleven sounds for each of the three")
 	for _, cue in cues do
 		TestKit.truthy(SfxConfig.SOUNDS[cue], cue .. " is a cue")
 		TestKit.truthy(SfxConfig.POOLS[cue], cue .. " is heard")
@@ -142,12 +204,40 @@ suite["a class fights with its own kit and shapes, seen and heard"] = function()
 		made > 0 and made <= engine.client("Vfx/FxParts").MOST,
 		"a bounded ring of parts: " .. made
 	)
-	TestKit.equal(busy, 0, "all at rest")
+	TestKit.truthy(busy <= 3, "at rest but for the sparks of a full meter: " .. busy)
 	for _, line in engine.warnings do
 		if not string.find(line, "StudioPreview", 1, true) then
 			error("a warning: " .. line)
 		end
 	end
+end
+
+suite["another player's guard stays up for as long as they hold it, through blows and past any clip"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine = g.engine
+	local foe = Play.join(engine, "B", Vector3.new(0, 3, 4))
+	engine.workspace.CurrentCamera.CFrame = Engine.roblox.CFrame.new(0, 8, 20)
+	local poser = engine.client("Animation/RemotePoser")
+	local animator = engine.client("Animation/RemoteAnimator")
+	local function frames(count: number)
+		for _ = 1, count do
+			engine.advance(0.1)
+			engine.services.RunService.PreSimulation:Fire(0.1)
+		end
+	end
+	frames(2)
+	foe.Character:SetAttribute("CombatState", "Blocking")
+	for round = 1, 3 do
+		frames(60)
+		TestKit.truthy(poser.isPlaying(foe.Character), "still up, round " .. round)
+		animator.play(foe.Character, "BlockHit")
+	end
+	frames(10)
+	TestKit.truthy(poser.isPlaying(foe.Character), "up again after a blow it took")
+	foe.Character:SetAttribute("CombatState", "Idle")
+	frames(1)
+	TestKit.falsy(poser.isPlaying(foe.Character), "down the moment it is lowered")
 end
 
 suite["another player's fighter is posed: standing, running, striking, and let go when it falls"] = function()

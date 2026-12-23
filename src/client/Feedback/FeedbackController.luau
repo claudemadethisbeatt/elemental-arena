@@ -29,9 +29,11 @@ local Styles = require(ReplicatedStorage.Shared.Styles)
 
 local AnimationController = require(script.Parent.Parent.Animation.AnimationController)
 local CameraFeel = require(script.Parent.CameraFeel)
+local ClassFx = require(script.Parent.Parent.Vfx.ClassFx)
 local Effects = require(script.Parent.Effects)
 local Fighters = require(script.Parent.Fighters)
 local FlourishFx = require(script.Parent.FlourishFx)
+local FxTint = require(script.Parent.Parent.Vfx.FxTint)
 local GuardFx = require(script.Parent.GuardFx)
 local HitFeedback = require(script.Parent.Parent.Vfx.HitFeedback)
 local Imbue = require(script.Parent.Imbue)
@@ -253,8 +255,8 @@ local function onSwing(event: Presentation.Event)
 	local character = characterOf(event.who :: number)
 	local root = character and rootPart(character)
 	local way = if root then flatUnit(root.CFrame.LookVector) else nil
-	if character == nil or root == nil or way == nil then
-		return
+	if character == nil or root == nil or way == nil or ClassFx.has(character) then
+		return -- a class with strokes of its own needs no plain streak under them
 	end
 	-- The fighter's own combo: the Vanguard's three strokes end on its finisher, not on the Brawler's fourth.
 	local combo = Styles.comboOf(character:GetAttribute(Presentation.styleAttribute()))
@@ -274,7 +276,7 @@ local function onDash(event: Presentation.Event)
 	local character = characterOf(event.who :: number)
 	local root = character and rootPart(character)
 	local back = flatUnit(Vector3.new(-(event.dx :: number), 0, -(event.dz :: number)))
-	if root == nil or back == nil then
+	if character == nil or root == nil or back == nil or ClassFx.has(character) then
 		return
 	end
 	burst(root.Position + back * 2.5 - Vector3.new(0, 2, 0), DASH_COLOR, 10, 14, 0.8)
@@ -331,33 +333,19 @@ local function onLaunch(event: Presentation.Event)
 	local from = Vector3.new(event.x :: number, event.y :: number, event.z :: number)
 	local way = Vector3.new(event.dx :: number, 0, event.dz :: number)
 	local range = event.range :: number
+	local caster = characterOf(event.who :: number)
 	if def.shape == "Strike" then
-		-- A blow erupts where it lands and sends nothing (Phase 2.6): a flash the width of the blow and sparks.
-		local color = colorOf(event.ability)
-		local at = from + way * (range * 0.6)
-		local flare = Instance.new("Part")
-		flare.Shape = Enum.PartType.Ball
-		flare.Anchored = true
-		flare.CanCollide = false
-		flare.CanQuery = false
-		flare.CanTouch = false
-		flare.Material = Enum.Material.Neon
-		flare.Color = color
-		flare.Transparency = 0.2
-		flare.Size = Vector3.one
-		flare.CFrame = CFrame.new(at)
-		flare.Parent = effects()
-		track(flare, 0.5)
-		TweenService
-			:Create(flare, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-				Size = Vector3.one * def.widthStuds,
-				Transparency = 1,
-			})
-			:Play()
-		burst(at, color, 28, 26, 1)
+		-- A blow erupts where it lands and sends nothing (Phase 2.6): sparks at the place. Its shape is the class's own
+		-- (Vfx/ClassFx, Vfx/InfernoMoves); a ball of light the width of the blow only hid who was standing in it.
+		burst(from + way * (range * 0.6), colorOf(event.ability), 22, 26, 0.8)
 		return
 	end
+	if caster and ClassFx.has(caster) then
+		return -- it has drawn the flight already, at the speed the server flies it
+	end
+	-- a line on the ground where the wave is now: how wide it is and how far it has come, and nothing one cannot see over
 	local seconds = FeedbackLook.travelSeconds(range, def.speedStudsPerSecond :: number)
+	from -= Vector3.new(0, 2.6, 0)
 	local wave = Instance.new("Part")
 	wave.Anchored = true
 	wave.CanCollide = false
@@ -365,8 +353,8 @@ local function onLaunch(event: Presentation.Event)
 	wave.CanTouch = false
 	wave.Material = Enum.Material.Neon
 	wave.Color = colorOf(event.ability)
-	wave.Transparency = 0.3
-	wave.Size = Vector3.new(def.widthStuds, 1, 2)
+	wave.Transparency = 0.35
+	wave.Size = Vector3.new(def.widthStuds, 0.2, 0.7)
 	wave.CFrame = CFrame.lookAt(from, from + way)
 	wave.Parent = effects()
 	track(wave, seconds + 0.5)
@@ -386,7 +374,13 @@ local function onHit(event: Presentation.Event)
 	end
 	local blocked = event.blocked :: boolean
 	local look = FeedbackLook.hit(event.amount :: number, blocked)
-	local color = if blocked then BLOCK_COLOR else colorOf(event.ability)
+	local striker = if event.by then characterOf(event.by) else nil
+	local color = if blocked
+		then BLOCK_COLOR
+		elseif event.ability == nil and striker and ClassFx.has(striker) then FxTint.forCharacter(
+			striker
+		).glow
+		else colorOf(event.ability)
 	flash(character, color, look.flashSeconds)
 	burst(root.Position, color, look.sparks, 18, 0.7)
 	-- A push is a hit of an ability that has one and was not blocked: add a heavier burst so it reads as a shove.
@@ -446,8 +440,14 @@ end
 local function onAwakened(event: Presentation.Event)
 	local character = characterOf(event.who :: number)
 	local root = character and rootPart(character)
-	if root then
-		burst(root.Position + Vector3.new(0, 1.5, 0), Color3.fromRGB(255, 235, 170), 60, 28, 2.4)
+	if character and root then
+		burst(
+			root.Position + Vector3.new(0, 1.5, 0),
+			FxTint.forCharacter(character).glow,
+			46,
+			28,
+			1.4
+		)
 	end
 end
 
@@ -551,9 +551,9 @@ local function buildSoak(): ParticleEmitter
 end
 -- Awakened is a different SHAPE from Burning, not only a different colour: embers that rise, wider and
 -- brighter, so it still reads in a crowd and for a player who cannot tell the colours apart.
-local function buildAura(): ParticleEmitter
-	local made = emitter(Color3.fromRGB(255, 235, 170), 7, 1.6)
-	made.Rate = 40
+local function buildAura(color: Color3): ParticleEmitter
+	local made = emitter(color, 7, 0.9)
+	made.Rate = 26
 	made.Lifetime = NumberRange.new(0.8, 1.3)
 	made.Speed = NumberRange.new(3, 7)
 	made.Acceleration = Vector3.new(0, 8, 0)
@@ -564,7 +564,9 @@ end
 local function watchCharacter(character: Model)
 	watchTimed(character, Presentation.statusAttribute("Burning"), FLAME, buildFlame, burnWatchers)
 	watchTimed(character, Presentation.statusAttribute("Soaked"), SOAK, buildSoak, soakWatchers)
-	watchTimed(character, Presentation.awakeningUntilAttribute(), AURA, buildAura, auraWatchers)
+	watchTimed(character, Presentation.awakeningUntilAttribute(), AURA, function()
+		return buildAura(FxTint.forCharacter(character).glow)
+	end, auraWatchers)
 	Imbue.attach(character)
 	GuardFx.watch(character)
 	KoFx.watch(character)

@@ -29,6 +29,7 @@ local StyleCues = require(ReplicatedStorage.Shared.StyleCues)
 
 local Fighters = require(script.Parent.Fighters)
 local Mixer = require(script.Parent.Parent.Audio.Mixer)
+local OwnerLook = require(script.Parent.Parent.Vfx.OwnerLook)
 local Rig = require(script.Parent.Rig)
 local SfxController = require(script.Parent.Parent.Audio.SfxController)
 
@@ -87,7 +88,8 @@ local function playOnce(character: Model, def: Style.SoundDef)
 	if def.id == nil and def.cue ~= nil then
 		local point = Rig.point(character, def.limb)
 		if point and not (def.predicted and character == Players.LocalPlayer.Character) then
-			SfxController.playAtPosition(def.cue, point.WorldPosition)
+			-- in the voice of whoever makes it (Audio/ClassVoice)
+			SfxController.playAtPosition(OwnerLook.of(character).cue(def.cue), point.WorldPosition)
 		end
 		return
 	end

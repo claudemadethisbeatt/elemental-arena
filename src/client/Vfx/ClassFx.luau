@@ -1,29 +1,37 @@
 --!strict
 --[[
-	What the Volt Herald, the Rime Warden and the Dawn Templar draw where the Inferno Brawler draws fire: their swings,
-	dashes, three abilities, landings, Awakenings and knockout bursts. Every function says whether it drew: false for the
-	Brawler and for anyone without shapes of their own, and the caller then plays the library's (InfernoMoves).
+	What the Volt Herald, the Rime Warden and the Dawn Templar draw and sound like where the Inferno Brawler draws fire:
+	their swings, blows, dashes, three abilities, landings, Awakenings and knockout bursts. Every function says whether it
+	drew: false for the Brawler and for anyone without shapes of their own, and the caller then plays the library's
+	(InfernoVfx, InfernoMoves) INSTEAD, never as well: a class is not the Brawler with something on top.
 
 	All of it is Vfx/FxParts, in the fighter's own colours and at the opacity the viewer chose for other people's effects.
-	It shows; the server decided. Shapes follow the ability's reach in Config/ClassKits, so what is seen is what is hit.
+	It shows; the server decided. Shapes follow the reach of the ability the server casts (Config/ClassKits, the awakened
+	form while Awakened), so what is seen is what is hit.
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
+local ClassVoice = require("../Audio/ClassVoice")
+local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local FxParts = require("./FxParts")
 local FxTint = require("./FxTint")
 local OwnerLook = require("./OwnerLook")
+local SfxController = require("../Audio/SfxController")
+local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
 
 type Ink = { core: Color3, glow: Color3, accent: Color3, alpha: number }
 type Draw = {
 	swing: (root: CFrame, stage: number, ink: Ink) -> (),
 	dash: (root: CFrame, way: Vector3, ink: Ink) -> (),
-	abilities: { (root: CFrame, ink: Ink) -> () },
+	abilities: { (root: CFrame, ink: Ink, def: AbilitiesConfig.AbilityDef) -> () },
 	landing: (at: Vector3, ink: Ink) -> (),
 	awaken: (at: Vector3, ink: Ink) -> (),
-	hit: (at: Vector3, ink: Ink) -> (),
+	-- a blow landed: `stage` 1 to 4, `way` from the attacker to the one hit
+	hit: (at: Vector3, ink: Ink, stage: number, way: Vector3) -> (),
+	wisp: (at: Vector3, ink: Ink) -> (), -- the meter building
 }
 
 local ClassFx = {}
@@ -134,8 +142,7 @@ KITS.VoltHerald = {
 		end
 	end,
 	abilities = {
-		function(root, ink) -- Arc Lash: down the lane, forking as it goes
-			local def = AbilitiesConfig.defs.ArcLash
+		function(root, ink, def) -- Arc Lash: down the lane, forking as it goes
 			local from = (root * CFrame.new(0.9, 0.8, -1)).Position
 			local tip = (root * CFrame.new(0, -0.2, -def.rangeStuds)).Position
 			local wait_ = def.castSeconds * 1000
@@ -155,8 +162,7 @@ KITS.VoltHerald = {
 				bolt(at, at + jitter(3), ink, 0.12, 3, 150, wait_ + i * 25)
 			end
 		end,
-		function(root, ink) -- Skybolt Step: the body becomes the line
-			local def = AbilitiesConfig.defs.SkyboltStep
+		function(root, ink, def) -- Skybolt Step: the body becomes the line
 			local to = (root * CFrame.new(0, 0, -(def.lungeStuds or 15))).Position
 			for i = 1, 4 do
 				bolt(root.Position + jitter(1.2), to + jitter(1.2), ink, 0.3, 9, 240, i * 30)
@@ -164,8 +170,7 @@ KITS.VoltHerald = {
 			bolt(to + UP * 26, to + FEET, ink, 0.7, 9, 220, def.castSeconds * 1000)
 			FxParts.ring(to + FEET, 6, ink.accent, 320, 0.3, def.castSeconds * 1000)
 		end,
-		function(root, ink) -- Thunder Bell: one toll
-			local def = AbilitiesConfig.defs.ThunderBell
+		function(root, ink, def) -- Thunder Bell: one toll
 			local wait_ = def.castSeconds * 1000
 			local at = (root * CFrame.new(0, 0, -def.rangeStuds * 0.5)).Position
 			for i = 1, 3 do
@@ -205,20 +210,47 @@ KITS.VoltHerald = {
 			)
 		end
 	end,
-	awaken = function(at, ink)
-		for i = 1, 8 do
-			local angle = i / 8 * math.pi * 2
-			local rim = at + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 9
-			bolt(rim + UP * 34, rim, ink, 0.6, 9, 320, i * 45)
-			bolt(rim, at + UP * 3, ink, 0.22, 5, 260, i * 45 + 60)
+	awaken = function(at, ink) -- the ground jumps; the storm itself is Vfx/UltShows
+		for i = 1, 6 do
+			local angle = i / 6 * math.pi * 2
+			local rim = at + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 7
+			bolt(rim, at + UP * 3, ink, 0.22, 5, 240, i * 60)
 		end
-		FxParts.pillar(at, 60, 3, ink.core, 700, 0.35)
-		FxParts.ring(at, 18, ink.accent, 700, 0.35)
+		FxParts.ring(at, 9, ink.accent, 420, 0.5)
 	end,
-	hit = function(at, ink)
-		for _ = 1, 3 do
-			bolt(at, at + jitter(3.4), ink, 0.14, 3, 140)
+	hit = function(at, ink, stage, way)
+		-- it goes in at the front and comes out of the back
+		local heavy = stage == 4
+		for i = 1, if heavy then 4 else 2 do
+			bolt(
+				at - way * 1.2,
+				at + way * (3 + i) + jitter(1.4),
+				ink,
+				if heavy then 0.26 else 0.15,
+				4,
+				130,
+				i * 18
+			)
 		end
+		FxParts.show({
+			shape = "Block",
+			color = ink.core,
+			from = CFrame.new(at) * CFrame.Angles(0.6, 0.6, 0.6),
+			size = Vector3.one * (if heavy then 1.6 else 0.9),
+			grow = Vector3.one * 0.1,
+			alpha = 0.05,
+			ms = 110,
+		})
+		if heavy then
+			for i = 1, 5 do
+				local angle = i / 5 * math.pi * 2
+				local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+				bolt(at + FEET, at + FEET + out * 6, ink, 0.16, 5, 260, 40 + i * 15)
+			end
+		end
+	end,
+	wisp = function(at, ink)
+		bolt(at + jitter(1.6), at + jitter(1.6), ink, 0.08, 3, 120)
 	end,
 }
 
@@ -259,8 +291,7 @@ KITS.RimeWarden = {
 		end
 	end,
 	abilities = {
-		function(root, ink) -- Frost Fang: three teeth
-			local def = AbilitiesConfig.defs.FrostFang
+		function(root, ink, def) -- Frost Fang: three teeth
 			for i = 1, 3 do
 				local at = (root * CFrame.new(
 					(i - 2) * 1.5,
@@ -286,8 +317,7 @@ KITS.RimeWarden = {
 				def.castSeconds * 1000
 			)
 		end,
-		function(root, ink) -- Glacial Lance: the flight, at the speed the server flies it
-			local def = AbilitiesConfig.defs.GlacialLance
+		function(root, ink, def) -- Glacial Lance: the flight, at the speed the server flies it
 			local from = root * CFrame.new(0.6, 0.6, -2)
 			local ms = def.rangeStuds / (def.speedStudsPerSecond or 95) * 1000
 			for i, look in { { ink.glow, 1, 0.2 }, { ink.core, 0.45, 0 } } :: { { any } } do
@@ -305,8 +335,7 @@ KITS.RimeWarden = {
 				})
 			end
 		end,
-		function(root, ink) -- Shatter Nova: a crown of ice, breaking outward
-			local def = AbilitiesConfig.defs.ShatterNova
+		function(root, ink, def) -- Shatter Nova: a crown of ice, breaking outward
 			local wait_ = def.castSeconds * 1000
 			local feet = root.Position + FEET
 			for i = 1, 11 do
@@ -349,31 +378,54 @@ KITS.RimeWarden = {
 			})
 		end
 	end,
-	awaken = function(at, ink)
-		for ring = 1, 3 do
-			local count = 6 + ring * 3
-			for i = 1, count do
-				local angle = i / count * math.pi * 2 + ring
-				local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
-				shard(at + way * ring * 3.6, way * 0.35, 9 - ring * 1.6, 1.2, ink, 1000, ring * 110)
-			end
-			FxParts.ring(at, ring * 7, ink.glow, 640, 0.35, ring * 110)
-		end
-		FxParts.pillar(at, 50, 4, ink.core, 900, 0.5)
+	awaken = function(at, ink) -- frost on the floor and nothing else: the ice comes later (Vfx/UltShows)
+		FxParts.ring(at, 6, ink.core, 1200, 0.5)
+		FxParts.ring(at + UP * 0.05, 11, ink.glow, 1800, 0.65, 160)
 	end,
-	hit = function(at, ink)
-		for i = 1, 3 do
+	hit = function(at, ink, stage, way)
+		-- a pane breaks: splinters fall, they do not fly
+		local heavy = stage == 4
+		for i = 1, if heavy then 9 else 4 do
 			FxParts.show({
 				shape = "Wedge",
-				color = ink.glow,
-				from = CFrame.new(at) * CFrame.Angles(i, i * 2, 0),
-				to = CFrame.new(at + jitter(3) - UP) * CFrame.Angles(i * 4, i, 3),
-				size = Vector3.one * 0.5,
-				alpha = 0.15 + ink.alpha,
-				ms = 380,
+				color = if i % 3 == 0 then ink.core else ink.glow,
+				from = CFrame.new(at + jitter(0.5)) * CFrame.Angles(i, i * 2, 0),
+				to = CFrame.new(at + way * 1.6 + jitter(1.8) - UP * 2.6)
+					* CFrame.Angles(i * 4, i, 3),
+				size = Vector3.one * (if heavy then 0.7 else 0.45),
+				alpha = 0.12 + ink.alpha,
+				ms = 480 + i * 20,
+				ease = "in",
 				material = Enum.Material.Glass,
 			})
 		end
+		-- and for a moment ice stands where the blow stopped
+		local side = way:Cross(UP)
+		for i = -1, 1 do
+			shard(
+				at + FEET + side * i * 1.2 + way * 0.8,
+				way * 0.3,
+				if heavy then 4.2 else 2,
+				0.5,
+				ink,
+				420,
+				i * i * 25
+			)
+		end
+	end,
+	wisp = function(at, ink)
+		local from = at + jitter(1.6) + UP
+		FxParts.show({
+			shape = "Wedge",
+			color = ink.core,
+			from = CFrame.new(from),
+			to = CFrame.new(from - UP * 2.4) * CFrame.Angles(1, 2, 0),
+			size = Vector3.one * 0.18,
+			alpha = 0.3 + ink.alpha,
+			ms = 900,
+			ease = "line",
+			material = Enum.Material.Glass,
+		})
 	end,
 }
 
@@ -415,8 +467,7 @@ KITS.DawnTemplar = {
 		end
 	end,
 	abilities = {
-		function(root, ink) -- Dawn Cleave: the arc leaves the blade
-			local def = AbilitiesConfig.defs.DawnCleave
+		function(root, ink, def) -- Dawn Cleave: the arc leaves the blade
 			local wait_ = def.castSeconds * 1000
 			for i = 0, 2 do
 				local ahead = root * CFrame.new(0, 0, -i * def.rangeStuds * 0.3)
@@ -434,8 +485,7 @@ KITS.DawnTemplar = {
 				)
 			end
 		end,
-		function(root, ink) -- Sun Charge: a disc of light carried in front
-			local def = AbilitiesConfig.defs.SunCharge
+		function(root, ink, def) -- Sun Charge: a disc of light carried in front
 			local to = root * CFrame.new(0, 0, -(def.lungeStuds or 11) - 2)
 			FxParts.show({
 				shape = "Cylinder",
@@ -450,8 +500,7 @@ KITS.DawnTemplar = {
 			FxParts.ring(to.Position + FEET, 7, ink.core, 360, 0.3, def.castSeconds * 1000)
 			crescent(to, 4, 1.4, -1.4, 0, ink, 0.7, 260)
 		end,
-		function(root, ink) -- Daybreak Pillar: where it falls, first a mark, then the light
-			local def = AbilitiesConfig.defs.DaybreakPillar
+		function(root, ink, def) -- Daybreak Pillar: where it falls, first a mark, then the light
 			local wait_ = def.castSeconds * 1000
 			local at = (root * CFrame.new(0, -2.8, -def.rangeStuds * 0.6)).Position
 			FxParts.ring(at, def.widthStuds * 0.6, ink.accent, wait_, 0.6)
@@ -475,22 +524,51 @@ KITS.DawnTemplar = {
 			waitMs = 160,
 		})
 	end,
-	awaken = function(at, ink)
-		FxParts.pillar(at, 90, 12, ink.glow, 1100, 0.45)
-		FxParts.pillar(at, 90, 5, ink.core, 900, 0.1)
-		for i = 1, 4 do
-			FxParts.ring(at + UP * (i * 2.4 - 2), 7 + i * 3, ink.glow, 800, 0.4, i * 110)
+	awaken = function(at, ink) -- a circle drawn round the vigil (the sun is Vfx/UltShows')
+		for i = 1, 3 do
+			FxParts.ring(
+				at + UP * 0.1,
+				3 + i * 2.4,
+				if i == 2 then ink.core else ink.glow,
+				900,
+				0.5,
+				i * 180
+			)
 		end
 	end,
-	hit = function(at, ink)
+	hit = function(at, ink, stage, way)
+		-- the cut itself, one clean line across the body, and light through it
+		local heavy = stage == 4
+		local side = way:Cross(UP)
+		local tilt = if stage % 2 == 0 then -0.5 else 0.5
+		local long = if heavy then 5 else 3
+		local a, b = at - side * long - UP * tilt * 2, at + side * long + UP * tilt * 2
+		FxParts.bar(a, b, if heavy then 0.5 else 0.3, ink.core, 200, 0)
+		FxParts.bar(a, b, if heavy then 1.3 else 0.7, ink.glow, 260, 0.55 + ink.alpha * 0.4)
+		if heavy then
+			FxParts.show({
+				shape = "Cylinder",
+				color = ink.glow,
+				from = CFrame.lookAt(at, at + way) * CFrame.Angles(0, math.pi / 2, 0),
+				size = Vector3.new(0.2, 1, 1),
+				grow = Vector3.new(0.05, 9, 9),
+				alpha = 0.5 + ink.alpha * 0.4,
+				ms = 300,
+			})
+		end
+	end,
+	wisp = function(at, ink)
+		local from = at + jitter(1.8)
 		FxParts.show({
 			shape = "Ball",
-			color = ink.core,
-			from = CFrame.new(at),
-			size = Vector3.one,
-			grow = Vector3.one * 4,
-			alpha = 0.3 + ink.alpha,
-			ms = 170,
+			color = ink.glow,
+			from = CFrame.new(from),
+			to = CFrame.new(from + UP * 1.6),
+			size = Vector3.one * 0.12,
+			grow = Vector3.one * 0.26,
+			alpha = 0.2 + ink.alpha,
+			ms = 1100,
+			ease = "line",
 		})
 	end,
 }
@@ -517,13 +595,28 @@ function ClassFx.has(character: Model): boolean
 	return KITS[OwnerLook.classOf(character) or ""] ~= nil
 end
 
+-- The voice of a fighter's class for a general cue, from where it stands.
+local function say(character: Model, cue: string, at: Vector3)
+	SfxController.playAtPosition(OwnerLook.of(character).cue(cue), at)
+end
+
+local function level(root: BasePart): CFrame
+	-- along the ground: a body on a slope still strikes level
+	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
+	return if look.Magnitude > 0.1
+		then CFrame.lookAt(root.Position, root.Position + look)
+		else root.CFrame
+end
+
 function ClassFx.swing(character: Model, stage: number): boolean
 	local kit, ink = inkOf(character)
 	local root = rootOf(character)
 	if not (kit and root) then
 		return false
 	end
-	kit.swing(root.CFrame, math.clamp(math.floor(stage), 1, 4), ink)
+	local which = math.clamp(math.floor(stage), 1, 4)
+	kit.swing(root.CFrame, which, ink)
+	say(character, "MeleeWhoosh" .. which, root.Position)
 	return true
 end
 
@@ -534,22 +627,24 @@ function ClassFx.dash(character: Model, way: Vector3): boolean
 		return false
 	end
 	kit.dash(root.CFrame, way.Unit, ink)
+	say(character, "DashBurst", root.Position)
 	return true
 end
 
-function ClassFx.ability(character: Model, slot: number): boolean
+-- The wind-up and release of the ability in `slot` of the fighter's own kit; its awakened form when `awake`.
+function ClassFx.ability(character: Model, slot: number, awake: boolean?): boolean
+	local class = OwnerLook.classOf(character)
 	local kit, ink = inkOf(character)
 	local root = rootOf(character)
 	local draw = if kit then kit.abilities[slot] else nil
-	if not (draw and root) then
+	local style = if class and Classes[class] then Classes[class].style else nil
+	local id = if style then StylesConfig.defs[style].loadout[slot] else nil
+	if not (draw and root and id) then
 		return false
 	end
-	-- along the ground: a body on a slope still strikes level
-	local look = root.CFrame.LookVector * Vector3.new(1, 0, 1)
-	local frame = if look.Magnitude > 0.1
-		then CFrame.lookAt(root.Position, root.Position + look)
-		else root.CFrame
-	draw(frame, ink)
+	local def = (if awake then AbilitiesConfig.awakened[id] else nil) or AbilitiesConfig.defs[id]
+	draw(level(root), ink, def)
+	say(character, ClassVoice.CASTS[slot], root.Position)
 	return true
 end
 
@@ -572,13 +667,31 @@ function ClassFx.awaken(character: Model): boolean
 	return true
 end
 
--- A blow of this attacker landed at `at`.
-function ClassFx.hit(attacker: Model, at: Vector3): boolean
+-- A small sign that the Awakening is building.
+function ClassFx.wisp(character: Model): boolean
+	local kit, ink = inkOf(character)
+	local root = rootOf(character)
+	if not (kit and root) then
+		return false
+	end
+	kit.wisp(root.Position, ink)
+	return true
+end
+
+-- A blow of this attacker landed at `at`: `stage` of the combo it was (4 for the heaviest), or an ability's.
+function ClassFx.hit(attacker: Model, at: Vector3, stage: number, ability: boolean): boolean
 	local kit, ink = inkOf(attacker)
 	if not kit then
 		return false
 	end
-	kit.hit(at, ink)
+	local root = rootOf(attacker)
+	local gap = if root then (at - root.Position) * Vector3.new(1, 0, 1) else Vector3.zero
+	local way = if gap.Magnitude > 0.1
+		then gap.Unit
+		elseif root then root.CFrame.LookVector
+		else Vector3.xAxis
+	kit.hit(at, ink, if ability then 4 else math.clamp(math.floor(stage), 1, 4), way)
+	say(attacker, if ability or stage >= 4 then "HitConfirmHeavy" else "HitConfirm", at)
 	return true
 end
 

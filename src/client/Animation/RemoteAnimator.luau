@@ -23,6 +23,7 @@ local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
 local Tempo = require("./Tempo")
 
 local NEAR, FAR = 90, 240 -- studs from the camera
+local GUARD_SECONDS = 12 -- of one guard pose, before it is taken up afresh
 local ABILITY_CLIPS = { "Fire1EmberBurst", "Fire2BrawlerRush", "Fire3FlameUpper" }
 
 type Body = {
@@ -149,11 +150,13 @@ local function step(dt: number)
 		local blocking = character:GetAttribute("CombatState") == "Blocking"
 		if blocking ~= body.blocking then
 			body.blocking = blocking
-			if blocking then
-				RemoteAnimator.play(character, "Block", 6)
-			else
+			if not blocking then
 				RemotePoser.stop(character)
 			end
+		end
+		if blocking and not RemotePoser.isPlaying(character) then
+			-- up when it is raised, and up again after a blow it took: down only when the server says so
+			RemoteAnimator.play(character, "Block", GUARD_SECONDS)
 		end
 	end
 	RemotePoser.step() -- the clips, over what was just posed
@@ -182,7 +185,13 @@ function RemoteAnimator.onEvent(event: Presentation.Event, characterOf: (id: num
 		local along = bodies[character].root.CFrame:VectorToObjectSpace(way)
 		RemoteAnimator.play(character, ClipFamilies.dashClipFor(along.X, along.Z))
 	elseif kind == "Awakened" then
-		RemoteAnimator.play(character, "AwakeningSlam")
+		-- the whole of it, as its owner sees it: they stand there for as long (Animation/ClassMoves)
+		RemoteAnimator.play(
+			character,
+			if ClipFamilies.hasClip("AwakeningSlamLong")
+				then "AwakeningSlamLong"
+				else "AwakeningSlam"
+		)
 	elseif kind == "Hit" and event.by ~= nil and not event.lethal then
 		if event.blocked then
 			RemoteAnimator.play(character, "BlockHit")

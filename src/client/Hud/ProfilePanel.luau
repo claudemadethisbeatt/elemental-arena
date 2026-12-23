@@ -2,7 +2,7 @@
 --[[
 	Who I am: the crest and level of the class being played, the title worn, and four numbers worth remembering. Below, the
 	titles earned by doing something, lit or not. Everything is the server's profile; nothing here can be changed but by
-	playing (titles are put on in the wardrobe).
+	playing (titles are put on in the wardrobe). It is a white sheet (Palette.PAPER): dark words, deep accents.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,6 +14,8 @@ local Icons = require("./Icons")
 local Palette = require("./Palette")
 local Panel = require("./Panel")
 local Profile = require("../Profile")
+
+local PAPER = Palette.PAPER
 
 local ProfilePanel = {}
 
@@ -44,15 +46,25 @@ function ProfilePanel.favourite(slots: { [string]: any }?): string?
 end
 
 function ProfilePanel.build(screen: ScreenGui): Panel.Panel
-	local panel = Panel.build(screen, "Profile", "PROFILE", SIZE)
+	local panel = Panel.build(screen, "Profile", "PROFILE", SIZE, nil, true)
 	local body = panel.body
-	local crest = HudKit.frame(body, "Crest", UDim2.fromOffset(0, 0), UDim2.fromOffset(72, 72))
+	-- the crests are drawn in light, so theirs is the one dark field on the sheet
+	local badge = HudKit.frame(
+		body,
+		"Badge",
+		UDim2.fromOffset(0, 0),
+		UDim2.fromOffset(72, 72),
+		Palette.INK,
+		0
+	)
+	HudKit.corner(badge, 8)
+	local crest = HudKit.frame(badge, "Crest", UDim2.fromOffset(4, 4), UDim2.fromOffset(64, 64))
 	local name = HudKit.label(
 		body,
 		"Name",
 		"",
 		26,
-		Palette.TEXT,
+		PAPER.TEXT,
 		UDim2.fromOffset(88, 0),
 		UDim2.new(1, -88, 0, 32),
 		nil,
@@ -63,7 +75,7 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		"Title",
 		"",
 		14,
-		Palette.GOLD,
+		PAPER.EMBER,
 		UDim2.fromOffset(88, 32),
 		UDim2.new(1, -88, 0, 18),
 		nil,
@@ -74,16 +86,17 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		"Xp",
 		UDim2.fromOffset(88, 56),
 		UDim2.new(1, -88, 0, 4),
-		Palette.EMBER,
-		Palette.GOLD
+		PAPER.CRIMSON,
+		Palette.EMBER
 	)
 	xp.trail.Visible = false
+	xp.track.BackgroundColor3, xp.track.BackgroundTransparency = PAPER.TRACK, 0
 	local xpText = HudKit.label(
 		body,
 		"XpText",
 		"",
 		12,
-		Palette.MUTED,
+		PAPER.MUTED,
 		UDim2.fromOffset(88, 62),
 		UDim2.new(1, -88, 0, 16)
 	)
@@ -103,8 +116,8 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 			"Cell" .. entry[1],
 			UDim2.new(column * 0.5, column * 4, 0, 96 + line * 62),
 			UDim2.new(0.5, -4, 0, 56),
-			Palette.INK,
-			0.5
+			PAPER.CELL,
+			0
 		)
 		HudKit.corner(cell, 4)
 		cells[entry[1]] = HudKit.label(
@@ -112,7 +125,7 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 			"Value",
 			"",
 			22,
-			Palette.TEXT,
+			PAPER.TEXT,
 			UDim2.fromOffset(12, 6),
 			UDim2.new(1, -24, 0, 26),
 			nil,
@@ -123,7 +136,7 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 			"What",
 			entry[2],
 			12,
-			Palette.FAINT,
+			PAPER.MUTED,
 			UDim2.fromOffset(12, 34),
 			UDim2.new(1, -24, 0, 16)
 		)
@@ -134,7 +147,7 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		"DeedsHead",
 		"Deeds",
 		14,
-		Palette.MUTED,
+		PAPER.MUTED,
 		UDim2.fromOffset(0, 228),
 		UDim2.new(1, 0, 0, 18),
 		nil,
@@ -156,13 +169,13 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		)
 		table.insert(deeds, {
 			id = item.id,
-			mark = Icons.draw(place, "Check", UDim2.fromOffset(0, 9), 16, Palette.FAINT),
+			mark = Icons.draw(place, "Check", UDim2.fromOffset(0, 9), 16, PAPER.TRACK),
 			name = HudKit.label(
 				place,
 				"Name",
 				item.name,
 				14,
-				Palette.FAINT,
+				PAPER.FAINT,
 				UDim2.fromOffset(24, 0),
 				UDim2.new(1, -24, 0, 20),
 				nil,
@@ -173,7 +186,7 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 				"Hint",
 				item.hint or "",
 				11,
-				Palette.FAINT,
+				PAPER.FAINT,
 				UDim2.fromOffset(24, 18),
 				UDim2.new(1, -24, 0, 16)
 			),
@@ -186,7 +199,7 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		if classId ~= shownClass then
 			shownClass = classId
 			crest:ClearAllChildren()
-			Icons.crest(crest, classId, UDim2.new(), 72)
+			Icons.crest(crest, classId, UDim2.new(), 64)
 		end
 		name.Text = string.upper(Classes[classId].name) .. "   LV " .. state.level
 		local worn =
@@ -204,8 +217,8 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		cells.Favourite.Text = if best then Classes[best].name else "none yet"
 		for _, deed in deeds do
 			local done = table.find(state.titles or {}, deed.id) ~= nil
-			deed.mark.tint(if done then Palette.GOLD else Palette.ASH)
-			deed.name.TextColor3 = if done then Palette.TEXT else Palette.FAINT
+			deed.mark.tint(if done then PAPER.EMBER else PAPER.TRACK)
+			deed.name.TextColor3 = if done then PAPER.TEXT else PAPER.FAINT
 		end
 	end)
 	return panel

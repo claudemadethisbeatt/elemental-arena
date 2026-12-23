@@ -3,6 +3,9 @@
 	A duel on the screen: who against whom before the bell, the scoreboard at the top while they fight, the ribbon of the
 	winner, and the offer to go again. The same board is shown to whoever watches. Below it, for somebody standing on a
 	pad, one line that says they are waiting. Everything comes from Duel/DuelState.
+
+	What says how it ended (the call of a round, the winner's ribbon, the offer) stands on white sheets (Palette.PAPER):
+	it comes when the arena behind it is at its brightest.
 ]]
 
 local Players = game:GetService("Players")
@@ -49,15 +52,24 @@ local function under(card: DuelState.Card): string
 	return table.concat(parts, "   ")
 end
 
+local PAPER = Palette.PAPER
 local CALL_MS = 800
+local BOARD_SIZE = Vector2.new(620, 58)
+local CALL_SIZE = Vector2.new(460, 88)
+local RIBBON_SIZE = Vector2.new(440, 164)
 local RIBBON_REST = UDim2.new(0.5, 0, 0, 282) -- clear of the scoreboard
+local OFFER_SIZE = Vector2.new(420, 128)
 
 local HOW: { [string]: string } =
 	{ ko = "by knockout", ring = "by the edge", left = "the other left", trade = "both fell" }
 
 function DuelHud.build(screen: ScreenGui): DuelHud
-	local board =
-		HudKit.frame(screen, "DuelBoard", UDim2.new(0.5, 0, 0, 52), UDim2.fromOffset(620, 58))
+	local board = HudKit.frame(
+		screen,
+		"DuelBoard",
+		UDim2.new(0.5, 0, 0, 52),
+		UDim2.fromOffset(BOARD_SIZE.X, BOARD_SIZE.Y)
+	)
 	board.AnchorPoint = Vector2.new(0.5, 0)
 	board.Visible = false
 	local sides: { Side } = {}
@@ -213,41 +225,72 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		HudKit.STRONG
 	)
 	-- round and bell
+	local band = Instance.new("CanvasGroup")
+	band.Name = "CallSheet"
+	band.AnchorPoint = Vector2.new(0.5, 0)
+	band.Position = UDim2.fromScale(0.5, 0.3)
+	band.Size = UDim2.fromOffset(CALL_SIZE.X, CALL_SIZE.Y)
+	band.GroupTransparency = 1
+	band.Visible = false
+	band.Parent = screen
+	HudKit.paper(band)
+	local fits = {
+		HudKit.fitted(board, BOARD_SIZE, Vector2.new(24, 24)),
+		HudKit.fitted(band, CALL_SIZE, Vector2.new(24, 24)),
+	}
 	local call = HudKit.label(
-		screen,
+		band,
 		"Call",
 		"",
 		64,
-		Palette.TEXT,
-		UDim2.fromScale(0, 0.3),
-		UDim2.new(1, 0, 0, 74),
+		PAPER.TEXT,
+		UDim2.new(),
+		UDim2.fromScale(1, 1),
 		Enum.TextXAlignment.Center,
 		HudKit.DISPLAY
 	)
-	call.TextTransparency = 1
 
 	-- the winner's ribbon, dropped from the top edge
-	local ribbon = HudKit.frame(
+	local ribbon = HudKit.sheet(
 		screen,
 		"Ribbon",
 		UDim2.fromScale(0.5, 0),
-		UDim2.fromOffset(420, 150),
-		Palette.COAL,
-		0.05
+		UDim2.fromOffset(RIBBON_SIZE.X, RIBBON_SIZE.Y)
 	)
+	table.insert(fits, HudKit.fitted(ribbon, RIBBON_SIZE, Vector2.new(24, 130)))
 	ribbon.AnchorPoint = Vector2.new(0.5, 1)
 	ribbon.Visible = false
 	local ribbonEdge =
 		HudKit.frame(ribbon, "Edge", UDim2.new(0, 0, 1, -4), UDim2.new(1, 0, 0, 4), Palette.GOLD, 0)
+	local ribbonBadge = HudKit.frame(
+		ribbon,
+		"Badge",
+		UDim2.new(0.5, -26, 0, 10),
+		UDim2.fromOffset(52, 52),
+		Palette.INK,
+		0
+	)
+	HudKit.corner(ribbonBadge, 8)
 	local ribbonCrest =
-		HudKit.frame(ribbon, "Crest", UDim2.new(0.5, -26, 0, 14), UDim2.fromOffset(52, 52))
+		HudKit.frame(ribbonBadge, "Crest", UDim2.fromOffset(4, 4), UDim2.fromOffset(44, 44))
+	local ribbonResult = HudKit.label(
+		ribbon,
+		"Result",
+		"",
+		15,
+		PAPER.EMBER,
+		UDim2.fromOffset(0, 66),
+		UDim2.new(1, 0, 0, 18),
+		Enum.TextXAlignment.Center,
+		HudKit.STRONG
+	)
 	local ribbonName = HudKit.label(
 		ribbon,
 		"Name",
 		"",
 		32,
-		Palette.TEXT,
-		UDim2.fromOffset(0, 68),
+		PAPER.TEXT,
+		UDim2.fromOffset(0, 84),
 		UDim2.new(1, 0, 0, 38),
 		Enum.TextXAlignment.Center,
 		HudKit.DISPLAY
@@ -257,15 +300,20 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		"Line",
 		"",
 		13,
-		Palette.MUTED,
-		UDim2.fromOffset(0, 108),
+		PAPER.MUTED,
+		UDim2.fromOffset(0, 126),
 		UDim2.new(1, 0, 0, 18),
 		Enum.TextXAlignment.Center
 	)
 
 	-- again?
-	local offer =
-		HudKit.plate(screen, "Offer", UDim2.new(0.5, 0, 1, -150), UDim2.fromOffset(420, 128))
+	local offer = HudKit.sheet(
+		screen,
+		"Offer",
+		UDim2.new(0.5, 0, 1, -150),
+		UDim2.fromOffset(OFFER_SIZE.X, OFFER_SIZE.Y)
+	)
+	table.insert(fits, HudKit.fitted(offer, OFFER_SIZE, Vector2.new(24, 170)))
 	offer.AnchorPoint = Vector2.new(0.5, 1)
 	offer.Visible = false
 	HudKit.label(
@@ -273,7 +321,7 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		"Heading",
 		"RUN IT BACK?",
 		26,
-		Palette.TEXT,
+		PAPER.TEXT,
 		UDim2.fromOffset(0, 10),
 		UDim2.new(1, 0, 0, 32),
 		Enum.TextXAlignment.Center,
@@ -284,7 +332,7 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		"Score",
 		"",
 		13,
-		Palette.MUTED,
+		PAPER.MUTED,
 		UDim2.fromOffset(0, 44),
 		UDim2.new(1, 0, 0, 18),
 		Enum.TextXAlignment.Center
@@ -296,7 +344,7 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 			"Check",
 			UDim2.new(0.5, if i == 1 then -196 else 176, 0, 16),
 			22,
-			Palette.ASH
+			PAPER.TRACK
 		)
 	end
 	local again = HudKit.button(
@@ -309,9 +357,9 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 			if Requests.fire("DuelRequest", { action = "Rematch" }) then
 				SfxController.play("UiConfirm")
 			end
-		end
+		end,
+		"primary"
 	)
-	again.TextColor3 = Palette.GOLD
 	HudKit.button(
 		offer,
 		"Home",
@@ -320,8 +368,12 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		UDim2.fromOffset(120, 36),
 		function()
 			Requests.fire("DuelRequest", { action = "Leave" })
-		end
+		end,
+		"plain"
 	)
+	for _, fit in fits do
+		fit()
+	end
 
 	local waiting = HudKit.label(
 		screen,
@@ -359,15 +411,24 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		frame:ClearAllChildren()
 		Icons.crest(frame, classId or "InfernoBrawler", UDim2.new(), pixels)
 	end
+	local calls = 0
 	local function shout(text: string, color: Color3)
+		calls += 1
+		local mine = calls
 		call.Text = text
 		call.TextColor3 = color
-		call.TextTransparency = 0
+		band.Visible = true
+		band.GroupTransparency = 0
 		call.TextSize = if ConserveMotion.isOn() then 64 else 84
 		HudKit.tween(call, Ms.seconds(Timings.panelOpenMs), { TextSize = 64 })
 		task.delay(Ms.seconds(CALL_MS), function()
-			if call.Text == text then
-				HudKit.tween(call, Ms.seconds(Timings.discoveryFadeMs), { TextTransparency = 1 })
+			if calls == mine then
+				HudKit.tween(band, Ms.seconds(Timings.discoveryFadeMs), { GroupTransparency = 1 })
+			end
+		end)
+		task.delay(Ms.seconds(CALL_MS + Timings.discoveryFadeMs), function()
+			if calls == mine then
+				band.Visible = false
 			end
 		end)
 	end
@@ -400,8 +461,8 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		if offer.Visible then
 			offerScore.Text =
 				string.format("%s %d - %d %s", duel.a.name, duel.rivalA, duel.rivalB, duel.b.name)
-			checks[1].tint(if duel.readyA then Palette.GOLD else Palette.ASH)
-			checks[2].tint(if duel.readyB then Palette.GOLD else Palette.ASH)
+			checks[1].tint(if duel.readyA then PAPER.EMBER else PAPER.TRACK)
+			checks[2].tint(if duel.readyB then PAPER.EMBER else PAPER.TRACK)
 			local ready = if duel.a.id == Players.LocalPlayer.UserId
 				then duel.readyA
 				else duel.readyB
@@ -444,11 +505,11 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 					)
 					else duel.arena
 			else
-				shout("ROUND " .. duel.round, Palette.TEXT)
+				shout("ROUND " .. duel.round, PAPER.TEXT)
 			end
 			SfxController.play("DuelIntro")
 		elseif duel.phase == "Fight" then
-			shout("FIGHT", Palette.GOLD)
+			shout("FIGHT", PAPER.EMBER)
 			SfxController.play("DuelBell")
 		elseif duel.phase == "RoundEnd" then
 			shout(
@@ -456,15 +517,24 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 					then "BOTH DOWN"
 					elseif duel.how == "ring" then "RING OUT"
 					else "KNOCKOUT",
-				Palette.CRIMSON
+				PAPER.CRIMSON
 			)
 		elseif duel.phase == "Victory" and duel.winner then
 			local card = if duel.winner == duel.a.id then duel.a else duel.b
 			local accent = Palette.accent(card.classId)
+			local me = Players.LocalPlayer.UserId
+			local fought = me == duel.a.id or me == duel.b.id
+			ribbonResult.Text = if not fought
+				then "WINNER"
+				elseif duel.winner == me then "VICTORY"
+				else "DEFEAT"
+			ribbonResult.TextColor3 = if fought and duel.winner ~= me
+				then PAPER.CRIMSON
+				else PAPER.EMBER
 			ribbonName.Text = string.upper(card.name)
 			ribbonLine.Text = under(card) .. "   " .. (HOW[duel.how or ""] or "")
 			ribbonEdge.BackgroundColor3 = accent.glow
-			dressCrest(ribbonCrest, card.classId, 52)
+			dressCrest(ribbonCrest, card.classId, 44)
 			ribbon.Visible = true
 			ribbon.Position = if ConserveMotion.isOn() then RIBBON_REST else UDim2.fromScale(0.5, 0)
 			HudKit.tween(ribbon, 0.4, { Position = RIBBON_REST }, Enum.EasingStyle.Back)
@@ -479,6 +549,9 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 			waiting.Text = if player:GetAttribute("Queued") == true
 				then "Waiting for an opponent"
 				else ""
+			for _, fit in fits do
+				fit()
+			end
 			local duel = shown
 			if not duel then
 				return

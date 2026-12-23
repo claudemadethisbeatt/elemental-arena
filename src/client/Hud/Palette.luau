@@ -3,6 +3,10 @@
 	The interface's colours. The game's own identity is ember on charcoal: warm orange, gold and crimson over dark
 	plates, whatever class is played. A class only lends its accent (Config/Classes palette) to what is about its power:
 	the ability plates, the energy line, the Awakening.
+
+	PAPER is the other side of it: the white sheets for what has to be read and not looked through (the result of a fight,
+	the profile). On a sheet every word is dark; the accents are the ember's own, deepened until they read on white
+	(tests/HudPaper.spec measures the contrast of every word on every sheet).
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,6 +32,23 @@ Palette.STAMINA = hex("F4D9A6")
 Palette.TEXT = hex("FFF6EC")
 Palette.MUTED = hex("C9B8AC")
 Palette.FAINT = hex("8C7B73")
+
+Palette.PAPER = table.freeze({
+	SHEET = hex("FFFFFF"), -- the top of a sheet
+	SHEET_LOW = hex("F3EDE7"), -- and its foot
+	CELL = hex("EEE6DE"), -- a field on a sheet, a button
+	CELL_LIT = hex("E2D5C8"), -- the same under the pointer
+	TRACK = hex("D9CCC0"), -- the empty part of a bar
+	TEXT = hex("1B1315"),
+	MUTED = hex("54443F"),
+	FAINT = hex("6E5B54"),
+	EMBER = hex("A83A08"),
+	CRIMSON = hex("A01322"),
+	GOLD = hex("7A4F00"),
+	BUTTON = hex("FFC46B"), -- the one thing to press: gold, with dark words
+	BUTTON_LIT = hex("FFD28C"),
+	CLEAR = 0.04, -- how much of the world shows through a sheet
+})
 
 -- The accent of a class id; ember for the default and for anything unknown.
 function Palette.accent(classId: unknown): Accent

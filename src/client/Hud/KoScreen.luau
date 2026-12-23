@@ -3,7 +3,7 @@
 	What a knockout looks like to the two who were in it. The one who fell: the screen loses its colour, and a card at the
 	foot says who, with what, and how the last exchange went, above the wait for the next life. The one who won: the same
 	card, small and brief. The numbers are the server's (KoHappened); the card for the fallen appears with the collapse
-	itself, so it never waits on them.
+	itself, so it never waits on them. It is a white sheet (Palette.PAPER), scaled down where the screen is narrow.
 ]]
 
 local Lighting = game:GetService("Lighting")
@@ -35,7 +35,9 @@ export type Screen = { step: (dt: number) -> (), show: (Report) -> (), hide: () 
 
 local KoScreen = {}
 
+local PAPER = Palette.PAPER
 local SIZE = Vector2.new(560, 196)
+local ROOM = Vector2.new(24, 130) -- its margins, and what it stands on
 local GREY_MS = 420
 
 local function biggest(side: Side): string
@@ -63,15 +65,12 @@ function KoScreen.build(screen: ScreenGui): Screen
 	group.AnchorPoint = Vector2.new(0.5, 1)
 	group.Position = UDim2.new(0.5, 0, 1, -110)
 	group.Size = UDim2.fromOffset(SIZE.X, SIZE.Y)
-	group.BackgroundColor3 = Color3.new(1, 1, 1)
-	group.BackgroundTransparency = 0.08
-	group.BorderSizePixel = 0
 	group.GroupTransparency = 1
 	group.Visible = false
 	group.Parent = screen
-	HudKit.corner(group, 8)
-	HudKit.gradient(group, Palette.COAL, Palette.INK, 90)
-	HudKit.hairline(group, Palette.CRIMSON, 0)
+	HudKit.paper(group)
+	local fit = HudKit.fitted(group, SIZE, ROOM)
+	fit()
 	local function text(
 		name: string,
 		size: number,
@@ -94,33 +93,31 @@ function KoScreen.build(screen: ScreenGui): Screen
 			font
 		)
 	end
-	local heading = text("Heading", 30, Palette.TEXT, 22, 12, 330, HudKit.DISPLAY)
-	local foe = text("Foe", 13, Palette.MUTED, 22, 48, 330)
+	local heading = text("Heading", 30, PAPER.TEXT, 22, 12, 330, HudKit.DISPLAY)
+	local foe = text("Foe", 13, PAPER.MUTED, 22, 48, 330)
 	local move =
-		text("Move", 18, Palette.GOLD, 300, 18, 238, HudKit.STRONG, Enum.TextXAlignment.Right)
-	local moveHint =
-		text("MoveHint", 11, Palette.FAINT, 300, 42, 238, nil, Enum.TextXAlignment.Right)
+		text("Move", 18, PAPER.EMBER, 300, 18, 238, HudKit.STRONG, Enum.TextXAlignment.Right)
+	local moveHint = text("MoveHint", 11, PAPER.FAINT, 300, 42, 238, nil, Enum.TextXAlignment.Right)
 	moveHint.Text = "Killing move"
 	HudKit.frame(
 		group,
 		"Rule",
 		UDim2.fromOffset(22, 74),
 		UDim2.new(1, -44, 0, 1),
-		Palette.CRIMSON,
+		PAPER.CRIMSON,
 		0.4
 	)
-	text("You", 11, Palette.FAINT, 200, 80, 160).Text = "You"
-	local themHead = text("Them", 11, Palette.FAINT, 370, 80, 168)
+	text("You", 11, PAPER.FAINT, 200, 80, 160).Text = "You"
+	local themHead = text("Them", 11, PAPER.FAINT, 370, 80, 168)
 	local cells: { [string]: TextLabel } = {}
 	for i, row in { { "Parries", "Parries landed" }, { "Biggest", "Biggest hit" } } do
 		local y = 98 + (i - 1) * 22
-		text(row[1] .. "Name", 13, Palette.MUTED, 22, y, 170).Text = row[2]
-		cells["mine" .. row[1]] =
-			text("Mine" .. row[1], 14, Palette.TEXT, 200, y, 165, HudKit.STRONG)
+		text(row[1] .. "Name", 13, PAPER.MUTED, 22, y, 170).Text = row[2]
+		cells["mine" .. row[1]] = text("Mine" .. row[1], 14, PAPER.TEXT, 200, y, 165, HudKit.STRONG)
 		cells["theirs" .. row[1]] =
-			text("Theirs" .. row[1], 14, Palette.TEXT, 370, y, 168, HudKit.STRONG)
+			text("Theirs" .. row[1], 14, PAPER.TEXT, 370, y, 168, HudKit.STRONG)
 	end
-	local wait_ = text("Wait", 13, Palette.MUTED, 22, 162, 300)
+	local wait_ = text("Wait", 13, PAPER.MUTED, 22, 162, 300)
 	local rise = HudKit.button(
 		group,
 		"Rise",
@@ -131,7 +128,8 @@ function KoScreen.build(screen: ScreenGui): Screen
 			if Requests.fire("RespawnRequest") then
 				SfxController.play("UiConfirm")
 			end
-		end
+		end,
+		"primary"
 	)
 
 	local grey: ColorCorrectionEffect? = nil
@@ -185,7 +183,7 @@ function KoScreen.build(screen: ScreenGui): Screen
 			if role ~= "victim" then -- the numbers may come before the fall is seen here, or after
 				clear()
 				heading.Text = "KNOCKED OUT"
-				heading.TextColor3 = Palette.CRIMSON
+				heading.TextColor3 = PAPER.CRIMSON
 				open("victim")
 			end
 		end
@@ -203,7 +201,7 @@ function KoScreen.build(screen: ScreenGui): Screen
 			end
 			local won = report.role == "killer"
 			heading.Text = if won then "KNOCKOUT" else "KNOCKED OUT"
-			heading.TextColor3 = if won then Palette.GOLD else Palette.CRIMSON
+			heading.TextColor3 = if won then PAPER.EMBER else PAPER.CRIMSON
 			foe.Text = if report.foe
 				then report.foe.name .. "   " .. describe(report.foe)
 				else describe(nil)
@@ -221,6 +219,7 @@ function KoScreen.build(screen: ScreenGui): Screen
 			if role == nil then
 				return
 			end
+			fit()
 			if hideAt and os.clock() >= hideAt then
 				hide()
 				return

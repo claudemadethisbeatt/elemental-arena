@@ -1,8 +1,9 @@
 --!strict
 --[[
-	The sheet every menu stands on: a dark plate in the middle of the screen with a heading and a way out. One is open at
-	a time; opening another closes the first. It moves in Timings.panelOpenMs and out in panelCloseMs, and a toggle
-	pressed again within buttonDebounceMs is ignored. The body is built once and only hidden.
+	The sheet every menu stands on: a plate in the middle of the screen with a heading and a way out, dark like the HUD or
+	white (`paper`) when it is there to be read. One is open at a time; opening another closes the first. It moves in
+	Timings.panelOpenMs and out in panelCloseMs, and a toggle pressed again within buttonDebounceMs is ignored. The body is
+	built once and only hidden.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -41,7 +42,8 @@ function Panel.build(
 	name: string,
 	heading: string,
 	size: Vector2,
-	onToggle: ((open: boolean) -> ())?
+	onToggle: ((open: boolean) -> ())?,
+	paper: boolean?
 ): Panel
 	local group = Instance.new("CanvasGroup")
 	group.Name = name
@@ -55,16 +57,20 @@ function Panel.build(
 	group.Visible = false
 	group.Active = true -- a press on the sheet is not a press on the game
 	group.Parent = screen
-	HudKit.corner(group, 8)
-	HudKit.gradient(group, Palette.COAL, Palette.INK, 90)
-	HudKit.hairline(group, Palette.EMBER, 20)
+	if paper then
+		HudKit.paper(group)
+	else
+		HudKit.corner(group, 8)
+		HudKit.gradient(group, Palette.COAL, Palette.INK, 90)
+		HudKit.hairline(group, Palette.EMBER, 20)
+	end
 	local scale = HudKit.scale(group)
 	HudKit.label(
 		group,
 		"Heading",
 		heading,
 		28,
-		Palette.TEXT,
+		if paper then Palette.PAPER.TEXT else Palette.TEXT,
 		UDim2.fromOffset(24, 14),
 		UDim2.new(1, -120, 0, 36),
 		nil,
@@ -78,7 +84,7 @@ function Panel.build(
 		Palette.EMBER,
 		0
 	)
-	HudKit.gradient(rule, Palette.GOLD, Palette.FLAME, 0)
+	HudKit.gradient(rule, if paper then Palette.PAPER.EMBER else Palette.GOLD, Palette.FLAME, 0)
 	local body = HudKit.frame(group, "Body", UDim2.fromOffset(24, 66), UDim2.new(1, -48, 1, -84))
 
 	local open = false
@@ -155,7 +161,8 @@ function Panel.build(
 		UDim2.fromOffset(66, 28),
 		function()
 			set(false)
-		end
+		end,
+		if paper then "plain" else nil
 	)
 	close.TextSize = 12
 	return panel

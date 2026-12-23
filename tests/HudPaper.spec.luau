@@ -1,0 +1,182 @@
+--!strict
+--[[
+	The white sheets (Hud/Palette.PAPER): how a fight ended, the offer to go again, and the profile. Every word on them is
+	dark enough to read by the measure web pages are held to (4.5 to 1, 3 to 1 for large type), nothing of the arena shines
+	through, and each fits the screen on a desk, a tablet and a phone held either way.
+]]
+local Engine = require("./support/Engine")
+local Play = require("./support/Play")
+local TestKit = require("./TestKit")
+local suite: TestKit.Suite = {}
+
+local Vector2, Vector3 = Engine.roblox.Vector2, Engine.roblox.Vector3
+local PAD = Vector3.new(-14, 3, 30)
+local SCREENS = {
+	{ "a desk", 1280, 720 },
+	{ "a tablet", 1024, 768 },
+	{ "a tablet upright", 768, 1024 },
+	{ "a phone", 844, 390 },
+	{ "a phone upright", 390, 844 },
+	{ "a small phone", 568, 320 },
+}
+
+local function light(color: any): number
+	local function channel(value: number): number
+		return if value <= 0.03928 then value / 12.92 else ((value + 0.055) / 1.055) ^ 2.4
+	end
+	return 0.2126 * channel(color.R) + 0.7152 * channel(color.G) + 0.0722 * channel(color.B)
+end
+
+local function contrast(a: any, b: any): number
+	local one, two = light(a), light(b)
+	return (math.max(one, two) + 0.05) / (math.min(one, two) + 0.05)
+end
+
+-- The darkest a thing's own background gets: its colour under its gradient.
+local function ground(item: any): any
+	local color = item.BackgroundColor3
+	local fade = item:FindFirstChildOfClass("UIGradient")
+	if fade then
+		local darkest = color
+		for _, stop in fade.Color.Keypoints do
+			local at = Engine.roblox.Color3.new(
+				color.R * stop.Value.R,
+				color.G * stop.Value.G,
+				color.B * stop.Value.B
+			)
+			if light(at) < light(darkest) then
+				darkest = at
+			end
+		end
+		return darkest
+	end
+	return color
+end
+
+local function readable(sheet: any, name: string): number
+	TestKit.truthy(light(ground(sheet)) > 0.8, name .. " is white")
+	TestKit.truthy(sheet.BackgroundTransparency <= 0.1, name .. " hides what is behind it")
+	local words = 0
+	for _, item in sheet:GetDescendants() do
+		if item:IsA("TextLabel") or item:IsA("TextButton") then
+			local under = item
+			while under ~= sheet and under.BackgroundTransparency > 0.5 do
+				under = under.Parent
+			end
+			local ratio = contrast(item.TextColor3, ground(under))
+			local least = if item.TextSize >= 24 then 3 else 4.5
+			TestKit.truthy(
+				ratio >= least,
+				string.format("%s: %s reads %.1f to 1 (%q)", name, item.Name, ratio, item.Text)
+			)
+			words += 1
+		end
+	end
+	return words
+end
+
+local function inside(sheet: any, name: string, width: number, height: number)
+	local scaling = sheet:FindFirstChildOfClass("UIScale")
+	local scale = if scaling then scaling.Scale else 1
+	local wide, tall = sheet.Size.X.Offset * scale, sheet.Size.Y.Offset * scale
+	local left = sheet.Position.X.Scale * width
+		+ sheet.Position.X.Offset
+		- sheet.AnchorPoint.X * wide
+	local top = sheet.Position.Y.Scale * height
+		+ sheet.Position.Y.Offset
+		- sheet.AnchorPoint.Y * tall
+	TestKit.truthy(
+		left >= -0.5 and left + wide <= width + 0.5,
+		string.format("%s runs from %.0f to %.0f of %d", name, left, left + wide, width)
+	)
+	TestKit.truthy(
+		top >= -0.5 and top + tall <= height + 0.5,
+		string.format("%s runs from %.0f to %.0f of %d down", name, top, top + tall, height)
+	)
+end
+
+local function started(width: number, height: number): (any, any)
+	local g = Play.boot()
+	g.engine.workspace.CurrentCamera.ViewportSize = Vector2.new(width, height)
+	Play.start(g)
+	return g.engine, g.player
+end
+
+suite["the knockout card, won and lost, on every screen"] = function()
+	for _, screen in SCREENS do
+		local engine, player = started(screen[2], screen[3])
+		local foe = Play.join(engine, "B", Vector3.new(0, 3, 4))
+		local combat = engine.server("Combat")
+		combat.areaHit(player, foe.UserId, player.root.Position, 500, 0)
+		engine.advance(0.7)
+		local card = Play.find(player.screen, "KoCard")
+		TestKit.truthy(card.Visible, "won")
+		TestKit.truthy(readable(card, "the winner's card on " .. screen[1]) >= 12)
+		inside(card, "the winner's card on " .. screen[1], screen[2], screen[3])
+		engine.advance(9)
+		Play.land(engine, foe)
+		combat.areaHit(foe, player.UserId, foe.root.Position, 500, 0)
+		engine.advance(1.8)
+		TestKit.truthy(card.Visible and Play.find(card, "Rise").Visible, "lost, and may rise")
+		readable(card, "the fallen's card on " .. screen[1])
+		inside(card, "the fallen's card on " .. screen[1], screen[2], screen[3])
+	end
+end
+
+suite["the end of a duel: the call, the ribbon and the offer, for the winner and the loser"] = function()
+	for i, screen in SCREENS do
+		local engine, player = started(screen[2], screen[3])
+		local foe = Play.join(engine, "B", Vector3.new(0, 3, 4))
+		Play.go(engine, player, PAD)
+		Play.go(engine, foe, PAD)
+		engine.advance(5.2)
+		local wins = i % 2 == 1
+		local winner, loser = if wins then player else foe, if wins then foe else player
+		local combat = engine.server("Combat")
+		local called = Play.find(player.screen, "CallSheet")
+		for round = 1, 2 do
+			combat.areaHit(winner, loser.UserId, winner.root.Position, 500, 0)
+			engine.advance(0.5)
+			TestKit.truthy(called.Visible, "the round is called")
+			readable(called, "the call on " .. screen[1])
+			inside(called, "the call on " .. screen[1], screen[2], screen[3])
+			engine.advance(if round == 1 then 5 else 2.6)
+		end
+		local ribbon = Play.find(player.screen, "Ribbon")
+		TestKit.truthy(ribbon.Visible, "the ribbon")
+		inside(
+			Play.find(player.screen, "DuelBoard"),
+			"the scoreboard on " .. screen[1],
+			screen[2],
+			screen[3]
+		)
+		TestKit.equal(Play.find(ribbon, "Result").Text, if wins then "VICTORY" else "DEFEAT")
+		readable(ribbon, "the ribbon on " .. screen[1])
+		inside(ribbon, "the ribbon on " .. screen[1], screen[2], screen[3])
+		engine.advance(3.6)
+		local offer = Play.find(player.screen, "Offer")
+		TestKit.truthy(offer.Visible, "the offer")
+		TestKit.truthy(readable(offer, "the offer on " .. screen[1]) >= 4)
+		inside(offer, "the offer on " .. screen[1], screen[2], screen[3])
+		TestKit.falsy(called.Visible, "the call has gone")
+	end
+end
+
+suite["the profile: every number, title and deed, new and well travelled, on every screen"] = function()
+	for _, screen in SCREENS do
+		local engine, player = started(screen[2], screen[3])
+		Play.tap(engine, "B")
+		engine.advance(0.5)
+		local sheet = Play.find(Play.find(player.screen, "ElementalMenus"), "Profile")
+		TestKit.truthy(sheet.Visible, "open")
+		TestKit.truthy(readable(sheet, "a new profile") >= 18)
+		inside(sheet, "the profile on " .. screen[1], screen[2], screen[3])
+		local profiles = engine.server("ProfileService")
+		profiles.addXp(player, 60000, "test")
+		profiles.grantTitle(player, "IronWill")
+		engine.advance(0.4)
+		readable(sheet, "an old profile")
+	end
+end
+
+return suite

@@ -77,6 +77,38 @@ function HudKit.plate(parent: Instance, name: string, position: UDim2, size: UDi
 	return made
 end
 
+-- A white sheet, for what must be read over anything behind it (Palette.PAPER). Works on a CanvasGroup too: `dress` it.
+function HudKit.paper(made: GuiObject)
+	made.BackgroundColor3 = Color3.new(1, 1, 1)
+	made.BackgroundTransparency = Palette.PAPER.CLEAR
+	made.BorderSizePixel = 0
+	HudKit.corner(made, 8)
+	HudKit.gradient(made, Palette.PAPER.SHEET, Palette.PAPER.SHEET_LOW, 90)
+	HudKit.hairline(made, Palette.PAPER.EMBER, 0)
+end
+
+function HudKit.sheet(parent: Instance, name: string, position: UDim2, size: UDim2): Frame
+	local made = HudKit.frame(parent, name, position, size, Color3.new(1, 1, 1), 0)
+	HudKit.paper(made)
+	return made
+end
+
+-- Keeps something `size` pixels large inside the screen: call the result now and then (it only works when the screen
+-- has changed). `room` is what must stay free, across and down.
+function HudKit.fitted(parent: Instance, size: Vector2, room: Vector2): () -> ()
+	local scale = HudKit.scale(parent)
+	local last: Vector2? = nil
+	return function()
+		local camera = workspace.CurrentCamera
+		local view = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+		if view ~= last then
+			last = view
+			scale.Scale =
+				math.clamp(math.min((view.X - room.X) / size.X, (view.Y - room.Y) / size.Y), 0.4, 1)
+		end
+	end
+end
+
 function HudKit.label(
 	parent: Instance,
 	name: string,
@@ -178,35 +210,43 @@ function HudKit.scale(parent: Instance): UIScale
 	return made
 end
 
--- A flat text button that answers the pointer at once. `onPress` runs on release over it; the caller debounces.
+-- A flat text button that answers the pointer at once. `onPress` runs on release over it; the caller debounces. On a white
+-- sheet it is "plain" (a field with dark words) or "primary" (gold with dark words).
 function HudKit.button(
 	parent: Instance,
 	name: string,
 	text: string,
 	position: UDim2,
 	size: UDim2,
-	onPress: () -> ()
+	onPress: () -> (),
+	paper: ("plain" | "primary")?
 ): TextButton
+	local rest, lit, words = Palette.COAL, Palette.ASH, Palette.TEXT
+	if paper == "primary" then
+		rest, lit, words = Palette.PAPER.BUTTON, Palette.PAPER.BUTTON_LIT, Palette.PAPER.TEXT
+	elseif paper then
+		rest, lit, words = Palette.PAPER.CELL, Palette.PAPER.CELL_LIT, Palette.PAPER.TEXT
+	end
 	local made = Instance.new("TextButton")
 	made.Name = name
 	made.Position = position
 	made.Size = size
 	made.AutoButtonColor = false
-	made.BackgroundColor3 = Palette.COAL
-	made.BackgroundTransparency = 0.1
+	made.BackgroundColor3 = rest
+	made.BackgroundTransparency = if paper then 0 else 0.1
 	made.BorderSizePixel = 0
 	made.Font = HudKit.STRONG
 	made.TextSize = 13
-	made.TextColor3 = Palette.TEXT
+	made.TextColor3 = words
 	made.Text = text
 	made.Parent = parent
 	HudKit.corner(made, 4)
-	HudKit.hairline(made, Palette.EMBER, 0)
+	HudKit.hairline(made, if paper then Palette.PAPER.EMBER else Palette.EMBER, 0)
 	made.MouseEnter:Connect(function()
-		made.BackgroundColor3 = Palette.ASH
+		made.BackgroundColor3 = lit
 	end)
 	made.MouseLeave:Connect(function()
-		made.BackgroundColor3 = Palette.COAL
+		made.BackgroundColor3 = rest
 	end)
 	made.Activated:Connect(onPress)
 	return made

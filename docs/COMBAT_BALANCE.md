@@ -145,3 +145,9 @@ different slots, and none in the Brawler's:
 | Dawn, Vanguard Aura | 28, 2.2 studs off the ground; every 2.4 s pushes 8 studs within 13 and turns shots back | Vesper: 10 within 19 studs, throws 14; every 4 s |
 
 All four specials can be blocked. A stun ends a dive or a tether and drops a flier.
+
+## Presses that wait (D-033, Provisional)
+
+A dash, a strike, an ability or an Awakening pressed up to 140 ms before the fighter is free is kept on the client and sent in
+the first frame it can be done. That held for cooldowns; it now holds for the end of a stun as well. The server still decides,
+and nothing about the stun's length, the cooldown or the cost has changed.

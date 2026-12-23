@@ -3800,7 +3800,7 @@ words, nothing cut off, the rematch buttons can be pressed.
 
 | Do | Expect |
 |---|---|
-| In the development place: run `World/Bake` again and save (`WorldConfig.VERSION` is 4) | No `[World] built in` line on Play. |
+| In the development place: run `World/Bake` again and save (`WorldConfig.VERSION` is 5) | No `[World] built in` line on Play. |
 | Walk every paved place: shrine, courts, bridges, gate feet, the outlands | No grass through stone, no shimmering floors, nothing floating. |
 | Ult and slam in the Vale, on the Flats, by the mere and on the Moor, as each class | Four answers; four kinds of scar, gone in fifteen seconds; a little weather that lifts after you. |
 | Dash through crates, cairns and small lanterns | They break, and are back after a minute. |
@@ -3808,3 +3808,41 @@ words, nothing cut off, the rematch buttons can be pressed.
 | While two others duel, press K; then H and *Cheer* or *Flare*; then K | A gallery over the ring, small plates over both fighters, no way down into it, and home again. |
 | Stand in the far shallows of Mirrormere | Something is there. |
 | *FPS and ping* on Low and High, in the Vale and during two ults at once | Note the numbers. |
+
+## S45. What the first playtest found (D-033, not yet run)
+
+| Do | Expect |
+|---|---|
+| In the development place: run `World/Bake` again and save (`WorldConfig.VERSION` is 5). Walk the shrine, the Colosseum, the bridges and a few ruins; look along walls and up under roofs, near and from across the valley | No flicker anywhere. Note the place and the two parts if there is some. |
+| N. Rest the pointer on looks, owned and locked; press one; drag the figure; *Reset spin* | The figure wears it, stays with the pressed one, turns by hand and by itself, is lit from your side. The small drawing shows what changes. |
+| Wear a look; then reset the character; then change class twice | It is on you at once, and after each new body, complete. |
+| The same at Level 500 (Studio's preview), for a class you do not play | Every look is open; *WORN* appears only on what you wear. |
+| N on the phone emulator, upright and on its side: hold a finger on a row, tap, scroll | A preview for as long as you hold; a tap keeps it; nothing is cut off or too small to hit. |
+| Awaken each class, with your eyes closed | You can tell the four apart. The sound begins with the key. |
+| Settings, Audio, right after joining: *Hit*, *Dash*, *Ult* | "Audio ready" within some seconds of joining; each class answers in its own voice. |
+| Walk, sprint, stop, jump, slide, on stone, wood, grass and in water | One step for each foot you see come down; never two at once; nothing while still or in the air. |
+| Awaken each class on stairs, on a bridge, beside a wall, in a corner and under the cavern's roof | The camera stays at eye height or above, never in a wall, and moves without jumping. |
+
+## S46. Comfort on the interface (D-033, not yet run)
+
+| Do | Expect |
+|---|---|
+| Switch on *Input buffer indicator*; press Q just before a stun ends | The plate blinks and the dash goes out as you are free. |
+| Switch on *Auto-hide HUD in peace*; stand and walk for a while; then sprint, strike, press R, be hit | The plates fade; each of those brings them back at once, and no press is late. |
+| Rail, *Return to hub*: in peace, within six seconds of a blow, twice in a row | You are taken there; else you read why not and for how long. |
+| Look at the *Fighters* button after a blow | A line runs round it and the seconds count down. |
+| **Two clients:** strike each other from every side; block some; turn while the arc is up | The arc points at the other fighter and follows the camera; gold for a blocked blow; gone in under a second. |
+| **Two clients,** with 150 ms of simulated latency: a swing that lands, one that just misses | A faint tick at once, a full one with the hit. Note how often the faint one is wrong. |
+| **Two clients:** finish a duel, a rematch, and one that somebody leaves | Three entries in both profiles, each from its own side. They are there again after rejoining. |
+
+## S47. The valley answers (D-033, not yet run)
+
+| Do | Expect |
+|---|---|
+| Walk from land to land; then up and down one border | Two quiet seconds of its own for each land, once. |
+| Stand still by a lantern and by the moat, as each class | Something small answers, and stops with your first step. |
+| Dash, sprint and strike past hanging lanterns | They swing, clink once and come to rest. |
+| Sprint and dash on stone and grass as each class | A faint trace that is gone in about a second. |
+| **Two clients,** far apart: one Awakens | The other sees a column over the hills and a ring from its foot; nothing about their own screen's light changes. Gone when it ends or the player leaves. |
+| Strike a straw figure and the dummy of the training floor: once, three times, a whole combo, while Awakened; then wait | Calm, cross, dizzy with stars; calm again within about six seconds. Everybody nearby sees the same face. |
+| *FPS and ping* on Low and High with all of this going on | Note the numbers. |

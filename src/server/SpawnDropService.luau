@@ -3,7 +3,8 @@
 	Sky-drop spawn. A character that enters the arena is lifted to ~160 studs (clear sky only), dives, and
 	lands in a superhero pose:
 	  start    the first drop waits for the start menu's PLAY: the SkyDropRequest handler starts the dive of
-	           the waiting character from where it stands; every later respawn drops by itself.
+	           the waiting character over its spawn point; every later respawn drops by itself. Until PLAY that
+	           character cannot be attacked, so cannot act either (only with Features.startMenu).
 	  height   SpawnDropRules.dropHeight: an upward raycast (it ignores non-collidable and near-invisible
 	           parts such as cloud layers) finds a ceiling; under a roof the drop is
 	           shortened or skipped (the player just does the landing flourish, never stuck inside geometry)
@@ -12,13 +13,14 @@
 	  landing  a downward raycast every 0.05 s; ground contact (or the 9 s timeout, which also snaps the
 	           player to the ground) flips the state to "Landed" and grants landing invulnerability.
 	Fall damage does not exist in this game; the invulnerability is for being attacked mid-air or while
-	posing. A kill switch: workspace attribute SkyDropEnabled = false.
+	posing. A kill switch: workspace attribute SkyDropEnabled = false, which also ends the menu shelter.
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Features = require(ReplicatedStorage.Shared.Config.Features)
 local SpawnDropRules = require(ReplicatedStorage.Shared.SpawnDropRules)
 local StudioPreviewRules = require(ReplicatedStorage.Shared.StudioPreviewRules)
 
@@ -26,14 +28,17 @@ local Combat = require(script.Parent.Combat)
 local Invulnerable = require(script.Parent.Invulnerable)
 local Network = require(script.Parent.Network)
 local ProfileService = require(script.Parent.ProfileService)
+local Teleport = require(script.Parent.Teleport)
 
 local SpawnDropService = {}
 
 local CLEARANCE_PROBE = 220
+local SHELTER_SECONDS = 1 -- how long the menu shelter lasts without a refresh
 local DIVE_ACCELERATION = 450 -- studs/s^2 the dive may push with: gravity (196) plus a fast ramp to speed
 local entered: { [Player]: boolean } = {}
 local pending: { [Player]: Model } = {} -- the first-life character waiting for PLAY
 local spawnedAt: { [Player]: Vector3 } = {} -- where that character stands once Roblox has placed it
+local sheltered: { [Model]: boolean } = {}
 local seq = 0
 local started = false
 
@@ -137,49 +142,60 @@ local function diveConstraint(root: BasePart): (LinearVelocity, Attachment)
 	return drive, attachment
 end
 
-local function mayStillDrop(character: Model, strayedStuds: number): boolean
-	return SpawnDropRules.mayStillDrop(
-		character:GetAttribute("CombatState"),
-		character:GetAttribute("CombatHealth"),
-		character:GetAttribute("CombatMaxHealth"),
-		strayedStuds
-	)
+local function unshelter(character: Model)
+	if sheltered[character] then
+		sheltered[character] = nil
+		Invulnerable.set(character, 0)
+	end
 end
 
--- A fighter who attacks, is hit, takes damage or walks away while waiting has joined the fight: no drop, even if
--- they come back. One thread per waiting character owns the checks and ends them with the wait.
+-- A player still in the start menu cannot be attacked, so cannot act either.
+local function shelter(character: Model)
+	if
+		not SpawnDropRules.sheltersWaiting(
+			Features.startMenu,
+			workspace:GetAttribute("SkyDropEnabled")
+		)
+	then
+		unshelter(character)
+		return
+	end
+	sheltered[character] = true
+	Invulnerable.set(character, SHELTER_SECONDS)
+end
+
+local function stopWaiting(player: Player)
+	local character = pending[player]
+	pending[player] = nil
+	if character then
+		unshelter(character)
+	end
+end
+
+-- One thread per waiting character keeps it sheltered and ends with the wait.
 local function waitForPlay(player: Player, character: Model, root: BasePart)
 	pending[player] = character
 	spawnedAt[player] = nil
+	shelter(character)
 	task.spawn(function()
-		local connections: { RBXScriptConnection } = {}
-		local function check(strayedStuds: number)
-			if pending[player] == character and not mayStillDrop(character, strayedStuds) then
-				pending[player] = nil
+		-- at once, not at the next refresh: a self-test attacks as soon as it has set the switch
+		local killSwitch = workspace:GetAttributeChangedSignal("SkyDropEnabled"):Connect(function()
+			if pending[player] == character then
+				shelter(character)
 			end
-		end
-		-- signals as well as the poll: a swing can start and end between two polls
-		for _, name in { "CombatState", "CombatHealth" } do
-			table.insert(
-				connections,
-				character:GetAttributeChangedSignal(name):Connect(function()
-					check(0)
-				end)
-			)
-		end
+		end)
 		-- CharacterAdded can run before the character is moved to its spawn; read the spawn point a moment later
 		task.wait(0.2)
-		if pending[player] == character then
-			spawnedAt[player] = root.Position
-		end
-		while pending[player] == character and character.Parent do
-			local origin = spawnedAt[player] :: Vector3
-			check(((root.Position - origin) * Vector3.new(1, 0, 1)).Magnitude)
+		-- not `character.Parent`: a slow-loading character is parented late and must stay sheltered
+		while pending[player] == character and player.Character == character do
+			if character.Parent then
+				spawnedAt[player] = spawnedAt[player] or root.Position
+			end
+			shelter(character)
 			task.wait(0.25)
 		end
-		for _, connection in connections do
-			connection:Disconnect()
-		end
+		killSwitch:Disconnect()
+		sheltered[character] = nil -- a character that left mid-wait; its window lapses by itself
 		if player.Parent == nil then
 			pending[player] = nil
 			spawnedAt[player] = nil
@@ -284,18 +300,27 @@ function SpawnDropService.start()
 	Network.handle("SkyDropRequest", function(player)
 		entered[player] = true
 		applyStudioPreview(player)
-		-- PLAY starts the dive of the character that is waiting, from where it stands now
+		-- PLAY starts the dive of the character that is waiting
 		local character = pending[player]
-		pending[player] = nil
-		if character and character.Parent and character:GetAttribute("SpawnDropSeq") == nil then
+		-- blows due before this PLAY land first, on a fighter who is still sheltered
+		Combat.getState(player)
+		-- only a sheltered fighter has not joined in; any other request gets no drop and is not moved
+		local wasSheltered = if character then sheltered[character] else false
+		stopWaiting(player)
+		if
+			wasSheltered
+			and character
+			and character.Parent
+			and character:GetAttribute("SpawnDropSeq") == nil
+		then
 			local _, root = parts(character)
 			if root then
-				-- PLAY inside the first moment: it has had no time to go anywhere
+				-- however far they walked or were shoved behind the menu, the drop is over their spawn
 				local origin = spawnedAt[player] or root.Position
-				local strayed = (root.Position - origin) * Vector3.new(1, 0, 1)
-				if mayStillDrop(character, strayed.Magnitude) then
-					task.spawn(drop, player, character, root.Position)
-				end
+				-- the server moves them, so the movement watch (MotionGuard) must not put them back
+				character:SetAttribute(Teleport.ATTRIBUTE, workspace:GetServerTimeNow())
+				character:PivotTo(character:GetPivot() + (origin - root.Position))
+				task.spawn(drop, player, character, origin)
 			end
 		end
 	end)

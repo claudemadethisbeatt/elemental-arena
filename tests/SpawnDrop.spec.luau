@@ -106,4 +106,12 @@ suite["the FOV pull-back widens with speed and stays within 0-14 degrees"] = fun
 	TestKit.equal(SpawnDropRules.fovPullback(-30), 0)
 end
 
+suite["a first life is sheltered only while a menu will send PLAY and drops are on"] = function()
+	local shelters = SpawnDropRules.sheltersWaiting
+	TestKit.truthy(shelters(true, nil), "kill switch never set")
+	TestKit.truthy(shelters(true, true))
+	TestKit.falsy(shelters(false, nil), "no menu: nothing would ever end the shelter")
+	TestKit.falsy(shelters(true, false), "kill switch, which the Studio self-tests set")
+end
+
 return suite

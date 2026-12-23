@@ -84,6 +84,23 @@ suite["a dash, a strike, a guard and an ability each cut a charge at once, and k
 	end
 end
 
+suite["a guard that is not ready yet still ends a charge: nobody is left standing in one"] = function()
+	local engine, player = ready()
+	Play.tap(engine, "F") -- its cooldown runs from here
+	engine.advance(0.1)
+	local held = Play.press(engine, "R")
+	engine.advance(0.1)
+	TestKit.equal(read(player, "CombatState"), "Charging")
+	local guard = Play.press(engine, "F")
+	engine.advance(0.1)
+	TestKit.truthy(read(player, "CombatState") ~= "Charging", "over at once")
+	Play.release(engine, guard)
+	Play.release(engine, held)
+	engine.advance(1)
+	TestKit.equal(read(player, "CombatState"), "Idle")
+	TestKit.truthy(player.humanoid.WalkSpeed > 0, "and free")
+end
+
 suite["a blow knocks a fighter out of a charge, and one still holding R takes it up again"] = function()
 	local engine, player = ready()
 	local held = Play.press(engine, "R")

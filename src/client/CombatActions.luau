@@ -490,11 +490,17 @@ function CombatActions.press(action: string)
 	DuelShots.skip()
 	if action == "Block" then
 		guardHeld = true
+		local charging = chargeHeld
 		chargeHeld = false
 		hideCharge()
 		local me = facts()
 		if me and not isBlockedState(me) then
 			guard(me)
+		end
+		if charging then
+			-- after the guard, which goes straight up out of a charge: but it may be on its cooldown and have asked for
+			-- nothing, and the charge ends all the same
+			release("ChargeEnd", "Charging")
 		end
 		return
 	elseif action == "Sprint" then

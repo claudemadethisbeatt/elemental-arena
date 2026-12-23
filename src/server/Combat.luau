@@ -95,8 +95,13 @@ type Entry = {
 	published: Published.Record,
 	-- The cast, the effects in flight and the statuses: one per life, dropped with the entry.
 	elemental: Elemental.State,
-	-- The character's WalkSpeed from before Steam slowed it, while it is slowed.
+	-- The character's WalkSpeed from before anything slowed it (Steam, a frost trail), while it is slowed, and by how much.
 	slowBase: number?,
+	slowShare: number,
+	-- A slow that lasts for a time and not for a place (Combat.slow).
+	chill: { share: number, untilTime: number, told: number }?,
+	-- The pace of an Awakened way of moving (Server/UltModes) instead of the walk and the sprint.
+	paceInstead: number?,
 	-- The server times last written for each status (Shared/Presentation), so an unchanged status writes nothing.
 	statusUntil: Presentation.Cache,
 	-- The last light combo attack id announced to clients as a Swing, so each stage is announced once.
@@ -397,7 +402,7 @@ local function writePace(entry: Entry, pace: number)
 	local value = pace
 	if entry.slowBase ~= nil then
 		entry.slowBase = pace
-		value = pace * (1 - Reactions.Steam.slowFraction)
+		value = pace * (1 - entry.slowShare)
 	end
 	local hold = Invulnerable.holding(entry.humanoid)
 	if entry.chargeWalk ~= nil then
@@ -434,15 +439,20 @@ local function settleStride(entry: Entry, now: number)
 	if not sprinting and stamina.value <= 0 then
 		entry.wantsSprint = false -- ran dry: the player has to ask again
 	end
-	local target = Stride.target(MovementConfig, state, sprinting)
+	local function wanted(): number
+		local now_ = entry.slot.fighter.state
+		return if entry.paceInstead and now_ ~= "Blocking"
+			then entry.paceInstead
+			else Stride.target(MovementConfig, now_, entry.stamina.sprinting)
+	end
+	local target = wanted()
 	if entry.pace == target or entry.pacing then
 		return -- there, or on the way (the walk below looks at the target afresh at each step)
 	end
 	local step = Ms.seconds(MovementConfig.rampStepMs)
 	local function walk()
 		entry.pacing = nil
-		local goal =
-			Stride.target(MovementConfig, entry.slot.fighter.state, entry.stamina.sprinting)
+		local goal = wanted()
 		writePace(entry, Stride.step(MovementConfig, entry.pace, goal, step))
 		if entry.pace ~= goal then
 			entry.pacing = task.delay(step, walk)
@@ -818,8 +828,9 @@ end
 
 local NOWHERE: Hit.Vec = { x = 0, y = 0, z = 0 }
 
--- A fighter is slowed while it stands in any cloud, by the cloud's slowFraction, never stacking across clouds.
--- Checked when a cloud appears, ticks or goes, so the slow follows a fighter within one tick (0.5 s).
+-- A fighter is slowed while it stands in any cloud, by the cloud's slowFraction, never stacking across clouds, and for as
+-- long as a chill lasts; the stronger of the two counts. Checked when a cloud appears, ticks or goes and when a chill
+-- begins or ends, so the slow follows a fighter within one tick (0.5 s).
 local function updateSlow()
 	for _, entry in entries do
 		local root = rootOf(entry)
@@ -837,9 +848,14 @@ local function updateSlow()
 		-- A charging or planted fighter stands still: its slow applies to the speed it gets back.
 		local hold = Invulnerable.holding(entry.humanoid)
 		local walk = entry.chargeWalk or (if hold then hold.walk else entry.humanoid.WalkSpeed)
-		local value, base = HoldRules.slow(walk, entry.slowBase, inside, STEAM.slowFraction)
-		if base ~= entry.slowBase then
-			entry.slowBase = base
+		local chill = entry.chill
+		local share = if inside then STEAM.slowFraction else 0
+		if chill and alive and chill.untilTime > os.clock() then
+			share = math.max(share, chill.share)
+		end
+		if share ~= entry.slowShare then
+			local value, base = HoldRules.slow(entry.slowBase or walk, nil, share > 0, share)
+			entry.slowBase, entry.slowShare = base, share
 			if entry.chargeWalk ~= nil then
 				entry.chargeWalk = value
 			elseif hold then
@@ -1174,6 +1190,9 @@ local function adopt(key: Instance, id: number, character: Model, humanoid: Huma
 		chargeRecoveryUntil = nil,
 		stamina = Stamina.new(StaminaConfig, os.clock()),
 		staminaWritten = 0,
+		slowShare = 0,
+		chill = nil,
+		paceInstead = nil,
 		wantsSprint = false,
 		pace = MovementConfig.walk,
 		pacing = nil,
@@ -1439,6 +1458,95 @@ function Combat.shove(id: number, from: Vector3, studs: number, stunSeconds: num
 	settle()
 end
 
+-- Slow a fighter by `share` for `seconds`, wherever it goes. A weaker or shorter one never replaces what is running.
+function Combat.slow(id: number, share: number, seconds: number)
+	local entry = entryById(id)
+	if not entry or not targetable(entry) then
+		return
+	end
+	local untilTime = os.clock() + seconds
+	local running = entry.chill
+	if running and running.untilTime > os.clock() and running.share > share then
+		return
+	end
+	local fresh = running == nil or running.untilTime <= os.clock()
+	-- told again only when it has moved on enough to matter to whoever draws it
+	local told = if running and not fresh then running.told else -math.huge
+	if untilTime - told > 0.3 then
+		told = untilTime
+		write(entry, "ChilledUntil", Presentation.after(workspace:GetServerTimeNow(), seconds))
+	end
+	entry.chill = { share = share, untilTime = untilTime, told = told }
+	if fresh then
+		updateSlow()
+		local function thaw()
+			local chill = entry.chill
+			if chill then
+				local left = chill.untilTime - os.clock()
+				if left > 0 then
+					task.delay(left, thaw)
+				else
+					entry.chill = nil
+					updateSlow()
+				end
+			end
+		end
+		task.delay(seconds, thaw)
+	end
+end
+
+-- The pace of a fighter who has another way of moving for a while; nil gives the walk and the sprint back.
+function Combat.setPace(player: Player, pace: number?)
+	local entry = entries[player]
+	if entry then
+		entry.paceInstead = pace
+		settle()
+	end
+end
+
+-- Turn every wave and bolt of somebody else's that is within `radius` of `centre` back the way it came, as `owner`'s own.
+-- Returns how many.
+function Combat.deflect(owner: number, centre: Vector3, radius: number): number
+	local mine = entryById(owner)
+	if not mine or not isFiniteVector(centre) then
+		return 0
+	end
+	local now = os.clock()
+	sync(now)
+	local turned = 0
+	for _, entry in entries do
+		if entry ~= mine then
+			for _, effect in Elemental.turnBack(entry.elemental, toVec(centre), radius, owner, now) do
+				table.insert(mine.elemental.effects, effect)
+				turned += 1
+				emit(
+					Presentation.launch(
+						owner,
+						effect.def.id,
+						effect.origin.x,
+						effect.origin.y,
+						effect.origin.z,
+						effect.direction.x,
+						effect.direction.z,
+						effect.def.rangeStuds
+					)
+				)
+			end
+		end
+	end
+	if turned > 0 then
+		settle()
+	end
+	return turned
+end
+
+-- What a dash request does instead for a fighter who is not on their feet: true or false when it was that one's to answer,
+-- nil for an ordinary dash. One owner (Server/UltModes).
+local dashInstead: ((player: Player) -> boolean?)? = nil
+function Combat.setDashInstead(answer: (player: Player) -> boolean?)
+	dashInstead = answer
+end
+
 -- End whatever a fighter is doing (a cast, a combo) without hurting it. The caller holds it still.
 function Combat.breakOff(id: number)
 	local entry = entryById(id)
@@ -1482,7 +1590,7 @@ function Combat.fightersExcept(except: Player?): { AreaTarget }
 	return list
 end
 
--- One unblockable blow from `attacker` on the fighter `victimId` (see fightersExcept), through the same hit
+-- One blow (past any guard, unless `blockable`) from `attacker` on the fighter `victimId` (see fightersExcept), through the same hit
 -- path as every other hit: damage, stun, Awakening gain and the CombatHappened event. Returns the health
 -- removed and whether the victim lives.
 function Combat.areaHit(
@@ -1490,7 +1598,8 @@ function Combat.areaHit(
 	victimId: number,
 	from: Vector3,
 	damage: number,
-	stunSeconds: number
+	stunSeconds: number,
+	blockable: boolean?
 ): (number, boolean)
 	local victim = entryById(victimId)
 	if not victim or not isFiniteVector(from) then
@@ -1499,7 +1608,9 @@ function Combat.areaHit(
 	local now = os.clock()
 	sync(now)
 	local applied, survives =
-		strike(victim, toVec(from), damage, stunSeconds, now, false, { by = attacker.UserId })
+		strike(victim, toVec(from), damage, stunSeconds, now, blockable == true, {
+			by = attacker.UserId,
+		})
 	settle()
 	return applied, survives
 end
@@ -1832,6 +1943,10 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 	local entry = entries[player]
 	if not entry then
 		return false
+	end
+	local answered = if dashInstead then dashInstead(player) else nil
+	if answered ~= nil then
+		return answered
 	end
 	local now = os.clock()
 	sync(now)

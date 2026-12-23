@@ -118,6 +118,13 @@ AssetManifest.SOUNDS = table.freeze({
 	HubSnore = "", -- [MISSING] a very small snore
 	KoImpact = "", -- [MISSING] a body going down: deep, short, final
 	RingOutWind = "", -- [MISSING] wind whistling past a long fall
+	UltFlight = "", -- [MISSING] loop: a jet of flame under a flying body
+	UltSignal = "", -- [MISSING] loop: interference, close and low
+	UltSkate = "", -- [MISSING] loop: a blade over ice
+	UltVigil = "", -- [MISSING] loop: a held chord of light
+	UltBeat = "", -- [MISSING] one beat of a broadcast nobody asked for: a dull boom with static on it
+	UltChime = "", -- [MISSING] one clear bell, long
+	UltDive = "", -- [MISSING] flame drawing in before a fall
 	IdleVoice = "", -- [MISSING] the Brawler at rest: embers settling, very quiet
 	-- One voice for each new class (Audio/ClassVoice); the Inferno Brawler keeps the cues above
 	VoltSwing = "", -- [MISSING] a dry electric snap

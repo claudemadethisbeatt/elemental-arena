@@ -41,12 +41,19 @@ local ACTIONS: { [string]: boolean } = table.freeze({
 	SprintEnd = true,
 	-- A second jump in the air, toward (dx, dz) if given. The server gives the lift.
 	AirJump = true,
+	-- Awakened (Config/UltModes): the class's special toward (dx, dz), and holding the way up and the way down in flight.
+	Special = true,
+	RiseStart = true,
+	RiseEnd = true,
+	SinkStart = true,
+	SinkEnd = true,
 })
 
 -- The actions that may carry a direction.
-local AIMED: { [string]: boolean } = table.freeze({ Dash = true, Ability = true, AirJump = true })
+local AIMED: { [string]: boolean } =
+	table.freeze({ Dash = true, Ability = true, AirJump = true, Special = true })
 
--- What a validated ActionRequest holds. dx and dz travel together, and only with a Dash, an Ability or an AirJump:
+-- What a validated ActionRequest holds. dx and dz travel together, and only with an AIMED action:
 -- the direction the player is moving or aiming in the world, each from -1 to 1 (the server normalizes
 -- it). `slot` is the ability's place in the player's own list, 1 to MAX_SLOT: required on an Ability
 -- and rejected on every other action. Provisional (T1.0 decision sheet rows 4 and 13).

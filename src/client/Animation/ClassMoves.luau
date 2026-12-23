@@ -1338,7 +1338,343 @@ local function dawnClips(own: (name: string, clip: ClipDef) -> ())
 	)
 end
 
+-- The specials of the Awakened ways of moving (Shared/Config/UltModes), and the boost of a flight.
+local function ultClips(register: Register)
+	local function add(class: string, name: string, clip: ClipDef)
+		local full = if class == "InfernoBrawler" then name else class .. "." .. name
+		register(full, clip, { family = "Class", class = class })
+	end
+	add(
+		"InfernoBrawler",
+		"UltSpecial", -- Meteor Dive: hangs, knees and fists drawn up, then goes down behind one fist
+		seq(1.4, {
+			{
+				0.3,
+				{
+					air = true,
+					oy = 0.5,
+					rp = 22,
+					wp = 14,
+					wy = -34,
+					hp = -22,
+					lax = 96,
+					laz = -20,
+					le = 40,
+					rax = 168,
+					raz = 26,
+					re = 96,
+					llx = 62,
+					lk = 108,
+					rlx = 30,
+					rk = 96,
+				},
+				"windup",
+			},
+			{
+				0.42,
+				{
+					air = true,
+					rp = -104,
+					wp = -12,
+					wy = 30,
+					hp = 44,
+					lax = -34,
+					laz = -30,
+					le = 16,
+					rax = 172,
+					raz = 4,
+					re = 4,
+					llx = -112,
+					lk = 18,
+					rlx = -96,
+					rk = 52,
+					lan = -40,
+					ran = -40,
+				},
+				"snap",
+			},
+			{
+				1.2,
+				{
+					air = true,
+					rp = -110,
+					wp = -16,
+					wy = 36,
+					hp = 46,
+					lax = -42,
+					laz = -34,
+					le = 12,
+					rax = 176,
+					raz = 2,
+					re = 2,
+					llx = -118,
+					lk = 12,
+					rlx = -100,
+					rk = 60,
+					lan = -40,
+					ran = -40,
+				},
+				"hold",
+			},
+		})
+	)
+	add(
+		"InfernoBrawler",
+		"UltBoost", -- both arms thrown back, everything he has behind him
+		seq(0.62, {
+			{
+				0.07,
+				{
+					air = true,
+					rp = -40,
+					wp = -30,
+					hp = 30,
+					lax = 40,
+					laz = -30,
+					le = 90,
+					rax = 40,
+					raz = 30,
+					re = 90,
+					llx = 50,
+					lk = 90,
+					rlx = 40,
+					rk = 90,
+				},
+				"windup",
+			},
+			{
+				0.14,
+				{
+					air = true,
+					rp = -84,
+					wp = 6,
+					hp = 48,
+					lax = -58,
+					laz = -22,
+					le = 4,
+					rax = -58,
+					raz = 22,
+					re = 4,
+					llx = -88,
+					lk = 4,
+					rlx = -80,
+					rk = 8,
+					lan = -42,
+					ran = -42,
+				},
+				"snap",
+			},
+			{
+				0.44,
+				{
+					air = true,
+					rp = -80,
+					wp = 4,
+					hp = 46,
+					lax = -48,
+					laz = -18,
+					le = 6,
+					rax = -48,
+					raz = 18,
+					re = 6,
+					llx = -84,
+					lk = 8,
+					rlx = -74,
+					rk = 14,
+					lan = -40,
+					ran = -40,
+				},
+				"hold",
+			},
+		})
+	)
+	add(
+		"VoltHerald",
+		"UltSpecial", -- Tether: a beckon with one hand, and he is where it pointed, the rest of him still arriving
+		seq(0.46, {
+			{
+				0.05,
+				G({
+					drop = 0.4,
+					ry = -40,
+					wy = -30,
+					rax = 40,
+					re = 130,
+					lax = 70,
+					le = 20,
+					llx = 40,
+				}),
+				"windup",
+			},
+			{
+				0.09,
+				{
+					air = true,
+					rp = -58,
+					ry = -14,
+					wp = -10,
+					wy = 24,
+					hp = 38,
+					rAimP = 4,
+					rAimY = 0,
+					re = 0,
+					lax = -64,
+					laz = -46,
+					le = 24,
+					llx = -58,
+					lk = 6,
+					rlx = -78,
+					rk = 26,
+					ran = -40,
+				},
+				"snap",
+			},
+			{
+				0.24,
+				{
+					air = true,
+					rp = -46,
+					ry = -8,
+					wp = -6,
+					wy = 14,
+					hp = 30,
+					rAimP = 6,
+					rAimY = 4,
+					re = 8,
+					lax = -40,
+					laz = -56,
+					le = 40,
+					llx = 16,
+					lk = 74,
+					rlx = -66,
+					rk = 40,
+				},
+				"hold",
+			},
+			{
+				0.36,
+				G({ drop = 0.5, wp = -20, laz = -40, le = 40, llx = 44, rlx = -28 }),
+				"follow",
+			},
+		})
+	)
+	add(
+		"RimeWarden",
+		"UltSpecial", -- Shatter: he does not look at it; a hand opens, closes, and everything behind him breaks
+		seq(0.78, {
+			{
+				0.16,
+				G({
+					drop = 0.1,
+					ry = -4,
+					wp = 0,
+					hp = 2,
+					lax = 6,
+					le = 14,
+					rax = 84,
+					raz = 20,
+					re = 12,
+				}),
+				"windup",
+			},
+			{
+				0.22,
+				G({
+					drop = 0.16,
+					ry = 4,
+					wp = -4,
+					hp = -2,
+					lax = -14,
+					laz = -16,
+					le = 10,
+					rax = 62,
+					raz = -8,
+					re = 118,
+				}),
+				"snap",
+			},
+			{
+				0.56,
+				G({
+					drop = 0.16,
+					ry = 6,
+					wp = -5,
+					hp = -4,
+					lax = -16,
+					laz = -18,
+					le = 10,
+					rax = 58,
+					raz = -10,
+					re = 124,
+				}),
+				"hold",
+			},
+		})
+	)
+	add(
+		"DawnTemplar",
+		"UltSpecial", -- Vesper: the shield arm drawn across, then opened, and the light goes with it
+		seq(0.86, {
+			{
+				0.18,
+				G({
+					drop = 0.3,
+					ry = -34,
+					wy = -30,
+					wp = -14,
+					lax = 86,
+					laz = 46,
+					le = 96,
+					rax = 30,
+					raz = 20,
+					re = 96,
+				}),
+				"windup",
+			},
+			{
+				0.25,
+				G({
+					drop = 0.14,
+					ry = 10,
+					wy = 34,
+					wp = 6,
+					hp = 6,
+					lax = 88,
+					laz = -76,
+					le = 10,
+					rax = 78,
+					raz = 70,
+					re = 14,
+					llz = -12,
+					rlz = 12,
+				}),
+				"snap",
+			},
+			{
+				0.58,
+				G({
+					drop = 0.16,
+					ry = 6,
+					wy = 26,
+					wp = 5,
+					hp = 6,
+					lax = 84,
+					laz = -80,
+					le = 14,
+					rax = 74,
+					raz = 74,
+					re = 18,
+					llz = -12,
+					rlz = 12,
+				}),
+				"hold",
+			},
+		})
+	)
+end
+
 function ClassMoves.registerAll(register: Register)
+	ultClips(register)
 	for class, dashes in ClassMoves.DASHES do
 		for name, def in dashes do
 			register(class .. "." .. name, strikeClip(def), { family = "Class", class = class })

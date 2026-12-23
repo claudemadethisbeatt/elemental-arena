@@ -16,7 +16,7 @@ local ImpactRules = require(ReplicatedStorage.Shared.World.ImpactRules)
 local Quality = require("./Quality")
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 
-type Lamp = { light: PointLight, base: number, flare: number, near: boolean }
+type Lamp = { light: PointLight, base: number, flare: number, near: boolean, falterUntil: number }
 type Source = { emitter: ParticleEmitter, base: number }
 type Cell = { folder: Instance, home: Instance, centre: Vector3, reach: number, shown: boolean }
 type Streak = {
@@ -75,6 +75,7 @@ function AmbientCulling.start()
 				base = (light:GetAttribute("Base") :: number?) or light.Brightness,
 				flare = 0,
 				near = true,
+				falterUntil = 0,
 			})
 		end
 	end, function(light)
@@ -147,6 +148,19 @@ function AmbientCulling.flare(at: Vector3, radius: number, power: number)
 	end
 end
 
+-- Lights within `radius` lose their nerve for `seconds`: down to a flicker, each in its own time, and back.
+function AmbientCulling.falter(at: Vector3, radius: number, seconds: number)
+	local now = os.clock()
+	for _, lamp in lamps do
+		if lamp.near and lamp.light.Enabled then
+			local place = placeOf(lamp.light)
+			if place and (place - at).Magnitude < radius then
+				lamp.falterUntil = now + seconds * (0.6 + math.random() * 0.8)
+			end
+		end
+	end
+end
+
 function AmbientCulling.step(dt: number)
 	local camera = workspace.CurrentCamera
 	if not camera then
@@ -161,10 +175,18 @@ function AmbientCulling.step(dt: number)
 		lamp.near = place ~= nil and (place - eye).Magnitude < preset.lightDistance
 		lamp.light.Enabled = lamp.near and lamp.light:GetAttribute("Off") ~= true
 	end
+	local now = os.clock()
 	for _, lamp in lamps do
-		if lamp.flare > 0 then
+		local faltering = lamp.falterUntil > now
+		if lamp.flare > 0 or lamp.falterUntil > 0 then
 			lamp.flare = math.max(0, lamp.flare - dt * 1.4)
-			lamp.light.Brightness = lamp.base * (1 + lamp.flare * 2.2)
+			local steady = lamp.base * (1 + lamp.flare * 2.2)
+			lamp.light.Brightness = if faltering
+				then steady * (0.1 + math.random() * 0.4)
+				else steady
+			if not faltering then
+				lamp.falterUntil = 0
+			end
 		end
 	end
 	local reach = if preset.ambientParticles

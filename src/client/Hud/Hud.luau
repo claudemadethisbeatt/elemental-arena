@@ -56,6 +56,7 @@ local SoftTarget = require("../Feedback/SoftTarget")
 local Telemetry = require("./Widgets/Telemetry")
 local TouchControls = require("./TouchControls")
 local TravelPanel = require("./TravelPanel")
+local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 local Vitals = require("./Widgets/Vitals")
 local WardrobePanel = require("./WardrobePanel")
 local World = require("../World")
@@ -78,6 +79,7 @@ local startingPreset: HudLayoutModel.PresetName = "Desktop"
 local settingsPanel: Panel.Panel? = nil
 local travel: TravelPanel.Travel? = nil
 local banner: Banner.Banner? = nil
+local specialKey = "Awakening" -- what the player calls the key of the special
 local abilityBar: AbilityBar.AbilityBar? = nil
 local meter: AwakeningMeter.Meter? = nil
 local keyOf: ((action: string) -> string)? = nil
@@ -225,6 +227,8 @@ function Hud.refreshKeys()
 	local names = keyOf
 	if names and abilityBar and meter then
 		abilityBar.setKeys(names)
+		local named = names("Awaken")
+		specialKey = if named ~= "" then named else "Awakening"
 		meter.setKey(if touchControls then "" else names("Awaken"))
 	end
 end
@@ -290,6 +294,24 @@ function Hud.start(options: Options): boolean
 	bannerFrame.AnchorPoint = Vector2.new(0.5, 0)
 	local notices = Banner.build(bannerFrame)
 	banner = notices
+	-- a new way of moving is announced with how to use it (Config/UltModes)
+	local ridden: unknown = nil
+	table.insert(steps, function()
+		local character = Players.LocalPlayer.Character
+		local id = if character then character:GetAttribute(UltModeRules.MODE) else nil
+		if id ~= ridden then
+			ridden = id
+			if id then
+				local mode = UltModeRules.modeOf(Players.LocalPlayer:GetAttribute("ClassId"))
+				notices.show({
+					title = mode.name,
+					line = string.format(mode.hint, specialKey),
+					color = Palette.GOLD,
+					holdMs = 3200,
+				})
+			end
+		end
+	end)
 	CombatActions.onDenied(function(action)
 		if action == "Charge" then
 			notices.show({ title = "Fully charged", color = Palette.GOLD, holdMs = 700 })

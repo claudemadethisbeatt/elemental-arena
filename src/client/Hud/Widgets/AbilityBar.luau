@@ -21,6 +21,7 @@ local Palette = require("../Palette")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local SlotModel = require("../SlotModel")
 local Spring = require("../Spring")
+local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 
 type Plate = {
 	action: string,
@@ -244,6 +245,21 @@ function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 						fraction = 1 - awakened.remaining / awakened.total,
 						label = tostring(math.ceil(awakened.remaining)),
 					}
+					if attribute(UltModeRules.MODE) then
+						-- the same key is the class's special now: its name, and its own cooldown while it has one
+						local mode = UltModeRules.modeOf(classId)
+						label = mode.special
+						local wait = SlotModel.view(
+							attribute(UltModeRules.READY),
+							mode.specialCooldown,
+							serverNow,
+							true,
+							nil
+						)
+						if wait.state ~= "Ready" then
+							view = wait
+						end
+					end
 				else
 					view = {
 						state = if share >= 1 then "Ready" else "Locked",

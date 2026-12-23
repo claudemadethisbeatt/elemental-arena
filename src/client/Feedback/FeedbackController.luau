@@ -43,6 +43,7 @@ local MoveFeedback = require(script.Parent.Parent.Vfx.MoveFeedback)
 local PathAudio = require(script.Parent.Parent.Audio.PathAudio)
 local RemoteAnimator = require(script.Parent.Parent.Animation.RemoteAnimator)
 local Sounds = require(script.Parent.Sounds)
+local UltModeFx = require(script.Parent.Parent.Vfx.UltModeFx)
 
 local MAX_EFFECTS = 60 -- at once; past it new bursts are skipped, never queued
 local MELEE_COLOR = Color3.fromRGB(255, 205, 130)
@@ -593,6 +594,7 @@ function FeedbackController.start(remote: RemoteEvent)
 		FlourishFx.onEvent(event :: Presentation.Event, characterOf)
 		PathAudio.onEvent(event :: Presentation.Event, characterOf)
 		RemoteAnimator.onEvent(event :: Presentation.Event, characterOf)
+		UltModeFx.onEvent(event :: Presentation.Event, characterOf)
 		-- Last: it builds and destroys instances, so a fault in it must not take the sound, the animation and
 		-- the camera of this event down with it.
 		Imbue.onEvent(event :: Presentation.Event)
@@ -600,6 +602,7 @@ function FeedbackController.start(remote: RemoteEvent)
 	Fighters.watch(watchCharacter)
 	AnimationController.start(Fighters.characterOf)
 	RemoteAnimator.start()
+	UltModeFx.start()
 	CameraFeel.start()
 end
 
@@ -610,6 +613,7 @@ function FeedbackController.stop()
 	CameraFeel.stop()
 	AnimationController.stop()
 	RemoteAnimator.stop()
+	UltModeFx.clearAll()
 	Fighters.stop()
 	Imbue.stop()
 	Sounds.stop()

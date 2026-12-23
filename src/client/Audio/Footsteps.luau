@@ -22,6 +22,8 @@ local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local RemoteAnimator = require("../Animation/RemoteAnimator")
 local SfxController = require("./SfxController")
 local Synergy = require("../World/Synergy")
+local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
+local UltStances = require("../Animation/UltStances")
 local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
 type Walker =
@@ -149,7 +151,7 @@ local function step()
 		-- a body that is carried slides: its legs may turn, but nobody is walking
 		local walking = speed >= FootstepModel.LEAST_SPEED
 			and not STILL[tostring(character:GetAttribute("CombatState"))]
-			and character:GetAttribute("UltMode") == nil
+			and not UltStances.HAS[tostring(character:GetAttribute(UltModeRules.MODE))]
 			and (not own or humanoid.MoveDirection.Magnitude > 0.1)
 		local due = came and walking and now - walker.steppedAt >= FootstepModel.gap(speed)
 		if not due and not walker.airborne and velocity.Y > -FootstepModel.LANDING_FALL then

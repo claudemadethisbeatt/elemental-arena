@@ -53,6 +53,10 @@ export type Event = {
 	dx: number?, -- a unit direction on the ground plane
 	dz: number?,
 	range: number?, -- how far an effect can travel, studs (already cut short by a wall)
+	move: string?, -- which of an Awakened fighter's own moves (UltMove), and where it goes
+	tx: number?,
+	ty: number?,
+	tz: number?,
 }
 
 type Kind = { required: { string }, optional: { string } }
@@ -93,6 +97,12 @@ local KINDS: { [string]: Kind } = {
 	ChargeStart = { required = { "who" }, optional = {} },
 	-- `who`'s charge ended, for `reason`.
 	ChargeEnd = { required = { "who", "reason" }, optional = {} },
+	-- An Awakened fighter's own move (Config/UltModes): "Mark", "Slam", "Boost", "Zip", "Arc", "Shatter" or "Vesper", at
+	-- (x, y, z), to (tx, ty, tz) if it goes somewhere, taking `seconds` if it takes any.
+	UltMove = {
+		required = { "who", "move", "x", "y", "z" },
+		optional = { "tx", "ty", "tz", "seconds" },
+	},
 }
 
 local NUMBER_FIELDS: { [string]: boolean } = {
@@ -108,9 +118,12 @@ local NUMBER_FIELDS: { [string]: boolean } = {
 	dx = true,
 	dz = true,
 	range = true,
+	tx = true,
+	ty = true,
+	tz = true,
 }
 local STRING_FIELDS: { [string]: boolean } =
-	{ ability = true, reaction = true, reason = true, guard = true }
+	{ ability = true, reaction = true, reason = true, guard = true, move = true }
 
 local Presentation = {}
 
@@ -355,6 +368,30 @@ end
 
 function Presentation.chargeEnd(who: number, reason: string): Event
 	return make("ChargeEnd", { who = who, reason = reason })
+end
+
+function Presentation.ultMove(
+	who: number,
+	move: string,
+	x: number,
+	y: number,
+	z: number,
+	tx: number?,
+	ty: number?,
+	tz: number?,
+	seconds: number?
+): Event
+	return make("UltMove", {
+		who = who,
+		move = move,
+		x = x,
+		y = y,
+		z = z,
+		tx = tx,
+		ty = ty,
+		tz = tz,
+		seconds = seconds,
+	})
 end
 
 return Presentation

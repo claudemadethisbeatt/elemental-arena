@@ -34,6 +34,7 @@ AwakeningCutscene.TOTAL = UltRules.CUTSCENE_SECONDS
 AwakeningCutscene.RELEASE = UltRules.chargeSeconds("Heavy")
 AwakeningCutscene.HOLD_UNTIL = AwakeningCutscene.TOTAL - 1.6 -- the scripted camera hands over here
 AwakeningCutscene.HARD_LIMIT = AwakeningCutscene.TOTAL + 0.8 -- failsafe, never shorter than the cutscene
+local SHAKE_SECONDS = 0.8
 local LONG_CLIP = "AwakeningSlamLong"
 
 local token = 0
@@ -151,14 +152,14 @@ function AwakeningCutscene.play(character: Model): boolean
 				)
 			end
 			local cf, fov = shot(ground, forward, t)
-			-- a short shake right after the release
-			if
-				shake > 0
-				and t > AwakeningCutscene.RELEASE
-				and t < AwakeningCutscene.RELEASE + 0.35
-			then
-				local k = (1 - (t - AwakeningCutscene.RELEASE) / 0.35) * shake
-				cf = cf * CFrame.new((math.random() - 0.5) * k, (math.random() - 0.5) * k, 0)
+			-- the release is felt: a slow shake by the square of what is left of it, never a rattle
+			local since = t - AwakeningCutscene.RELEASE
+			if shake > 0 and since > 0 and since < SHAKE_SECONDS then
+				local left = 1 - since / SHAKE_SECONDS
+				local k = left * left * shake
+				cf = cf
+					* CFrame.new(math.noise(t * 9, 1.7) * k, math.noise(2.3, t * 9) * k, 0)
+					* CFrame.Angles(0, 0, math.noise(t * 7, 5.1) * k * 0.03)
 			end
 			return cf, fov
 		end,

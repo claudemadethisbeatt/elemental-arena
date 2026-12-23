@@ -31,6 +31,7 @@ local SfxConfig = require("./SfxConfig")
 local SfxEngine = require("./SfxEngine")
 
 local TRIM_FADE_MS = 90 -- how long a shortened stand-in takes to fade
+local LOOP_IN_MS = 350
 local HANDOVER_MS = 45 -- how long a voice takes to leave its channel to the next
 local NEAR = 45 -- studs from the camera within which another fighter counts as part of this fight
 
@@ -179,6 +180,45 @@ local function whose(host: Instance?, owner: Model?): SfxConfig.Whose?
 		return nil
 	end
 	return if (root.Position - camera.CFrame.Position).Magnitude < NEAR then "theirs" else "distant"
+end
+
+-- A sound that lasts as long as what makes it: looped, on a point of a body, faded in, and faded out by `stop`. It is no
+-- voice of the engine's: it neither counts against the others nor gives way to them. nil when the cue has no sound.
+export type Loop = { sound: Sound, stop: (seconds: number) -> () }
+function SfxController.loop(character: Model, limb: string, key: string): Loop?
+	local entry = SfxConfig.SOUNDS[key]
+	local id, pitch, volume = SfxController.resolve(key)
+	local point = Rig.point(character, limb)
+	if entry == nil or id == "" or point == nil then
+		return nil
+	end
+	local sound = Instance.new("Sound")
+	sound.Name = key
+	sound.SoundId = id
+	sound.Looped = true
+	sound.PlaybackSpeed = entry.pitch * pitch
+	sound.Volume = 0
+	sound.RollOffMode = Enum.RollOffMode.InverseTapered
+	sound.RollOffMinDistance = 8
+	sound.RollOffMaxDistance = entry.maxDistance or 80
+	sound.SoundGroup = Mixer.group(SfxConfig.groupOf(key, whose(point, character)))
+	sound.Parent = point
+	sound:Play()
+	TweenService
+		:Create(sound, TweenInfo.new(Ms.seconds(LOOP_IN_MS)), { Volume = entry.volume * volume })
+		:Play()
+	return {
+		sound = sound,
+		stop = function(seconds)
+			if sound.Parent then
+				local fade = TweenService:Create(sound, TweenInfo.new(seconds), { Volume = 0 })
+				fade.Completed:Once(function()
+					sound:Destroy()
+				end)
+				fade:Play()
+			end
+		end,
+	}
 end
 
 function SfxController.stopChannel(channel: string)

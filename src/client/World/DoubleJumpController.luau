@@ -16,6 +16,7 @@ local Ms = require(ReplicatedStorage.Shared.Ms)
 local Quality = require("./Quality")
 local Requests = require("../Requests")
 local SfxController = require("../Audio/SfxController")
+local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 
 local GROUND_STATES: { [Enum.HumanoidStateType]: boolean } = {
 	[Enum.HumanoidStateType.Landed] = true,
@@ -132,6 +133,7 @@ local function onJumpRequest()
 		humanoid.Health <= 0
 		or humanoid.JumpHeight <= 0
 		or character:GetAttribute("SpawnDropState") == "Diving"
+		or character:GetAttribute(UltModeRules.MODE) == "Flight" -- up is held, not leapt
 		or (type(combat) == "string" and AirJumpRules.BLOCKED[combat])
 	then
 		return

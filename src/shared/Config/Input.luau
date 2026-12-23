@@ -52,6 +52,13 @@ local InputConfig: InputConfig = {
 		Sprint = table.freeze({
 			table.freeze({ device = "Keyboard", code = "LeftShift" } :: Binding),
 		}),
+		-- Awakened flight only (Config/UltModes): the way up is Roblox's own jump key, and does nothing else here.
+		Rise = table.freeze({
+			table.freeze({ device = "Keyboard", code = "Space" } :: Binding),
+		}),
+		Sink = table.freeze({
+			table.freeze({ device = "Keyboard", code = "LeftControl" } :: Binding),
+		}),
 		Travel = table.freeze({
 			table.freeze({ device = "Keyboard", code = "M" } :: Binding),
 		}),
@@ -103,6 +110,8 @@ local InputConfig: InputConfig = {
 		Awaken = table.freeze({ press = "Awaken" } :: Requests),
 		Charge = table.freeze({ press = "ChargeStart", release = "ChargeEnd" } :: Requests),
 		Sprint = table.freeze({ press = "SprintStart", release = "SprintEnd" } :: Requests),
+		Rise = table.freeze({ press = "RiseStart", release = "RiseEnd" } :: Requests),
+		Sink = table.freeze({ press = "SinkStart", release = "SinkEnd" } :: Requests),
 		Travel = table.freeze({ ui = true } :: Requests),
 		Settings = table.freeze({ ui = true } :: Requests),
 		Photo = table.freeze({ ui = true } :: Requests),
@@ -129,6 +138,8 @@ local InputConfig: InputConfig = {
 		{ action = "Ability3", label = "Ability 3" },
 		{ action = "Awaken", label = "Awakening" },
 		{ action = "Charge", label = "Charge energy" },
+		{ action = "Rise", label = "Fly up (Awakened)" },
+		{ action = "Sink", label = "Fly down (Awakened)" },
 		{ action = "Travel", label = "Shrines and travel" },
 		{ action = "Settings", label = "Settings" },
 		{ action = "Photo", label = "Photo mode" },

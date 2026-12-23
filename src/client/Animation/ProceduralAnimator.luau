@@ -24,6 +24,7 @@ local FootstepModel = require("../Audio/FootstepModel")
 local PoseBuilder = require("./PoseBuilder")
 local Secondary = require("./Secondary")
 local Tempo = require("./Tempo")
+local UltStances = require("./UltStances")
 
 type JointKey = PoseBuilder.JointKey
 type Pose = PoseBuilder.Pose
@@ -68,6 +69,9 @@ local atEase = false -- nobody is fighting this fighter (setAtEase)
 local stillFor = 0
 local calm = 0
 local sway = Secondary.new()
+local mode: string? = nil -- the Awakened way of moving the body rides now (Animation/UltStances)
+local modeShown: string? = nil
+local modeWeight = 0
 local struck = true -- the clip playing has already thrown its weight
 local blendElapsed = 0
 local blendDuration = BLEND_IN_SECONDS
@@ -262,6 +266,38 @@ local function withAir(base: Pose, alpha: number): Pose
 	return out
 end
 
+local MODE_SPEED = 46 -- studs/s at which a stance is fully laid into
+local MODE_BLEND = 0.28
+
+local function withMode(base: Pose, dt: number): Pose
+	modeWeight = math.clamp(modeWeight + (if mode then dt else -dt) / MODE_BLEND, 0, 1)
+	if mode then
+		modeShown = mode
+	end
+	local root = boundRoot
+	if modeWeight <= 0 or modeShown == nil or root == nil then
+		return base
+	end
+	local along = root.CFrame:VectorToObjectSpace(root.AssemblyLinearVelocity) / MODE_SPEED
+	local ride = UltStances.pose(
+		modeShown,
+		idleTime,
+		math.clamp(-along.Z, -1, 1),
+		math.clamp(along.X, -1, 1),
+		math.clamp(along.Y, -1, 1),
+		math.clamp(-sway.yaw.at / 6, -1, 1)
+	)
+	if ride == nil then
+		return base
+	end
+	local alpha = modeWeight * modeWeight * (3 - 2 * modeWeight)
+	local out: Pose = {}
+	for key in joints do
+		out[key] = (base[key] or CFrame.identity):Lerp(ride[key] or CFrame.identity, alpha)
+	end
+	return out
+end
+
 local function getBaseLocomotionPose(dt: number): Pose
 	idleTime += dt
 	empoweredWeight =
@@ -300,7 +336,7 @@ local function getBaseLocomotionPose(dt: number): Pose
 		computeCombatIdlePose(idleTime, empoweredWeight, stancePatch, currentClass, calm)
 	local airAlpha = airWeight * airWeight * (3 - 2 * airWeight)
 	if runWeight < 0.005 then
-		return withAir(idlePose, airAlpha)
+		return withMode(withAir(idlePose, airAlpha), dt)
 	end
 	local weight = runWeight * runWeight * (3 - 2 * runWeight)
 	local runPose = computeRunPose(runPhase, 0.55 + 0.45 * runWeight, gait)
@@ -310,7 +346,7 @@ local function getBaseLocomotionPose(dt: number): Pose
 		local pb = runPose[key] or CFrame.identity
 		out[key] = pa:Lerp(pb, weight)
 	end
-	return withAir(out, airAlpha)
+	return withMode(withAir(out, airAlpha), dt)
 end
 
 -- Snapshot the live pose so the next state crossfades from exactly what is on screen (no pops)
@@ -528,6 +564,7 @@ function ProceduralAnimator.unbind()
 	runWeight = 0
 	stillFor, calm = 0, 0
 	sway = Secondary.new()
+	mode, modeShown, modeWeight = nil, nil, 0
 	boundRoot = nil
 	restoreAll()
 	table.clear(joints)
@@ -584,6 +621,7 @@ function ProceduralAnimator.bindCharacter(character: Model)
 				end
 				if
 					new == Enum.HumanoidStateType.Landed
+					and mode == nil
 					and (activeClip == nil or activeClipName == "Jump")
 				then
 					ProceduralAnimator.play("Land")
@@ -628,6 +666,11 @@ end
 -- attribute and passes it in). Persists across respawns until turned off.
 function ProceduralAnimator.setEmpowered(on: boolean)
 	empowered = on
+end
+
+-- The Awakened way of moving the body rides (Shared/Config/UltModes), or nil on its own feet.
+function ProceduralAnimator.setMode(id: string?)
+	mode = if id and UltStances.HAS[id] then id else nil
 end
 
 -- Nobody is fighting this fighter: standing still, it may settle into its own idle (Animation/ClassIdle).

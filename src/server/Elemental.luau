@@ -320,6 +320,47 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 	end
 end
 
+-- Take what `state` has in flight within `radius` of `centre` out of the air, and give it back turned round: the same thing,
+-- from where it was met, along the way it came, for `owner`. A strike is an arm and not a thing in flight: it stays.
+function Elemental.turnBack(
+	state: State,
+	centre: AbilitySweep.Vec,
+	radius: number,
+	owner: number,
+	now: number
+): { Effect }
+	local kept: { Effect }, turned: { Effect } = {}, {}
+	for _, effect in state.effects do
+		local def = effect.def
+		local speed = def.speedStudsPerSecond
+		local far = if speed then (now - effect.launchAt) * speed else 0
+		local x = effect.origin.x + effect.direction.x * far
+		local z = effect.origin.z + effect.direction.z * far
+		local dx, dz = x - centre.x, z - centre.z
+		if
+			speed
+			and def.shape ~= "Strike"
+			and math.sqrt(dx * dx + dz * dz) <= radius + def.widthStuds / 2
+			and math.abs(effect.origin.y - centre.y) <= AbilitiesConfig.heightStuds
+		then
+			table.insert(turned, {
+				def = def,
+				owner = owner,
+				origin = { x = x, y = effect.origin.y, z = z },
+				direction = { x = -effect.direction.x, y = 0, z = -effect.direction.z },
+				launchAt = now,
+				slices = AbilitySweep.plan(def.rangeStuds, speed, def.slices :: number),
+				index = 1,
+				hit = {},
+			})
+		else
+			table.insert(kept, effect)
+		end
+	end
+	state.effects = kept
+	return turned
+end
+
 -- The tick that is due first by `now`, of any status; equal moments go by name so every run is the same.
 local function soonestTick(state: State, now: number): (string?, number)
 	local kind: string?, at = nil, math.huge

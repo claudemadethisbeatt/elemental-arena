@@ -26,6 +26,7 @@ local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local ProceduralAnimator = require("./Animation/ProceduralAnimator")
 local SfxController = require("./Audio/SfxController")
+local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 local UltPresentation = require("./Vfx/UltPresentation")
 
 local FRESH_WINDOW_MS = 3000 -- an Awakening published with this much already gone had begun before we looked
@@ -127,6 +128,7 @@ local function step()
 		character:GetAttribute("CombatState") == "Idle"
 			and CombatLock.isPeaceful(character, workspace:GetServerTimeNow())
 	)
+	ProceduralAnimator.setMode(UltModeRules.stanceOf(character))
 	-- how far big hats or wings push the guard hands out, 0 to 1
 	local clearance = character:GetAttribute("AnimClearance")
 	if type(clearance) == "number" and clearance ~= lastClearance then

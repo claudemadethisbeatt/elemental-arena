@@ -44,6 +44,7 @@ local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local StaminaConfig = require(ReplicatedStorage.Shared.Config.Stamina)
 local StyleRules = require(ReplicatedStorage.Shared.Styles)
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
+local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 
 local BUFFER_MS = 140
 local LIGHT_LEAST_MS = 170 -- between two swings drawn ahead of the server's word, whatever the class
@@ -86,6 +87,7 @@ local chargeHeld, chargeShown = false, false
 local chargeAskedAt = -math.huge
 local sprintHeld, sprintSent = false, false
 local releases: { [string]: number } = { ChargeEnd = 0, BlockEnd = 0 }
+local steering: { [string]: boolean } = {} -- "Rise", "Sink": held, and told to the server
 
 -- The local fighter if it can act at all, else nil.
 local function facts(): Facts?
@@ -266,6 +268,12 @@ local function light(me: Facts): boolean?
 end
 
 local function dash(me: Facts): boolean?
+	if me.character:GetAttribute(UltModeRules.ALOFT) == true then
+		-- in the air it is a boost: no stamina, and the server says when it may be had again
+		Requests.send("Dash", moveAim(me.humanoid))
+		ProceduralAnimator.play("UltBoost")
+		return true
+	end
 	local affordable = CombatActions.stamina(me.character) >= CombatActions.dashCost()
 	if not affordable then
 		return nil
@@ -318,7 +326,34 @@ local function ability(me: Facts, slot: number): boolean?
 	return true
 end
 
+-- The class's special, on the key that lit the Awakening.
+local function special(me: Facts): boolean?
+	if not SlotModel.canAsk(me.character:GetAttribute(UltModeRules.READY), me.serverNow, true) then
+		return nil
+	end
+	Requests.send("Special", lookAim())
+	local mode = UltModeRules.modeOf(Players.LocalPlayer:GetAttribute("ClassId"))
+	if mode.id ~= "Skate" or ActionAnimator.getActiveAction() == nil then
+		ProceduralAnimator.play("UltSpecial")
+	end
+	return true
+end
+
+-- Up and down in flight: held, like a guard. Everything held is let go when the flight is over.
+local function steer(action: "Rise" | "Sink", on: boolean)
+	local character = Players.LocalPlayer.Character
+	local flying = character ~= nil and character:GetAttribute(UltModeRules.MODE) == "Flight"
+	if on and not flying or (steering[action] == true) == on then
+		return
+	end
+	steering[action] = on
+	Requests.send(action .. (if on then "Start" else "End"))
+end
+
 local function awaken(me: Facts): boolean?
+	if me.character:GetAttribute(UltModeRules.MODE) ~= nil then
+		return special(me)
+	end
 	local meter = CombatActions.meter(me.character)
 	local now = os.clock()
 	if meter < AwakeningConfig.meterMax or now - awakenAt < Ms.seconds(AWAKEN_EVERY_MS) then
@@ -465,7 +500,18 @@ function CombatActions.press(action: string)
 	elseif action == "Sprint" then
 		sprintHeld = true
 		return
-	elseif action == "Charge" then
+	elseif action == "Rise" or action == "Sink" then
+		steer(action :: any, true)
+		return
+	elseif action == "Jump" or action == "Charge" then
+		-- on a screen without those keys the jump button rises and the charge button sinks
+		local character = Players.LocalPlayer.Character
+		if character and character:GetAttribute(UltModeRules.MODE) == "Flight" then
+			steer(if action == "Jump" then "Rise" else "Sink", true)
+			return
+		end
+	end
+	if action == "Charge" then
 		local me = facts()
 		if me and not isBlockedState(me) then
 			if chargeRoom(me) then
@@ -509,7 +555,12 @@ function CombatActions.release(action: string)
 	elseif action == "Sprint" then
 		sprintHeld = false
 		endSprint()
+	elseif action == "Rise" or action == "Sink" then
+		steer(action :: any, false)
+	elseif action == "Jump" then
+		steer("Rise", false)
 	elseif action == "Charge" then
+		steer("Sink", false)
 		if chargeHeld then
 			chargeHeld = false
 			hideCharge()
@@ -523,6 +574,8 @@ function CombatActions.releaseAll()
 	CombatActions.release("Block")
 	CombatActions.release("Sprint")
 	CombatActions.release("Charge")
+	steer("Rise", false)
+	steer("Sink", false)
 	buffered = nil
 end
 
@@ -559,6 +612,9 @@ local function step()
 		end
 	end
 	local me = facts()
+	if next(steering) and (not me or me.character:GetAttribute(UltModeRules.MODE) == nil) then
+		table.clear(steering) -- the flight is over, and the server let go of these itself
+	end
 	if not me then
 		hideGuard()
 		hideCharge()

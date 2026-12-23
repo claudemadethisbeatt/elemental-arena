@@ -25,6 +25,8 @@ local RemotePoser = require("./RemotePoser")
 local Secondary = require("./Secondary")
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
 local Tempo = require("./Tempo")
+local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
+local UltStances = require("./UltStances")
 
 local NEAR, FAR = 90, 240 -- studs from the camera
 local HOLD_SECONDS = 12 -- of one held pose, before it is taken up afresh
@@ -44,6 +46,8 @@ type Body = {
 	still: number, -- seconds stood still and in peace
 	calm: number,
 	sway: Secondary.State,
+	mode: string?, -- the Awakened stance last ridden, and how far it is in
+	ride: number,
 }
 
 local RemoteAnimator = {}
@@ -91,6 +95,8 @@ local function adopt(character: Model)
 		still = 0,
 		calm = 0,
 		sway = Secondary.new(),
+		mode = nil,
+		ride = 0,
 	}
 end
 
@@ -138,6 +144,21 @@ local function pose(character: Model, body: Body, dt: number, near: boolean)
 		Secondary.step(body.sway, class, along.X, along.Z, math.atan2(-look.X, -look.Z), dt)
 		weights = Secondary.offsets(body.sway)
 	end
+	local mode = UltModeRules.stanceOf(character)
+	body.ride = math.clamp(body.ride + (if mode then dt else -dt) / 0.28, 0, 1)
+	body.mode = mode or body.mode
+	local ride: PoseBuilder.Pose? = nil
+	if body.ride > 0 and body.mode then
+		local along = body.root.CFrame:VectorToObjectSpace(velocity) / 46
+		ride = UltStances.pose(
+			body.mode,
+			body.idle,
+			math.clamp(-along.Z, -1, 1),
+			math.clamp(along.X, -1, 1),
+			math.clamp(along.Y, -1, 1),
+			math.clamp(-body.sway.yaw.at / 6, -1, 1)
+		)
+	end
 	local weight = body.run * body.run * (3 - 2 * body.run)
 	local run: PoseBuilder.Pose? = if weight > 0.01
 		then ClipLibrary.computeRunPose(
@@ -154,6 +175,9 @@ local function pose(character: Model, body: Body, dt: number, near: boolean)
 			end
 			if body.air > 0.01 then
 				at = at:Lerp(ClipLibrary.FALL[key] or CFrame.identity, body.air)
+			end
+			if ride then
+				at = at:Lerp(ride[key] or CFrame.identity, body.ride)
 			end
 			local carried = if weights then weights[key] else nil
 			if carried then
@@ -228,6 +252,11 @@ function RemoteAnimator.onEvent(event: Presentation.Event, characterOf: (id: num
 		local way = Vector3.new(event.dx :: number, 0, event.dz :: number)
 		local along = bodies[character].root.CFrame:VectorToObjectSpace(way)
 		RemoteAnimator.play(character, ClipFamilies.dashClipFor(along.X, along.Z))
+	elseif kind == "UltMove" then
+		local clip = UltModeRules.CLIPS[event.move :: string]
+		if clip then
+			RemoteAnimator.play(character, clip)
+		end
 	elseif kind == "Awakened" then
 		-- the whole of it, as its owner sees it: they stand there for as long (Animation/ClassMoves)
 		RemoteAnimator.play(

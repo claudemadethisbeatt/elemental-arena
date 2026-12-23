@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Builds the whole valley: the land is surveyed, every zone's stonework is stood on it, the ground is cut away from under
-	the paving (Carve) and written into Terrain, and last comes the bookkeeping that keeps it cheap to
+	the paving (Carve) and written into Terrain, faces that share a plane are parted (Separate), and last comes the bookkeeping that keeps it cheap to
 	draw. The same code runs in three places: `lune run build`, which puts the result into the place file; Edit mode, where
 	World/Bake saves it into an open place; and a server that was started without either, which then has to wait for it.
 
@@ -16,6 +16,7 @@ local Kit = require("./Kit")
 local LandCode = require("./LandCode")
 local Pace = require("./Pace")
 local Props = require("./Props")
+local Separate = require("./Separate")
 local TerrainBuilder = require("./TerrainBuilder")
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 
@@ -45,6 +46,8 @@ export type Stats = {
 	voxels: number,
 	carved: number, -- slabs the ground was cut away from
 	skirts: number,
+	parted: number, -- faces moved off a plane they shared with another
+	shimmer: number, -- and those that still share one: none, or the world tests fail
 	seconds: number,
 }
 
@@ -163,6 +166,7 @@ function Main.build(terrain: Terrain, wanted: Vector3, known: LandCode.Land?): (
 		Pace.breathe()
 	end
 	local carved = Carve.run(root, land)
+	local parted = Separate.run(root, land)
 	local voxels = TerrainBuilder.build(terrain, origin, land)
 	local trim = Detail.sort(root)
 	for _, item in root:GetDescendants() do
@@ -178,6 +182,8 @@ function Main.build(terrain: Terrain, wanted: Vector3, known: LandCode.Land?): (
 			voxels = voxels,
 			carved = carved.slabs,
 			skirts = carved.skirts,
+			parted = parted.moved,
+			shimmer = parted.left,
 			seconds = os.clock() - started,
 		}
 end

@@ -42,7 +42,7 @@ export type RingSpec = {
 local Kit = {}
 
 -- The shadow of anything shorter than this is lost under it, and costs as much as a wall's.
-local SHADOW_LEAST = 2.65
+Kit.SHADOW_LEAST = 2.65
 
 local origin = CFrame.new()
 local rng = Random.new(7)
@@ -223,7 +223,7 @@ function Kit.part(
 	made.CanTouch = false
 	made.CanQuery = solid
 	made.CastShadow = (if opts.shadow ~= nil then opts.shadow else solid)
-		and math.max(size.X, size.Y, size.Z) >= SHADOW_LEAST
+		and math.max(size.X, size.Y, size.Z) >= Kit.SHADOW_LEAST
 	made.Parent = parent
 	count += 1
 	return made

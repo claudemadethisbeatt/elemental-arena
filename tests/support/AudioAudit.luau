@@ -35,7 +35,9 @@ local CALLS = {
 }
 
 local function walk(dir: string, visit: (string, string) -> ())
-	for _, name in fs.readDir(dir) do
+	local names = fs.readDir(dir)
+	table.sort(names) -- the disk decides the order otherwise: alphabetical on Windows, any on Linux
+	for _, name in names do
 		local path = dir .. "/" .. name
 		if fs.isDir(path) then
 			walk(path, visit)

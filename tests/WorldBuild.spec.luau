@@ -1,8 +1,11 @@
 --!strict
 --[[
-	The real world builder, run in the mock engine: what it makes, and that it can be walked, found and streamed. It
+	The real world builder, run in the mock engine: what it makes, and that it can be walked, found and downloaded. It
 	cannot show how the valley looks, collides or performs in Roblox (docs/STUDIO_TEST_PLAN.md).
 ]]
+local fs = require("@lune/fs")
+local serde = require("@lune/serde")
+
 local BuiltWorld = require("./support/BuiltWorld")
 local Engine = require("./support/Engine")
 local TestKit = require("./TestKit")
@@ -29,8 +32,8 @@ suite["the valley holds what it promises, inside its part budget"] = function()
 			TrainingTarget = 12,
 			ValleyGate = 3,
 			ValleySwitch = 6,
-			ValleyUpdraft = 8,
-			ValleyLaunchPad = 3,
+			ValleyUpdraft = 12,
+			ValleyLaunchPad = 10,
 			ValleySway = 300,
 			ValleyFalls = 10,
 			ValleyDuelArena = 4,
@@ -45,7 +48,15 @@ suite["the valley holds what it promises, inside its part budget"] = function()
 	do
 		TestKit.truthy(#tagged(tag) >= least, tag .. ": " .. #tagged(tag))
 	end
-	TestKit.truthy(built.stats.parts < 26000, "part budget: " .. built.stats.parts)
+	-- The land inside the ring grew by 64 % in version 3 (966,000 to 1,585,000 square studs), the parts by a fifth. The
+	-- second bound is the one that keeps the client's work in hand: how densely any of it is built.
+	TestKit.truthy(built.stats.parts < 29000, "part budget: " .. built.stats.parts)
+	local area = 0
+	for degrees = 0, 359 do
+		area += built.shape.edge(math.rad(degrees)) ^ 2 / 2 * math.rad(1)
+	end
+	TestKit.truthy(area > 1.5e6, "room to explore: " .. area)
+	TestKit.truthy(built.stats.parts / area < 0.0185, "parts to the square stud")
 	TestKit.truthy(built.engine.terrain.voxels > 5e6, "the land was written")
 	for _, part in built.parts do
 		TestKit.truthy(part.Anchored, part:GetFullName() .. " is anchored")
@@ -56,6 +67,122 @@ suite["the valley holds what it promises, inside its part budget"] = function()
 		TestKit.falsy(item:IsA("Humanoid"), "scenery is never taken for a fighter")
 		TestKit.falsy(item:IsA("BillboardGui"), "names are written on things, not hung in the air")
 	end
+end
+
+suite["scenery costs nothing to touch or to look for, and small things cast no shadow"] = function()
+	local casting = 0
+	for _, part in BuiltWorld.get().parts do
+		TestKit.falsy(part.CanTouch, part:GetFullName() .. " fires touch events")
+		TestKit.equal(part.CanQuery, part.CanCollide, part:GetFullName() .. " is found by rays")
+		if part.CastShadow then
+			casting += 1
+			local size = part.Size
+			TestKit.truthy(
+				math.max(size.X, size.Y, size.Z) >= 2.65,
+				part:GetFullName() .. " casts a shadow nobody can see"
+			)
+		end
+	end
+	TestKit.truthy(casting < 8500, "shadow casters: " .. casting)
+end
+
+-- Down the middle of every road and near both its edges: is the way clear at head height and even underfoot?
+suite["every road can be run along from end to end"] = function()
+	local built = BuiltWorld.get()
+	for _, path in built.shape.PATHS do
+		for i = 1, #path.points - 1 do
+			local a, b = path.points[i], path.points[i + 1]
+			local long = math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2)
+			if long > 0.1 then
+				for _, side in { -0.4, 0, 0.4 } do
+					local x = (a.x + b.x) / 2 - (b.z - a.z) / long * side * path.width
+					local z = (a.z + b.z) / 2 + (b.x - a.x) / long * side * path.width
+					local ground = built.shape.height(x, z)
+					local top, part = BuiltWorld.support(x, ground + 7, z)
+					TestKit.truthy(
+						top - ground < 2.6,
+						string.format(
+							"%s is blocked at %.0f, %.0f by %s",
+							path.name,
+							x,
+							z,
+							if part then part:GetFullName() else "?"
+						)
+					)
+				end
+			end
+		end
+	end
+end
+
+suite["each outland has two shrines, a road from both sides, and a wind pad into it"] = function()
+	local built = BuiltWorld.get()
+	local shape = built.shape
+	local shrines = built.engine.shared("Config/Shrines")
+	local chests = built.engine.shared("Config/Treasures")
+	for name, land in shape.OUTLANDS do
+		TestKit.equal(shape.realm(land.x, land.z), name, "its middle is its own")
+		local counts = { shrines = 0, chests = 0, roads = 0, pads = 0 }
+		for _, shrine in shrines.LIST do
+			counts.shrines += if shrine.biome == name then 1 else 0
+		end
+		for _, chest in chests.LIST do
+			counts.chests += if chest.biome == name then 1 else 0
+		end
+		for _, path in shape.PATHS do
+			local first, last = path.points[1], path.points[#path.points]
+			if shape.realm(last.x, last.z) == name and shape.realm(first.x, first.z) ~= name then
+				counts.roads += 1
+			end
+		end
+		for _, pad in tagged("ValleyLaunchPad") do
+			local target, from = pad:GetAttribute("Target"), pad.CFrame.Position
+			if shape.realm(target.X, target.Z) == name and shape.realm(from.X, from.Z) ~= name then
+				counts.pads += 1
+			end
+		end
+		TestKit.equal(counts.shrines, 2, name .. "'s shrines")
+		TestKit.truthy(counts.chests >= 2, name .. "'s chests")
+		TestKit.equal(counts.roads, 2, name .. "'s roads")
+		TestKit.truthy(counts.pads >= 1, name .. "'s way in by wind")
+	end
+end
+
+suite["the land survives being packed into a place, and a damaged pack is refused"] = function()
+	local built = BuiltWorld.get()
+	local code = built.engine.server("World/Builder/LandCode")
+	local land = built.land
+	local strings = code.encode(land)
+	for _, text in strings do
+		TestKit.truthy(#text < 190000, "fits a StringValue")
+	end
+	local back = code.decode(strings)
+	TestKit.equal(back.columns, land.columns, "as wide")
+	TestKit.equal(#back.balls, #land.balls, "every outcrop")
+	local worst, wrong = 0, 0
+	for i = 0, land.columns ^ 2 - 1 do
+		local off = buffer.readf32(land.heights, i * 4) - buffer.readf32(back.heights, i * 4)
+		worst = math.max(worst, math.abs(off))
+		if
+			buffer.readu8(land.materials, i) ~= buffer.readu8(back.materials, i)
+			or buffer.readu8(land.waters, i) ~= buffer.readu8(back.waters, i)
+		then
+			wrong += 1
+		end
+	end
+	TestKit.truthy(worst <= 1 / 256, "heights are off by " .. worst)
+	TestKit.equal(wrong, 0, "material and water")
+	TestKit.equal(table.concat(back.names, " "), table.concat(land.names, " "), "the names")
+	local short = table.clone(strings)
+	table.remove(short)
+	TestKit.equal(code.decode(short), nil, "a strip is missing")
+	short = table.clone(strings)
+	short[3] = string.sub(short[3], 1, -2)
+	TestKit.equal(code.decode(short), nil, "a character is missing")
+	short[3] = string.rep("~", #strings[3])
+	TestKit.equal(code.decode(short), nil, "characters the code does not use")
+	TestKit.equal(code.decode({}), nil, "nothing at all")
+	TestKit.equal(code.decode({ "480|Rock|x|" }), nil, "a header that is not one")
 end
 
 suite["every shrine stands where Config/Shrines says, on something, with room to arrive"] = function()
@@ -306,9 +433,28 @@ suite["nobody walks out of the valley, and every biome lies inside the ring"] = 
 			name .. " is inside"
 		)
 	end
+	for name, land in built.shape.OUTLANDS do
+		TestKit.truthy(
+			built.shape.reach(land.x, land.z) < built.shape.PLAY_RADIUS - 60,
+			name .. " is inside"
+		)
+	end
 end
 
-suite["what must not vanish while streaming is persistent, and tagged things arrive whole"] = function()
+suite["the place is downloaded whole: it does not stream, and nothing in it still asks to"] = function()
+	local project: any = serde.decode("json", fs.readFile("default.project.json"))
+	local properties = project.tree.Workspace["$properties"]
+	TestKit.equal(properties.StreamingEnabled, false, "default.project.json turns streaming off")
+	for name in properties do
+		TestKit.truthy(
+			name == "StreamingEnabled" or not string.find(name, "Stream", 1, true),
+			name .. " tunes streaming that is off"
+		)
+	end
+end
+
+-- Live sync cannot write Workspace.StreamingEnabled, so a development place may still have it on: it must stay playable.
+suite["left on by mistake, streaming still keeps the arenas and delivers tagged things whole"] = function()
 	local built = BuiltWorld.get()
 	for _, zone in { "ConfluenceShrine", "AshenColosseum" } do
 		local structure = built.world[zone]:FindFirstChild("Structure")

@@ -509,7 +509,7 @@ function Colosseum.build(root: Instance)
 	local words = Instance.new("TextLabel")
 	words.Size = UDim2.fromScale(1, 1)
 	words.BackgroundTransparency = 1
-	words.Font = Enum.Font.Fondamento
+	words.FontFace = Font.fromEnum(Enum.Font.Fondamento)
 	words.TextScaled = true
 	words.TextWrapped = true
 	words.TextColor3 = Color3.fromRGB(255, 214, 140)

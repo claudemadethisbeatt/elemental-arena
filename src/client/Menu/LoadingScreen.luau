@@ -1,7 +1,7 @@
 --!strict
 --[[
 	What is on the screen while the valley is being made: the game's mark and one honest line about what is still missing.
-	It goes when the world stands and the save has been read, or after Timings.loadingMostMs whatever happens, so a slow
+	It goes when the world stands, all of it has been downloaded and the save has been read, or after Timings.loadingMostMs whatever happens, so a slow
 	service can never keep a player out.
 ]]
 
@@ -54,10 +54,12 @@ function LoadingScreen.run()
 	local startedAt = os.clock()
 	local shown = 0
 	while true do
-		local world = workspace:GetAttribute("WorldReady") ~= nil
+		local raised = workspace:GetAttribute("WorldReady") ~= nil
+		local world = raised and game:IsLoaded()
 		local saved = Profile.get() ~= nil
-		note.Text = if not world
+		note.Text = if not raised
 			then "Raising the valley"
+			elseif not world then "Bringing you the valley"
 			elseif not saved then "Reading your save"
 			else ""
 		local goal = (if world then 0.7 else 0.35) + (if saved then 0.3 else 0)

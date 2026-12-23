@@ -26,9 +26,10 @@ function BuiltWorld.get(): any
 		local wait_ = engine.environment.task.wait
 		engine.environment.task = table.clone(engine.environment.task)
 		engine.environment.task.wait = function() end -- the builder's breathing pauses
-		local world, stats = engine
-			.server("World/Builder/Main")
-			.build(engine.workspace.Terrain, Engine.roblox.Vector3.zero)
+		local builder = engine.server("World/Builder/Main")
+		local land = builder.survey()
+		local world, stats =
+			builder.build(engine.workspace.Terrain, Engine.roblox.Vector3.zero, land)
 		engine.environment.task.wait = wait_
 		local parts = Engine.baseParts(world)
 		local solids: { Solid } = {}
@@ -44,6 +45,7 @@ function BuiltWorld.get(): any
 		cached = {
 			engine = engine,
 			world = world,
+			land = land,
 			stats = stats,
 			parts = parts,
 			solids = solids,

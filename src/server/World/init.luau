@@ -97,20 +97,53 @@ local function spawnPoint(world: Instance)
 	made.Parent = world
 end
 
-local function obtain(): Instance
+-- The world this place was saved with, its ground written if it is still packed; nil when there is none of this version.
+local function adopt(): Instance?
 	local baked = workspace:FindFirstChild(WorldConfig.WORLD_NAME)
-	if baked and baked:GetAttribute("Version") == WorldConfig.VERSION then
-		return baked
+	if not (baked and baked:GetAttribute("Version") == WorldConfig.VERSION) then
+		return nil
 	end
-	if baked then
-		baked:Destroy()
+	if baked:GetAttribute("Packed") then
+		local land = ServerStorage:FindFirstChild(WorldConfig.LAND_NAME)
+		local began = os.clock()
+		local laid = land ~= nil and Builder.lay(workspace.Terrain, ORIGIN, land)
+		if land then
+			land:Destroy()
+		end
+		if not laid then
+			warn("[World] the land saved in this place cannot be read; building it anew")
+			return nil
+		end
+		baked:SetAttribute("Packed", nil)
+		print(
+			string.format("[World] baked world adopted, ground laid in %.1f s", os.clock() - began)
+		)
+	end
+	return baked
+end
+
+local function obtain(): Instance
+	if workspace.StreamingEnabled then
+		-- live sync cannot write this property, so a place kept in Studio may still have it on
+		warn(
+			"[World] Workspace.StreamingEnabled is on. The valley is made to be downloaded whole: turn it off"
+		)
+	end
+	local adopted = adopt()
+	if adopted then
+		return adopted
+	end
+	local stale = workspace:FindFirstChild(WorldConfig.WORLD_NAME)
+	if stale then
+		stale:Destroy()
 	end
 	clearTheGround()
 	local world, stats = Builder.build(workspace.Terrain, ORIGIN)
 	world.Parent = workspace
 	print(
 		string.format(
-			"[World] built in %.1f s: %d parts (%d trim), %d breakable, %d voxels. World/Bake saves it into the place",
+			"[World] built in %.1f s: %d parts (%d trim), %d breakable, %d voxels. World/Bake saves it into the place, "
+				.. "so that no server waits for it again",
 			stats.seconds,
 			stats.parts,
 			stats.trim,

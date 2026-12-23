@@ -1,6 +1,8 @@
 --!strict
+--!native
 --[[
-	Writes WorldShape's land into Terrain, and takes it away again.
+	Writes WorldShape's land into Terrain, and takes it away again. It goes in two steps: `survey` works the land out,
+	`build` writes what was surveyed. A place made by `lune run build` carries the survey (LandCode) and only does the second.
 
 	The land itself is written as voxels, block by block: that is what gives continuous ridges, soft riverbanks
 	and exact ground under every wall. Fill calls then add what a height map cannot hold: overhanging outcrops
@@ -10,6 +12,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local LandCode = require("./LandCode")
 local Pace = require("./Pace")
 local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
@@ -99,10 +102,10 @@ function TerrainBuilder.features(
 	local made, tries = 0, 0
 	while made < 80 and tries < 6000 do
 		tries += 1
-		local x, z = random:NextNumber(-700, 700), random:NextNumber(-700, 700)
+		local x, z = random:NextNumber(-860, 860), random:NextNumber(-860, 860)
 		local reach = WorldShape.reach(x, z)
 		local slope = WorldShape.slope(x, z)
-		if reach > 344 and slope > 0.8 and slope < 3 then
+		if reach > WorldShape.PLAY_RADIUS - 40 and slope > 0.8 and slope < 3 then
 			local y = WorldShape.height(x, z)
 			local radius = random:NextNumber(7, 15)
 			local name = if x < -260 and math.abs(z) < 200 then "Basalt" else "Rock"
@@ -195,37 +198,92 @@ local function cavern(terrain: Terrain, origin: Vector3)
 	terrain:FillCylinder(CFrame.new(pool - Vector3.new(0, 2, 0)), 4, 9, Enum.Material.Water)
 end
 
-function TerrainBuilder.build(terrain: Terrain, origin: Vector3): number
+-- Works out the whole land: how high, of what, and under what water every column stands.
+function TerrainBuilder.survey(): LandCode.Land
 	local columns = WorldShape.EXTENT * 2 / CELL
 	local first = -WorldShape.EXTENT + CELL / 2
-	local heights: { { number } } = table.create(columns)
-	for i = 1, columns do
-		local row = table.create(columns, 0)
-		local x = first + (i - 1) * CELL
-		for k = 1, columns do
-			row[k] = WorldShape.height(x, first + (k - 1) * CELL)
+	local heights = buffer.create(columns * columns * 4)
+	local materials, waters = buffer.create(columns * columns), buffer.create(columns * columns)
+	for i = 0, columns - 1 do
+		local x = first + i * CELL
+		for k = 0, columns - 1 do
+			buffer.writef32(heights, (i * columns + k) * 4, WorldShape.height(x, first + k * CELL))
 		end
-		heights[i] = row
 		Pace.breathe()
 	end
 	local function heightAt(i: number, k: number): number
-		return heights[math.clamp(i, 1, columns)][math.clamp(k, 1, columns)]
+		local row, column = math.clamp(i, 0, columns - 1), math.clamp(k, 0, columns - 1)
+		return buffer.readf32(heights, (row * columns + column) * 4)
+	end
+	local names: { string }, levels: { number } = {}, {}
+	local nameAt: { [string]: number }, levelAt: { [number]: number } = {}, {}
+	for i = 0, columns - 1 do
+		local x = first + i * CELL
+		for k = 0, columns - 1 do
+			local z = first + k * CELL
+			local dx = heightAt(i + 1, k) - heightAt(i - 1, k)
+			local dz = heightAt(i, k + 1) - heightAt(i, k - 1)
+			local slope = math.sqrt(dx * dx + dz * dz) / (2 * CELL)
+			local name = WorldShape.material(x, z, heightAt(i, k), slope)
+			if nameAt[name] == nil then
+				table.insert(names, name)
+				nameAt[name] = #names - 1
+			end
+			buffer.writeu8(materials, i * columns + k, nameAt[name])
+			local level = WorldShape.waterLevel(x, z)
+			if level then
+				if levelAt[level] == nil then
+					table.insert(levels, level)
+					levelAt[level] = #levels
+				end
+				buffer.writeu8(waters, i * columns + k, levelAt[level])
+			end
+		end
+		Pace.breathe()
+	end
+	local balls: { LandCode.Ball } = {}
+	TerrainBuilder.features(Random.new(41), function(x, y, z, radius, name)
+		table.insert(balls, { x = x, y = y, z = z, radius = radius, material = name })
+	end)
+	return {
+		columns = columns,
+		heights = heights,
+		materials = materials,
+		waters = waters,
+		names = names,
+		levels = levels,
+		balls = balls,
+	}
+end
+
+-- Writes a surveyed land into Terrain. Returns how many voxels that took.
+function TerrainBuilder.build(terrain: Terrain, origin: Vector3, land: LandCode.Land): number
+	local columns = land.columns
+	local reach = columns * CELL / 2
+	local function heightAt(i: number, k: number): number
+		local row, column = math.clamp(i, 0, columns - 1), math.clamp(k, 0, columns - 1)
+		return buffer.readf32(land.heights, (row * columns + column) * 4)
+	end
+	local solids = table.create(#land.names) :: { Enum.Material }
+	for i, name in land.names do
+		solids[i] = material(name)
 	end
 
 	local function nearCavern(bi: number, bk: number): boolean
 		local cave = WorldShape.CAVE
 		local size = BLOCK * CELL
-		local x, z = -WorldShape.EXTENT + (bi + 0.5) * size, -WorldShape.EXTENT + (bk + 0.5) * size
+		local x, z = -reach + (bi + 0.5) * size, -reach + (bk + 0.5) * size
 		return (x - cave.x) ^ 2 + (z - cave.z) ^ 2 < (cave.mouth + size) ^ 2
 	end
 
 	local cells = 0
 	local air = Enum.Material.Air
+	local names, tops, levels = table.create(BLOCK), table.create(BLOCK), table.create(BLOCK)
 	for bi = 0, columns / BLOCK - 1 do
 		for bk = 0, columns / BLOCK - 1 do
 			local low, high = math.huge, -math.huge
-			for i = 0, BLOCK + 1 do
-				for k = 0, BLOCK + 1 do
+			for i = -1, BLOCK do
+				for k = -1, BLOCK do
 					local h = heightAt(bi * BLOCK + i, bk * BLOCK + k)
 					low, high = math.min(low, h), math.max(high, h)
 				end
@@ -240,20 +298,12 @@ function TerrainBuilder.build(terrain: Terrain, origin: Vector3): number
 			local solid, occupancy, liquid =
 				table.create(BLOCK), table.create(BLOCK), table.create(BLOCK)
 			for i = 1, BLOCK do
-				local ci = bi * BLOCK + i
-				local x = first + (ci - 1) * CELL
-				local names, tops, levels =
-					table.create(BLOCK), table.create(BLOCK), table.create(BLOCK)
+				local row = (bi * BLOCK + i - 1) * columns + bk * BLOCK
 				for k = 1, BLOCK do
-					local ck = bk * BLOCK + k
-					local z = first + (ck - 1) * CELL
-					local h = heights[ci][ck]
-					local dx = heightAt(ci + 1, ck) - heightAt(ci - 1, ck)
-					local dz = heightAt(ci, ck + 1) - heightAt(ci, ck - 1)
-					local slope = math.sqrt(dx * dx + dz * dz) / (2 * CELL)
-					names[k] = material(WorldShape.material(x, z, h, slope))
-					tops[k] = h
-					levels[k] = WorldShape.waterLevel(x, z) or -math.huge
+					local index = row + k - 1
+					names[k] = solids[buffer.readu8(land.materials, index) + 1]
+					tops[k] = buffer.readf32(land.heights, index * 4)
+					levels[k] = land.levels[buffer.readu8(land.waters, index)] or -math.huge
 				end
 				local solidX, occupancyX, liquidX =
 					table.create(ny), table.create(ny), table.create(ny)
@@ -265,21 +315,16 @@ function TerrainBuilder.build(terrain: Terrain, origin: Vector3): number
 						local fill = math.clamp((tops[k] - centre) / CELL + 0.5, 0, 1)
 						solidY[k] = if fill > 0 then names[k] else air
 						occupancyY[k] = fill
-						liquidY[k] = math.clamp((levels[k] - centre) / CELL + 0.5, 0, 1)
-						if fill >= 1 then
-							liquidY[k] = 0
-						end
+						liquidY[k] = if fill >= 1
+							then 0
+							else math.clamp((levels[k] - centre) / CELL + 0.5, 0, 1)
 					end
 					solidX[j], occupancyX[j], liquidX[j] = solidY, occupancyY, liquidY
 				end
 				solid[i], occupancy[i], liquid[i] = solidX, occupancyX, liquidX
 			end
 			local corner = origin
-				+ Vector3.new(
-					-WorldShape.EXTENT + bi * BLOCK * CELL,
-					y0,
-					-WorldShape.EXTENT + bk * BLOCK * CELL
-				)
+				+ Vector3.new(-reach + bi * BLOCK * CELL, y0, -reach + bk * BLOCK * CELL)
 			local span = Vector3.new(BLOCK * CELL, ny * CELL, BLOCK * CELL)
 			write(
 				terrain,
@@ -293,9 +338,13 @@ function TerrainBuilder.build(terrain: Terrain, origin: Vector3): number
 			Pace.breathe()
 		end
 	end
-	TerrainBuilder.features(Random.new(41), function(x, y, z, radius, name)
-		terrain:FillBall(origin + Vector3.new(x, y, z), radius, material(name))
-	end)
+	for _, ball in land.balls do
+		terrain:FillBall(
+			origin + Vector3.new(ball.x, ball.y, ball.z),
+			ball.radius,
+			material(ball.material)
+		)
+	end
 	cavern(terrain, origin)
 	return cells
 end

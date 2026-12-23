@@ -156,6 +156,39 @@ local LIST: { Shrine } = {
 		z = -334,
 		hidden = true,
 	},
+	-- the outlands
+	{ id = "StoneRing", title = "The Whistling Stones", biome = "Moor", x = 0, y = 32, z = -484 },
+	{ id = "Galewatch", title = "Galewatch Tor", biome = "Moor", x = 80, y = 74, z = -502 },
+	{ id = "MirrorIsle", title = "Pagoda of Still Water", biome = "Mere", x = 468, y = 16, z = 0 },
+	{
+		id = "HeronIslet",
+		title = "The Heron's Islet",
+		biome = "Mere",
+		x = 524,
+		y = 14.4,
+		z = -34,
+		hidden = true,
+	},
+	{ id = "LanternGreen", title = "The Lantern Green", biome = "Vale", x = 0, y = 17, z = 495 },
+	{
+		id = "OldGinkgo",
+		title = "Under the Old Ginkgo",
+		biome = "Vale",
+		x = 8,
+		y = 34,
+		z = 546,
+		hidden = true,
+	},
+	{ id = "GlassCrater", title = "The Glass Crater", biome = "Flats", x = -508, y = 9, z = 0 },
+	{
+		id = "ColossusWatch",
+		title = "Heel of the Colossus",
+		biome = "Flats",
+		x = -548,
+		y = 18,
+		z = 44,
+		hidden = true,
+	},
 }
 for _, shrine in LIST do
 	table.freeze(shrine)

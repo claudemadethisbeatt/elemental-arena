@@ -117,11 +117,15 @@ function World.setProfile(treasures: { string }, event: { [string]: any }?)
 	end
 end
 
--- Does not yield. A server that builds its world takes a while: nothing happens here until it is there.
+-- Does not yield. Nothing happens here until the server says its world stands and all of it has arrived: the word can
+-- come first, because the valley is downloaded whole.
 function World.start()
 	task.spawn(function()
 		while workspace:GetAttribute("WorldReady") == nil do
 			workspace:GetAttributeChangedSignal("WorldReady"):Wait()
+		end
+		if not game:IsLoaded() then
+			game.Loaded:Wait()
 		end
 		local world = workspace:FindFirstChild(WorldConfig.WORLD_NAME)
 		if world then

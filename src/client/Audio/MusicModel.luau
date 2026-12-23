@@ -31,6 +31,10 @@ local SEMITONES: { [string]: number } = {
 	Colosseum = -2,
 	Frost = 7,
 	Cavern = -5,
+	Moor = 4,
+	Mere = 1,
+	Vale = 2,
+	Flats = -4,
 }
 
 -- The pitch the layers are played at in a biome.

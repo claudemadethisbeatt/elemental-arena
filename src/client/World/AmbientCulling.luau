@@ -35,8 +35,11 @@ local sources: { Source } = {}
 local cells: { Cell } = {}
 local streaks: { Streak } = {}
 local lampCursor, sourceCursor = 0, 0
-local cellClock = 0
+local cellCursor = 0
 local shelf: Folder
+
+local CELLS_LOOKED_AT = 12 -- a frame
+local CELLS_MOVED = 2 -- a frame: taking a cell in or out costs far more than looking at it
 
 local function follow(tag: string, add: (Instance) -> (), remove: (Instance) -> ())
 	for _, instance in CollectionService:GetTagged(tag) do
@@ -176,11 +179,12 @@ function AmbientCulling.step(dt: number)
 			and source.emitter:GetAttribute("Off") ~= true
 		source.emitter.Rate = source.base * preset.emitterRate * (1 + Quality.resonance * 0.8)
 	end
-	cellClock += dt
-	-- a streaming place already keeps far parts away from the client
-	if cellClock > 0.4 and not workspace.StreamingEnabled then
-		cellClock = 0
-		for _, cell in cells do
+	-- (a place that streams keeps far parts away by itself)
+	if not workspace.StreamingEnabled then
+		local moved = 0
+		for _ = 1, math.min(#cells, CELLS_LOOKED_AT) do
+			cellCursor = cellCursor % #cells + 1
+			local cell = cells[cellCursor]
 			local dx, dz = cell.centre.X - eye.X, cell.centre.Z - eye.Z
 			local distance = math.sqrt(dx * dx + dz * dz) - cell.reach
 			-- a margin between hiding and showing, so standing on the line does not flicker
@@ -188,6 +192,10 @@ function AmbientCulling.step(dt: number)
 			if show ~= cell.shown then
 				cell.shown = show
 				cell.folder.Parent = if show then cell.home else shelf
+				moved += 1
+				if moved >= CELLS_MOVED then
+					break
+				end
 			end
 		end
 	end

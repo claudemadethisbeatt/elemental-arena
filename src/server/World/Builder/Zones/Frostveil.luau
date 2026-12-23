@@ -201,7 +201,7 @@ function Frostveil.build(root: Instance)
 
 	Architecture.torii(
 		folder,
-		Kit.stand(214, -224, 45),
+		Kit.stand(214, -224, -45),
 		{ width = 16, height = 19, stone = true, crest = SKIN.frostGlow }
 	)
 	Interactives.sign(
@@ -296,7 +296,7 @@ function Frostveil.build(root: Instance)
 		local x, z = 330 + math.cos(angle) * out, -330 + math.sin(angle) * out
 		local sx = (x + z) / 2
 		if
-			WorldShape.reach(x, z) < 374
+			WorldShape.reach(x, z) < WorldShape.PLAY_RADIUS - 10
 			and WorldShape.isOpenGround(x, z, 5)
 			and math.abs(sx) > 20
 		then

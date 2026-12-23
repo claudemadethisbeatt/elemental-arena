@@ -174,7 +174,7 @@ function Fen.build(root: Instance)
 
 	Architecture.torii(
 		folder,
-		Kit.stand(208, 228, -45),
+		Kit.stand(208, 228, 45),
 		{ width = 15, height = 17, crest = SKIN.fenGlow }
 	)
 	Interactives.sign(

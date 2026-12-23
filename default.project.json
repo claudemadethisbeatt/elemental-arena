@@ -5,12 +5,7 @@
 		"Workspace": {
 			"$ignoreUnknownInstances": true,
 			"$properties": {
-				"StreamingEnabled": true,
-				"StreamingMinRadius": 192,
-				"StreamingTargetRadius": 896,
-				"StreamingIntegrityMode": "PauseOutsideLoadedArea",
-				"StreamOutBehavior": "Opportunistic",
-				"ModelStreamingBehavior": "Improved"
+				"StreamingEnabled": false
 			}
 		},
 		"ReplicatedStorage": {

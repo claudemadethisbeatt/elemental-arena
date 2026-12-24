@@ -240,9 +240,13 @@ local function implement()
 	method("ParticleEmitter", "Emit", function() end)
 	method("Sound", "Play", function(self)
 		self.IsPlaying = true
+		-- a play that was stopped, or begun again, never comes to its end: only the last one's end counts
+		local play = (self:GetAttribute("MockPlay") or 0) + 1
+		self:SetAttribute("MockPlay", play)
 		if self.Looped ~= true then
 			current.task.delay(1.5, function()
-				if pcall(self.GetAttribute, self, "MockId") and self.IsPlaying then
+				local there, last = pcall(self.GetAttribute, self, "MockPlay")
+				if there and last == play and self.IsPlaying then
 					self.IsPlaying = false
 					signalOf(self, "Ended"):Fire()
 				end

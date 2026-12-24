@@ -588,6 +588,27 @@ suite["an Awakening is one voice to a fighter, and ends with it: broken, fallen,
 	TestKit.falsy(voice.sounding(me), "fallen")
 end
 
+suite["a Sound lent again plays its new voice to the end, whenever the old one would have been over"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	noIdleVoice(g.engine)
+	local engine, me = g.engine, g.player.Character
+	local controller = engine.client("Audio/SfxController")
+	engine.advance(8)
+	local breath = SfxConfig.RECORDINGS.Breath[1]
+	controller.applyManifest({ RushCast = breath, RoarCast = breath })
+	TestKit.truthy(controller.at(me, nil, "RushCast"))
+	local lent = playing(engine, "RushCast")[1]
+	engine.advance(1)
+	controller.stopCue("RushCast", 0)
+	TestKit.truthy(controller.at(me, nil, "RoarCast"))
+	TestKit.equal(playing(engine, "RoarCast")[1], lent, "the same Sound, lent again")
+	engine.advance(1) -- past the end of the voice that was stopped
+	TestKit.equal(#playing(engine, "RoarCast"), 1, "the first voice's end is not the second's")
+	engine.advance(1)
+	TestKit.equal(#playing(engine, "RoarCast"), 0, "its own is")
+end
+
 suite["a cast that is broken takes its breath back"] = function()
 	local g = Play.boot()
 	Play.start(g)

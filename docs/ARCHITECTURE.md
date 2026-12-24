@@ -156,7 +156,7 @@ exists; the dash needs none (it publishes the character attribute `CombatDashDir
 
 One state per character, held by the server (`CombatState.State`):
 
-`Idle, Attacking, Recovering, Blocking, Dodging, Dashing, Casting, Stunned, Dead`
+`Idle, Attacking, Recovering, Blocking, Dodging, Dashing, Sliding, Casting, Charging, Stunned, Dead`
 
 **Not states:** `Moving` and `Airborne` are independent properties read from the Humanoid, so they
 combine freely with any state (an airborne attack, a moving block). Aerial actions are an `Attacking`
@@ -166,13 +166,15 @@ Legal transitions (`CombatState.TRANSITIONS`, PROVISIONAL D-006):
 
 | From | To |
 |---|---|
-| Idle | Attacking, Blocking, Dodging, Dashing, Casting, Stunned, Dead |
+| Idle | Attacking, Blocking, Dodging, Dashing, Sliding, Casting, Charging, Stunned, Dead |
 | Attacking | Attacking (next combo hit), Recovering, Stunned, Dead |
 | Recovering | Idle, Attacking (buffered combo), Stunned, Dead |
 | Blocking | Idle, Stunned (guard break), Dead |
 | Dodging | Recovering, Dead (a dodge is not stunnable) |
 | Dashing | Recovering, Stunned, Dead |
 | Casting | Recovering, Stunned, Dead |
+| Sliding | Idle (run out, or jumped out of), Attacking, Blocking, Dashing, Casting, Stunned, Dead |
+| Charging | Recovering, Stunned, Dead |
 | Stunned | Idle, Stunned (refresh), Dead |
 | Dead | Idle (respawn only) |
 
@@ -180,7 +182,7 @@ Rules for the runtime (Phase 1):
 
 - **Interruptions.** A hit that stuns moves any interruptible state to `Stunned`; it cancels the
   current action, its pending hits and its effects.
-- **Recovery.** Every action except `Blocking` ends in `Recovering` for a short time from config, then
+- **Recovery.** Every action except `Blocking` and `Sliding` ends in `Recovering` for a short time from config, then
   `Idle`. Releasing a block returns straight to `Idle`.
 - **Input buffering.** The server accepts one buffered request in the last part of `Attacking` (built for
   light attacks in T1.3, section 6) and starts it when the swing ends if still legal. Window lengths are config.
@@ -630,6 +632,25 @@ anything left over.
   `Quality.paced`. Loops that fight, move a fighter, hear a key or talk to the server are not.
 - **Coming and going.** `World/Fading` lets a small part grow in and out and says how solid the edge of a preset's reach is (`band`);
   `GroundCover` and `LeafDressing` use it.
+
+### 12k. The slide, the landing strike and the end of a duel (built, never run in Studio; D-037)
+
+- **Slide.** `Shared/SlideRules` (numbers: `Config/Slide`) says how fast it is at each moment and how it bends; `Server/Combat.slide` decides
+  whether one starts; `Server/Movement` drives the body with one bounded constraint whose speed and heading the server sets at every step.
+  Leaving the state is what ends the drive (`settleSlide`): a strike, a guard or a jump keeps some of the speed for a moment, the rest none.
+  On the client `CombatActions` shows the pose ahead of the server for 0.4 s at most, and `Vfx/SlideFx` lasts as long as the state does.
+- **The orange trail.** `Vfx/EmberTrail` draws the Brawler's dash and slide from pooled parts and beams along the way the body really went.
+- **Landing strike.** `Shared/LandingRules` watches a fall and says whether it was hard. The server watches every body itself
+  (`Server/LandingStrikeService`), so the request carries nothing; `LandingWatch` runs the same rules on the player's own body to know what a
+  press will be asked for as. `Combat.landingStrike` picks whom it reaches and strikes through the one hit path. A press that is no landing's
+  is the light attack it would have been.
+- **Over the edge.** `DuelRules.isOffFloor` is the one answer to "has this fighter left the ring", asked by the server and the client. While it is
+  yes, no fall counts. When `DuelService` counts the ring-out it writes `RingOut` on the body and shelters it until the next round.
+- **After a duel.** `DuelRequest` takes `Rematch`, `Leave`, `Requeue` (only from the offer) and `Unqueue`. A player in the quick queue waits
+  wherever they are; the queue pairs the first two who are free. A recorded duel says whether it was decided over the edge (`ring`), which an older
+  save reads as false.
+- **While a duel lasts** `World/Graphics` raises `Quality.duel`, and what only dresses the valley is asked how far it reaches with
+  `Quality.reach`. `Duel/EdgeFx` finds the edge of the floor from the arena's own parts; nothing of it is baked.
 
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 

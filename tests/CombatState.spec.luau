@@ -20,6 +20,7 @@ local EXPECTED: { [string]: { string } } = {
 		"Dashing",
 		"Casting",
 		"Charging",
+		"Sliding",
 		"Stunned",
 		"Dead",
 	},
@@ -30,6 +31,7 @@ local EXPECTED: { [string]: { string } } = {
 	Dashing = { "Recovering", "Stunned", "Dead" },
 	Casting = { "Recovering", "Stunned", "Dead" },
 	Charging = { "Recovering", "Stunned", "Dead" },
+	Sliding = { "Idle", "Attacking", "Blocking", "Dashing", "Casting", "Stunned", "Dead" },
 	Stunned = { "Idle", "Stunned", "Dead" },
 	Dead = { "Idle" },
 }

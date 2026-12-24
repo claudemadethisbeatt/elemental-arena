@@ -2,7 +2,7 @@
 --[[
 	What a guard looks, sounds and feels like, from the server's Hit events (Feedback/FeedbackController is the router):
 	  raised   a brief ripple in front of the forearms; the shield that stands there after it is Feedback/GuardShield's
-	  blocked  sparks thrown back along the blow, a flash of the guard where it was struck, a brace and a nudge
+	  blocked  sparks thrown back along the blow, the shield driven back and lit with the arms behind it, a brace and a nudge
 	  parried  a white ring, hitstop, the attacker reeling; the sharpest moment in the game, and the shortest
 	  broken   the guard bursts outward and the defender staggers
 	Direction matters: everything leaves from the side the blow came from. Parts are pooled and anchored.
@@ -40,6 +40,7 @@ local BREAK: Look = { ripple = 7, lifeMs = 420, sparks = 40, hitstopMs = 90, sha
 
 local MAX_RIPPLES = 10
 local STAGGER_MS = 700 -- how long another fighter's reeling is held
+local FULL_FORCE = 6 -- what still gets through a guard from the heaviest of blows
 local PLATES = 6 -- a ripple is a ring of thin plates, standing square to the blow
 
 type Ripple = {
@@ -237,10 +238,17 @@ function GuardFx.onEvent(event: Presentation.Event, characterOf: (id: number) ->
 	end
 	show(at, look, color, opacity)
 	SfxController.at(defender, nil, cue)
+	if event.guard == nil then
+		-- even a light blow is felt; the heaviest is all the shield can show
+		GuardShield.strike(defender, 0.45 + (event.amount :: number) / FULL_FORCE)
+	end
 
 	if mine then
 		CameraFx.push(at.LookVector * -1, look.shake)
 		hitstop(look.hitstopMs)
+		if event.guard == nil and ProceduralAnimator.isPlaying("") then
+			ProceduralAnimator.play("BlockHit") -- the guard itself is taken up again after it (CombatActions)
+		end
 		if event.guard == "Break" then
 			ProceduralAnimator.playShock("Slide")
 		elseif event.guard == nil and InfernoAscension.isAwakened(defender) then

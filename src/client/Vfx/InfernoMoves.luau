@@ -27,11 +27,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
 local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
+local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local UltRules = require(ReplicatedStorage.Shared.UltRules)
 
 local Afterimage = require("./Afterimage")
 local CameraFx = require("./CameraFx")
+local EmberTrail = require("./EmberTrail")
 local FxParts = require("./FxParts")
 local GroundFx = require("./GroundFx")
 local InfernoAscension = require("./InfernoAscension")
@@ -896,26 +898,20 @@ function InfernoMoves.swing(character: Model, stage: number)
 	end
 end
 
--- Dash: a directional flame trail behind the feet, heavier and with a wing flare when awakened
-function InfernoMoves.dash(character: Model)
+-- Dash: the orange trail (Vfx/EmberTrail) along `way`; awakened, flame behind both feet and a wing flare as well
+function InfernoMoves.dash(character: Model, way: Vector3)
 	look = OwnerLook.of(character)
-	local awakened = InfernoAscension.isAwakened(character)
+	EmberTrail.run(character, way, DashConfig.durationSeconds)
+	if not InfernoAscension.isAwakened(character) then
+		return
+	end
 	for _, name in { "LeftFoot", "RightFoot" } do
 		local foot = limb(character, name)
 		if foot then
-			ribbon(
-				foot,
-				0.4,
-				0.3,
-				if awakened then 0.6 else 0.4,
-				if awakened then GOLD else ORANGE,
-				CRIMSON
-			)
+			ribbon(foot, 0.4, 0.3, 0.6, GOLD, CRIMSON)
 		end
 	end
-	if awakened then
-		InfernoAscension.dash(character, 0.8)
-	end
+	InfernoAscension.dash(character, 0.8)
 end
 
 -- Jump: a ring of flame at the feet

@@ -12,16 +12,27 @@
 	  Rime     one cut face of ice with four facets folded back from it
 	  Dawn     an eight-sided ring round an upright cross of light
 
+	Each stands on something of its own at the feet as well, so that a guard has weight and not only a front.
+
+	What it has left is to be seen in it, whoever's it is: from a little over half the stamina down, the pieces drift apart,
+	tremble and go over to the class's third colour, until the guard breaks. A blow it takes drives the whole of it back at
+	the body and lights it, once, along with the arms behind it (`strike`).
+
 	GuardFx draws what happens to a guard; this is the guard.
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Clarity = require("../Settings/Clarity")
+local ConserveMotion = require("../Settings/ConserveMotion")
 local FxTint = require("../Vfx/FxTint")
 local OwnerLook = require("../Vfx/OwnerLook")
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local RemotePoser = require("../Animation/RemotePoser")
+local Stamina = require(ReplicatedStorage.Shared.Stamina)
+local StaminaConfig = require(ReplicatedStorage.Shared.Config.Stamina)
 
 -- One plate: where its middle is from the shield's, how it is turned (degrees) and its size.
 type Plate = { at: { number }, turn: { number }, size: { number }, edge: boolean? }
@@ -31,6 +42,8 @@ type Shield = {
 	plates: { Plate },
 	shown: number, -- 0 to 1: how far it is up
 	pressedAt: number, -- when its fighter raised it on this screen, ahead of the server
+	struckAt: number, -- when it last took a blow
+	force: number, -- of that blow, 0 to 1
 }
 
 local GuardShield = {}
@@ -42,6 +55,11 @@ local PANE, EDGE = 0.62, 0.3 -- how much one sees through
 local OWN_EYES = 0.9 -- and through one's own eyes
 local LEAST = 0.45 -- a guard is something to see, however faint others' effects are set
 local HOLD_SECONDS = 6 -- of a dummy's arms, before they are taken up afresh
+local STRUCK_SECONDS = 0.18 -- a blow drives it back and it is out again: as long as the arms take (the clip BlockHit)
+local DRIVEN = 0.7 -- studs, by the hardest blow
+local TIRED = 0.6 -- of the stamina: below this it begins to show
+local FOOT = -2
+local APART, TREMBLE = 0.22, 0.05 -- how far the pieces drift and shake at the end of it
 
 local function ring(count: number, radius: number): { Plate }
 	local out: { Plate } = {}
@@ -60,6 +78,15 @@ end
 local dawn = ring(8, 1.75)
 table.insert(dawn, { at = { 0, 0, 0 }, turn = { 0, 0, 0 }, size = { 0.5, 2.9, 0.06 } })
 table.insert(dawn, { at = { 0, 0.45, 0 }, turn = { 0, 0, 0 }, size = { 2.1, 0.5, 0.06 } })
+-- the arc it stands on
+for side = -1, 1 do
+	table.insert(dawn, {
+		at = { side * 1.15, -3.15, math.abs(side) * 0.35 },
+		turn = { 0, side * -30, 0 },
+		size = { 1.25, 0.1, 0.3 },
+		edge = true,
+	})
+end
 
 local SHAPES: { [string]: { Plate } } = {
 	InfernoBrawler = {
@@ -69,6 +96,9 @@ local SHAPES: { [string]: { Plate } } = {
 		{ at = { 0, 1.6, 0.05 }, turn = { -16, 0, 4 }, size = { 2.3, 0.1, 0.1 }, edge = true },
 		{ at = { 0, 0.62, -0.18 }, turn = { -16, 0, -3 }, size = { 2.9, 0.1, 0.1 }, edge = true },
 		{ at = { 0, -0.52, 0.08 }, turn = { -16, 0, 5 }, size = { 2.1, 0.1, 0.1 }, edge = true },
+		-- a sill of embers
+		{ at = { 0, -3.1, 0.1 }, turn = { 0, 0, 0 }, size = { 3, 0.16, 0.5 }, edge = true },
+		{ at = { 0, -2.4, 0.2 }, turn = { -24, 0, 0 }, size = { 2.4, 1.2, 0.08 } },
 	},
 	VoltHerald = {
 		{ at = { -1.5, 0.1, 0.5 }, turn = { 0, 28, 0 }, size = { 0.12, 2.4, 0.12 }, edge = true },
@@ -79,6 +109,9 @@ local SHAPES: { [string]: { Plate } } = {
 		{ at = { -0.75, 0.55, 0.1 }, turn = { 0, 0, 24 }, size = { 1.7, 0.1, 0.08 }, edge = true },
 		{ at = { 0.75, 0.35, 0.1 }, turn = { 0, 0, -38 }, size = { 1.8, 0.1, 0.08 }, edge = true },
 		{ at = { 0, 0.1, 0.2 }, turn = { 0, 0, 0 }, size = { 2.8, 2.2, 0.05 } },
+		-- earthed, to either side
+		{ at = { -1.1, -2.3, 0.3 }, turn = { 0, 0, -14 }, size = { 0.1, 1.9, 0.1 }, edge = true },
+		{ at = { 1.1, -2.3, 0.3 }, turn = { 0, 0, 14 }, size = { 0.1, 1.9, 0.1 }, edge = true },
 	},
 	RimeWarden = {
 		{ at = { 0, 0.05, 0 }, turn = { 0, 0, 45 }, size = { 1.9, 1.9, 0.1 } },
@@ -88,10 +121,14 @@ local SHAPES: { [string]: { Plate } } = {
 		{ at = { 1.15, -0.85, 0.3 }, turn = { -18, -30, 45 }, size = { 1.1, 1.5, 0.08 } },
 		{ at = { 0, 1.45, 0.05 }, turn = { 0, 0, 0 }, size = { 0.12, 0.9, 0.12 }, edge = true },
 		{ at = { 0, -1.35, 0.05 }, turn = { 0, 0, 0 }, size = { 0.12, 0.9, 0.12 }, edge = true },
+		-- grown out of the ground
+		{ at = { -0.8, -2.6, 0.2 }, turn = { 0, 14, 12 }, size = { 0.8, 1.5, 0.3 } },
+		{ at = { 0.8, -2.7, 0.2 }, turn = { 0, -14, -14 }, size = { 0.8, 1.3, 0.3 } },
 	},
 	DawnTemplar = dawn,
 }
 
+local WHITE = Color3.new(1, 1, 1)
 local shields: { [Model]: Shield } = {}
 local spare: { Part } = {}
 local folder: Folder? = nil
@@ -150,7 +187,34 @@ local function isUp(character: Model, shield: Shield, now: number): boolean
 		or now - shield.pressedAt < GRACE and character:GetAttribute("CombatState") == "Idle"
 end
 
+-- How far a guard has been worn down, 0 (fresh) to 1 (about to break), from the stamina its fighter has left.
+function GuardShield.strain(left: number): number
+	return math.clamp(1 - left / (StaminaConfig.max * TIRED), 0, 1)
+end
+
+local function staminaOf(character: Model, now: number): number
+	local function number(name: string, fallback: number): number
+		local value = character:GetAttribute(name)
+		return if type(value) == "number" and value == value then value else fallback
+	end
+	local value = number(Presentation.staminaAttribute(), StaminaConfig.max)
+	return Stamina.predict(
+		StaminaConfig,
+		value,
+		number(Presentation.staminaAtAttribute(), now),
+		number(Presentation.staminaRateAttribute(), 0),
+		number(Presentation.staminaRegenAtAttribute(), now),
+		now
+	)
+end
+
 local function draw(character: Model, shield: Shield, root: BasePart)
+	local clock = os.clock()
+	local worn = GuardShield.strain(staminaOf(character, workspace:GetServerTimeNow()))
+	-- back at once and out again more slowly
+	local since = (clock - shield.struckAt) / STRUCK_SECONDS
+	local struck = if since < 1 then (1 - since) ^ 2 * shield.force else 0
+	local shaking = if ConserveMotion.isOn() then 0 else worn * worn * TREMBLE
 	local mine = character == Players.LocalPlayer.Character
 	local tint = FxTint.forCharacter(character)
 	local solid = if mine then 1 else math.max(LEAST, Clarity.enemyVfx)
@@ -167,15 +231,23 @@ local function draw(character: Model, shield: Shield, root: BasePart)
 		end
 	end
 	local size = 0.7 + 0.3 * shield.shown
-	local at = root.CFrame * CFrame.new(0, 0.35, -REACH)
+	local apart = size * (1 + worn * APART)
+	local at = root.CFrame * CFrame.new(0, 0.35, -REACH + struck * DRIVEN)
 	for i, plate in shield.plates do
 		local part = shield.parts[i]
 		local offset, turn, wide = plate.at, plate.turn, plate.size
 		part.Size = Vector3.new(wide[1] * size, wide[2] * size, wide[3])
-		part.Color = if plate.edge then tint.core else tint.glow
-		part.Transparency = 1 - (1 - (if plate.edge then EDGE else PANE)) * solid * shield.shown
+		local color = (if plate.edge then tint.core else tint.glow):Lerp(tint.accent, worn * 0.75)
+		part.Color = color:Lerp(WHITE, struck * 0.7)
+		local clear = (if plate.edge then EDGE else PANE) * (1 - 0.6 * struck)
+		part.Transparency = 1 - (1 - clear) * solid * shield.shown
+		local shake = math.sin(clock * 41 + i * 2.1) * shaking
 		part.CFrame = at
-			* CFrame.new(offset[1] * size, offset[2] * size, offset[3])
+			* CFrame.new(
+				offset[1] * apart + shake,
+				offset[2] * (if offset[2] > FOOT then apart else size) - shake, -- what stands on the ground stays on it
+				offset[3]
+			)
 			* CFrame.Angles(math.rad(turn[1]), math.rad(turn[2]), math.rad(turn[3]))
 	end
 end
@@ -227,6 +299,8 @@ local function raise(character: Model, pressedAt: number)
 			plates = {},
 			shown = 0,
 			pressedAt = pressedAt,
+			struckAt = -math.huge,
+			force = 0,
 		}
 		shields[character] = made
 	else
@@ -240,6 +314,14 @@ end
 -- The local fighter pressed: up now, and staying up only if the server agrees.
 function GuardShield.press(character: Model)
 	raise(character, os.clock())
+end
+
+-- The guard of this fighter took a blow of `force`, 0 to 1. Nothing without a guard up.
+function GuardShield.strike(character: Model, force: number)
+	local shield = shields[character]
+	if shield then
+		shield.struckAt, shield.force = os.clock(), math.clamp(force, 0, 1)
+	end
 end
 
 -- Follow one body for as long as it exists: the connection is on it and goes with it.

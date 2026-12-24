@@ -148,6 +148,9 @@ SfxConfig.LIMBS = table.freeze({
 	MeleeWhoosh4 = "RightHand",
 	DashBurst = "Root",
 	JumpBurst = "RightFoot",
+	SlideScrape = "RightFoot",
+	LandingStrike = "RightFoot",
+	LandingRumble = "Root",
 	FireCast = "RightHand",
 	RushCast = "Chest",
 	RoarCast = "Chest",
@@ -687,6 +690,10 @@ local SOUNDS: { [string]: SfxEntry } = {
 	KoImpact = cue("KoImpact", "Combat", 0.95, 1, 0.03, 36, 130, 0.45, 0.45),
 	RingOutWind = cue("RingOutWind", "Movement", 0.6, 1, 0.03, 15),
 	-- what a fighter left in peace is heard doing, close by (Vfx/IdleFx)
+	SlideScrape = cue("SlideScrape", "Movement", 0.5, 1, 0.06, 13, 60),
+	-- a hard landing turned into a blow is two at once: the crack of it, and the ground underneath
+	LandingStrike = cue("LandingStrike", "Combat", 0.85, 1, 0.05, 30, 150, 0.5, 0.25),
+	LandingRumble = cue("LandingRumble", "Combat", 0.6, 1, 0.03, 24, 130),
 	-- the Awakened ways of moving (Vfx/UltModeFx): a loop for each (the Templar's is HaloHum), and what they are heard to do
 	UltFlight = cue("UltFlight", "Ability", 0.4, 1, 0, 20, 130),
 	UltSignal = cue("UltSignal", "Ability", 0.34, 1, 0, 20, 160),
@@ -918,6 +925,9 @@ local POOLS: { [string]: Pool } = {
 	GuardBreak = standIn(LANDING, 0.95, 0.9, 700),
 	DashBurst = standIn(WIND, 1.45, 0.9, 340),
 	JumpBurst = standIn(STEP, 1.1, 0.9, 220),
+	SlideScrape = standIn(WIND, 0.78, 0.8, 700),
+	LandingStrike = standIn(LANDING, 1.12, 1, 700),
+	LandingRumble = standIn(LANDING, 0.6, 0.9, 1100),
 
 	-- Abilities and reactions
 	FireCast = standIn(BREATH, 1.3, 0.8, 460),

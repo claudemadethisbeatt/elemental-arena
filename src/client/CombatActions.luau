@@ -8,6 +8,9 @@
 	a move that would be refused, and nothing waits for a cooldown the server does not have. A press a moment too early, or
 	in the last moment of a stun, is kept for BUFFER_MS and goes out in the frame the fighter is free; `onQueued` says so.
 
+	A slide is left by whatever is pressed next: a strike, a guard, a dash, an ability or a jump. Its pose is up before the
+	server's word and comes down with it (SLIDE_SHOWN_MS), whichever way it ended.
+
 	Held actions. A guard whose raise was refused (mid-swing, stunned) goes up by itself as soon as it may while the key
 	is still down, and so does a charge; dashing, striking, casting or guarding ends one at once, on the server and here.
 	Sprint is asked for only while the fighter is moving. A release the server never got is sent again.
@@ -30,17 +33,21 @@ local DropCamera = require("./Vfx/DropCamera")
 local DuelShots = require("./Duel/DuelShots")
 local Energy = require(ReplicatedStorage.Shared.Energy)
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
+local FighterSensor = require(ReplicatedStorage.Shared.World.FighterSensor)
 local FxTint = require("./Vfx/FxTint")
 local GuardFx = require("./Feedback/GuardFx")
 local Hit = require(ReplicatedStorage.Shared.Hit)
 local InfernoMoves = require("./Vfx/InfernoMoves")
 local InfernoVfx = require("./Vfx/InfernoVfx")
+local LandingWatch = require("./LandingWatch")
 local Layers = require("./Vfx/Layers")
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local ProceduralAnimator = require("./Animation/ProceduralAnimator")
 local Requests = require("./Requests")
 local SfxController = require("./Audio/SfxController")
+local ShockwaveFx = require("./Vfx/ShockwaveFx")
+local SlideFx = require("./Vfx/SlideFx")
 local SlotModel = require("./Hud/SlotModel")
 local SoftTarget = require("./Feedback/SoftTarget")
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
@@ -55,6 +62,7 @@ local COMBO_RESET_MS = 950
 local GUARD_RETRY_MS = 160
 local CHARGE_RETRY_MS = 200
 local CHARGE_SHOWN_MS = 450 -- shown ahead of the server's word for this long at most
+local SLIDE_SHOWN_MS = 400 -- the same
 local RELEASE_RETRY_MS = 400
 local RELEASE_RETRIES = 3
 local AWAKEN_EVERY_MS = 1000
@@ -87,6 +95,7 @@ local actedAt = -math.huge
 local comboStage, swungAt = 1, -math.huge
 local dashedAt, dashBurst = -math.huge, 0
 local awakenAt = -math.huge
+local slideAt, slideShown, slideSeen = -math.huge, false, false
 local buffered: { action: string, untilTime: number }? = nil
 local guardHeld, guardShown = false, false
 local guardAskedAt = -math.huge
@@ -233,6 +242,19 @@ local function swingSeconds(character: Model, stage: number): number
 	return math.max(Ms.seconds(LIGHT_LEAST_MS), def.startupSeconds + def.activeSeconds)
 end
 
+-- The press right after a hard landing: the ground is what it strikes (LandingWatch, Shared/LandingRules).
+local function landingStrike(me: Facts): boolean
+	if not LandingWatch.isOpen() or not ActionAnimator.play("LandingStrike") then
+		return false
+	end
+	LandingWatch.use()
+	Requests.send("LandingStrike")
+	comboStage = 1
+	ProceduralAnimator.play("LandingStrike")
+	ShockwaveFx.predict(me.character, me.root.Position)
+	return true
+end
+
 local function light(me: Facts): boolean?
 	-- the click in the drop window is the drop-in blast (Hud/DropBlastController), not a punch
 	if
@@ -243,6 +265,9 @@ local function light(me: Facts): boolean?
 		)
 	then
 		return nil
+	end
+	if landingStrike(me) then
+		return true
 	end
 	-- every press goes out: the server holds one pressed early for the end of the swing
 	Requests.send("LightAttack")
@@ -317,8 +342,48 @@ local function dash(me: Facts): boolean?
 	Afterimage.trail(me.character, FxTint.forPlayer(Players.LocalPlayer).glow, 0.35, 0.06)
 	if not ClassFx.dash(me.character, direction) then
 		InfernoVfx.playDashBurst(me.root.CFrame, direction, me.character)
-		InfernoMoves.dash(me.character)
+		InfernoMoves.dash(me.character, direction)
 	end
+	return true
+end
+
+-- Takes the slide's pose down; what replaced it, if anything did, is left alone.
+local function hideSlide()
+	if slideShown then
+		slideShown = false
+		ProceduralAnimator.stopClip("Slide")
+		if ActionAnimator.getActiveAction() == "Slide" then
+			ActionAnimator.stopAction()
+		end
+	end
+end
+
+local function slide(me: Facts): boolean?
+	if
+		me.character:GetAttribute(UltModeRules.MODE) ~= nil
+		or CombatActions.stamina(me.character) < StaminaConfig.slideCost
+	then
+		return nil -- an Awakened ride has no feet on the ground
+	end
+	local seen = FighterSensor.sense(me.character) -- the ground, as the server will look for it
+	if
+		me.state == "Sliding"
+		or not (seen and seen.grounded)
+		or not SlotModel.canAsk(
+			me.character:GetAttribute(Presentation.slideReadyAttribute()),
+			me.serverNow,
+			true
+		)
+		or not ActionAnimator.play("Slide")
+	then
+		return false -- pressed just before landing, it goes out on the ground
+	end
+	local way = moveAim(me.humanoid)
+	Requests.send("Slide", way)
+	slideAt, slideShown, slideSeen = os.clock(), true, false
+	comboStage = 1 -- as on the server: a slide ends the combo
+	ProceduralAnimator.play("Slide")
+	SlideFx.begin(me.character, way or me.root.CFrame.LookVector)
 	return true
 end
 
@@ -411,6 +476,9 @@ local function guard(me: Facts): boolean?
 		return false
 	end
 	guardAskedAt = now
+	if ActionAnimator.getActiveAction() == "Slide" then
+		ActionAnimator.stopAction() -- a guard goes up straight out of a slide
+	end
 	releases.BlockEnd += 1 -- a retry of an older release must not lower this guard
 	Requests.send("BlockStart")
 	if not guardShown and ActionAnimator.play("Block") then
@@ -485,6 +553,12 @@ local function perform(action: string): boolean?
 	end
 	if not me or isBlockedState(me) then
 		return nil
+	end
+	if action == "Slide" then
+		return slide(me)
+	end
+	if ActionAnimator.getActiveAction() == "Slide" then
+		ActionAnimator.stopAction() -- anything may follow a slide; its pose stays until that brings its own
 	end
 	if action == "LightAttack" then
 		return light(me)
@@ -668,6 +742,16 @@ local function step()
 	if next(steering) and (not me or me.character:GetAttribute(UltModeRules.MODE) == nil) then
 		table.clear(steering) -- the flight is over, and the server let go of these itself
 	end
+	if slideShown then
+		slideSeen = slideSeen or (me ~= nil and me.state == "Sliding")
+		if
+			not me
+			or (slideSeen and me.state ~= "Sliding")
+			or (not slideSeen and os.clock() - slideAt > Ms.seconds(SLIDE_SHOWN_MS))
+		then
+			hideSlide()
+		end
+	end
 	if not me then
 		hideGuard()
 		hideCharge()
@@ -732,6 +816,7 @@ function CombatActions.start()
 			buffered = nil
 			guardShown, sprintSent = false, false
 			chargeHeld, chargeShown = false, false
+			slideShown = false
 		end)
 	)
 end

@@ -45,6 +45,8 @@ local MoveFeedback = require(script.Parent.Parent.Vfx.MoveFeedback)
 local PathAudio = require(script.Parent.Parent.Audio.PathAudio)
 local ReactiveEnvironmentClient = require(script.Parent.Parent.World.ReactiveEnvironmentClient)
 local RemoteAnimator = require(script.Parent.Parent.Animation.RemoteAnimator)
+local ShockwaveFx = require(script.Parent.Parent.Vfx.ShockwaveFx)
+local SlideFx = require(script.Parent.Parent.Vfx.SlideFx)
 local Sounds = require(script.Parent.Sounds)
 local UltModeFx = require(script.Parent.Parent.Vfx.UltModeFx)
 
@@ -275,7 +277,7 @@ local function onSwing(event: Presentation.Event)
 	end
 end
 
--- A short burst of dust and a thin streak behind the dasher, opposite the way it goes.
+-- A short burst of dust behind the dasher; the trail is Vfx/EmberTrail's.
 local function onDash(event: Presentation.Event)
 	local character = characterOf(event.who :: number)
 	local root = character and rootPart(character)
@@ -284,7 +286,6 @@ local function onDash(event: Presentation.Event)
 		return
 	end
 	burst(root.Position + back * 2.5 - Vector3.new(0, 2, 0), DASH_COLOR, 10, 14, 0.8)
-	streak(root.Position, back, DASH_COLOR, 5, 0.5, 0.2)
 end
 
 -- A cast that never left: its wind-up stops at once, and a small grey puff marks it.
@@ -594,6 +595,7 @@ function FeedbackController.start(remote: RemoteEvent)
 		GuardFx.onEvent(event :: Presentation.Event, characterOf)
 		Mixer.onEvent(event :: Presentation.Event)
 		MoveFeedback.onEvent(event :: Presentation.Event, characterOf)
+		ShockwaveFx.onEvent(event :: Presentation.Event, characterOf)
 		DummyFaces.onEvent(event :: Presentation.Event, characterOf)
 		if (event :: Presentation.Event).kind == "Swing" then
 			local swinger = characterOf((event :: Presentation.Event).who :: number)
@@ -624,6 +626,7 @@ function FeedbackController.stop()
 	AnimationController.stop()
 	RemoteAnimator.stop()
 	UltModeFx.clearAll()
+	SlideFx.clearAll()
 	Fighters.stop()
 	Imbue.stop()
 	Sounds.stop()

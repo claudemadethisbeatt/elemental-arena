@@ -1,7 +1,8 @@
 --!strict
 --[[
 	Duels: who waits, who meets whom, and everything Shared/DuelRules asks for. A player steps on a queue pad to wait and off
-	it to stop; two who wait are taken to a free arena. For each round both get a fresh body on their mark, stand through
+	it to stop, or asks for the next duel straight from the end of the last and then waits wherever they are; two who wait
+	are taken to a free arena. For each round both get a fresh body on their mark, stand through
 	the walk-in untouchable, and fight; a knockout or a step over the edge ends it. Afterwards the arena keeps them a moment
 	for a rematch, and then they drop back into the valley.
 
@@ -75,6 +76,7 @@ local EDGE_DROP = 9 -- studs below the floor that is over the edge
 local arenas: { Arena } = {}
 local pads: { { at: Vector3, model: Instance } } = {}
 local waiting: { Player } = {}
+local quick: { [Player]: boolean } = {} -- who waits without a pad, until matched or told not to
 local inDuel: { [Player]: Match } = {}
 local rivals: { [string]: { [number]: number } } = {} -- duels won against each other this session
 local nextId = 1
@@ -196,6 +198,8 @@ local function begin(match: Match)
 end
 
 local function leaveQueue(player: Player)
+	quick[player] = nil
+	player:SetAttribute("QuickQueue", nil)
 	local index = table.find(waiting, player)
 	if index then
 		table.remove(waiting, index)
@@ -280,6 +284,7 @@ local function record(match: Match, winnerId: number)
 			class = tostring(player:GetAttribute("ClassId")),
 			won = id == winnerId,
 			left = rules.how == "left",
+			ring = rules.how == "ring",
 			parries = match.parries[id] or 0,
 			fastestKoMs = match.fastest[id] or 0,
 		})
@@ -380,7 +385,12 @@ local function watch(match: Match, now: number)
 			match.lowest[id] = math.min(match.lowest[id] or math.huge, health)
 		end
 		if overTheEdge(match.arena, root.Position) then
-			DuelRules.fell(rules, id, "ring", now)
+			if DuelRules.fell(rules, id, "ring", now) then
+				-- out: nothing on the way down is a move any more, theirs or against them, and everybody sees the fall
+				Combat.breakOff(id)
+				Invulnerable.set(character, Ms.seconds(TIMING.roundEndMs + TIMING.victoryMs))
+				character:SetAttribute("RingOut", workspace:GetServerTimeNow())
+			end
 		elseif burns then
 			local flat = (root.Position - match.arena.centre) * Vector3.new(1, 0, 1)
 			if flat.Magnitude > ring then
@@ -411,7 +421,9 @@ local function stepQueue(): boolean
 		local character = player.Character
 		local root = character and character:FindFirstChild("HumanoidRootPart")
 		local on = false
-		if root and root:IsA("BasePart") and inDuel[player] == nil then
+		if quick[player] then
+			on = inDuel[player] == nil
+		elseif root and root:IsA("BasePart") and inDuel[player] == nil then
 			for _, pad in pads do
 				local offset = root.Position - pad.at
 				if
@@ -435,9 +447,15 @@ local function stepQueue(): boolean
 	if #waiting >= 2 then
 		for _, arena in arenas do
 			if arena.duel == nil and #waiting >= 2 then
-				local a, b = waiting[1], waiting[2]
-				if free(a) and free(b) then
-					open(a, b, arena)
+				-- the first two who can come: one who waits from afar may be busy at the moment
+				local able: { Player } = {}
+				for _, player in waiting do
+					if #able < 2 and free(player) then
+						table.insert(able, player)
+					end
+				end
+				if #able == 2 then
+					open(able[1], able[2], arena)
 					changed = true
 				end
 				break
@@ -480,11 +498,21 @@ local function onRequest(player: Player, payload: { action: string })
 			match.asked[player.UserId] = true
 			tell()
 		end
-	elseif payload.action == "Leave" and match then
+	elseif payload.action == "Unqueue" then
+		if quick[player] then
+			leaveQueue(player)
+			tell()
+		end
+	elseif match and (payload.action == "Leave" or match.rules.phase == "Decision") then
+		-- to go on to the next is to leave this one, and is no way out of a duel that is still being fought
 		local event: DuelRules.Event? =
 			DuelRules.left(match.rules, player.UserId, os.clock(), TIMING)
 		if event then
 			handle(match, event)
+			if payload.action == "Requeue" then
+				quick[player] = true
+				player:SetAttribute("QuickQueue", true)
+			end
 			tell()
 		end
 	end
@@ -493,6 +521,16 @@ end
 -- For the world: a duelist over the edge is this service's, not a rescue.
 function DuelService.answersFor(player: Player): boolean
 	return inDuel[player] ~= nil
+end
+
+-- Has this player gone over the edge of the ring they fight in? What they do on the way down is no part of the fight.
+function DuelService.isOffFloor(player: Player, at: Vector3): boolean
+	local match = inDuel[player]
+	if match == nil then
+		return false
+	end
+	local off = at - match.arena.centre
+	return DuelRules.isOffFloor(off.X, off.Y, off.Z, match.arena.radius)
 end
 
 function DuelService.start()

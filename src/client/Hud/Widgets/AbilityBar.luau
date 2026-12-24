@@ -20,8 +20,10 @@ local LocalFighter = require("../../LocalFighter")
 local Palette = require("../Palette")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local SettingsStore = require("../../Settings/SettingsStore")
+local SlideConfig = require(ReplicatedStorage.Shared.Config.Slide)
 local SlotModel = require("../SlotModel")
 local Spring = require("../Spring")
+local StaminaConfig = require(ReplicatedStorage.Shared.Config.Stamina)
 local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 
 type Plate = {
@@ -53,9 +55,10 @@ export type Touch = {
 
 local AbilityBar = {}
 
-local ORDER = { "Dash", "Ability1", "Ability2", "Ability3", "Awaken" }
+local ORDER = { "Dash", "Slide", "Ability1", "Ability2", "Ability3", "Awaken" }
 local SLOTS: { [string]: number } = { Ability1 = 1, Ability2 = 2, Ability3 = 3 }
 local WIDTH, HEIGHT, GAP = 62, 62, 8
+local SMALL: { [string]: number } = { Dash = 46, Slide = 46 } -- the small plates: how a fighter moves
 
 local function spaced(id: string): string
 	return (string.gsub(id, "(%l)(%u)", "%1 %2"))
@@ -63,14 +66,16 @@ end
 
 function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 	local plates: { Plate } = {}
-	for i, action in ORDER do
+	local after = 0
+	for _, action in ORDER do
 		local big = action == "Awaken"
-		local size = if action == "Dash" then 46 else WIDTH
-		local x = (i - 1) * (WIDTH + GAP) + (if big then 10 else 0)
+		local size = SMALL[action] or WIDTH
+		local x = after + (if big then 10 else 0)
+		after += size + GAP
 		local body = HudKit.frame(
 			frame,
 			action,
-			UDim2.fromOffset(x + (WIDTH - size) / 2, (HEIGHT - size) / 2),
+			UDim2.fromOffset(x, (HEIGHT - size) / 2),
 			UDim2.fromOffset(size, size),
 			Color3.new(1, 1, 1),
 			0.18
@@ -132,12 +137,12 @@ function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 			10,
 			Palette.MUTED,
 			UDim2.fromOffset(x - 2, HEIGHT + 4),
-			UDim2.fromOffset(WIDTH + 4, 24),
+			UDim2.fromOffset(size + 4, 24),
 			Enum.TextXAlignment.Center
 		)
 		name.TextWrapped = true
 		name.TextYAlignment = Enum.TextYAlignment.Top
-		local key = HudKit.key(frame, "", UDim2.fromOffset(x + WIDTH / 2, -6))
+		local key = HudKit.key(frame, "", UDim2.fromOffset(x + size / 2, -6))
 		key.AnchorPoint = Vector2.new(0.5, 0.5)
 		key.ZIndex = 4
 		table.insert(plates, {
@@ -261,6 +266,15 @@ function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 					nil
 				)
 				label = "Dash"
+			elseif plate.action == "Slide" then
+				view = SlotModel.view(
+					attribute(Presentation.slideReadyAttribute()),
+					SlideConfig.cooldownSeconds,
+					serverNow,
+					CombatActions.stamina(character) >= StaminaConfig.slideCost,
+					nil
+				)
+				label = "Slide"
 			else
 				local share = CombatActions.meter(character) / AwakeningConfig.meterMax
 				label = class.ult.name

@@ -35,6 +35,9 @@ local InputConfig: InputConfig = {
 		Dash = table.freeze({
 			table.freeze({ device = "Keyboard", code = "Q" } :: Binding),
 		}),
+		Slide = table.freeze({
+			table.freeze({ device = "Keyboard", code = "C" } :: Binding),
+		}),
 		-- Not the right mouse button: Roblox's default camera uses it to look around.
 		Block = table.freeze({
 			table.freeze({ device = "Keyboard", code = "F" } :: Binding),
@@ -106,6 +109,7 @@ local InputConfig: InputConfig = {
 	actions = table.freeze({
 		LightAttack = table.freeze({ press = "LightAttack" } :: Requests),
 		Dash = table.freeze({ press = "Dash" } :: Requests),
+		Slide = table.freeze({ press = "Slide" } :: Requests),
 		Block = table.freeze({ press = "BlockStart", release = "BlockEnd" } :: Requests),
 		Awaken = table.freeze({ press = "Awaken" } :: Requests),
 		Charge = table.freeze({ press = "ChargeStart", release = "ChargeEnd" } :: Requests),
@@ -132,6 +136,7 @@ local InputConfig: InputConfig = {
 		{ action = "LightAttack", label = "Light attack" },
 		{ action = "Block", label = "Block / parry" },
 		{ action = "Dash", label = "Dash" },
+		{ action = "Slide", label = "Slide" },
 		{ action = "Sprint", label = "Sprint" },
 		{ action = "Ability1", label = "Ability 1" },
 		{ action = "Ability2", label = "Ability 2" },

@@ -43,6 +43,9 @@ function ProfilePanel.sum(duel: any): string
 	if duel.left then
 		table.insert(parts, if duel.won then "They left" else "You left")
 	end
+	if duel.ring then
+		table.insert(parts, "Ring out")
+	end
 	if duel.parries > 0 then
 		table.insert(parts, duel.parries .. (if duel.parries == 1 then " parry" else " parries"))
 	end

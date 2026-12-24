@@ -43,6 +43,7 @@ local DASH_TRAIL = 0.07 -- seconds between two marks of a dash, whose feet hardl
 -- What the legs do in these states is not walking, whatever the body's speed.
 local STILL: { [string]: boolean } = {
 	Dashing = true,
+	Sliding = true,
 	Stunned = true,
 	Charging = true,
 	Casting = true,

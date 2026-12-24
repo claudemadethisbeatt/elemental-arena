@@ -402,7 +402,7 @@ function FoliageSway.step(dt: number)
 		return
 	end
 	local eye = camera.CFrame.Position
-	local reach = Quality.preset.swayDistance
+	local reach = Quality.reach(Quality.preset.swayDistance)
 	frameCount += 1
 	shedding = 0
 	-- refresh who is near, a slice per frame

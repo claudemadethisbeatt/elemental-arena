@@ -31,7 +31,8 @@ local UltStances = require("./UltStances")
 local NEAR, FAR = 90, 240 -- studs from the camera
 local HOLD_SECONDS = 12 -- of one held pose, before it is taken up afresh
 -- What a body holds for as long as the server says this is its state.
-local HELD: { [string]: string } = { Blocking = "Block", Charging = "EnergyCharge" }
+local HELD: { [string]: string } =
+	{ Blocking = "Block", Charging = "EnergyCharge", Sliding = "Slide" }
 local ABILITY_CLIPS = { "Fire1EmberBurst", "Fire2BrawlerRush", "Fire3FlameUpper" }
 
 type Body = {
@@ -215,7 +216,10 @@ local function step(dt: number)
 		end
 		pose(character, body, math.min(body.owed, 0.1) * Tempo.scale(), distance <= NEAR)
 		body.owed = 0
-		local held = HELD[tostring(character:GetAttribute("CombatState"))]
+		local held = if character:GetAttribute("RingOut") ~= nil
+				and body.root.AssemblyLinearVelocity.Y < -4
+			then "RingOutFall"
+			else HELD[tostring(character:GetAttribute("CombatState"))]
 		if held ~= body.held then
 			if body.held then
 				RemotePoser.stop(character)
@@ -252,6 +256,8 @@ function RemoteAnimator.onEvent(event: Presentation.Event, characterOf: (id: num
 		local way = Vector3.new(event.dx :: number, 0, event.dz :: number)
 		local along = bodies[character].root.CFrame:VectorToObjectSpace(way)
 		RemoteAnimator.play(character, ClipFamilies.dashClipFor(along.X, along.Z))
+	elseif kind == "Shockwave" then
+		RemoteAnimator.play(character, "LandingStrike")
 	elseif kind == "UltMove" then
 		local clip = UltModeRules.CLIPS[event.move :: string]
 		if clip then

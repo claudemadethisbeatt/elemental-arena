@@ -3911,3 +3911,30 @@ by hand. Alone unless a row says otherwise.
 | Beside a second window, watch the game without its focus | Grass, water and crowns move a little coarser; a fight on the screen goes on as ever. |
 | Run through the woods on each preset, then stand still; turn round quickly | Grass, flowers and leaves come in softly and thin out toward the edge; no line on the ground, no piece that appears at a stroke. |
 | "100% computer", then High, then Low; watch the instance count | It falls each time, to where it was. |
+
+## S51. The slide, the landing strike, the guard and the duel (D-037, not yet run)
+
+The valley has not changed: no new bake. `Lighting` > `Technology` = Future stays a setting made by hand. Alone unless a row says otherwise.
+
+| Do | Expect |
+|---|---|
+| Run and press *C*, on the flat, up and down a slope, over a crest, against a wall | Down low at once, a burst, then slower and slower; about 22 studs; out into the run without a stop or a jerk. No flying off a crest, no sticking to the wall. |
+| Slide and hold left or right; let go of the keys; hold on to a target (*T*) and slide sideways | It bends gently toward what you hold, and goes straight on with nothing held. |
+| Out of a slide: jump, strike, guard, dash, an ability, *R* | Each at once, except *R*, which begins when the slide is over. A jump and a strike carry some of the speed. Never a slide's pose afterwards. |
+| *C* again and again; with little stamina; in the air; while stunned, and in its last moment | Once a second or so; nothing without stamina; pressed just before landing or at the end of a stun it goes out then. |
+| **Each class** slides, on High and on Low | Embers and the orange trail; short sparks to both sides; a strip of ice; two bands of light. All of it low and behind. |
+| The Brawler dashes past the camera, on Low, High and "100% computer" | One orange ribbon that darkens to its end, a few thin streaks, a few sparks, strokes where the foot pushed off. No white flash, and never over the opponent. |
+| **Two clients, one with 150 ms of simulated lag:** slide, both ways | The other sees one smooth glide. Note whether the lagging one is ever pulled back: it should not be. |
+| Jump and click as you land; jump twice, the second near the top, and click as you land; click half a second late | A swing; the ground strike; a swing. A small ring at your feet says when it is open. |
+| **Two clients:** strike the ground beside the other: standing, guarding, parrying, jumping, 15 studs away | Hit and pushed; most of it stopped; you are stunned; nothing; nothing. The wide ring ends where the reach does. |
+| The same with 150 ms of simulated lag, ten times | It counts nearly every time you see the ring at your feet. Note how often it did not. |
+| **Each class** strikes the ground; watch the camera near a wall and under a roof | Its own pose and mark on the ground. A short dip, never into the floor, a wall or the sky. |
+| Guard and be struck, lightly and hard; go on until it breaks; each class, both clients | The shield is driven back and lit, the arms with it. From half the stamina it drifts apart, trembles and changes colour, then breaks. |
+| Start a duel on each of the four rings; walk along the edge | A thin line of light where the floor ends, at the gaps too, and none across the floor. It goes when the duel does. |
+| **Two clients:** go over the edge, by a run, a slide and a push; click on the way down and at the bottom | A flailing fall, a column of light where it began, *RING OUT*, the round is the other's. No strike, no damage, nothing left in the next round. |
+| Lose the last round over the edge; *B*, recent duels; rejoin and look again | "Ring out", the opponent's name, both times. |
+| At the end of a duel: both *REMATCH*; one *REMATCH* and the other *RETURN TO HUB*; nobody; one leaves the server | At once and clean; *NO REMATCH*; the same when the bar has run out; the same. |
+| One presses *NEXT OPPONENT*, wanders off, and somebody steps on a pad; again, and press *STOP WAITING* | They meet; the line and the button go. |
+| Five rematches in a row; watch the instance count and listen | Both the same after the fifth as after the second. |
+| *FPS and ping* on: a duel, and the moment it ends | No worse than in the valley; what is far below comes back over a second or two, not at a stroke. |
+| The ability bar, at 1280x720, on a wide screen and on a phone (emulator) | *Dash* and *Slide* side by side, nothing cut off or covered. |

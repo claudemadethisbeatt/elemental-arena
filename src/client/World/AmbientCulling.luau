@@ -172,7 +172,7 @@ function AmbientCulling.step(dt: number)
 		lampCursor = lampCursor % #lamps + 1
 		local lamp = lamps[lampCursor]
 		local place = placeOf(lamp.light)
-		lamp.near = place ~= nil and (place - eye).Magnitude < preset.lightDistance
+		lamp.near = place ~= nil and (place - eye).Magnitude < Quality.reach(preset.lightDistance)
 		lamp.light.Enabled = lamp.near and lamp.light:GetAttribute("Off") ~= true
 	end
 	local now = os.clock()
@@ -190,8 +190,8 @@ function AmbientCulling.step(dt: number)
 		end
 	end
 	local reach = if preset.ambientParticles
-		then preset.emitterDistance
-		else preset.emitterDistance * 0.6
+		then Quality.reach(preset.emitterDistance)
+		else Quality.reach(preset.emitterDistance * 0.6)
 	for _ = 1, math.min(#sources, 30) do
 		sourceCursor = sourceCursor % #sources + 1
 		local source = sources[sourceCursor]
@@ -210,7 +210,8 @@ function AmbientCulling.step(dt: number)
 			local dx, dz = cell.centre.X - eye.X, cell.centre.Z - eye.Z
 			local distance = math.sqrt(dx * dx + dz * dz) - cell.reach
 			-- a margin between hiding and showing, so standing on the line does not flicker
-			local show = distance < preset.detailDistance + (if cell.shown then 16 else 0)
+			local show = distance
+				< Quality.reach(preset.detailDistance) + (if cell.shown then 16 else 0)
 			if show ~= cell.shown then
 				cell.shown = show
 				cell.folder.Parent = if show then cell.home else shelf

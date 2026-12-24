@@ -53,10 +53,13 @@ local Elemental = require(script.Parent.Elemental)
 local Energy = require(ReplicatedStorage.Shared.Energy)
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
 local Fighter = require(ReplicatedStorage.Shared.Fighter)
+local FighterSensor = require(ReplicatedStorage.Shared.World.FighterSensor)
 local Hit = require(ReplicatedStorage.Shared.Hit)
 local HitDebug = require(script.Parent.HitDebug)
 local HoldRules = require(ReplicatedStorage.Shared.HoldRules)
 local Invulnerable = require(script.Parent.Invulnerable)
+local LandingConfig = require(ReplicatedStorage.Shared.Config.Landing)
+local LandingRules = require(ReplicatedStorage.Shared.LandingRules)
 local LightCombo = require(ReplicatedStorage.Shared.LightCombo)
 local Movement = require(script.Parent.Movement)
 local MovementConfig = require(ReplicatedStorage.Shared.Config.Movement)
@@ -65,6 +68,8 @@ local Network = require(script.Parent.Network)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Published = require(ReplicatedStorage.Shared.Published)
 local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
+local SlideConfig = require(ReplicatedStorage.Shared.Config.Slide)
+local SlideRules = require(ReplicatedStorage.Shared.SlideRules)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local StaminaConfig = require(ReplicatedStorage.Shared.Config.Stamina)
 local Status = require(ReplicatedStorage.Shared.Status)
@@ -418,6 +423,18 @@ local function endPacing(entry: Entry)
 	if entry.pacing then
 		task.cancel(entry.pacing)
 		entry.pacing = nil
+	end
+end
+
+-- A slide that was left for something else hands its speed to that: a strike is carried forward by it, a guard is not.
+local CARRIED: { [string]: number } = table.freeze({
+	Attacking = SlideConfig.strikeCarrySeconds,
+	Blocking = SlideConfig.guardCarrySeconds,
+})
+local function settleSlide(entry: Entry)
+	local state = entry.slot.fighter.state
+	if state ~= "Sliding" then
+		Movement.carry(entry.character, CARRIED[state] or 0, SlideConfig.peakSpeed)
 	end
 end
 
@@ -1139,6 +1156,7 @@ local function settle()
 	local now = os.clock()
 	for _, entry in entries do
 		settleCharge(entry, now)
+		settleSlide(entry)
 		settleStride(entry, now)
 	end
 	for _, entry in entries do
@@ -1827,6 +1845,65 @@ function Combat.lightAttack(player: Player): boolean
 	return outcome ~= "refused"
 end
 
+-- Strike the ground at `at` with a hard landing. Server/LandingStrikeService has seen that landing; whether this fighter may
+-- act, whom it reaches and what it does to them is decided here, the same for everybody. A guard stops it like any blow.
+-- Returns whether it was struck; on false nothing has changed.
+function Combat.landingStrike(player: Player, at: Vector3): boolean
+	local entry = entries[player]
+	if not entry or not isFiniteVector(at) then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	if
+		Invulnerable.isOn(entry.character)
+		or not Fighter.start(entry.slot.fighter, LandingRules.spec(LandingConfig), now)
+	then
+		settle()
+		return false
+	end
+	LightCombo.interrupt(entry.slot.combo)
+	write(
+		entry,
+		Presentation.landingReadyAttribute(),
+		Presentation.after(workspace:GetServerTimeNow(), Ms.seconds(LandingConfig.cooldownMs))
+	)
+	emit(Presentation.shockwave(entry.slot.id, at.X, at.Y, at.Z))
+	local from = toVec(at)
+	local reached: { { victim: Entry, far: number } } = {}
+	for _, victim in entries do
+		local root = rootOf(victim)
+		local far = if victim ~= entry
+				and root
+				and targetable(victim)
+			then LandingRules.reach(LandingConfig, from, toVec(root.Position))
+			else nil
+		if far then
+			table.insert(reached, { victim = victim, far = far })
+		end
+	end
+	table.sort(reached, function(a, b)
+		return if a.far == b.far then a.victim.slot.id < b.victim.slot.id else a.far < b.far
+	end)
+	for i = 1, math.min(#reached, LandingConfig.maxTargets) do
+		local victim = reached[i].victim
+		local applied, lives, blocked = strike(
+			victim,
+			from,
+			LandingConfig.damage,
+			Ms.seconds(LandingConfig.stunMs),
+			now,
+			true,
+			{ by = entry.slot.id }
+		)
+		if applied > 0 and lives and not blocked then
+			world.push(victim.slot.id, from, { knockbackStuds = LandingConfig.pushStuds } :: any)
+		end
+	end
+	settle()
+	return true
+end
+
 -- A BlockStart request: raise the block if the fighter may (alive, Idle, off cooldown). Raising it ends
 -- the combo, like a dash. Returns whether it was raised.
 function Combat.blockStart(player: Player): boolean
@@ -2006,6 +2083,78 @@ function Combat.dash(player: Player, payload: Contract.ActionPayload): boolean
 	return dashed
 end
 
+-- A Slide request: from the ground only, on its own feet, for stamina and on its own cooldown. The aim is a hint, as for a
+-- dash; how fast, how far and how sharply it bends is Shared/SlideRules'. Returns whether the slide started.
+function Combat.slide(player: Player, payload: Contract.ActionPayload): boolean
+	local entry = entries[player]
+	if not entry then
+		return false
+	end
+	local now = os.clock()
+	sync(now)
+	local root = rootOf(entry)
+	local seen = if root then FighterSensor.sense(entry.character) else nil
+	-- A fighter who cannot be hurt does not act; one who is held still, or rides an Awakening, has no feet to slide on.
+	if
+		not (root and seen and seen.grounded)
+		or Invulnerable.isOn(entry.character)
+		or Invulnerable.holding(entry.humanoid) ~= nil
+		or entry.paceInstead ~= nil
+		or not Stamina.canSlide(entry.stamina, StaminaConfig, now)
+	then
+		settle()
+		return false
+	end
+	leaveCharge(entry, now)
+	local fighter = entry.slot.fighter
+	local spec = SlideRules.spec(SlideConfig)
+	local slid = false
+	if Fighter.canStart(fighter, spec, now) then
+		local origin, look = root.Position, root.CFrame.LookVector
+		local x, z = DashRules.direction(payload.dx, payload.dz, toVec(look))
+		if x ~= nil and z ~= nil and isFiniteVector(origin) and isFiniteVector(look) then
+			local clear = Movement.clearDistance(entry.character, root, x, z, DashConfig)
+			slid = clear ~= nil
+				and clear >= SlideConfig.minClearStuds
+				and Movement.slide(
+					entry.character,
+					entry.humanoid,
+					root,
+					x,
+					z,
+					if entry.slowBase then 1 - entry.slowShare else 1,
+					SlideConfig,
+					function()
+						-- jumped: the slide is over and the air keeps some of it
+						local at = os.clock()
+						sync(at)
+						if Fighter.release(fighter, at, "Sliding") then
+							Movement.carry(
+								entry.character,
+								SlideConfig.hopCarrySeconds,
+								SlideConfig.hopSpeedMost
+							)
+						end
+						settle()
+					end
+				)
+			if slid then
+				Fighter.start(fighter, spec, now)
+				Stamina.slide(entry.stamina, StaminaConfig, now)
+				LightCombo.interrupt(entry.slot.combo)
+				write(
+					entry,
+					Presentation.slideReadyAttribute(),
+					Presentation.after(workspace:GetServerTimeNow(), SlideConfig.cooldownSeconds)
+				)
+				emit(Presentation.slide(entry.slot.id, x, z))
+			end
+		end
+	end
+	settle()
+	return slid
+end
+
 -- SprintStart and SprintEnd: the player holds or lets go of sprint. The fighter sprints whenever it is held, the fighter
 -- is doing nothing else and there is stamina. Returns whether it is sprinting afterwards.
 local function sprint(player: Player, on: boolean): boolean
@@ -2041,6 +2190,8 @@ function Combat.debugRefill(player: Player)
 		write(entry, Presentation.readyAttribute(slot), nil)
 	end
 	write(entry, Presentation.dashReadyAttribute(), nil)
+	write(entry, Presentation.slideReadyAttribute(), nil)
+	write(entry, Presentation.landingReadyAttribute(), nil)
 	write(entry, Presentation.blockReadyAttribute(), nil)
 	Energy.update(entry.energy, EnergyConfig, now)
 	entry.energy.value = EnergyConfig.max
@@ -2059,6 +2210,13 @@ function Combat.start()
 	assert(not started, "Combat.start was already called")
 	started = true
 	DashRules.check(DashConfig)
+	LandingRules.check(LandingConfig, 196.2, 7.2) -- Roblox's own gravity and jump
+	SlideRules.check(
+		SlideConfig,
+		MovementConfig.walk,
+		MovementConfig.sprint,
+		DashRules.maxSpeed(DashConfig)
+	)
 	BlockRules.check(BlockConfig)
 	Stamina.check(StaminaConfig)
 	Stride.check(MovementConfig)

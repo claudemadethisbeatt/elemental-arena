@@ -18,7 +18,7 @@ local function isFinite(n: number): boolean
 	return type(n) == "number" and n == n and n ~= math.huge and n ~= -math.huge
 end
 
-suite["FrameTimings and AnimationConfig have 12 consistent finite actions and valid cancel targets"] = function()
+suite["FrameTimings and AnimationConfig have 14 consistent finite actions and valid cancel targets"] = function()
 	TestKit.equal(FrameTimings.FPS, 60)
 	local animCount = 0
 	for key, entry in AnimationConfig.ANIMATIONS do
@@ -65,14 +65,14 @@ suite["FrameTimings and AnimationConfig have 12 consistent finite actions and va
 			TestKit.truthy(validTarget, key .. " invalid cancel target " .. target)
 		end
 	end
-	TestKit.equal(animCount, 12)
+	TestKit.equal(animCount, 14)
 
 	local timingCount = 0
 	for key in FrameTimings.ACTIONS do
 		timingCount += 1
 		TestKit.truthy(AnimationConfig.ANIMATIONS[key] ~= nil, "unmapped timing " .. key)
 	end
-	TestKit.equal(timingCount, 12)
+	TestKit.equal(timingCount, 14)
 end
 
 suite["cancel windows gate combo, dash, ability, finite non-cancellable unlock, and looped stun"] = function()

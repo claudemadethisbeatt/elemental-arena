@@ -157,11 +157,11 @@ local FLAT = CFrame.Angles(0, 0, math.pi / 2)
 
 -- A tuft: three blades that lean apart.
 local function blades(color: Color3, low: number, high: number): Piece
-	return function(cell, at, _, ground)
+	return function(cell, at, up, ground)
 		local roll = cell.roll
 		local face = roll:NextNumber(0, 6.28)
 		for i = 0, 2 do
-			local tall = roll:NextNumber(low, high)
+			local tall = roll:NextNumber(low, high) * up.Y ^ 2 -- shorter on a steep bank, where it leans out
 			local frame = CFrame.new(at - Vector3.new(0, 0.1, 0))
 				* CFrame.Angles(0, face + i * 2.1, 0)
 				* CFrame.new(0, 0, -0.12)
@@ -222,7 +222,7 @@ local PIECES: { [string]: Piece } = {
 		)
 	end,
 	-- higher and thinner than the rest: what is left standing between paths
-	tall = blades(Color3.fromRGB(158, 156, 86), 1.05, GroundCover.HIGHEST),
+	tall = blades(Color3.fromRGB(158, 156, 86), 0.95, 1.12),
 	-- three of a kind on one foot
 	bloom = function(cell, at)
 		local roll = cell.roll
@@ -434,6 +434,9 @@ local FINDS: { [string]: Piece } = {
 }
 local KINDS = { "cairn", "fire", "blade", "bowl" }
 local FIND_SHARE, FIND_OFF = 0.026, 7 -- of the cells; studs from any path
+
+local SPREADS: { [string]: boolean } = { bloom = true, mushroom = true, stones = true }
+local STEEP = 0.84 -- of the ground's normal, upward
 
 -- What lies on a material, by how often; a name twice is twice as often, `none` leaves the ground bare.
 local GREEN =
@@ -685,6 +688,9 @@ local function try(cell: Cell)
 	local name = GroundCover.pick(WorldShape.realm(x, z), material, choice, cell.mood)
 	if cell.leaf and name and material ~= "Snow" and roll:NextNumber() < 0.6 then
 		name = FALLEN[math.floor(choice * #FALLEN) + 1]
+	end
+	if name and SPREADS[name] and hit.Normal.Y < STEEP then
+		name = "grass" -- what stands on several feet has no room on a bank
 	end
 	local piece = if name then PIECES[name] else nil
 	if piece then

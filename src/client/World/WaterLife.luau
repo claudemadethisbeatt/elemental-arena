@@ -1,7 +1,7 @@
 --!strict
 --[[
-	Still water that is not still: lines of foam that come in to the shore and fade, and glints that open and close out on
-	the surface. On the moat, the river, the pools, the fen and the mere, near the camera; how many at once is the preset's
+	Still water that is not still: lines of foam that come in to the shore and fade, long low swells that the wind drives over
+	the open water, and glints that open and close on it. On the moat, the river, the pools, the fen and the mere, near the camera; how many at once is the preset's
 	(`shoreRings`). The water itself (its colour, depth, waves and sky) is World/LightingRig's, the spray under the
 	falls is theirs, and what fighters do to water is World/WaterFx's.
 
@@ -17,7 +17,7 @@ local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
 type Slot = {
 	part: Part,
-	foam: boolean,
+	solid: number, -- how much of it is to be seen at its height
 	from: CFrame,
 	drift: Vector3,
 	size: Vector3,
@@ -30,6 +30,7 @@ local WaterLife = {}
 local REACH = 78
 local LOOK_EVERY = 0.09
 local TRIES = 3
+local SWELL_SHARE, SWELL_DEEP = 0.4, 1.6 -- of what appears out on the water; studs of depth it needs
 local FOAM, GLINT = Color3.fromRGB(228, 244, 246), Color3.fromRGB(236, 248, 255)
 local AWAY = CFrame.new(0, -970, 0)
 
@@ -102,7 +103,7 @@ local function free(): Slot?
 	part.Parent = folder
 	local made: Slot = {
 		part = part,
-		foam = true,
+		solid = 0,
 		from = AWAY,
 		drift = Vector3.zero,
 		size = Vector3.one,
@@ -128,15 +129,29 @@ local function spawn(eye: Vector3)
 		end
 		local edge, way = WaterLife.shore(x, z)
 		slot.age = 0
-		slot.foam = edge ~= nil
 		if edge then
 			local at = origin + edge + Vector3.new(0, 0.05, 0) - way * 1.6
 			slot.from = CFrame.lookAt(at, at + way)
 			slot.drift = way * 1.5
 			slot.size = Vector3.new(2 + math.random() * 3, 0.04, 0.22)
 			slot.life = 2.6 + math.random() * 1.6
+			slot.solid = 0.42
 			slot.part.Color = FOAM
+		elseif deep > SWELL_DEEP and math.random() < SWELL_SHARE then
+			-- a crest across the wind, going with it: paler than the water, never white
+			local wind = workspace.GlobalWind * Vector3.new(1, 0, 1)
+			local with = if wind.Magnitude > 0.5 then wind.Unit else Vector3.xAxis
+			local at = origin + Vector3.new(x, level + 0.03, z)
+			local turn = CFrame.Angles(0, math.random() * 0.4 - 0.2, 0)
+			slot.from = CFrame.lookAt(at, at + with) * turn
+			slot.drift = with * (4 + math.random() * 3)
+			slot.size = Vector3.new(5 + math.random() * 6, 0.03, 0.4)
+			slot.life = 3 + math.random() * 1.5
+			slot.solid = 0.24
+			local tone = BiomeController.current.water
+			slot.part.Color = Color3.fromRGB(tone[1], tone[2], tone[3]):Lerp(FOAM, 0.55)
 		else
+			slot.solid = 0.6
 			slot.from = CFrame.new(origin + Vector3.new(x, level + 0.04, z))
 				* CFrame.Angles(0, math.random() * math.pi, 0)
 			slot.drift = Vector3.zero
@@ -179,7 +194,7 @@ function WaterLife.step(dt: number)
 		local swell = math.sin(t * math.pi)
 		slot.part.CFrame = slot.from + slot.drift * t
 		slot.part.Size = Vector3.new(slot.size.X * (0.5 + 0.5 * swell), slot.size.Y, slot.size.Z)
-		slot.part.Transparency = 1 - (if slot.foam then 0.42 else 0.6) * swell
+		slot.part.Transparency = 1 - slot.solid * swell
 	end
 end
 

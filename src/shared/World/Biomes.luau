@@ -77,6 +77,8 @@ Biomes.LIMITS = table.freeze({
 	}),
 })
 
+-- How far each land leans from the common light, on every preset: a little more depth where there is much to see, colder
+-- where it is cold. Kept inside LIMITS by tests/WorldRules.
 local BASE: Mood = {
 	clock = 15,
 	brightness = 2.25,
@@ -256,8 +258,20 @@ local function biome(title: string, changes: { [string]: any }): Entry
 end
 
 local LIST: { [string]: Entry } = {
-	Shrine = biome("The Sunken Confluence", {}),
-	Valley = biome("Confluence Valley", { motes = 0.25, saturation = 0.08 }),
+	Shrine = biome("The Sunken Confluence", {
+		shiftTop = { 255, 240, 210 },
+		air = { 208, 214, 222 },
+		contrast = 0.08,
+		rays = 0.05,
+	}),
+	Valley = biome("Confluence Valley", {
+		motes = 0.25,
+		saturation = 0.09,
+		shiftTop = { 255, 238, 204 },
+		outdoor = { 118, 130, 152 }, -- shade a little bluer than the light, so the two are told apart
+		contrast = 0.08,
+		rays = 0.05,
+	}),
 	Vista = biome("The Far Ridges", { wind = 0.7, windSound = 0.7 }),
 	Caldera = biome("Cinder Caldera", {
 		brightness = 1.95,
@@ -271,7 +285,7 @@ local LIST: { [string]: Entry } = {
 		air = { 216, 172, 146 },
 		decay = { 128, 84, 76 },
 		bloom = 0.26,
-		contrast = 0.08,
+		contrast = 0.1, -- black rock against what glows in it
 		tint = { 255, 248, 240 },
 		cloudCover = 0.62,
 		cloudDensity = 0.7,
@@ -391,6 +405,8 @@ local LIST: { [string]: Entry } = {
 		air = { 170, 194, 186 },
 		decay = { 78, 104, 104 },
 		saturation = 0.08,
+		contrast = 0.09,
+		rays = 0.06, -- what light there is comes down in shafts
 		motes = 0.9,
 		wind = 0.15,
 		windSound = 0.2,
@@ -405,7 +421,8 @@ local LIST: { [string]: Entry } = {
 		haze = 0.9,
 		air = { 206, 216, 236 },
 		decay = { 118, 130, 160 },
-		saturation = 0.02,
+		saturation = 0.05,
+		contrast = 0.08,
 		cloudCover = 0.7,
 		cloudDensity = 0.6,
 		motes = 0.1,

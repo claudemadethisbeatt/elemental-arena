@@ -393,9 +393,16 @@ suite["every recording is loaded ahead, once, the Awakenings' first, and a bound
 	end
 end
 
+-- A fighter left in peace makes a small sound of its own at moments nobody can foretell. Where a test ends in silence, that
+-- one is off: what is counted is then what the test itself has played.
+local function noIdleVoice(engine: any)
+	engine.client("Vfx/IdleFx").clearAll()
+end
+
 suite["a Sound that is loaded is used again, clean, and a fade of its last life does not follow it"] = function()
 	local g = Play.boot()
 	Play.start(g)
+	noIdleVoice(g.engine)
 	local engine = g.engine
 	local pool = engine.client("Audio/VoicePool")
 	local controller = engine.client("Audio/SfxController")
@@ -452,6 +459,7 @@ end
 suite["asked for again, a sound of a fighter's starts over: the old one goes, and a refused one ends nothing"] = function()
 	local g = Play.boot()
 	Play.start(g)
+	noIdleVoice(g.engine)
 	local engine, me = g.engine, g.player.Character
 	local controller, pool = engine.client("Audio/SfxController"), engine.client("Audio/VoicePool")
 	engine.advance(8)
@@ -494,6 +502,7 @@ end
 suite["what a fighter made goes with the body: what hangs on it, what it left behind, what it held"] = function()
 	local g = Play.boot()
 	Play.start(g)
+	noIdleVoice(g.engine)
 	local engine = g.engine
 	local controller, pool = engine.client("Audio/SfxController"), engine.client("Audio/VoicePool")
 	local guest = Play.join(engine, "Guest", Engine.roblox.Vector3.new(6, 3, 6))

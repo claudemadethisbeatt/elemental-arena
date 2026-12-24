@@ -156,7 +156,7 @@ suite["nobody fights a blurred horizon: a blow, a dash, an Awakening or a cutsce
 		engine.advance(0.5)
 		TestKit.equal(focus.FarIntensity, 0, name)
 		set(false)
-		engine.advance(3)
+		engine.advance(if name == "awakening" then 11 else 3) -- its cutscene holds the camera to its end
 		settles("after the " .. name)
 	end
 end
@@ -393,6 +393,7 @@ suite["layers: every class has its own, on every blow, from pools that hold, and
 	layers.cast(player.Character, 1, false)
 	layers.hit(player.Character, player.root.Position, true)
 	TestKit.equal((lamps.counts()) + (beams.counts()), 0, "Low has no layers")
+	engine.advance(8) -- whatever was still shown has had its time
 	parts.show({
 		shape = "Block",
 		color = Engine.roblox.Color3.new(1, 1, 1),

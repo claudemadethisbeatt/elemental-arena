@@ -64,19 +64,19 @@ Changing a Confirmed or Provisional entry needs a human. Agents add Recommended 
 
 - Decision: Phase 1 contains exactly one reaction, Fire + Water = Steam. No general reaction engine
   before it is validated.
-- Status: **Confirmed** (Phase 0 brief). Steam's gameplay effect is **Open** (TASKS T1.0).
+- Status: Confirmed in the Phase 0 brief; **superseded by D-042** (a human developer, 2026-12-24).
 
 ### D-008 Initial elements and kit names
 
 - Decision: Fire and Water first. Kit names (Ember Momentum, Ember Burst, ..., Ocean's Dominion) as in
   `src/shared/Config/Elements.luau`.
-- Status: **Provisional** (Phase 0 brief).
+- Status: **Superseded by D-042**: the elements are Fire, Lightning, Ice and Light, one to a class.
 
 ### D-009 Reaction safety cap
 
 - Decision: each reaction has a per-server `maxActive` (Steam: 8); no reaction can trigger another.
 - Rationale: prevents unbounded effects and chains before any balance work.
-- Status: **Recommended** (agent). The value 8 is **Temporary**.
+- Status: **Superseded by D-042**: there are no reactions.
 
 ### D-010 Server authority and intent-only remotes
 
@@ -616,3 +616,20 @@ Requested in writing by a human developer (the "FIX" specification, last of six 
 - **Found and repaired.** Each Awakening left a listener on the fighter until that body was gone.
 - **Left open.** Whether the lessons are clear to somebody who has never played, and how the four Awakenings look with real light
   (STUDIO_TEST_PLAN S55).
+
+
+### D-042 Overhaul, wave 1: only what players can reach stays (2026-12-24)
+
+Requested in writing by a human developer (the "Comprehensive quality, visual and architecture overhaul", first of eleven waves), on
+`overhaul/wave-01-dead-code-purge`. Nothing players can see or do changes.
+
+- **Decided by that developer, asked before it was done:** the Water kit, the Fire + Water = Steam reaction and the four classes nobody could
+  choose (Tidal Duelist, Tempest Dancer, Stone Warden, Eclipse Sovereign) are removed. They came only from a Studio command. This supersedes D-007,
+  D-008 and D-009 and the second style of PHASE3_PLAN A2. The tag `backup-pre-overhaul-2c77c69` holds the code.
+- **Removed with them,** because nothing else used it: a class without a style, a style that cannot awaken, a status without damage, the Light ult.
+- **Also removed,** each with nobody to call it: combo styles no attribute ever chose, 61 clips (48 of them class or combo-style variants), four Inferno
+  effects, five sounds of an "evolved" kit, accessory clearance, clip aliases, twelve asset slots, fields, attributes and functions.
+- **Kept on purpose:** the slots for uploaded animations and sounds, `FrameTimings` and the animation player behind them (the pipeline of
+  ASSET_PIPELINE); the server gate, off until a human turns it on; the Studio self-test, which now runs with the Brawler's kit.
+- **From now on** `tests/DeadCode.spec` fails on a module nobody loads, a function nobody calls, an attribute nobody reads and a clip nobody plays.
+- **Left open.** Many documents under `docs/` are dated reports and hand-offs of both developers. They stay until the developers decide which to keep.

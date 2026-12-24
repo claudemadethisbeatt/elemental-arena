@@ -16,15 +16,11 @@ export type CancelWindow = {
 }
 
 export type TimingSpec = {
-	windupFrames: number,
-	activeFrames: number, -- nil when duration is held or server-driven (e.g. Block, Stun)
-	recoveryFrames: number,
 	windupSeconds: number,
 	activeSeconds: number,
 	recoverySeconds: number,
 	activeNote: string?,
 	cancel: CancelWindow,
-	provisional: boolean,
 	reference: string, -- T1.3 / T1.4 / T1.5 / D2-01 reference note
 }
 
@@ -45,15 +41,11 @@ local function makeTiming(
 	table.freeze(cancel.targets)
 	table.freeze(cancel)
 	return table.freeze({
-		windupFrames = windup,
-		activeFrames = active,
-		recoveryFrames = recovery,
 		windupSeconds = toSeconds(windup),
 		activeSeconds = toSeconds(active),
 		recoverySeconds = toSeconds(recovery),
 		activeNote = activeNote,
 		cancel = cancel,
-		provisional = true,
 		reference = reference,
 	})
 end

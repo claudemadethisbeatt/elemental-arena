@@ -54,7 +54,6 @@ local function damage(entry: Entry, amount: number, dx: number, dz: number, now:
 	entry.health = math.max(0, entry.health - amount)
 	entry.touchedAt = now
 	local model = entry.model
-	model:SetAttribute("Health", entry.health)
 	model:SetAttribute("HitX", dx)
 	model:SetAttribute("HitZ", dz)
 	model:SetAttribute("HitSeq", ((model:GetAttribute("HitSeq") :: number?) or 0) + 1)
@@ -75,7 +74,6 @@ local function mend(entry: Entry)
 		hide(entry, false)
 	end
 	entry.stage = 0
-	entry.model:SetAttribute("Health", entry.maxHealth)
 	entry.model:SetAttribute("Stage", 0)
 end
 

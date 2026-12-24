@@ -1,7 +1,7 @@
 # Elemental Arena
 
-An original multiplayer Roblox battlegrounds game built with Luau and Rojo. Players wield elements,
-and the elements react with each other: Fire meets Water and the arena fills with Steam.
+An original multiplayer Roblox battlegrounds game built with Luau and Rojo. Four classes fight with
+fire, lightning, ice and light in a valley that answers them.
 
 **Current phase: 1, Playable vertical slice** (a two-player combat slice). Phase 0 is closed with
 documented exceptions. See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) and

@@ -1,7 +1,7 @@
 --!strict
 --[[
 	The speed and jump a planted fighter gets back, pure. While a hold runs (Server/Invulnerable) the Humanoid reads 0,
-	so whatever else changes how fast the fighter walks (a Steam slow) edits the saved speed instead, and there is one
+	so whatever else changes how fast the fighter walks (a slow) edits the saved speed instead, and there is one
 	place the speed comes back from.
 ]]
 

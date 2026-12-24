@@ -166,7 +166,6 @@ SfxConfig.LIMBS = table.freeze({
 	WorldAirJump = "RightFoot",
 	PerfectDodge = "Chest",
 }) :: { [string]: string }
-SfxConfig.DEFAULT_DUCK_FACTOR = 0.55
 SfxConfig.DEFAULT_DUCK_SECONDS = 0.18
 SfxConfig.DEDUPE_WINDOW_SECONDS = 0.04 -- prevents Anim + VFX double-firing the same cue on one frame
 -- A Sound that has not loaded this long after it started (a private, moderated or non-audio id) is dropped, so a
@@ -401,71 +400,6 @@ local SOUNDS: { [string]: SfxEntry } = {
 		duckFactor = 0.50,
 		duckSeconds = 0.25,
 		maxDistance = 100,
-	},
-	EvolvedFireCast = {
-		soundId = AssetManifest.SOUNDS.EvolvedFireCast, -- [MISSING] ""
-		category = "Ability",
-		voiceGroup = "Ability",
-		volume = 0.78,
-		volumeJitter = 0.04,
-		pitch = 1.04,
-		pitchJitter = 0.05,
-		priority = 31,
-		duckFactor = 0.55,
-		duckSeconds = 0.24,
-		maxDistance = 100,
-	},
-	EvolvedFireImpact = {
-		soundId = AssetManifest.SOUNDS.EvolvedFireImpact, -- [MISSING] ""
-		category = "Ability",
-		voiceGroup = "Ability",
-		volume = 0.86,
-		volumeJitter = 0.03,
-		pitch = 0.94,
-		pitchJitter = 0.05,
-		priority = 35,
-		duckFactor = 0.48,
-		duckSeconds = 0.28,
-		maxDistance = 110,
-	},
-	EvolvedRushCast = {
-		soundId = AssetManifest.SOUNDS.EvolvedRushCast, -- [MISSING] ""
-		category = "Ability",
-		voiceGroup = "Ability",
-		volume = 0.82,
-		volumeJitter = 0.04,
-		pitch = 0.92,
-		pitchJitter = 0.05,
-		priority = 33,
-		duckFactor = 0.52,
-		duckSeconds = 0.26,
-		maxDistance = 105,
-	},
-	EvolvedRoarCast = {
-		soundId = AssetManifest.SOUNDS.EvolvedRoarCast, -- [MISSING] ""
-		category = "Ability",
-		voiceGroup = "Ability",
-		volume = 0.84,
-		volumeJitter = 0.03,
-		pitch = 0.90,
-		pitchJitter = 0.04,
-		priority = 34,
-		duckFactor = 0.50,
-		duckSeconds = 0.30,
-		maxDistance = 115,
-	},
-	EvolvedRoarImpact = {
-		soundId = AssetManifest.SOUNDS.EvolvedRoarImpact, -- [MISSING] ""
-		category = "Ability",
-		voiceGroup = "Ability",
-		volume = 0.90,
-		volumeJitter = 0.03,
-		pitch = 0.88,
-		pitchJitter = 0.04,
-		priority = 37,
-		duckFactor = 0.45,
-		duckSeconds = 0.32,
-		maxDistance = 120,
 	},
 	AwakeningActivate = {
 		soundId = AssetManifest.SOUNDS.AwakeningActivate, -- [MISSING] ""
@@ -850,11 +784,6 @@ local LANDING = {
 }
 local CLANG =
 	{ 109675024264804, 131228981149448, 125538743065045, 112189190931420, 9116709512, 9116689192 }
--- A human's optional meme clang (off): when true it is one more alternate of the BlockParry pool.
-SfxConfig.PARRY_MEME_ENABLED = false
-if SfxConfig.PARRY_MEME_ENABLED then
-	table.insert(CLANG, 83416379007273)
-end
 local BREATH = { 108835547890095, 89311124759426 }
 local WIND = { 111725129353875, 95339405961319 }
 local BRACE = { 106584707395314, 113014085174135, 139677421255702, 100811505949790 }
@@ -934,11 +863,6 @@ local POOLS: { [string]: Pool } = {
 	RushCast = standIn(BREATH, 1.55, 0.85, 420),
 	RoarCast = standIn(BREATH, 1.0, 0.95, 900),
 	FireImpact = standIn(LANDING, 1.05, 0.85, 720),
-	EvolvedFireCast = standIn(BREATH, 1.12, 0.85, 620),
-	EvolvedFireImpact = standIn(LANDING, 0.9, 0.9, 900),
-	EvolvedRushCast = standIn(BREATH, 1.05, 0.85, 700),
-	EvolvedRoarCast = standIn(BREATH, 0.9, 0.9, 1000),
-	EvolvedRoarImpact = standIn(LANDING, 0.85, 0.95, 1000),
 	ImpactBass = standIn(LANDING, 0.85, 0.7, 640),
 	AwakeningExpire = standIn(WIND, 0.85, 0.8, 900),
 	SteamHiss = standIn(BREATH, 1.7, 0.6, 900),

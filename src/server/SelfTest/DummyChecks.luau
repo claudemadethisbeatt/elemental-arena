@@ -40,15 +40,13 @@ local function dummyModel(id: any): Model?
 	return nil
 end
 
--- The shipped loadout, an empty meter, the player anchored and a dummy 4 studs in front of them, at rest. Every
+-- An empty meter, the player anchored and a dummy 4 studs in front of them, at rest. Every
 -- dummy, the meter and the loadout are put back when the test ends.
 local function withDummy(ctx: Fixture.Context): (Player, Model, any, Model?)
 	local a = ctx.players[1]
-	ctx.invoke("style", "", "inferno_brawler")
 	ctx.defer(function()
 		ctx.invoke("dummyclear", "")
 		ctx.invoke("awakening", a.Name, 0)
-		ctx.invoke("style", "", "duo")
 	end)
 	local character = ctx.fresh(a, true)
 	ctx.invoke("awakening", a.Name, 0)

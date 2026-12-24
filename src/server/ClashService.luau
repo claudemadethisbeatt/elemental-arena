@@ -4,8 +4,6 @@
 	clashHeavyMs), counts their answers, tells everybody how it stands, and throws the loser back. It is over at once, and
 	both are let go, when either of them leaves, falls or loses their body: nobody can be left standing in one. Both are untouchable and still meanwhile, so nobody else decides it. The
 	client only sends that it tapped; how many count is worked out here.
-
-	A crowd likes it: `onClash` tells the duel service and the hype of an arena.
 ]]
 
 local Players = game:GetService("Players")
@@ -32,12 +30,7 @@ local GRACE = 0.05 -- the shelter outlasts the hold by this much, so it cannot l
 local HEAVY_MOVES: { [string]: boolean } = { Mark = true, Zip = true, Vesper = true }
 local recent: { [number]: ClashRules.Move } = {}
 local running: { [number]: ClashRules.Clash } = {} -- by both ids
-local listeners: { (winner: number?, loser: number?) -> () } = {}
 local started = false
-
-function ClashService.onClash(listener: (winner: number?, loser: number?) -> ())
-	table.insert(listeners, listener)
-end
 
 local function rootOf(id: number): BasePart?
 	local model = Combat.modelOf(id)
@@ -112,9 +105,6 @@ local function finish(clash: ClashRules.Clash)
 	else
 		Combat.shove(clash.a, b.Position, APART, 0.3)
 		Combat.shove(clash.b, a.Position, APART, 0.3)
-	end
-	for _, listener in listeners do
-		listener(winner, if winner then (if winner == clash.a then clash.b else clash.a) else nil)
 	end
 end
 

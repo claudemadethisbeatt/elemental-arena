@@ -202,7 +202,7 @@ function ClassPicker.open(playerGui: Instance, options: Options)
 		local blurb = HudKit.label(
 			card,
 			"Blurb",
-			class.blurb or "",
+			class.blurb,
 			14,
 			Palette.MUTED,
 			UDim2.fromOffset(16, 384),

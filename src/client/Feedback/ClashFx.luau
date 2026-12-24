@@ -60,10 +60,6 @@ local fill: Frame? = nil
 local knob: Frame? = nil
 local lamp: Part? = nil
 
-function ClashFx.isMine(): boolean
-	return mine
-end
-
 local function answer()
 	heldAt = os.clock()
 	Requests.fire("ClashRequest")

@@ -13,9 +13,6 @@ local DRAIN_HOLD_SECONDS = 0.28
 local DRAIN_RATE_PER_SECOND = 0.65
 local HudPolishModel = {}
 
-HudPolishModel.DRAIN_HOLD_SECONDS = DRAIN_HOLD_SECONDS
-HudPolishModel.DRAIN_RATE_PER_SECOND = DRAIN_RATE_PER_SECOND
-
 local function isFinite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
 end

@@ -216,7 +216,7 @@ local tests: { Fixture.Test } = {
 				end
 				local stunned = false
 				local pollStart = os.clock()
-				while os.clock() - pollStart < 2 do
+				while os.clock() - pollStart < 4 do -- past the finisher's burn
 					if cb:GetAttribute("CombatState") == "Stunned" then
 						stunned = true
 					end
@@ -234,15 +234,15 @@ local tests: { Fixture.Test } = {
 			if facing == nil then
 				ctx.inconclusive("blocked_facing", "the block was not up")
 			else
-				-- 1.5, 1.5, 1.75 and 2.5 damage; the finisher's 0.5 s stun is ignored.
+				-- 1.5, 1.5, 1.75 and 2.5 damage and the whole burn (6); the finisher's 0.5 s stun is ignored.
 				ctx.check(
 					"blocked_facing",
 					facing.accepted == 4
-						and facing.health == 92.75
+						and facing.health == 86.75
 						and facing.state == "Blocking"
 						and not facing.stunned,
 					string.format(
-						"%d requests accepted (4), health %s (92.75), state %s (Blocking), stunned %s (false)",
+						"%d requests accepted (4), health %s (86.75), state %s (Blocking), stunned %s (false)",
 						facing.accepted,
 						tostring(facing.health),
 						tostring(facing.state),
@@ -254,15 +254,15 @@ local tests: { Fixture.Test } = {
 			if back == nil then
 				ctx.inconclusive("blocked_back_turned", "the block was not up")
 			else
-				-- 6, 6, 7 and 10 damage; the finisher stuns, which breaks the guard.
+				-- 6, 6, 7 and 10 damage and the burn (6); the finisher stuns, which breaks the guard.
 				ctx.check(
 					"blocked_back_turned",
 					back.accepted == 4
-						and back.health == 71
+						and back.health == 65
 						and back.state == "Idle"
 						and back.stunned,
 					string.format(
-						"%d requests accepted (4), health %s (71), state %s (Idle), stunned %s (true)",
+						"%d requests accepted (4), health %s (65), state %s (Idle), stunned %s (true)",
 						back.accepted,
 						tostring(back.health),
 						tostring(back.state),

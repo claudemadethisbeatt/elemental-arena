@@ -29,7 +29,6 @@ export type BeginParams = {
 	-- true: `duration` is the time at FULL strength and the fade-out runs after it (the Domain sky stands
 	-- for the whole Awakening, then dissolves); false: the fade is inside `duration`
 	holdFull: boolean?,
-	strength: number, -- 0..1, light ults stay small
 	caster: Model?,
 }
 
@@ -41,7 +40,6 @@ type Active = {
 	startedAt: number,
 	duration: number,
 	fadeOut: number,
-	strength: number,
 	deathConn: RBXScriptConnection?,
 	ancestryConn: RBXScriptConnection?,
 }
@@ -287,7 +285,7 @@ local function step()
 			local prox = if pos
 				then DomainModel.proximity((pos - a.center).Magnitude, a.radius)
 				else 0
-			table.insert(weights, { tier = a.tier, weight = env * prox * a.strength })
+			table.insert(weights, { tier = a.tier, weight = env * prox })
 			table.insert(order, id)
 		end
 	end
@@ -350,7 +348,6 @@ function DomainEnvironment.begin(params: BeginParams): number
 		duration = math.max(0.5, params.duration)
 			+ (if params.holdFull then profile.fadeOut else 0),
 		fadeOut = profile.fadeOut,
-		strength = math.clamp(params.strength, 0, 1),
 		deathConn = nil,
 		ancestryConn = nil,
 	}

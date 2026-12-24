@@ -33,9 +33,8 @@ local function activeOf(ctx: Fixture.Context, player: Player): boolean
 	return type(state) == "table" and state.active == true
 end
 
--- The shipped loadout, and every player's meter empty again when the test ends.
+-- Every player's meter empty, now and again when the test ends.
 local function prepare(ctx: Fixture.Context)
-	ctx.invoke("style", "", "inferno_brawler")
 	for _, player in ctx.players do
 		ctx.invoke("awakening", player.Name, 0)
 	end
@@ -43,7 +42,6 @@ local function prepare(ctx: Fixture.Context)
 		for _, player in ctx.players do
 			ctx.invoke("awakening", player.Name, 0)
 		end
-		ctx.invoke("style", "", "duo")
 	end)
 end
 

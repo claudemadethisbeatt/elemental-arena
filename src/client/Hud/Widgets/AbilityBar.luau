@@ -252,11 +252,7 @@ function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 					energy >= cost,
 					id == nil
 				)
-				-- a preview class shows its own names over the default kit
-				label = if class.style == nil and class.abilities[plate.slot]
-					then class.abilities[plate.slot]
-					elseif id then spaced(id)
-					else ""
+				label = if id then spaced(id) else ""
 			elseif plate.action == "Dash" then
 				view = SlotModel.view(
 					attribute(Presentation.dashReadyAttribute()),

@@ -293,10 +293,6 @@ function NametagController.setAllHidden(hidden: boolean)
 	end
 end
 
-function NametagController.isAllHidden(): boolean
-	return allHidden
-end
-
 function NametagController.start()
 	if started then
 		return

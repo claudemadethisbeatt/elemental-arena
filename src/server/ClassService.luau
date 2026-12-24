@@ -49,10 +49,7 @@ local function apply(player: Player, classId: string)
 	if character then
 		character:SetAttribute("ClassId", classId)
 	end
-	local style = Classes[classId].style
-	if style then
-		Combat.useStyle(style, player)
-	end
+	Combat.useStyle(Classes[classId].style, player)
 end
 
 -- Why this player may not change class now, in words for them, or nil when they may.

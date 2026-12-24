@@ -36,7 +36,6 @@ local function wake(stone: Stone)
 			light.Enabled = true
 		end
 	end
-	stone.model:SetAttribute("Awake", true)
 end
 
 function ShrineService.visit(player: Player, body: Vector3)

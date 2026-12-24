@@ -222,10 +222,8 @@ suite["malformed, unknown and unanimated events give no cue"] = function()
 		["extra field"] = { kind = "Cast", who = ME, ability = "IgnitionFist", damage = 99 },
 		["NaN who"] = { kind = "Dash", who = 0 / 0, dx = 1, dz = 0 },
 		["unknown ability"] = Presentation.cast(ME, "NoSuchAbility"),
-		["an ability with no animation"] = Presentation.cast(ME, "EmberBurst"),
 		["a launch"] = Presentation.launch(ME, "IgnitionFist", 0, 0, 0, 1, 0, 8),
 		["awakened"] = Presentation.awakened(ME),
-		["a cloud"] = Presentation.cloudEnd(3),
 	}
 	for name, event in cases do
 		TestKit.equal(AnimationCues.forEvent(event, false), nil, name)

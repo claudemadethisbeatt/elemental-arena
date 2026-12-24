@@ -4,10 +4,10 @@
 	start() returns immediately unless RunService:IsStudio(), so on a live server this module creates no
 	commands, connects no input and prints nothing. Parsing lives in StudioDebugModel (pure, tested).
 
-	Chat:    /lvl N  /level N  /cd  /nocd  /ult  /domain  /class <name>  /clearance <0-1>
-	         /servertier <Novice|Sky|Domain>  /emote <ignite|roar>  /xp N  /discover  /reclaim
+	Chat:    /lvl N  /level N  /cd  /nocd  /ult  /domain  /class <name>
+	         /servertier <Novice|Sky|Domain>  /xp N  /discover  /reclaim
 	Hotkeys: hold Right Shift, then 1 = /lvl 1, 2 = /lvl 100, 3 = /lvl 250, 4 = /lvl 500, 0 = /lvl 1000,
-	         5 = /ult, 6 = /domain, 7 = /cd, 8 = /emote ignite, 9 = /emote roar
+	         5 = /ult, 6 = /domain, 7 = /cd
 	One "[StudioDebug]" line per command, nothing per frame.
 
 	Each command changes your client (attributes) AND tells the server through StudioDebugRequest
@@ -25,7 +25,6 @@ local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local ServerTiers = require(ReplicatedStorage.Shared.Config.ServerTiers)
 
-local InfernoMoves = require("../Vfx/InfernoMoves")
 local LocalFighter = require("../LocalFighter")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local Requests = require("../Requests")
@@ -104,32 +103,7 @@ local function execute(command: StudioDebugModel.Command)
 		ProceduralAnimator.setClass(command.classId)
 		tellServer({ classId = command.classId })
 		local class = Classes[command.classId]
-		say(
-			("class %s (%s, %s ult): %s"):format(
-				class.name,
-				class.element,
-				class.ult.weight,
-				if class.style
-					then "the server fights with this kit"
-					else "a preview look over the default kit"
-			)
-		)
-	elseif command.kind == "clearance" then
-		local character = Players.LocalPlayer.Character
-		if character then
-			character:SetAttribute("AnimClearance", command.value)
-		end
-		ProceduralAnimator.setClearance(command.value)
-		say(("accessory clearance %.2f"):format(command.value))
-	elseif command.kind == "emote" then
-		local character = Players.LocalPlayer.Character
-		local clip = InfernoMoves.EMOTE_CLIPS[command.emoteId]
-		if character and clip and ProceduralAnimator.play(clip) then
-			InfernoMoves.emote(character, command.emoteId)
-			say("emote " .. command.emoteId)
-		else
-			say("no character to emote with yet")
-		end
+		say(("class %s (%s)"):format(class.name, class.element))
 	elseif command.kind == "xp" then
 		tellServer({ xp = command.amount })
 		say(("asked the server for %d XP"):format(command.amount))
@@ -168,9 +142,7 @@ local COMMAND_ALIASES = {
 	{ "ult", "/ult", "" },
 	{ "domain", "/domain", "" },
 	{ "class", "/class", "" },
-	{ "clearance", "/clearance", "" },
 	{ "servertier", "/servertier", "" },
-	{ "emote", "/emote", "" },
 	{ "xp", "/xp", "" },
 	{ "discover", "/discover", "" },
 	{ "reclaim", "/reclaim", "" },
@@ -206,31 +178,21 @@ function StudioDebug.start()
 		)
 	end
 
-	local hotkeys: { [Enum.KeyCode]: string } = {
-		[Enum.KeyCode.One] = StudioDebugModel.HOTKEYS.One,
-		[Enum.KeyCode.Two] = StudioDebugModel.HOTKEYS.Two,
-		[Enum.KeyCode.Three] = StudioDebugModel.HOTKEYS.Three,
-		[Enum.KeyCode.Four] = StudioDebugModel.HOTKEYS.Four,
-		[Enum.KeyCode.Five] = StudioDebugModel.HOTKEYS.Five,
-		[Enum.KeyCode.Six] = StudioDebugModel.HOTKEYS.Six,
-		[Enum.KeyCode.Seven] = StudioDebugModel.HOTKEYS.Seven,
-		[Enum.KeyCode.Eight] = StudioDebugModel.HOTKEYS.Eight,
-		[Enum.KeyCode.Nine] = StudioDebugModel.HOTKEYS.Nine,
-	}
+	local hotkeys: { [string]: string } = StudioDebugModel.HOTKEYS :: any
 	table.insert(
 		connections,
 		UserInputService.InputBegan:Connect(function(input, gameProcessed)
 			if gameProcessed or not UserInputService:IsKeyDown(Enum.KeyCode.RightShift) then
 				return
 			end
-			local text = hotkeys[input.KeyCode]
+			local text = hotkeys[input.KeyCode.Name]
 			if text then
 				run(text)
 			end
 		end)
 	)
 	say(
-		"ready: /lvl /class /xp /discover /reclaim /cd /ult /domain, or hold Right Shift + 1..7 (1=Lv1 2=Lv100 3=Lv250 4=Lv500 5=ult 6=domain 7=cd)"
+		"ready: /lvl /class /xp /discover /reclaim /cd /ult /domain, or hold Right Shift + 0..7 (0=Lv1000 1=Lv1 2=Lv100 3=Lv250 4=Lv500 5=ult 6=domain 7=cd)"
 	)
 end
 

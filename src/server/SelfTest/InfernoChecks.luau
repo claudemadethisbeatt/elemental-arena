@@ -1,8 +1,8 @@
 --!strict
 --[[
 	Studio self-test checks of the Inferno Brawler (docs/STUDIO_TEST_PLAN.md S15, DECISIONS D-022): Ignition Fist,
-	Crimson Rush's lunge, the flame finisher of the light combo and Ignition Fist's cancel of a light attack's recovery. These run with the shipped loadout; the rest of
-	the harness runs with the Fire and Water pair, so each test switches and restores it. Numbers are Provisional:
+	Crimson Rush's lunge, the flame finisher of the light combo and Ignition Fist's cancel of a light attack's recovery.
+	Numbers are Provisional:
 	a failure here may mean the number moved, so read the detail before calling it a defect.
 ]]
 
@@ -23,13 +23,6 @@ local function healthOf(character: Model): number
 	return if type(value) == "number" then value else -1
 end
 
-local function useShippedLoadout(ctx: Fixture.Context)
-	ctx.invoke("style", "", "inferno_brawler")
-	ctx.defer(function()
-		ctx.invoke("style", "", "duo")
-	end)
-end
-
 -- A caster and a target 4 studs ahead of them. The target is NOT anchored: a push cannot move an anchored
 -- character (Movement.prepare refuses it), so Fixture.duel cannot be used here.
 local function placeTarget(ctx: Fixture.Context, facingCaster: boolean): (Model, Model)
@@ -48,7 +41,6 @@ local tests: { Fixture.Test } = {
 		title = "Ignition Fist: 9 damage and Burning to the end, 4 studs away (two players)",
 		players = 2,
 		run = function(ctx: Fixture.Context)
-			useShippedLoadout(ctx)
 			local a = ctx.players[1]
 			local _, cb = ctx.duel()
 			local accepted = ctx.invoke("ability", a.Name, { slot = 1 })
@@ -70,7 +62,6 @@ local tests: { Fixture.Test } = {
 		title = "The fourth light attack sets Burning (two players)",
 		players = 2,
 		run = function(ctx: Fixture.Context)
-			useShippedLoadout(ctx)
 			local a = ctx.players[1]
 			local _, cb = ctx.duel()
 			local taken = 0
@@ -102,7 +93,6 @@ local tests: { Fixture.Test } = {
 		title = "Crimson Rush carries the caster 8 to 11 studs ahead, 12 planned (one player, 14 studs of open floor ahead)",
 		players = 1,
 		run = function(ctx: Fixture.Context)
-			useShippedLoadout(ctx)
 			local a = ctx.players[1]
 			local character = ctx.fresh(a, false)
 			task.wait(2)
@@ -135,7 +125,6 @@ local tests: { Fixture.Test } = {
 		title = "Infernal Roar pushes the target about 6 studs away (two players)",
 		players = 2,
 		run = function(ctx: Fixture.Context)
-			useShippedLoadout(ctx)
 			local a = ctx.players[1]
 			local ca, cb = placeTarget(ctx, false)
 			local from = ctx.root(cb).Position
@@ -162,7 +151,6 @@ local tests: { Fixture.Test } = {
 		title = "A block stops the knockback (two players)",
 		players = 2,
 		run = function(ctx: Fixture.Context)
-			useShippedLoadout(ctx)
 			local a, b = ctx.players[1], ctx.players[2]
 			local _, cb = placeTarget(ctx, true)
 			local raised = ctx.invoke("block", b.Name)
@@ -191,7 +179,6 @@ local tests: { Fixture.Test } = {
 		title = "Ignition Fist cuts the recovery of a light attack that hit, and of none that missed (two players)",
 		players = 2,
 		run = function(ctx: Fixture.Context)
-			useShippedLoadout(ctx)
 			local a = ctx.players[1]
 			local ca, cb = ctx.duel()
 

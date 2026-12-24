@@ -98,14 +98,11 @@ suite["spending: enough is taken, too little takes nothing"] = function()
 	TestKit.falsy((pcall(Energy.spend, energy, C, 0 / 0, 8)), "and so is NaN")
 end
 
-suite["costs by ability: the Brawler's three and the Vanguard's three, Awakened forms by their base id, others free"] = function()
+suite["costs by ability: the Brawler's three, Awakened forms by their base id, others free"] = function()
 	TestKit.equal(Energy.costOf(C, "IgnitionFist"), 15, "Fist")
 	TestKit.equal(Energy.costOf(C, "CrimsonRush"), 20, "Rush")
 	TestKit.equal(Energy.costOf(C, "InfernalRoar"), 30, "Roar")
-	TestKit.equal(Energy.costOf(C, "TidalLance"), 12, "Lance")
-	TestKit.equal(Energy.costOf(C, "CurrentShift"), 20, "Shift")
-	TestKit.equal(Energy.costOf(C, "CrushingWave"), 30, "Wave")
-	TestKit.equal(Energy.costOf(C, "EmberBurst"), 0, "unlisted is free")
+	TestKit.equal(Energy.costOf(C, "Nothing"), 0, "unlisted is free")
 	local Abilities = require("../src/shared/Config/Abilities")
 	for id, def in Abilities.awakened do
 		TestKit.equal(

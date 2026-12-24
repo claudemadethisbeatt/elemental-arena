@@ -427,12 +427,4 @@ function HubLife.step(dt: number)
 	end
 end
 
-function HubLife.birdsAway(): number
-	local n = 0
-	for _, bird in birds do
-		n += if bird.away >= 0 then 1 else 0
-	end
-	return n
-end
-
 return HubLife

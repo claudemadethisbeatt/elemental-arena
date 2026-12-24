@@ -68,7 +68,6 @@ local SKIN = {
 	stoneDark = finish(M.Slate, rgb(88, 88, 100), 0.07),
 	flag = finish(M.Slate, rgb(122, 119, 124), 0.09),
 	flagWarm = finish(M.Slate, rgb(140, 130, 120), 0.08),
-	cobble = finish(M.Cobblestone, rgb(116, 112, 112), 0.05),
 	granite = finish(M.Granite, rgb(112, 110, 118), 0.05),
 	grout = finish(M.Slate, rgb(52, 52, 60)),
 	basalt = finish(M.Basalt, rgb(98, 88, 94), 0.09),

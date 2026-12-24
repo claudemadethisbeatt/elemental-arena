@@ -33,7 +33,7 @@ local OwnerLook = require("./OwnerLook")
 -- puts the Inferno Ascension on a fighter from it, so nobody has to be told twice.
 local AWAKENED_UNTIL = Presentation.awakeningUntilAttribute()
 -- How long it is worn: from the moment the power lets go to the end of the Awakening. The attribute is there from the cast.
-local WORN_SECONDS = UltRules.AWAKENED_SECONDS - UltRules.chargeSeconds("Heavy")
+local WORN_SECONDS = UltRules.AWAKENED_SECONDS - UltRules.CHARGE_SECONDS
 
 local InfernoAscension = {}
 
@@ -753,10 +753,6 @@ function InfernoAscension.activate(character: Model, seconds: number)
 	state.died = humanoid.Died:Once(function()
 		remove(character)
 	end)
-end
-
-function InfernoAscension.deactivate(character: Model)
-	remove(character)
 end
 
 -- Wing flare (dash, jump, MeleeHit4, roar); `strength` 0.5 small .. 1.5 huge

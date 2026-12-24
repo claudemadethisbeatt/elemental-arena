@@ -25,17 +25,12 @@ suite["the light combo glows in its finisher's element, and the fourth strike is
 	TestKit.equal(first.element, "Fire", "melee is Fire")
 end
 
-suite["a Tidal Vanguard glows Water, and its third stroke is the finisher of a combo of three"] = function()
-	local style = "tidal_vanguard"
-	TestKit.equal(Styles.meleeElement(style), "Water", "the Vanguard's finisher sets Soaked")
+suite["a Rime Warden glows Ice, at rest, in a strike and gathering; an unknown style is the default's"] = function()
+	local style = "rime_warden"
+	TestKit.equal(Styles.meleeElement(style), "Ice", "the finisher chills")
 	local first = Imbuement.forEvent(Presentation.swing(1, 1), false, style) :: Imbuement.Plan
-	local third = Imbuement.forEvent(Presentation.swing(1, 3), false, style) :: Imbuement.Plan
-	TestKit.equal(first.element, "Water", "its melee is Water")
-	TestKit.equal(third.level, "Blaze", "the last stroke blazes, as the Brawler's fourth does")
-	TestKit.equal(#third.limbs, #ImbuementConfig.swings[4].limbs, "on as many limbs")
-	local fourth = Imbuement.forEvent(Presentation.swing(1, 4), false, style) :: Imbuement.Plan
-	TestKit.equal(fourth.level, "Blaze", "a stroke past its combo is the finisher")
-	TestKit.equal(Imbuement.resting(style).element, "Water", "it smoulders blue at rest")
+	TestKit.equal(first.element, "Ice", "its melee is Ice")
+	TestKit.equal(Imbuement.resting(style).element, "Ice", "it smoulders blue at rest")
 	TestKit.equal(Imbuement.resting(nil).element, "Fire", "an unknown style is the default's")
 	TestKit.equal(
 		Imbuement.resting("no_such_style").element,
@@ -43,20 +38,19 @@ suite["a Tidal Vanguard glows Water, and its third stroke is the finisher of a c
 		"so is one that does not exist"
 	)
 	local charge = Imbuement.forEvent(Presentation.chargeStart(1), false, style) :: Imbuement.Plan
-	TestKit.equal(charge.element, "Water", "gathering energy is in its element")
-	local brawler =
-		Imbuement.forEvent(Presentation.swing(1, 3), false, "inferno_brawler") :: Imbuement.Plan
-	TestKit.equal(brawler.level, "Flare", "the Brawler's third stroke is still ordinary")
+	TestKit.equal(charge.element, "Ice", "gathering energy is in its element")
 end
-suite["the Vanguard's abilities have a wind-up and a release in their own element"] = function()
-	for _, id in { "TidalLance", "CurrentShift", "CrushingWave" } do
+
+suite["every ability has a wind-up and a release in its own element"] = function()
+	for id, def in AbilitiesConfig.defs do
 		local cast = Imbuement.forEvent(Presentation.cast(1, id), false) :: Imbuement.Plan
 		TestKit.equal(cast.phase, "Charge", id .. " gathers")
-		TestKit.equal(cast.element, "Water", id .. " is Water")
-		TestKit.equal(cast.seconds, AbilitiesConfig.defs[id].castSeconds, id .. " lasts its cast")
+		TestKit.equal(cast.element, def.element, id .. " element")
+		TestKit.equal(cast.seconds, def.castSeconds, id .. " lasts its cast")
 		TestKit.truthy(ImbuementConfig.releases[id] ~= nil, id .. " has a release")
 	end
 end
+
 suite["a swing stage out of range is clamped, never an error"] = function()
 	local low = Imbuement.forEvent(Presentation.swing(1, 0), false) :: Imbuement.Plan
 	local high = Imbuement.forEvent(Presentation.swing(1, 99), false) :: Imbuement.Plan

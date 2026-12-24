@@ -9,7 +9,7 @@
 	with ids a human uploaded and reported, and nothing else needs to change.
 	Budget (a ceiling checked in tests/ImbuementLook.spec): a fighter holds at most 18 emitters and 3 lights, and
 	a cue at full strength on every limb it lights, with its one-off burst, stays under `liveBudget` particles
-	alive at once. The Soaked, Burning and Awakened emitters on the root (Feedback/FeedbackController) are not
+	alive at once. The Burning and Awakened emitters on the root (Feedback/FeedbackController) are not
 	counted here: all three together add about 90 more.
 ]]
 export type Tint = "hot" | "mid" | "deep"
@@ -143,7 +143,6 @@ return table.freeze({
 	bodyTextures = table.freeze({ Fire = PARTICLES .. "fire_main.dds" }),
 	tints = table.freeze({
 		Fire = tints("#FFB627", "#FF6A1A", "#D7263D"),
-		Water = tints("#7FEBFF", "#22A8E8", "#1E6FD9"),
 		Lightning = tints("#EFFDFF", "#22D8FF", "#8B46FF"),
 		Ice = tints("#F4FAFF", "#A9CBFF", "#37409E"),
 		Light = tints("#FFFDF3", "#FFD66B", "#B8862B"),

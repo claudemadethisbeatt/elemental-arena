@@ -35,7 +35,6 @@ function Props.start(parent: Instance, name: string, kind: string, health: numbe
 	local model = Kit.model(parent, name)
 	model:SetAttribute("PropKind", kind)
 	model:SetAttribute("MaxHealth", health)
-	model:SetAttribute("Health", health)
 	model:SetAttribute("Stage", 0)
 	model:SetAttribute("HitSeq", 0)
 	Kit.tag(model, WorldConfig.TAGS.prop)

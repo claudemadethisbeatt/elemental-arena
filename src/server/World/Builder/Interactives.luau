@@ -140,7 +140,6 @@ function Interactives.gate(
 		{ material = Enum.Material.ForceField, color = glow.color },
 		{ transparency = 0.35, shadow = false }
 	)
-	pane:SetAttribute("Solid", true)
 	local columns = math.max(3, math.floor(width / 3.4))
 	local rows = math.max(3, math.floor(height / 3.4))
 	for c = 0, columns - 1 do
@@ -351,7 +350,6 @@ function Interactives.beacon(
 	local model = Kit.model(parent, "Beacon_" .. id)
 	model:SetAttribute("BeaconId", id)
 	model:SetAttribute("Title", shrine.title)
-	model:SetAttribute("Awake", false)
 	model:SetAttribute("Place", Kit.worldFrame(frame))
 	model:SetAttribute("Glow", glow.color)
 	Kit.tag(model, TAGS.beacon)

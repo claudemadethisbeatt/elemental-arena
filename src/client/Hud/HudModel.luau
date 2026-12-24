@@ -27,7 +27,6 @@ export type StateView = {
 
 local LOW_FRACTION = 0.25
 local CLUSTER_WIDTH = 360
-local CLUSTER_HEIGHT = 74
 local HORIZONTAL_MARGIN = 24
 local REFERENCE_HEIGHT = 1080
 local MIN_SCALE = 0.85
@@ -60,7 +59,6 @@ local UNAVAILABLE_HEALTH: HealthView =
 local HudModel = {}
 
 HudModel.CLUSTER_WIDTH = CLUSTER_WIDTH
-HudModel.CLUSTER_HEIGHT = CLUSTER_HEIGHT
 
 local function isFinite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge

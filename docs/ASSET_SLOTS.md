@@ -56,10 +56,6 @@ or heard through something else, `silent` has nothing.
 | MeleeHit3 | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.MeleeHit3` |
 | MeleeHit4 | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.MeleeHit4` |
 | Slide | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.Slide` |
-| Backward | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, DASH_DIRECTIONAL.Backward` |
-| Forward | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, DASH_DIRECTIONAL.Forward` |
-| Left | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, DASH_DIRECTIONAL.Left` |
-| Right | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, DASH_DIRECTIONAL.Right` |
 
 ## Sounds
 
@@ -96,11 +92,6 @@ or heard through something else, `silent` has nothing.
 | DiveWind | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.DiveWind` |
 | DuelBell | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DuelBell` |
 | DuelIntro | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.DuelIntro` |
-| EvolvedFireCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedFireCast` |
-| EvolvedFireImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedFireImpact` |
-| EvolvedRoarCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedRoarCast` |
-| EvolvedRoarImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedRoarImpact` |
-| EvolvedRushCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.EvolvedRushCast` |
 | FireBreath | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.FireBreath` |
 | FireCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.FireCast` |
 | FireImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.FireImpact` |
@@ -236,8 +227,5 @@ or heard through something else, `silent` has nothing.
 | Style HitHeavy | covered | the impact kick (Vfx/InfernoVfx) | `src/shared/Config/Style.luau, effects.HitHeavy.id` |
 | Style LaunchIgnitionFist | covered | flames round the arm and the eruption on contact (Vfx/InfernoMoves) | `src/shared/Config/Style.luau, effects.LaunchIgnitionFist.id` |
 | Style LaunchInfernalRoar | covered | the flame torrent (Vfx/InfernoMoves) | `src/shared/Config/Style.luau, effects.LaunchInfernalRoar.id` |
-| arcMeshId | covered | plain parts and the engine's own particle textures | `src/client/Config/AssetManifest.luau, VFX.arcMeshId` |
-| flameRibbonTextureId | covered | plain parts and the engine's own particle textures | `src/client/Config/AssetManifest.luau, VFX.flameRibbonTextureId` |
-| ringMeshId | covered | plain parts and the engine's own particle textures | `src/client/Config/AssetManifest.luau, VFX.ringMeshId` |
 | smokeTextureId | covered | plain parts and the engine's own particle textures | `src/client/Config/AssetManifest.luau, VFX.smokeTextureId` |
 | sparkTextureId | covered | plain parts and the engine's own particle textures | `src/client/Config/AssetManifest.luau, VFX.sparkTextureId` |

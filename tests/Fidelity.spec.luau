@@ -481,7 +481,7 @@ suite["layers: every class has its own, on every blow, from pools that hold, and
 		end
 		TestKit.truthy(lit >= 3, class .. " lights the place")
 		TestKit.truthy(ribbons >= 3, class .. " has ribbons")
-		ult.castLocal(player.Character, "Heavy", class, nil, 100)
+		ult.castLocal(player.Character, class, 100)
 		engine.advance(26)
 		TestKit.equal((lamps.counts()), 0, class .. ": no lamp is left on")
 		TestKit.equal((beams.counts()), 0, class .. ": no ribbon is left")

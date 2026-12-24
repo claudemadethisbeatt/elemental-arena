@@ -15,21 +15,13 @@ suite["the cutscene is 9 s and ends exactly 1 s before the beam stops at 10 s"] 
 	)
 end
 
-suite["a Heavy beam is released at the charge time, stands, and finishes fading at exactly 10 s"] = function()
-	local release = UltRules.chargeSeconds("Heavy")
-	for _, tier in { "Local", "Sky", "Domain" } do
-		local t: UltRules.Tier = if tier == "Domain"
-			then "Domain"
-			elseif tier == "Sky" then "Sky"
-			else "Local"
-		local hold = UltRules.beamHoldSeconds("Heavy", t)
-		TestKit.truthy(hold > 0, "beam stands for a while at " .. tier)
-		TestKit.truthy(
-			math.abs(release + hold + UltRules.BEAM_FADE_SECONDS - UltRules.BEAM_STOP_SECONDS)
-				< 1e-9,
-			"release + hold + fade = 10 s at " .. tier
-		)
-	end
+suite["the beam is released at the charge time, stands, and finishes fading at exactly 10 s"] = function()
+	local release, hold = UltRules.CHARGE_SECONDS, UltRules.BEAM_HOLD_SECONDS
+	TestKit.truthy(hold > 0, "it stands for a while")
+	TestKit.truthy(
+		math.abs(release + hold + UltRules.BEAM_FADE_SECONDS - UltRules.BEAM_STOP_SECONDS) < 1e-9,
+		"release + hold + fade = 10 s"
+	)
 	TestKit.truthy(
 		release > 1 and release < UltRules.CUTSCENE_SECONDS - 2,
 		"the release leaves room for the pull-back"
@@ -41,22 +33,10 @@ suite["the client shows the Awakening for exactly as long as the server runs it"
 	TestKit.equal(UltRules.AWAKENED_SECONDS, AwakeningConfig.durationSeconds)
 end
 
-suite["the Level 250 Domain sky is timed to the whole Awakening, and only Heavy opens it"] = function()
-	TestKit.equal(UltRules.durationSeconds("Heavy", 250), UltRules.AWAKENED_SECONDS)
-	TestKit.equal(UltRules.plan("Heavy", 250).duration, UltRules.AWAKENED_SECONDS)
-	TestKit.truthy(
-		UltRules.durationSeconds("Heavy", 249) < UltRules.AWAKENED_SECONDS,
-		"Sky tier is shorter"
-	)
-	TestKit.truthy(
-		UltRules.durationSeconds("Light", 250) < UltRules.AWAKENED_SECONDS,
-		"Light never opens a Domain"
-	)
-end
-
-suite["Light ults keep their short single-burst timing"] = function()
-	TestKit.equal(UltRules.chargeSeconds("Light"), 0.25)
-	TestKit.equal(UltRules.beamHoldSeconds("Light", "Sky"), 0.9)
+suite["the Level 250 Domain sky is timed to the whole Awakening"] = function()
+	TestKit.equal(UltRules.durationSeconds(250), UltRules.AWAKENED_SECONDS)
+	TestKit.equal(UltRules.plan(250).duration, UltRules.AWAKENED_SECONDS)
+	TestKit.truthy(UltRules.durationSeconds(249) < UltRules.AWAKENED_SECONDS, "Sky tier is shorter")
 end
 
 return suite

@@ -3,7 +3,7 @@
 	The Awakening, the local player's 9 s real-time cutscene (UltRules.CUTSCENE_SECONDS). Three moments are the same for
 	every class; what happens between them is not:
 	  0.0   the fighter gathers: the class's own pose (Animation/ClassMoves, ClipLibrary) and camera (Vfx/UltCameras)
-	  3.4   the power lets go (UltRules.chargeSeconds("Heavy")): the class's show (Vfx/UltShows) and its awakened form
+	  3.4   the power lets go (UltRules.CHARGE_SECONDS): the class's show (Vfx/UltShows) and its awakened form
 	  7.4   the camera blends back into the normal gameplay camera, done at 9.0
 	The cutscene ends one second BEFORE the show stops (UltRules.BEAM_STOP_SECONDS = 10 s), so the last second of it
 	still stands while the player already has their camera back. The show and the Level 250 sky come from UltPresentation
@@ -31,7 +31,7 @@ local UltCameras = require("./UltCameras")
 local AwakeningCutscene = {}
 
 AwakeningCutscene.TOTAL = UltRules.CUTSCENE_SECONDS
-AwakeningCutscene.RELEASE = UltRules.chargeSeconds("Heavy")
+AwakeningCutscene.RELEASE = UltRules.CHARGE_SECONDS
 AwakeningCutscene.HOLD_UNTIL = AwakeningCutscene.TOTAL - 1.6 -- the scripted camera hands over here
 AwakeningCutscene.HARD_LIMIT = AwakeningCutscene.TOTAL + 0.8 -- failsafe, never shorter than the cutscene
 local SHAKE_SECONDS = 0.8
@@ -133,7 +133,7 @@ function AwakeningCutscene.isPlaying(): boolean
 end
 
 -- Plays the cutscene for the local character. Returns false (and does nothing) when it cannot: no camera or
--- another scripted camera, no living character, or a class whose ult is not Heavy (Light ults have no cutscene).
+-- another scripted camera, or no living character.
 -- The camera is CameraFeel's (play, replacing a drop-in shot); the fighter's stillness and untouchability are the
 -- server's, set by Combat.awaken for the cutscene's length.
 function AwakeningCutscene.play(character: Model): boolean
@@ -145,9 +145,6 @@ function AwakeningCutscene.play(character: Model): boolean
 	local classId = Players.LocalPlayer:GetAttribute("ClassId")
 	local class = (if type(classId) == "string" then Classes[classId] else nil)
 		or Classes.InfernoBrawler
-	if class.ult.weight ~= "Heavy" then
-		return false
-	end
 	AwakeningCutscene.clearAll()
 	token += 1
 	local myToken = token

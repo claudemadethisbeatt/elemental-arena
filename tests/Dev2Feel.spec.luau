@@ -42,7 +42,6 @@ suite["FrameTimings and AnimationConfig have 14 consistent finite actions and va
 
 		local timing = FrameTimings.ACTIONS[entry.timingKey]
 		TestKit.truthy(timing ~= nil, "missing timing for " .. key)
-		TestKit.truthy(timing.provisional, key .. " should stay marked provisional")
 		TestKit.truthy(
 			isFinite(timing.windupSeconds) and timing.windupSeconds >= 0,
 			key .. " windup"
@@ -261,17 +260,9 @@ suite["VfxBudget enforces effect cap (12), light cap (4), part caps (<=8), and o
 	TestKit.equal(endEffects, 0)
 	TestKit.equal(endLights, 0)
 
-	-- Range & radius parameter clamping
-	local nan = 0 / 0
-	TestKit.equal(VfxBudget.clampRange(nan, 40), 40)
-	TestKit.equal(VfxBudget.clampRange(-10, 40), 4)
-	TestKit.equal(VfxBudget.clampRange(999, 40), 120)
-	TestKit.equal(VfxBudget.clampRadius(nil, 7.5), 7.5)
-	TestKit.equal(VfxBudget.clampRadius(100, 7.5), 30)
-
 	-- Combo stage clamping (1..4)
 	TestKit.equal(VfxBudget.clampComboStage(nil), 1)
-	TestKit.equal(VfxBudget.clampComboStage(nan), 1)
+	TestKit.equal(VfxBudget.clampComboStage(0 / 0), 1)
 	TestKit.equal(VfxBudget.clampComboStage(math.huge), 1)
 	TestKit.equal(VfxBudget.clampComboStage("3"), 1)
 	TestKit.equal(VfxBudget.clampComboStage(-2), 1)
@@ -289,14 +280,10 @@ suite["every VfxConfig silhouette obeys part/light budgets and maps to valid Sfx
 		"MeleeHit2",
 		"MeleeHit3",
 		"MeleeHit4",
-		"BlockClang",
 		"DashBurst",
-		"SteamBurst",
 		"HitReactLight",
 		"HitReactHeavy",
 		"EmberBurst",
-		"BrawlerRush",
-		"FlameUpper",
 		"ImpactKick",
 	}
 	for _, name in expectedSilhouettes do
@@ -326,7 +313,7 @@ suite["every VfxConfig silhouette obeys part/light budgets and maps to valid Sfx
 			)
 		end
 	end
-	TestKit.equal(count, 15)
+	TestKit.equal(count, 11)
 end
 
 suite["HudPolishModel handles 0 HP, overheal, rapid multi-hit drain, and portrait scaling"] = function()

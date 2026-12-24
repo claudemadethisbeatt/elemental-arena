@@ -330,25 +330,6 @@ local function lerpSpec(a: Spec, b: Spec, k: number): Spec
 	return out
 end
 
--- Per-character accessory clearance: bulky head/neck/ear accessories (big hats, wings, headphones)
--- poke through the guard hands. `amount` 0..1 swings both shoulders a little further out and lowers
--- the arms; it is added on top of every pose. Shoulder-only on purpose: a shoulder offset cannot
--- hyperextend an elbow or knee, and the hard caps keep it from ever inverting a joint.
-local CLEARANCE_OUT_DEG = 11 -- extra outward abduction at amount 1
-local CLEARANCE_LOWER_DEG = 6 -- arm lowered (less forward pitch) at amount 1
-
-local function clearanceOffsets(amount: number): { [JointKey]: CFrame }
-	local a = if amount ~= amount then 0 else math.clamp(amount, 0, 1)
-	local out, down = CLEARANCE_OUT_DEG * a, -CLEARANCE_LOWER_DEG * a
-	return {
-		LeftArm = angles(down, 0, -out), -- left arm: Z negative = out
-		RightArm = angles(down, 0, out),
-	}
-end
-
-PoseBuilder.clearanceOffsets = clearanceOffsets
-PoseBuilder.CLEARANCE_OUT_DEG = CLEARANCE_OUT_DEG
-PoseBuilder.CLEARANCE_LOWER_DEG = CLEARANCE_LOWER_DEG
 -- Pose of a clip at time t (clamped to its ends), eased between keyframes. Pure: shared by the local
 -- animator and by RemotePoser, which poses OTHER players' rigs.
 local function samplePose(clip: ClipDef, t: number): Pose
@@ -382,6 +363,5 @@ PoseBuilder.withSpec = withSpec
 PoseBuilder.lerpSpec = lerpSpec
 PoseBuilder.num = num
 PoseBuilder.RAD = RAD
-PoseBuilder.DEG = DEG
 
 return PoseBuilder

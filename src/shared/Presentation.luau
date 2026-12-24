@@ -24,12 +24,11 @@
 	                               when it begins to come back; written when a dash, a guard, a sprint or a blow changes
 	                               it. Clients draw it with Shared/Stamina.predict
 	  InCombatUntil                the server time the fighter counts as out of combat (Shared/CombatLock)
-	  CombatStatus<kind>Until      present while the status is active at the last write; cleared when it ends
-	                               or is used up by a reaction (a status that simply runs out keeps its past time
-	                               until it is applied again or used up)
+	  CombatStatus<kind>Until      present while the status is active at the last write; a status that runs out keeps its
+	                               past time until it is applied again
 
 	Events, on one server-to-client remote (Contract: CombatHappened): something happened that a client wants to
-	show once (a cast, a swing, a dash, a launch, a hit, a reaction, a cloud). Small flat tables; `check` says whether a table
+	show once (a cast, a swing, a dash, a launch, a hit). Small flat tables; `check` says whether a table
 	is a well-formed event, for clients that want to trust nothing and for tests.
 
 	Provisional (docs/INTEGRATION_CONTRACTS.md): Developer 2 builds against it; changes go through a PR both see.
@@ -42,11 +41,9 @@ export type Event = {
 	ability: string?,
 	amount: number?, -- health a hit removed
 	blocked: boolean?,
-	reaction: string?,
 	lethal: boolean?, -- the hit that defeated the fighter
 	guard: string?, -- what a guard did about a blocked hit beyond stopping it: "Parry" or "Break"
 	reason: string?, -- why a charge ended: "Released", "Full" or "Interrupted"
-	id: number?, -- a cloud's id
 	stage: number?, -- a light combo stage, 1 up
 	seconds: number?,
 	x: number?,
@@ -90,13 +87,6 @@ local KINDS: { [string]: Kind } = {
 	},
 	-- `who` was defeated, by `by` (nil: nobody, a fall). Once per life, after the Hit that did it.
 	Defeat = { required = { "who" }, optional = { "by", "ability" } },
-	-- `by`'s hit made `reaction` on `who`, at (x, y, z).
-	Reaction = { required = { "reaction", "who", "by", "x", "y", "z" }, optional = {} },
-	-- A cloud `id` appeared at (x, y, z), made by `by`, for `seconds`.
-	CloudStart = { required = { "id", "by", "x", "y", "z", "seconds" }, optional = {} },
-	-- Cloud `id` lasts `seconds` more from now.
-	CloudRefresh = { required = { "id", "seconds" }, optional = {} },
-	CloudEnd = { required = { "id" }, optional = {} },
 	-- `who` became Awakened (the end of the activation cast).
 	Awakened = { required = { "who" }, optional = {} },
 	-- `who` began charging Elemental Energy (its startup runs first: CombatChargeGainAt says when energy comes in).
@@ -115,7 +105,6 @@ local NUMBER_FIELDS: { [string]: boolean } = {
 	who = true,
 	by = true,
 	amount = true,
-	id = true,
 	stage = true,
 	seconds = true,
 	x = true,
@@ -129,7 +118,7 @@ local NUMBER_FIELDS: { [string]: boolean } = {
 	tz = true,
 }
 local STRING_FIELDS: { [string]: boolean } =
-	{ ability = true, reaction = true, reason = true, guard = true, move = true }
+	{ ability = true, reason = true, guard = true, move = true }
 
 local Presentation = {}
 
@@ -349,36 +338,6 @@ end
 
 function Presentation.defeat(who: number, by: number?, ability: string?): Event
 	return make("Defeat", { who = who, by = by, ability = ability })
-end
-
-function Presentation.reaction(
-	reaction: string,
-	who: number,
-	by: number,
-	x: number,
-	y: number,
-	z: number
-): Event
-	return make("Reaction", { reaction = reaction, who = who, by = by, x = x, y = y, z = z })
-end
-
-function Presentation.cloudStart(
-	id: number,
-	by: number,
-	x: number,
-	y: number,
-	z: number,
-	seconds: number
-): Event
-	return make("CloudStart", { id = id, by = by, x = x, y = y, z = z, seconds = seconds })
-end
-
-function Presentation.cloudRefresh(id: number, seconds: number): Event
-	return make("CloudRefresh", { id = id, seconds = seconds })
-end
-
-function Presentation.cloudEnd(id: number): Event
-	return make("CloudEnd", { id = id })
 end
 
 function Presentation.awakened(who: number): Event

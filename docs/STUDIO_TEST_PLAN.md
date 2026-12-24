@@ -15,7 +15,7 @@ fail, notes) in the task or pull request. Results of runs are kept in the "Studi
 ## SA. Automated self-test (Studio only, one command, about 10 minutes)
 
 `ServerStorage.CombatDebug` (Studio only) has the command `selftest`. It runs the server-side checks of S7-1,
-S9, S10, S11, S12 (Fire and Water abilities, `src/server/SelfTest/ElementalChecks.luau`: casting and cooldowns, damage, Burning, Soaked and the Steam reaction, walls, dodging, blocks, a stunned or dead caster, a death while burning) S13 (Steam clouds, `src/server/SelfTest/SteamChecks.luau`: the cloud's place, who it hurts and slows, its end, its owner leaving; the last one is a destructive test) and S14 (what clients are told, `src/server/SelfTest/PresentationChecks.luau`: ability, dash and block ready-at and status times in server time, events sent; S14-2 counts the swing, interrupted and dash events, and its dash step needs open floor) and S15 (the Inferno Brawler, `src/server/SelfTest/InfernoChecks.luau`: Ignition Fist, the flame finisher, Crimson Rush's lunge, which needs 14 studs of open floor ahead of the first player; the rest of the run uses the Fire and Water pair) in one go, in a fixed order, and reports every check by id. It is **manual** (nothing runs it
+S9, S10, S11, S12 (casting, `src/server/SelfTest/ElementalChecks.luau`: states and cooldowns, walls, dodging, blocks, a stunned or dead caster, a death while burning) and S14 (what clients are told, `src/server/SelfTest/PresentationChecks.luau`: ability, dash and block ready-at and status times in server time, events sent; S14-2 counts the swing, interrupted and dash events, and its dash step needs open floor) and S15 (the Inferno Brawler, `src/server/SelfTest/InfernoChecks.luau`: Ignition Fist, the flame finisher, Crimson Rush's lunge, which needs 14 studs of open floor ahead of the first player) in one go, in a fixed order, and reports every check by id. It is **manual** (nothing runs it
 on its own; a live server never loads it) and **Studio only** (it refuses to run anywhere else). It changes
 only the characters of the players in the test server, temporary Parts in the Workspace and the hook itself;
 nothing is saved, published or sent. Players a test does not use are parked far away, anchored, and put back
@@ -24,8 +24,8 @@ the self-test reports as inconclusive. Code: `src/server/SelfTest/`. Status: wri
 
 **Setup.** Rojo connected (S1) and a flat place with 20 studs free around the spawn (an empty baseplate is
 ideal; the dash checks measure distances). Test > Clients and Servers: **4 Players**, Start. Four players
-let the four destructive checks all run (a player leaving mid-swing, as a Steam cloud's owner, mid-dash, while
-blocking): each kicks one player, and the two that need two players run first. With fewer, the last ones are
+let the three destructive checks all run (a player leaving mid-swing, mid-dash, while blocking): each kicks one player, and
+the one that needs two players runs first. With fewer, the last ones are
 reported as skipped. Touch nothing in the client windows while it runs.
 
 **Run** in the **Server** context (Test tab, Current: button), pasting this one line. The first run asks for
@@ -39,7 +39,7 @@ game.ServerStorage.CombatDebug:Invoke("selftest", "", { destructive = true, verb
 Options (all optional; any other key, a malformed list or a prefix that selects nothing is refused before
 anything runs): `only = { "S9", "S10-1" }` runs only the tests whose id starts with one of the prefixes (an id
 boundary counts: `S1` does not select `S10-1`, and `S10-4` does not select `S10-4d`); `destructive = true`
-also runs the four tests that kick a player, last; `verbose = true` prints every check.
+also runs the three tests that kick a player, last; `verbose = true` prints every check.
 
 **Reading it.** Every line starts with `[selftest]`. A test line is `[ok]`, `[SKIP]`, `[INCONCLUSIVE]` or `[FAIL]`
 (its worst check), followed by indented lines for each check that was not a pass (all of them with `verbose`):
@@ -567,9 +567,8 @@ Report each step's printed lines, the number of clicks you made, and any red tex
 
 ## S9. Light combo and hit volumes (T1.3)
 
-> The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
-> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("style", "", "duo")`
-> (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
+> The numbers below are for the blows alone. The finisher also sets Burning (D-022): 1 damage every half second for 3 s, 6 in
+> all. Take it off when you read the health after a fourth strike.
 
 Branch `go/light-combo` (stacked on `go/input-system`, which is stacked on `go/combat-core`: a failure that
 looks like a fighter or request problem is an S7 or S8 question). A **2-player local server** (Test >
@@ -2740,9 +2739,8 @@ a second device before calling the feel final). Animation, camera and sound: non
 
 ## S11. Blocking (T1.5)
 
-> The numbers below are for the plain combo. The shipped fighter's finisher also sets Burning (D-022), which adds
-> burn damage. Before running these scripts by hand, run `game.ServerStorage.CombatDebug:Invoke("style", "", "duo")`
-> (no burn); afterwards `"default"` restores the shipped loadout. The automated self-test does this itself.
+> The numbers below are for the blows alone. The finisher also sets Burning (D-022): 1 damage every half second for 3 s, 6 in
+> all. Take it off when you read the health after a fourth strike.
 
 Branch `go/blocking` (stacked on `go/directional-dash`, `go/light-combo`, `go/input-system`, `go/combat-core`:
 a failure that looks like a request, fighter, combo or dash problem is an S7 to S10 question). The block is a
@@ -3215,7 +3213,6 @@ never seen by the server, so the self-test cannot check them. Report what looks 
 | Player 1 presses 1 (Ignition Fist) at player 2 | A short orange glow at player 1 while casting, a flash and sparks appear in front of player 1 as the cast ends (no wave), player 2 flashes and throws sparks, then burns (a flame on them for about 3 s). Both clients see it. |
 | Player 2 holds F (block) facing player 1, player 1 presses 1 | Pale blue flash and fewer sparks on player 2. |
 | Player 1 presses 3 (Infernal Roar) at an unblocking player 2 | A heavier burst on player 2 as they are pushed. |
-| Soak player 2 (self-test Tidal Pulse), then hit them with fire | A white steam burst, then a pale cloud about 16 studs across for about 5 s that fades out when it ends. |
 | Spam abilities for 20 s, then stand still for 5 s | No error in Output; Workspace.CombatFeedback empties back to nothing (P3). |
 | Player 2 resets mid-burn | The flame is gone with the old character; the new one is not burning. |
 | Player 1 left-clicks four times in a row at player 2 | Each swing leaves a short, thin streak in front of player 1: plain gold for hits 1 to 3, a little longer each time. The 4th is clearly longer and wider, orange, with a burst of sparks at its end. Player 2 stays easy to see through all of them. Both clients see it. |
@@ -3265,7 +3262,7 @@ By hand: press 1, 2 and 3 on a dummy and judge timing, lunge distance and feel, 
 
 Still open for the next gameplay session (consolidated, not run one by one):
 
-- The four destructive checks (S13-3, S9-4f, S11-4f, S10-4e, in the order they run; S13-3 first so S9-4f aims by a measured kick latency) need `destructive = true` and a **4-player** local server: each kicks one player. First 4-player run (2026-12-20, head 43d6bb6): S13-3, S10-4e and S11-4f passed; S9-4f failed `hit_follows_removal_order` (Studio removed the player 0.067 s after the hit moment, 1.17 s after the kick against 1.03 s measured before) and was inconclusive on `leaves_before_hit`. Fixed as a Provisional test change: removal up to 0.10 s after the hit moment now counts as too close to call, the swing aims 0.05 s before the expected removal, and S13-3 runs first to measure the latency. Not re-run in Studio.
+- The three destructive checks (S9-4f, S11-4f, S10-4e, in the order they run) need `destructive = true` and a **4-player** local server: each kicks one player. First 4-player run (2026-12-20, head 43d6bb6): S13-3, S10-4e and S11-4f passed; S9-4f failed `hit_follows_removal_order` (Studio removed the player 0.067 s after the hit moment, 1.17 s after the kick against 1.03 s measured before) and was inconclusive on `leaves_before_hit`. Fixed as a Provisional test change: removal up to 0.10 s after the hit moment now counts as too close to call, the swing aims 0.05 s before the expected removal, and S13-3 runs first to measure the latency. Not re-run in Studio.
 - Crimson Rush feel and reach (delivers 8 to 11 of 12 planned), the 0.25 s recovery, and the Roar knockback on a client-owned character.
 - Stale punch origin from replicated position lag (about 4 studs at 100 ms) and AutoRotate against the lunge direction: both suspected, not proven.
 
@@ -3454,47 +3451,6 @@ Record numbers only from real measurements, with the date, device and player cou
 - **P3 Memory and instances:** Developer Console > Memory; Explorer instance counts for effects before
   and after 2 minutes of fighting (they must return to baseline).
 
-## S23. Tidal Vanguard v0 (Provisional, built 2026-12-20, never run in Studio)
-
-The second style (docs/PHASE3_PLAN.md A2, Proposed): Water, three abilities (Tidal Lance, Current Shift, Crushing
-Wave), a three-stroke light combo of longer reach whose finisher Soaks, and no Awakening. Every number is
-Provisional. Energy costs: Lance 12, Shift 20, Wave 30. Switch a player with
-`game.ServerStorage.CombatDebug:Invoke("style", name, "tidal_vanguard")` (that player only, kept across lives) or
-`("style", "", id)` for everyone and for new fighters (it also clears every player's own choice); ids are
-`inferno_brawler`, `tidal_vanguard` and the self-test's `duo`. The client draws each style since A2 part 2 (see "What a Vanguard
-looks like" below); sounds and animations are still the Brawler's or absent until assets exist. This step is a
-server-side playtest of the numbers and the rules. A style with no awakened ability
-(the Vanguard, and the self-test's duo) neither fills the Awakening meter nor can Awaken.
-
-Automatic: `ServerStorage.CombatDebug:Invoke("selftest", "", { only = { "S23" }, verbose = true })` (two players;
-S23-3 and S23-5 need one).
-
-| Check | What it expects |
-|---|---|
-| S23-1 Lance | Accepted; the target 4 studs ahead is at 94, Soaked, not Burning. |
-| S23-2 combo | Three light requests 0.4 s apart are all taken; the target is at 85 (4, 4, 7) and Soaked; a fourth request about 0.6 s later is refused (the finisher's recovery and the final cooldown last until about 2.25 s). |
-| S23-3 Shift | One player, 10 studs of open floor ahead: the caster is carried 4 to 8.5 studs along its facing (planned 8; about 5 to 6 is expected). The window is modelled on Crimson Rush's delivered distances, never run. |
-| S23-4 Wave | The target 4 studs ahead is shoved 5.5 to 9 studs away, is at 96 and Soaked. |
-| S23-5 Awaken | With a full meter, G is refused for a Vanguard and accepted for the same player as a Brawler. |
-| S23-6 own style | With the default set the opposite way each time: a player set to Vanguard, after a respawn, still casts a Lance (the other player is at 94, Soaked, not Burning); a player set to Brawler still casts a Fist (the other is Burning, not Soaked). |
-
-By hand (Brawler against Vanguard, 2 players, nothing is judged automatically): give each player a style with the
-command above, then duel. Does the Brawler close the gap before the Vanguard has landed two Lances? Does Crushing Wave
-read as a different tool from Infernal Roar? Is Current Shift an escape or a second dash? Write what you see: the
-numbers are for these answers to change.
-
-What a Vanguard looks like (Provisional, never seen: the server now publishes the fighter's style as the character
-attribute `CombatStyle`, and the client draws from it). Two players, one a Vanguard, one a Brawler, both visible:
-1. The Vanguard's hands smoulder blue, the Brawler's orange. Switch a player's style mid-life with the command above:
-   the resting glow changes colour by itself.
-2. A Vanguard's light combo has three strokes. The third is the long, blue finisher streak that reaches about as far
-   as the hit does (the streak used to stop short); the first two are short.
-3. A Vanguard's Lance, Current Shift and Crushing Wave each glow the hands in blue while they gather, and flare as
-   they leave.
-4. A target the Vanguard has Soaked drips blue drops for about four seconds (Soaked); a Burning one still burns.
-Explorer: the Soaked drops are a `SoakDrops` emitter under the target's root, switched off (not removed) when the
-status ends, and gone after a respawn.
-
 ## Melee, shockwave and sky-drop (needs a human in Studio)
 
 Not verified by automated tests: replication, physics, animation and VFX.
@@ -3519,7 +3475,6 @@ Not verified by automated tests: replication, physics, animation and VFX.
 - **P1 Aura rings:** gone since Wave 3E. The crest that took their place is tried in S54.
 - **P2 Kit:** Ignition Fist (no projectile; eruption only when it connects), Crimson Rush (shoulder rush), Infernal Roar (cone telegraph, torrent, victims brace), M4 spiral + pillar. Repeat at `/lvl 250`.
 - **P3 Awakening:** press G at Lv 250 with a second player nearby: 9 s cutscene, 900-stud beam until 10 s, red sky for the full 25 s with golden lightning, Inferno Ascension overlay on you (and visible to the other client), camera restored afterwards. Die mid-cutscene: the camera must still come back.
-- **P4 Emotes:** `/emote ignite`, `/emote roar`.
 - **Changed by this work:** `ActionRequest` with action `LightAttack` or `Ability` is now handled, so S6's expected
   `Unhandled` count no longer includes it (other actions are still dropped as unhandled).
 
@@ -3529,7 +3484,7 @@ Not verified by automated tests: replication, physics, animation and VFX.
 - `/ult` or G at Lv 250: both panels pulse gold, the meter title reads INFERNO ASCENSION, and its sliver drains over 25 s (turns crimson in the last 5 s).
 - Casting an ability flashes its slot border gold for a quarter second; slot names never clip ("Inferno Awakening" fits).
 - Shrink the Studio window: the profile drawer scales down and stays on screen. Respawn five times: no duplicate HUD, no console errors.
-- `/lvl`, `/cd`, `/ult`, `/domain`, `/class`, `/clearance`, `/servertier`, `/emote` all still work with the HUD open.
+- `/lvl`, `/cd`, `/ult`, `/domain`, `/class`, `/servertier` all still work with the HUD open.
 
 ### HUD bold pass (manual, Studio; supersedes the combo-pip and glow lines above)
 - Health card: crest glows amber at Lv 1-99, blazing orange at 100-249, molten gold-and-crimson at 250 (use `/lvl`), brighter and faster-pulsing as the level rises. The HP bar is thick with a glossy stripe and diagonal hazard texture; taking a hit leaves a white-gold-crimson ghost that drains away.
@@ -4040,3 +3995,21 @@ The baked valley has not changed: no new bake. `Lighting` > `Technology` = Futur
 | Each preset: *Low*, *Medium*, *High*, *Ultra*, *100% computer* | Fights stay readable on every one. *100% computer* asks its questions first. |
 | Click into another window for a minute, then back | About 25 frames a second meanwhile. The preset is not lowered for it. |
 | Ten minutes of play with the Developer Console open (Memory) | *Instances* and *LuaHeap* level off after the first minutes. Scars, frost and marks on the ground are gone when you come back. |
+
+
+## S56. After the purge (overhaul wave 1, D-042, not yet run)
+
+Nothing should look, sound or play differently: this is a check that nothing living was cut. No new bake is needed. `Lighting` > `Technology` =
+Future stays a setting made by hand.
+
+| Do | Expect |
+|---|---|
+| Play; open the picker; play each of the four classes for a minute: four strikes, three abilities, slide, dash, guard, landing strike | As before. No red line in the Output of server or client. |
+| Hit a dummy with each class's fourth strike and wait | It burns, twitches, freezes or is dazzled for 2 to 3 seconds and loses 3 to 6 health, then no more. |
+| Awaken with each class at level 1 and 1,000 (`/lvl 1`, `/lvl 1000`, or Right Shift + 1 and + 0) | The whole show, for all four, and the way of moving that belongs to it. |
+| As a Rime Warden, Awakened, cross in front of somebody | They are slowed for a while, then walk at their own pace again. |
+| Parry a blow; let a guard break; be stunned | The attacker slides back low and staggers; the guard breaks with its sound; the stun sways. |
+| Fight at full, half and nearly no health | The strikes grow heavier and more ragged. |
+| Use *Ignite*, *Roar*, *Cheer* and *Flare* from the gesture row as an Inferno Brawler and as another class | They play, with their fire or their strokes. |
+| `/class volt`, `/class rime`, `/class dawn`, `/class inferno`; `/class tidal` | The first four change the class. The last says it does not know that class. |
+| Run the self-test: `CombatDebug:Invoke("selftest", "", { verbose = true })`, two players | Its expected numbers were changed by hand for the Brawler's kit: S9-1 (65 at the end), S11-3 (86.75 and 65), S12, S14-1. Report every line that is not a pass. |

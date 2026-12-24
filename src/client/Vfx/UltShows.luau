@@ -9,7 +9,6 @@
 	  Rime     no light at all: three crowns of ice stand up out of the floor, one behind the other, and at the end every
 	           spire breaks at once. A slow curtain of colour hangs in the sky over them
 	  Dawn     a sun, drawn in lines, comes up behind him, and pillars of light go round the field like the hours
-	  Tidal    a ring of water stands up, leans in and falls (a Light ult: small and short)
 
 	A show is made of the parts `Stage` hands out, so the caller can end all of it at once. Nothing here is solid, nothing
 	is asked of the server, and everything big is thin or see-through: a fighter inside a show is still a target one can
@@ -25,7 +24,6 @@ export type Stage = {
 	ground: Vector3,
 	facing: CFrame, -- of the caster, level with the ground
 	ink: Ink,
-	heavy: boolean,
 	domain: boolean, -- level 250 and up
 	size: number, -- 0..1.1 by level (UltRules.levelFraction)
 	chargeSeconds: number,
@@ -102,7 +100,7 @@ local BURST, OVERHEAD = 0.5, 12 -- seconds, studs
 
 local inferno: Show = {
 	charge = function(stage)
-		for i = 1, if stage.heavy then 3 else 1 do
+		for i = 1, 3 do
 			stage.after((i - 1) * 0.14, function()
 				local ring = stage.part(
 					"ChargeRing",
@@ -123,10 +121,8 @@ local inferno: Show = {
 	end,
 	release = function(stage)
 		local ink, ground = stage.ink, stage.ground
-		local height = if stage.domain then 900 elseif stage.heavy then 520 else 150
-		local width = (if stage.heavy then 2.6 else 1.4)
-			* (1 + 0.5 * stage.size)
-			* (if stage.domain then 1.25 else 1)
+		local height = if stage.domain then 900 else 520
+		local width = 2.6 * (1 + 0.5 * stage.size) * (if stage.domain then 1.25 else 1)
 		local low = CFrame.new(ground + UP * 4) * FLAT
 		local mid = CFrame.new(ground + UP * (height / 2)) * FLAT
 		local column: { Part } = {}
@@ -164,15 +160,13 @@ local inferno: Show = {
 				Enum.EasingStyle.Quad
 			)
 		end)
-		stage.crack(ground, if stage.heavy then 2.6 else 1.4)
+		stage.crack(ground, 2.6)
 		wave(stage, ink.glow, 60 + 110 * stage.size, 0.8, 0.45)
-		if stage.heavy then
-			stage.after(0.14, function()
-				wave(stage, ink.accent, 90 + 120 * stage.size, 1.1, 0.55)
-			end)
-		end
+		stage.after(0.14, function()
+			wave(stage, ink.accent, 90 + 120 * stage.size, 1.1, 0.55)
+		end)
 		-- the floor gives way: lava thrown out in arcs, now here, now there
-		local vents = if stage.heavy then math.floor(stage.hold / 0.42) else 2
+		local vents = math.floor(stage.hold / 0.42)
 		for i = 1, vents do
 			stage.after(0.2 + (i - 1) * 0.42, function()
 				local angle = i * 2.4
@@ -197,7 +191,7 @@ local inferno: Show = {
 			end)
 		end
 		stage.embers(ground + UP, width * 2.5, ink.core, ink.glow, {
-			rate = if stage.heavy then 70 else 24,
+			rate = 70,
 			size = 0.6,
 			glow = 0.9,
 			from = 45,
@@ -210,7 +204,7 @@ local inferno: Show = {
 			Color3.fromRGB(70, 60, 58),
 			Color3.fromRGB(28, 24, 24),
 			{
-				rate = if stage.heavy then 34 else 10,
+				rate = 34,
 				size = 1.3,
 				glow = 0,
 				from = 26,
@@ -259,41 +253,39 @@ local volt: Show = {
 		-- the clouds: a ring that turns a third of the way round while it stands
 		local clouds: { Part } = {} -- the middle of each, which the arcs jump between
 		local puffs: { Part } = {}
-		if stage.heavy then
-			for i = 1, CLOUDS do
-				for k, puff in PUFFS do
-					local angle = i / CLOUDS * math.pi * 2
-					local function at(turn: number, high: number): CFrame
-						local place = ground + round(angle + turn, CLOUD_OUT) + UP * high
-						return CFrame.lookAt(place, Vector3.new(ground.X, place.Y, ground.Z))
-							* CFrame.new(puff[1], puff[2], 0)
-					end
-					local cloud = stage.part(
-						"Cloud",
-						"Ball",
-						Vector3.one * 5,
-						at(-0.6, CLOUD_HIGH + 26),
-						dark,
-						1,
-						SMOOTH
+		for i = 1, CLOUDS do
+			for k, puff in PUFFS do
+				local angle = i / CLOUDS * math.pi * 2
+				local function at(turn: number, high: number): CFrame
+					local place = ground + round(angle + turn, CLOUD_OUT) + UP * high
+					return CFrame.lookAt(place, Vector3.new(ground.X, place.Y, ground.Z))
+						* CFrame.new(puff[1], puff[2], 0)
+				end
+				local cloud = stage.part(
+					"Cloud",
+					"Ball",
+					Vector3.one * 5,
+					at(-0.6, CLOUD_HIGH + 26),
+					dark,
+					1,
+					SMOOTH
+				)
+				stage.tween(cloud, 0.5, {
+					CFrame = at(0, CLOUD_HIGH),
+					Size = Vector3.one * (puff[3] + i % 3),
+					Transparency = 0.42,
+				}, Enum.EasingStyle.Quad)
+				stage.after(0.5, function()
+					stage.tween(
+						cloud,
+						stage.hold - 0.5,
+						{ CFrame = at(2.1, CLOUD_HIGH - 5) },
+						Enum.EasingStyle.Linear
 					)
-					stage.tween(cloud, 0.5, {
-						CFrame = at(0, CLOUD_HIGH),
-						Size = Vector3.one * (puff[3] + i % 3),
-						Transparency = 0.42,
-					}, Enum.EasingStyle.Quad)
-					stage.after(0.5, function()
-						stage.tween(
-							cloud,
-							stage.hold - 0.5,
-							{ CFrame = at(2.1, CLOUD_HIGH - 5) },
-							Enum.EasingStyle.Linear
-						)
-					end)
-					table.insert(puffs, cloud)
-					if k == 1 then
-						table.insert(clouds, cloud)
-					end
+				end)
+				table.insert(puffs, cloud)
+				if k == 1 then
+					table.insert(clouds, cloud)
 				end
 			end
 		end
@@ -310,7 +302,7 @@ local volt: Show = {
 				)
 			end)
 		end
-		stage.crack(ground, if stage.heavy then 2.2 else 1.2)
+		stage.crack(ground, 2.2)
 		wave(stage, ink.glow, 50 + 70 * stage.size, 0.45, 0.55)
 		-- and then wherever it likes, never twice in the same place, never on the caster
 		local every = if stage.domain then 0.24 else 0.36
@@ -329,15 +321,13 @@ local volt: Show = {
 			end)
 		end
 		-- arcs from cloud to cloud
-		if stage.heavy then
-			for i = 1, math.floor(stage.hold / 0.5) do
-				stage.after(0.6 + i * 0.5, function()
-					local one, two = clouds[i % CLOUDS + 1], clouds[(i + 1) % CLOUDS + 1]
-					if one.Parent and two.Parent then
-						stage.bolt(one.Position, two.Position, 0.8, 7, 3, 0.24)
-					end
-				end)
-			end
+		for i = 1, math.floor(stage.hold / 0.5) do
+			stage.after(0.6 + i * 0.5, function()
+				local one, two = clouds[i % CLOUDS + 1], clouds[(i + 1) % CLOUDS + 1]
+				if one.Parent and two.Parent then
+					stage.bolt(one.Position, two.Position, 0.8, 7, 3, 0.24)
+				end
+			end)
 		end
 		stage.after(stage.hold, function()
 			for i, cloud in puffs do
@@ -411,9 +401,6 @@ local rime: Show = {
 		local grow = 0.7 + 0.4 * stage.size
 		local spires: { { part: Part, way: Vector3, long: number } } = {}
 		for c, crown in CROWNS do
-			if c > (if stage.heavy then 3 else 1) then
-				break
-			end
 			local radius, count = crown[1] * (0.8 + 0.25 * stage.size), crown[2]
 			for i = 1, count do
 				local angle = (i + c * 0.5) / count * math.pi * 2
@@ -449,33 +436,31 @@ local rime: Show = {
 			end)
 		end
 		-- the curtain: strips of slow colour, far up, turning
-		if stage.heavy then
-			local strips = if stage.domain then 9 else 5
-			for i = 1, strips do
-				local angle = i / strips * math.pi * 1.3 + 0.4
-				local place = ground + round(angle, 60) + UP * (74 + i % 3 * 9)
-				local frame = CFrame.lookAt(place, Vector3.new(ground.X, place.Y, ground.Z))
-					* CFrame.Angles(0, 0, 0.1 * (i % 3 - 1))
-				local strip = stage.part(
-					"Curtain",
-					"Block",
-					Vector3.new(26, 34, 0.2),
-					frame,
-					if i % 2 == 0 then ink.glow else ink.accent,
-					1
-				)
-				stage.tween(strip, 1.4, { Transparency = 0.8 }, Enum.EasingStyle.Sine)
-				stage.after(1.4, function()
-					stage.tween(strip, stage.hold - 1.4, {
-						CFrame = frame * CFrame.new(12, 5, 0),
-						Size = Vector3.new(32, 42, 0.2),
-						Transparency = 0.86,
-					}, Enum.EasingStyle.Sine)
-				end)
-				stage.after(stage.hold, function()
-					stage.tween(strip, stage.fade, { Transparency = 1 })
-				end)
-			end
+		local strips = if stage.domain then 9 else 5
+		for i = 1, strips do
+			local angle = i / strips * math.pi * 1.3 + 0.4
+			local place = ground + round(angle, 60) + UP * (74 + i % 3 * 9)
+			local frame = CFrame.lookAt(place, Vector3.new(ground.X, place.Y, ground.Z))
+				* CFrame.Angles(0, 0, 0.1 * (i % 3 - 1))
+			local strip = stage.part(
+				"Curtain",
+				"Block",
+				Vector3.new(26, 34, 0.2),
+				frame,
+				if i % 2 == 0 then ink.glow else ink.accent,
+				1
+			)
+			stage.tween(strip, 1.4, { Transparency = 0.8 }, Enum.EasingStyle.Sine)
+			stage.after(1.4, function()
+				stage.tween(strip, stage.hold - 1.4, {
+					CFrame = frame * CFrame.new(12, 5, 0),
+					Size = Vector3.new(32, 42, 0.2),
+					Transparency = 0.86,
+				}, Enum.EasingStyle.Sine)
+			end)
+			stage.after(stage.hold, function()
+				stage.tween(strip, stage.fade, { Transparency = 1 })
+			end)
 		end
 		-- and at the end all of it breaks at once
 		stage.after(stage.hold, function()
@@ -548,7 +533,7 @@ local dawn: Show = {
 		-- the sun, behind him, coming up over his shoulders. It is drawn and not filled: a small heart, a rim round it and
 		-- rays outside that, with the sky in between, so that nobody has a wall of light behind them
 		local behind = ground - stage.facing.LookVector * 46
-		local wide = if stage.domain then 44 elseif stage.heavy then 32 else 14
+		local wide = if stage.domain then 44 else 32
 		-- `turn` is about the middle of the sun, which is `high` over the ground
 		local function rise(high: number, turn: number): CFrame
 			local at = behind + UP * high
@@ -600,7 +585,7 @@ local dawn: Show = {
 		end
 		wave(stage, ink.glow, 60 + 90 * stage.size, 1.1, 0.6)
 		-- the hours: one pillar after another, right round the field, each gone before the next but one
-		local hours = if stage.heavy then HOURS * 2 else 3
+		local hours = HOURS * 2
 		local each = math.min(0.7, (stage.hold - 0.9) / hours)
 		local start = math.atan2(-stage.facing.LookVector.Z, -stage.facing.LookVector.X)
 		for i = 1, hours do
@@ -633,18 +618,16 @@ local dawn: Show = {
 			end)
 		end
 		-- the two horizons his own blade cuts (Animation/ClassMoves swings it at 2.3 s after the release)
-		if stage.heavy then
-			stage.after(2.26, function()
-				for k = 0, 10 do
-					local a = -1.5 + k * 0.3
-					local from = stage.facing * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -11)
-					local to = stage.facing * CFrame.Angles(0, a + 0.3, 0) * CFrame.new(0, 0, -11)
-					FxParts.bar(from.Position, to.Position, 1.1, ink.core, 420, 0.1, k * 14)
-				end
-			end)
-		end
+		stage.after(2.26, function()
+			for k = 0, 10 do
+				local a = -1.5 + k * 0.3
+				local from = stage.facing * CFrame.Angles(0, a, 0) * CFrame.new(0, 0, -11)
+				local to = stage.facing * CFrame.Angles(0, a + 0.3, 0) * CFrame.new(0, 0, -11)
+				FxParts.bar(from.Position, to.Position, 1.1, ink.core, 420, 0.1, k * 14)
+			end
+		end)
 		stage.embers(ground + UP * 0.5, radius * 1.6, ink.core, ink.glow, {
-			rate = if stage.heavy then 26 else 10,
+			rate = 26,
 			size = 0.3,
 			glow = 1,
 			from = 3,
@@ -659,55 +642,14 @@ local dawn: Show = {
 	end,
 }
 
---------------------------------------------------------------------------------
--- Tidal Duelist: a ring of water (Light)
---------------------------------------------------------------------------------
-
-local tidal: Show = {
-	charge = function(stage)
-		FxParts.ring(stage.ground + UP * 0.2, 9, stage.ink.accent, 260, 0.6)
-	end,
-	release = function(stage)
-		local ink, ground = stage.ink, stage.ground
-		for i = 1, 10 do
-			local angle = i / 10 * math.pi * 2
-			local way = round(angle, 1)
-			local foot = ground + way * 9
-			local high = 7 + i % 3 * 1.5
-			local water = stage.part(
-				"Swell",
-				"Block",
-				Vector3.new(4.4, 0.5, 1.2),
-				CFrame.lookAt(foot, foot + way),
-				if i % 2 == 0 then ink.glow else ink.accent,
-				0.45,
-				GLASS
-			)
-			stage.tween(water, 0.35, {
-				Size = Vector3.new(5, high, 1.4),
-				CFrame = CFrame.lookAt(foot, foot + way) * CFrame.new(0, high / 2, 0),
-			}, Enum.EasingStyle.Quad)
-			stage.after(0.45, function()
-				stage.tween(water, stage.hold, {
-					Size = Vector3.new(3, 0.3, 5),
-					CFrame = CFrame.lookAt(foot, foot + way) * CFrame.new(0, 0.3, 5),
-					Transparency = 1,
-				}, Enum.EasingStyle.Quad)
-			end)
-		end
-		wave(stage, ink.core, 34, 0.9, 0.55)
-	end,
-}
-
 UltShows.OF = table.freeze({
 	InfernoBrawler = inferno,
 	VoltHerald = volt,
 	RimeWarden = rime,
 	DawnTemplar = dawn,
-	TidalDuelist = tidal,
 }) :: { [string]: Show }
 
--- The show of a class; the Brawler's, in the class's own colours, for a Studio preview without one.
+-- The show of a class; the Brawler's for a fighter who has none.
 function UltShows.of(classId: string?): Show
 	return UltShows.OF[classId or ""] or inferno
 end

@@ -20,25 +20,12 @@ type Runner = {
 local CourseService = {}
 
 local runners: { [Player]: Runner } = {}
-local finished: { (player: Player, courseId: string) -> () } = {}
-
-function CourseService.onFinish(listener: (player: Player, courseId: string) -> ())
-	table.insert(finished, listener)
-end
 
 local function inside(spot: Courses.Spot, body: Vector3): boolean
 	local dx, dz = body.X - spot.x, body.Z - spot.z
 	return dx * dx + dz * dz < spot.radius * spot.radius
 		and body.Y > spot.y - 3
 		and body.Y < spot.y + spot.height
-end
-
-local function stop(player: Player, runner: Runner)
-	if runner.course then
-		runner.course = nil
-		player:SetAttribute("RunCourse", nil)
-		player:SetAttribute("RunStartedAt", nil)
-	end
 end
 
 function CourseService.visit(player: Player, body: Vector3, now: number)
@@ -57,33 +44,28 @@ function CourseService.visit(player: Player, body: Vector3, now: number)
 	end
 	if teleportedAt ~= runner.teleportedAt then
 		runner.teleportedAt = teleportedAt
-		stop(player, runner) -- a rescue or a journey is not a run
+		runner.course = nil -- a rescue or a journey is not a run
 	end
 	for _, course in Courses do
 		if inside(course.from, body) then
 			runner.inStart = course.id
 			if runner.course == course.id then
-				stop(player, runner) -- back at the start: begin again
+				runner.course = nil -- back at the start: begin again
 			end
 		elseif runner.inStart == course.id then
 			runner.inStart = nil
 			runner.course = course.id
 			runner.startedAt = now
-			player:SetAttribute("RunCourse", course.name)
-			player:SetAttribute("RunStartedAt", workspace:GetServerTimeNow())
 		end
 		if inside(course.to, body) then
 			if not runner.arrived[course.id] then
 				runner.arrived[course.id] = true
-				for _, listener in finished do
-					listener(player, course.id)
-				end
 				if course.title then
 					ProfileService.grantTitle(player, course.title)
 				end
 				if runner.course == course.id then
 					local ms = (now - runner.startedAt) * 1000
-					stop(player, runner)
+					runner.course = nil
 					ProfileService.recordRun(player, course.id, ms)
 				end
 			end
@@ -91,7 +73,7 @@ function CourseService.visit(player: Player, body: Vector3, now: number)
 			runner.arrived[course.id] = nil
 		end
 		if runner.course == course.id and (now - runner.startedAt) * 1000 > course.mostMs then
-			stop(player, runner)
+			runner.course = nil
 		end
 	end
 end

@@ -53,18 +53,16 @@ function AssetSlots.collect(sources: Sources): { Slot }
 			"src/shared/Config/Animations.luau, moves." .. key .. ".id"
 		)
 	end
-	for _, name in { "ANIMATIONS", "DASH_DIRECTIONAL" } do
-		local list = sources.manifest[name]
-		for _, key in sorted(list) do
-			local id = list[key]
-			add(
-				"Animation",
-				key,
-				if id ~= "" then "uploaded" else "covered",
-				if id ~= "" then id else PROCEDURAL,
-				"src/client/Config/AssetManifest.luau, " .. name .. "." .. key
-			)
-		end
+	local clips = sources.manifest.ANIMATIONS
+	for _, key in sorted(clips) do
+		local id = clips[key]
+		add(
+			"Animation",
+			key,
+			if id ~= "" then "uploaded" else "covered",
+			if id ~= "" then id else PROCEDURAL,
+			"src/client/Config/AssetManifest.luau, ANIMATIONS." .. key
+		)
 	end
 
 	local cues = sources.manifest.SOUNDS

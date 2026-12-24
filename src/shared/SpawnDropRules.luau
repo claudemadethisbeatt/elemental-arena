@@ -45,7 +45,7 @@ end
 
 -- Aura of the slam by the faller's level: 1-99 element burst, 100-249 ember vortex ring, 250+ boss flare
 function SpawnDropRules.auraTier(level: unknown): AuraTier
-	local tier: UltRules.Tier = UltRules.environmentTier(level, "Heavy")
+	local tier: UltRules.Tier = UltRules.environmentTier(level)
 	return if tier == "Domain" then "Boss" elseif tier == "Sky" then "Vortex" else "Burst"
 end
 

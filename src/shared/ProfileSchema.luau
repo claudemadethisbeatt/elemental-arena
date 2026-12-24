@@ -83,8 +83,7 @@ local MAX_NAME = 24
 
 -- A class a player may choose.
 function ProfileSchema.isClass(id: unknown): boolean
-	local class = if type(id) == "string" then Classes[id] else nil
-	return class ~= nil and class.order ~= nil
+	return type(id) == "string" and Classes[id] ~= nil
 end
 
 -- The class this profile plays: the chosen one, or the first class while none is.

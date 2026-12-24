@@ -28,7 +28,7 @@ VfxConfig.MAX_ACTIVE_EFFECTS = 12
 VfxConfig.MAX_ACTIVE_LIGHTS = 4
 VfxConfig.MAX_PARTS_PER_EFFECT = 8
 
--- Cohesive combat + Inferno Brawler palette (warm martial fire + crisp neutral/reaction accents).
+-- Cohesive combat + Inferno Brawler palette (warm martial fire + crisp neutral accents).
 VfxConfig.PALETTE = table.freeze({
 	coreOrange = "#FF6A1A",
 	emberGold = "#FFB627",
@@ -37,9 +37,7 @@ VfxConfig.PALETTE = table.freeze({
 	whiteHot = "#FFF4D6",
 	pureWhite = "#F8FAFC",
 	impactAmber = "#FACC15",
-	guardCyan = "#38BDF8",
 	slipstreamSlate = "#CBD5E1",
-	steamMist = "#E2E8F0",
 })
 
 -- Optional custom texture/mesh asset slots (all [MISSING] ""; native primitives render cleanly).
@@ -88,18 +86,6 @@ local SILHOUETTES: { [string]: VfxSilhouetteSpec } = {
 		sfxImpact = "HitConfirmHeavy",
 	}),
 
-	-- Guard / block impact: upright hollow hex shield flash + tangential spark burst
-	BlockClang = table.freeze({
-		lifetimeSeconds = 0.28,
-		maxParts = 7,
-		emitterRate = 14,
-		usesLight = true,
-		lightRange = 9,
-		lightBrightness = 1.5,
-		sfxCast = "BlockClang",
-		sfxImpact = nil,
-	}),
-
 	-- Directional dash: wind-shear chevron + twin slipstream ribbons + afterimage block
 	DashBurst = table.freeze({
 		lifetimeSeconds = 0.30,
@@ -109,18 +95,6 @@ local SILHOUETTES: { [string]: VfxSilhouetteSpec } = {
 		lightRange = 0,
 		lightBrightness = 0,
 		sfxCast = "DashBurst",
-		sfxImpact = nil,
-	}),
-
-	-- Elemental reaction (Steam): expanding ground perimeter vapor ring + rising high-transparency mist
-	SteamBurst = table.freeze({
-		lifetimeSeconds = 0.95,
-		maxParts = 8,
-		emitterRate = 14,
-		usesLight = false,
-		lightRange = 0,
-		lightBrightness = 0,
-		sfxCast = "SteamHiss",
 		sfxImpact = nil,
 	}),
 
@@ -146,7 +120,7 @@ local SILHOUETTES: { [string]: VfxSilhouetteSpec } = {
 		sfxImpact = nil,
 	}),
 
-	-- Fire 1: tight focused directional projectile/lance (40 st @ 80 st/s = 0.50 s flight)
+	-- The flare where a fist or a landing meets the ground
 	EmberBurst = table.freeze({
 		lifetimeSeconds = 0.55,
 		maxParts = 4,
@@ -154,28 +128,6 @@ local SILHOUETTES: { [string]: VfxSilhouetteSpec } = {
 		usesLight = true,
 		lightRange = 12,
 		lightBrightness = 2.0,
-		sfxCast = "FireCast",
-		sfxImpact = "FireImpact",
-	}),
-	-- Fire 2: sweeping horizontal arc/ring trail with clear readable boundary
-	BrawlerRush = table.freeze({
-		lifetimeSeconds = 0.42,
-		maxParts = 7,
-		emitterRate = 12,
-		usesLight = true,
-		lightRange = 14,
-		lightBrightness = 1.6,
-		sfxCast = "FireCast",
-		sfxImpact = nil,
-	}),
-	-- Fire 3: grounded buildup ring -> vertical eruption column + short-linger embers
-	FlameUpper = table.freeze({
-		lifetimeSeconds = 0.85,
-		maxParts = 8,
-		emitterRate = 16,
-		usesLight = true,
-		lightRange = 16,
-		lightBrightness = 2.4,
 		sfxCast = "FireCast",
 		sfxImpact = "FireImpact",
 	}),

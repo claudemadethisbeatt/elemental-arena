@@ -5,8 +5,8 @@
 	Feedback/Imbue draws them. Presentation only: nothing here decides an outcome.
 
 	The element comes from what was done, not from a fixed Fire: an ability glows in its own element, and the light
-	combo in the element of the status its finisher sets (Fire for the Inferno Brawler, Water for the Tidal
-	Vanguard), so the fighter's `style` (Shared/Styles) decides how many strokes its combo has and what it glows
+	combo in the element of the status its finisher sets (Fire for the Inferno Brawler, Ice for the Rime
+	Warden), so the fighter's `style` (Shared/Styles) decides how many strokes its combo has and what it glows
 	at rest. A style with other abilities gets its own colors with no change here.
 ]]
 

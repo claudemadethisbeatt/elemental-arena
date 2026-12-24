@@ -1090,9 +1090,6 @@ end
 
 local emotes: { [string]: (Model) -> () } = { ignite = emoteIgnite, roar = emoteRoar }
 
--- Clip name for an emote id, nil when unknown
-InfernoMoves.EMOTE_CLIPS = table.freeze({ ignite = "EmoteIgnite", roar = "EmoteRoar" })
-
 function InfernoMoves.emote(character: Model, id: string): boolean
 	look = OwnerLook.of(character)
 	local fn = emotes[id]

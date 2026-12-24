@@ -36,51 +36,35 @@ local tests: { Fixture.Test } = {
 			local a = ctx.players[1]
 			local ca, cb = ctx.duel()
 			local before = sent()
-			local water = ctx.invoke("ability", a.Name, { slot = 2 })
+			local cast = ctx.invoke("ability", a.Name, { slot = 1 })
 			task.wait(0.2)
-			local ready2 = secondsUntil(ca, Presentation.readyAttribute(2))
 			local ready1 = secondsUntil(ca, Presentation.readyAttribute(1))
+			local ready3 = secondsUntil(ca, Presentation.readyAttribute(3))
 			local detail = string.format(
-				"Tidal Pulse accepted %s; slot 2 ready in %s s (expected 6.5 to 7.0), slot 1 %s (expected none)",
-				tostring(water),
-				tostring(ready2),
-				tostring(ready1)
+				"Ignition Fist accepted %s; slot 1 ready in %s s (expected 3.5 to 4.0), slot 3 %s (expected none)",
+				tostring(cast),
+				tostring(ready1),
+				tostring(ready3)
 			)
-			if water ~= true then
+			if cast ~= true then
 				ctx.inconclusive("ready_at", detail)
 			else
-				ctx.check("ready_at", between(ready2, 6.5, 7) and ready1 == nil, detail)
+				ctx.check("ready_at", between(ready1, 3.5, 4) and ready3 == nil, detail)
 			end
 
-			task.wait(0.8) -- the pulse lands under 0.7 s after the request: Soaked has 3.3 s or more left
-			local soaked = secondsUntil(cb, Presentation.statusAttribute("Soaked"))
-			detail = string.format("Soaked ends in %s s (expected 3 to 4)", tostring(soaked))
-			if water ~= true then
-				ctx.inconclusive("status_until", detail)
-			else
-				ctx.check("status_until", between(soaked, 3, 4), detail)
-			end
-
-			local fire = ctx.invoke("ability", a.Name, { slot = 1 })
-			task.wait(1)
-			local soakedAfter = secondsUntil(cb, Presentation.statusAttribute("Soaked"))
+			task.wait(0.8) -- the Fist landed 0.25 s after the request: Burning has about 2.2 s left
 			local burning = secondsUntil(cb, Presentation.statusAttribute("Burning"))
 			detail = string.format(
-				"Soaked %s and Burning %s after the reaction (expected neither), events sent %d (expected at least 8: two casts, two launches, two hits, a reaction, a cloud)",
-				tostring(soakedAfter),
+				"Burning ends in %s s (expected 2 to 2.6), events sent %d (expected at least 3: a cast, a launch, a hit)",
 				tostring(burning),
 				sent() - before
 			)
-			if fire ~= true or water ~= true then
-				ctx.inconclusive("reaction_clears", detail)
+			if cast ~= true then
+				ctx.inconclusive("status_until", detail)
 			else
-				ctx.check(
-					"reaction_clears",
-					soakedAfter == nil and burning == nil and sent() - before >= 8,
-					detail
-				)
+				ctx.check("status_until", between(burning, 2, 2.6) and sent() - before >= 3, detail)
 			end
-			task.wait(5.5) -- let the cloud end, so the next test starts clean
+			task.wait(3) -- the burn ends, so the next test starts clean
 		end,
 	},
 	{
@@ -126,7 +110,7 @@ local tests: { Fixture.Test } = {
 			-- A cast that a stun cancels: a Cast, then an Interrupted, and the ability never leaves (no Launch, so
 			-- the target keeps the 94 health the swing left it).
 			before = sent()
-			local cast = ctx.invoke("ability", a.Name, { slot = 2 })
+			local cast = ctx.invoke("ability", a.Name, { slot = 1 })
 			local stunned = ctx.invoke("stun", a.Name, 0.5)
 			task.wait(0.8)
 			detail = string.format(

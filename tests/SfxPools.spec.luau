@@ -53,7 +53,6 @@ suite["the cues themselves stay empty: the pools bind the ids at run time, and a
 		TestKit.equal(SfxConfig.SOUNDS[cue].soundId, "", cue .. " keeps the empty default")
 		TestKit.equal(AssetManifest.SOUNDS[cue] or "", "", cue .. " manifest stays empty")
 	end
-	TestKit.equal(SfxConfig.PARRY_MEME_ENABLED, false, "the meme clang is off by default")
 end
 
 suite["pickFromPool plays the primary on a low roll and spreads over the alternates otherwise"] = function()
@@ -357,14 +356,14 @@ suite["the Awakenings are full, not hollow: no copies, no slapback, no wash, no 
 	local rules = require("../src/shared/UltRules")
 	for _, cue in { "AwakeningActivate", "VoltAwaken", "RimeAwaken", "DawnAwaken" } do
 		TestKit.truthy(
-			AwakeningScore.length(AwakeningScore.OF[cue]) < rules.chargeSeconds("Heavy") * 1000,
+			AwakeningScore.length(AwakeningScore.OF[cue]) < rules.CHARGE_SECONDS * 1000,
 			cue
 		)
 	end
 	for _, cue in { "UltRumble", "VoltUlt", "RimeUlt", "DawnUlt" } do
 		TestKit.truthy(
 			AwakeningScore.length(AwakeningScore.OF[cue])
-				< (rules.CUTSCENE_SECONDS - rules.chargeSeconds("Heavy")) * 1000,
+				< (rules.CUTSCENE_SECONDS - rules.CHARGE_SECONDS) * 1000,
 			cue
 		)
 	end

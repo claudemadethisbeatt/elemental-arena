@@ -352,7 +352,6 @@ local function handle(match: Match, event: DuelRules.Event)
 		if character and humanoid and humanoid.Health > 0 then
 			Invulnerable.set(character, Ms.seconds(TIMING.victoryMs))
 			Invulnerable.holdStill(humanoid, Ms.seconds(TIMING.victoryMs))
-			character:SetAttribute("VictoryAt", workspace:GetServerTimeNow())
 		end
 	elseif event == "over" then
 		close(match)

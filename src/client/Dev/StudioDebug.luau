@@ -6,8 +6,8 @@
 
 	Chat:    /lvl N  /level N  /cd  /nocd  /ult  /domain  /class <name>  /clearance <0-1>
 	         /servertier <Novice|Sky|Domain>  /emote <ignite|roar>  /xp N  /discover  /reclaim
-	Hotkeys: hold Right Shift, then 1 = /lvl 1, 2 = /lvl 100, 3 = /lvl 250, 4 = /lvl 500, 5 = /ult,
-	         6 = /domain, 7 = /cd, 8 = /emote ignite, 9 = /emote roar
+	Hotkeys: hold Right Shift, then 1 = /lvl 1, 2 = /lvl 100, 3 = /lvl 250, 4 = /lvl 500, 0 = /lvl 1000,
+	         5 = /ult, 6 = /domain, 7 = /cd, 8 = /emote ignite, 9 = /emote roar
 	One "[StudioDebug]" line per command, nothing per frame.
 
 	Each command changes your client (attributes) AND tells the server through StudioDebugRequest

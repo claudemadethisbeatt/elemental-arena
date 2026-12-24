@@ -1,9 +1,9 @@
 --!strict
 --[[
-	Dresses every fighter on this screen in what the server says it wears (the Player's Look attribute), takes it off when
-	the body goes, and leaves far bodies bare. One loop: twice a second it looks at who is near, at once when a look or a
-	body changes, and each frame it turns the halos of those who are, and lets their faces and clothes live. A body that is not all there yet is dressed as soon
-	as it is; one whose limbs were replaced is dressed again.
+	Dresses every fighter on this screen in what the server says it wears (the Player's Look, Hair and Extra attributes),
+	takes it off when the body goes, and leaves far bodies bare. One loop: twice a second it looks at who is near, at once
+	when one of them or a body changes, and each frame it turns the halos of those who are, and lets their faces and clothes
+	live. A body that is not all there yet is dressed as soon as it is; one whose limbs were replaced is dressed again.
 ]]
 
 local Players = game:GetService("Players")
@@ -16,7 +16,8 @@ local Ms = require(ReplicatedStorage.Shared.Ms)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Quality = require("../World/Quality")
 
-type Worn = { look: string, fine: boolean, dress: Dresser.Dress }
+-- `outfit`: everything it was dressed in, as one word
+type Worn = { outfit: string, fine: boolean, dress: Dresser.Dress }
 
 local Dressing = {}
 
@@ -76,6 +77,8 @@ local function review()
 				player.CharacterRemoving:Connect(undress),
 				player.CharacterAdded:Connect(soon),
 				player:GetAttributeChangedSignal("Look"):Connect(soon),
+				player:GetAttributeChangedSignal("Hair"):Connect(soon),
+				player:GetAttributeChangedSignal("Extra"):Connect(soon),
 			}
 		end
 		local character = player.Character
@@ -88,21 +91,24 @@ local function review()
 		then
 			continue
 		end
+		local beside: Dresser.Outfit =
+			{ hair = player:GetAttribute("Hair"), extra = player:GetAttribute("Extra") }
+		local outfit = look .. "|" .. tostring(beside.hair) .. "|" .. tostring(beside.extra)
 		seen[character] = true
 		local held = worn[character]
 		local away = (root.Position - eye).Magnitude
 		local fine = player == Players.LocalPlayer
 			or Quality.preset.ambientParticles
 				and away < (if held and held.fine then COARSE else FINE)
-		if held == nil or held.look ~= look or held.fine ~= fine or not held.dress.whole() then
-			if not Dresser.ready(character, look) then
+		if held == nil or held.outfit ~= outfit or held.fine ~= fine or not held.dress.whole() then
+			if not Dresser.ready(character, look, beside) then
 				waited = Ms.seconds(LOOK_EVERY_MS - UNREADY_MS)
 				continue
 			end
 			undress(character)
-			local dress = Dresser.dress(character, look, false, fine)
+			local dress = Dresser.dress(character, look, false, fine, beside)
 			if dress then
-				worn[character] = { look = look, fine = fine, dress = dress }
+				worn[character] = { outfit = outfit, fine = fine, dress = dress }
 			end
 		else
 			held.dress.tint()

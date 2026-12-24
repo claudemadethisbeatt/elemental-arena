@@ -2,7 +2,8 @@
 --[[
 	What a player has done, counted from Combat's own events: knockouts, the longest run of parries, and the titles those
 	earn. Knocking another player out gives a little XP, less each time the same one falls again soon, so nobody can feed
-	anybody; a training dummy counts for nothing. Duels report themselves (Server/DuelService).
+	anybody; a training dummy counts for nothing. Duels report themselves (Server/DuelService). The practice list of the
+	training floor (Shared/Challenges) is judged here too: each thing on it pays once to each class, for good.
 
 	The Player attributes Kos and Wins are this session's, for the board everybody sees.
 ]]
@@ -10,6 +11,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Challenges = require(ReplicatedStorage.Shared.Challenges)
 local Combat = require(script.Parent.Combat)
 local KoService = require(script.Parent.KoService)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
@@ -21,6 +23,7 @@ local StatsService = {}
 local parries: { [Player]: number } = {}
 -- one ledger per reason: the knockouts inside a duel must not eat the duel's own reward
 local ledgers: { [Player]: { [string]: XpRules.Ledger } } = {}
+local practising: { [Player]: { classId: string, progress: Challenges.Progress } } = {}
 local listeners: { (player: Player, run: number) -> () } = {}
 local started = false
 
@@ -29,7 +32,30 @@ function StatsService.onParry(listener: (player: Player, run: number) -> ())
 	table.insert(listeners, listener)
 end
 
+-- An event is somebody's practice whether they did it or it was done to them.
+local function practise(event: Presentation.Event)
+	local both: { number? } = { event.who, if event.kind == "Hit" then event.by else nil }
+	for _, id_ in both do
+		local id = id_ :: number
+		local player = Players:GetPlayerByUserId(id)
+		if player and ProfileService.isLoaded(player) then
+			local classId = ProfileService.classOf(player)
+			local own = practising[player]
+			if own == nil or own.classId ~= classId then
+				own = { classId = classId, progress = Challenges.new() }
+				practising[player] = own
+			end
+			local done = Challenges.feed(own.progress, event, id, os.clock())
+			local challenge = if done then Challenges.LIST[done] else nil
+			if challenge then
+				ProfileService.reachPractice(player, challenge.id, challenge.name, Challenges.XP)
+			end
+		end
+	end
+end
+
 local function onEvent(event: Presentation.Event)
+	practise(event)
 	if event.kind ~= "Hit" or event.by == nil then
 		return
 	end
@@ -92,6 +118,7 @@ function StatsService.start()
 	end)
 	Players.PlayerRemoving:Connect(function(player)
 		parries[player] = nil
+		practising[player] = nil
 		ledgers[player] = nil
 	end)
 end

@@ -1,7 +1,8 @@
 --!strict
 --[[
-	Things to practise, pure: each is a short pattern in the stream of a fighter's own events. They are for the player alone,
-	give nothing, and are ticked once per visit.
+	Things to practise, pure: each is a short pattern in the stream of a fighter's own events. Each is worth XP once to each
+	class, for good (Server/StatsService judges it): a first milestone of learning to fight, not work to come back to. An id
+	is saved in profiles: never rename or reuse one.
 ]]
 
 local Presentation = require("./Presentation")
@@ -25,6 +26,7 @@ Challenges.LIST = table.freeze({
 	{ id = "Breaker", name = "Break a guard" },
 	{ id = "Untouched", name = "Land eight blows without being hit" },
 }) :: { Challenge }
+Challenges.XP = 150
 
 local CHAIN_GAP = 2.2 -- seconds between two links
 local ANSWER = 1

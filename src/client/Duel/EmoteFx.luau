@@ -1,43 +1,54 @@
 --!strict
 --[[
-	Gestures: a bow, a flex, the fist alight, the roar. The server raises EmoteSeq on the body (Server/HubService); every
-	client then plays the clip on it and draws what goes with it. A gesture is cut short by the first thing its fighter does,
-	and always by the bell of a duel, so nobody is ever caught in one.
+	Gestures: the signature emotes, the way into the ring and the pose after a win. The server raises EmoteSeq on the body
+	(Server/HubService) or names a duel's phase; every client then plays the clip on that fighter, with what goes with it
+	(Duel/EmoteActs).
+
+	Nobody is ever caught in one. The first thing its fighter does ends it in that same frame, on every screen: a step, a
+	jump, a strike, a guard, a blow taken; and the bell of a duel ends them all. The clip blends out from exactly where it
+	was, and its sounds and drawings still to come do not come. Nothing about it is told to the server or waited for.
 ]]
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local CharacterWatch = require("../Vfx/CharacterWatch")
 local ClassFx = require("../Vfx/ClassFx")
-local FxParts = require("../Vfx/FxParts")
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local EmoteActs = require("./EmoteActs")
 local FxTint = require("../Vfx/FxTint")
 local InfernoMoves = require("../Vfx/InfernoMoves")
+local OwnerLook = require("../Vfx/OwnerLook")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local RemoteAnimator = require("../Animation/RemoteAnimator")
 local RemotePoser = require("../Animation/RemotePoser")
 local Requests = require("../Requests")
-local Rig = require("../Feedback/Rig")
 local SfxController = require("../Audio/SfxController")
+
+type Show = {
+	clip: string,
+	posed: any, -- of somebody else's body: the clip as it was put on
+	act: EmoteActs.Act?,
+	root: BasePart,
+	humanoid: Humanoid?,
+	own: boolean,
+	held: boolean, -- the server holds the body still meanwhile: what its player presses is no step
+	beganAt: number,
+	endsAt: number,
+	sounds: number, -- how many have been played
+	drawings: number,
+}
 
 local EmoteFx = {}
 
-EmoteFx.LIST = table.freeze({
-	{ id = "bow", name = "Bow" },
-	{ id = "flex", name = "Flex" },
-	{ id = "ignite", name = "Ignite" },
-	{ id = "roar", name = "Roar" },
-	{ id = "cheer", name = "Cheer" },
-	{ id = "flare", name = "Flare" },
-})
-local CLIPS: { [string]: string } = {
-	bow = "EmoteBow",
-	flex = "EmoteFlex",
-	ignite = "EmoteIgnite",
-	roar = "EmoteRoar",
-	cheer = "EmoteCheer",
-	flare = "EmoteFlare",
-}
+local CHANNEL = "Emote" -- of each body: a gesture's sounds end with it
+local STEP = 0.05 -- of the stick: less is a finger resting on it
+local MOVING = 2.5 -- studs a second
+local NEAR = 110 -- studs from the camera: beyond, a gesture is only its clip
 
+local shows: { [Model]: Show } = {}
+local stepping: RBXScriptConnection? = nil
 local listeners: { (character: Model, id: string) -> () } = {}
 
 function EmoteFx.onEmote(listener: (character: Model, id: string) -> ())
@@ -48,52 +59,149 @@ function EmoteFx.ask(id: string)
 	Requests.fire("HubRequest", { action = "Emote", id = id })
 end
 
--- A light held up in the class's own colour: one small star over the hand, which goes up, opens, and is gone.
-local function flare(character: Model)
-	local hand = Rig.point(character, "RightHand")
-	if not hand then
+-- Is the body still in this gesture, or has a blow, a strike, a guard already taken it over? That must not be cut short.
+local function holds(character: Model, show: Show): boolean
+	if show.own then
+		return ProceduralAnimator.requested() == show.clip
+	end
+	return RemotePoser.current(character) == show.posed
+end
+
+-- Has its fighter begun to do something else?
+local function left(character: Model, show: Show): boolean
+	local state = character:GetAttribute("CombatState")
+	if (state ~= nil and state ~= "Idle") or character:GetAttribute("RagdollSeq") ~= nil then
+		return true
+	end
+	local velocity = show.root.AssemblyLinearVelocity
+	if (velocity * Vector3.new(1, 0, 1)).Magnitude > MOVING or math.abs(velocity.Y) > 8 then
+		return true
+	end
+	-- one's own is known before the body has moved at all
+	local humanoid = show.humanoid
+	return show.own
+		and not show.held
+		and humanoid ~= nil
+		and humanoid.MoveDirection.Magnitude > STEP
+end
+
+local function finish(character: Model, cut: boolean)
+	local show = shows[character]
+	if not show then
 		return
 	end
-	local tint = FxTint.forCharacter(character)
-	local from = hand.WorldPosition + Vector3.new(0, 1.4, 0)
-	local top = from + Vector3.new(0, 9, 0)
-	FxParts.show({
-		shape = "Ball",
-		color = tint.core,
-		from = CFrame.new(from),
-		to = CFrame.new(top),
-		size = Vector3.one * 0.5,
-		grow = Vector3.one * 0.35,
-		ms = 700,
-		waitMs = 260,
-	})
-	for i = 1, 9 do
-		local angle = i / 9 * math.pi * 2
-		FxParts.show({
-			shape = "Block",
-			color = if i % 2 == 0 then tint.core else tint.glow,
-			from = CFrame.new(top),
-			to = CFrame.new(
-				top + Vector3.new(math.cos(angle) * 3, -1 + i % 3, math.sin(angle) * 3)
-			),
-			size = Vector3.one * 0.26,
-			grow = Vector3.one * 0.04,
-			ms = 900,
-			waitMs = 940,
+	shows[character] = nil
+	if cut then
+		SfxController.stopChannel(CHANNEL, character)
+		if show.own and holds(character, show) then
+			ProceduralAnimator.stopClip(show.clip)
+		elseif holds(character, show) then
+			RemotePoser.stop(character)
+		end
+	end
+	if next(shows) == nil and stepping then
+		stepping:Disconnect()
+		stepping = nil
+	end
+end
+
+local function beat(character: Model, show: Show, since: number)
+	local act = show.act
+	if not act then
+		return
+	end
+	while show.sounds < #act.sounds and since >= act.sounds[show.sounds + 1].at do
+		show.sounds += 1
+		local sound = act.sounds[show.sounds]
+		SfxController.at(
+			character,
+			sound.limb,
+			OwnerLook.of(character).cue(sound.cue),
+			{ volume = sound.volume, pitch = sound.pitch, channel = CHANNEL }
+		)
+	end
+	while show.drawings < #act.drawings and since >= act.drawings[show.drawings + 1].at do
+		show.drawings += 1
+		act.drawings[show.drawings].draw({
+			character = character,
+			root = show.root,
+			tint = FxTint.forCharacter(character),
 		})
 	end
 end
 
+local function step()
+	local now = os.clock()
+	for character, show in shows do
+		local gone = not character.Parent or not show.root:IsDescendantOf(workspace)
+		if gone or now >= show.endsAt then
+			finish(character, false)
+		elseif not holds(character, show) or left(character, show) then
+			finish(character, true)
+		else
+			beat(character, show, now - show.beganAt)
+		end
+	end
+end
+
+-- Play `clip` on this fighter now, with its sounds and drawings, until it ends or its fighter does something else. `held`: at
+-- a turn of a duel, when the server lets nobody walk. Returns whether it began.
+function EmoteFx.perform(character: Model, clip: string, held: boolean?): boolean
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not (root and root:IsA("BasePart")) or character:GetAttribute("RagdollSeq") ~= nil then
+		return false
+	end
+	finish(character, true)
+	local own = character == Players.LocalPlayer.Character
+	local seconds: number?
+	if own then
+		if not ProceduralAnimator.play(clip) then
+			return false
+		end
+		seconds = ProceduralAnimator.getClipDuration(clip)
+	else
+		seconds = RemoteAnimator.play(character, clip)
+	end
+	if seconds == nil then
+		return false
+	end
+	local camera = workspace.CurrentCamera
+	local close = own or camera ~= nil and (camera.CFrame.Position - root.Position).Magnitude < NEAR
+	local now = os.clock()
+	shows[character] = {
+		clip = clip,
+		posed = if own then nil else RemotePoser.current(character),
+		act = if close then EmoteActs[clip] else nil,
+		root = root,
+		humanoid = character:FindFirstChildOfClass("Humanoid"),
+		own = own,
+		held = held == true,
+		beganAt = now,
+		endsAt = now + seconds,
+		sounds = 0,
+		drawings = 0,
+	}
+	if stepping == nil then
+		stepping = RunService.Heartbeat:Connect(step)
+	end
+	return true
+end
+
+-- What this fighter has chosen of `kind`: the way they enter or win. The clip, or nil when there is nothing to play.
+function EmoteFx.chosen(character: Model, kind: "victory" | "entrance"): string?
+	local player = Players:GetPlayerFromCharacter(character)
+	local id = if player
+		then player:GetAttribute(if kind == "victory" then "Victory" else "Entrance")
+		else nil
+	local item = if type(id) == "string" then Cosmetics.item(kind, id) else nil
+	return if item then item.clip elseif kind == "victory" then "Victory" else nil
+end
+
 local function play(character: Model)
 	local id = character:GetAttribute("Emote")
-	local clip = if type(id) == "string" then CLIPS[id] else nil
-	if not clip then
+	local item = if type(id) == "string" then Cosmetics.item("emote", id) else nil
+	if not (item and item.clip) or not EmoteFx.perform(character, item.clip) then
 		return
-	end
-	if character == Players.LocalPlayer.Character then
-		ProceduralAnimator.play(clip)
-	else
-		RemoteAnimator.play(character, clip)
 	end
 	if id == "ignite" or id == "roar" then
 		if not ClassFx.has(character) then
@@ -102,30 +210,20 @@ local function play(character: Model)
 			ClassFx.swing(character, if id == "roar" then 4 else 1)
 		end
 	end
-	if id == "flare" then
-		flare(character)
-	elseif id == "cheer" then
-		SfxController.at(character, "Chest", "CrowdCheer", { volume = 0.35 })
-	end
 	for _, listener in listeners do
 		listener(character, id :: string)
 	end
 end
 
+-- Is this fighter in the middle of a gesture?
+function EmoteFx.isOn(character: Model): boolean
+	return shows[character] ~= nil
+end
+
 -- End any gesture now, everywhere on this screen.
 function EmoteFx.cancelAll()
-	for _, clip in CLIPS do
-		ProceduralAnimator.stopClip(clip)
-	end
-	for _, player in Players:GetPlayers() do
-		local character = player.Character
-		if
-			character
-			and character ~= Players.LocalPlayer.Character
-			and character:GetAttribute("EmoteSeq")
-		then
-			RemotePoser.stop(character)
-		end
+	for character in table.clone(shows) do
+		finish(character, true)
 	end
 end
 

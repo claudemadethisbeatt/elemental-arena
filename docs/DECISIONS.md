@@ -568,3 +568,28 @@ Requested in writing by a human developer (the "FIX" specification, fourth of si
     one more of its own. Four of them with one class open the drop colour *Wanderlight*. They belong to the class that found them, like every title.
   - The wardrobe's hints are all that is said about them. The profile counts them and does not say how many there are.
 - **Left open.** Whether an introduction is welcome or in the way is a question for players. There is no switch for it but reduced motion.
+
+### D-040 Wave 3E: a thousand levels of looks, gestures and rank (2026-12-24)
+
+Requested in writing by a human developer (the "FIX" specification, fifth of six waves), on `fix/wave-3e-progression-expression`. Every number is
+**Provisional**; nobody has seen it in Studio. No level changes health, damage, speed, reach or a cost (tests/LevelParity.spec).
+
+- **Requested.** Levels to 1,000 with saves kept; cosmetic milestones all the way; many more signature emotes that never hold anybody in a
+  fight; a small crest in place of the rings round high-ranked fighters; a better wardrobe and level-up notice.
+- **Agent choices, to confirm or change:**
+  - **The curve was bent.** Continued as it was, the second 500 levels would have asked some 9 million XP. From level 100 the steps now grow
+    slowly: about 57,000 XP to level 100, 665,000 to 500, 1,694,000 to 1,000. At some 200 XP for a duel of three minutes that is about 14, 166 and
+    424 hours, for each class. Every save keeps the level it had and how far into it it was, so a level 500 stays a level 500.
+  - The save has a new version number (4). While a new server and an old one run side by side, what somebody earns on the old one after they
+    have been on the new one is not kept. The other choice would have let the old server cut levels off.
+  - XP for practice and quiet places: 150 for each of the five things on the training floor's list, 200 for each quiet place, once to each
+    class. D-039 had said the quiet places give no XP; the specification for this wave asks for it.
+  - 32 new outfits (144 in all, nine sets a class), ten hairstyles, ten accessories, 26 new emotes (18 for everybody, two for each class), six idles, seven
+    victories, seven entrances, eight trails and ten cards, besides more titles, falls and drop colours. No two unlocks are more than 50 levels apart.
+  - Six gestures are in the row at a time. The six there were are free from the start.
+  - Every class has rank names of its own. The insignia gains a part at 100, 250, 500, 750 and 1,000.
+  - The crest is hidden in combat, in a duel, in a dive, during an Awakening and in first person, and goes with the "Name tags" setting. The outline
+    round high-ranked fighters went with the rings.
+  - The name over a head is a white card now, like every other sheet, and shows the card its player chose.
+  - A landing's effect stops growing at level 500, where it was finished before.
+- **Left open.** Whether the pace is right can only be told by people who play. Trails show on a slide and a dash, not on a run.

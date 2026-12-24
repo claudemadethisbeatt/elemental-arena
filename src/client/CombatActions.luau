@@ -28,6 +28,7 @@ local CameraFx = require("./Vfx/CameraFx")
 local ChargeFx = require("./Vfx/ChargeFx")
 local ClashFx = require("./Feedback/ClashFx")
 local ClassFx = require("./Vfx/ClassFx")
+local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
 local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
 local DropCamera = require("./Vfx/DropCamera")
 local DuelShots = require("./Duel/DuelShots")
@@ -54,6 +55,7 @@ local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local StaminaConfig = require(ReplicatedStorage.Shared.Config.Stamina)
 local StyleRules = require(ReplicatedStorage.Shared.Styles)
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
+local TrailFx = require("./Vfx/TrailFx")
 local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 
 local BUFFER_MS = 140
@@ -340,6 +342,7 @@ local function dash(me: Facts): boolean?
 	ProceduralAnimator.play(ProceduralAnimator.dashClipFor(along.X, along.Z))
 	local direction = moveAim(me.humanoid) or me.root.CFrame.LookVector
 	Afterimage.trail(me.character, FxTint.forPlayer(Players.LocalPlayer).glow, 0.35, 0.06)
+	TrailFx.run(me.character, DashConfig.durationSeconds)
 	if not ClassFx.dash(me.character, direction) then
 		InfernoVfx.playDashBurst(me.root.CFrame, direction, me.character)
 		InfernoMoves.dash(me.character, direction)

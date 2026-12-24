@@ -10,7 +10,6 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local CombatActions = require("../../CombatActions")
 local Energy = require(ReplicatedStorage.Shared.Energy)
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
@@ -37,6 +36,7 @@ local HURT = Color3.fromHex("FFFFFF")
 local PAPER = Palette.PAPER
 local GAIN_MS = 1800 -- how long an earning is said
 local FILL_RATE = 7 -- how quickly the bar follows what was earned: the share of the way still to go, a second
+local ROUND_RATE = 16 -- and how quickly it fills up for a level gained, before it begins again
 
 function Vitals.build(frame: Frame): Vitals
 	-- the level's own sheet; what is on it lies over it, whatever else the widget draws
@@ -78,6 +78,18 @@ function Vitals.build(frame: Frame): Vitals
 	xp.track.BackgroundColor3, xp.track.BackgroundTransparency = PAPER.TRACK, 0
 	xp.track.ZIndex, xp.fill.ZIndex = 2, 3
 	xp.trail.Visible = false
+	-- quarters, so that the way is read and not only guessed
+	for i = 1, 3 do
+		local mark = HudKit.frame(
+			xp.track,
+			"Quarter" .. i,
+			UDim2.fromScale(i / 4, 0),
+			UDim2.new(0, 1, 1, 0),
+			PAPER.SHEET,
+			0.2
+		)
+		mark.ZIndex = 4
+	end
 
 	local health = HudKit.label(
 		frame,
@@ -180,6 +192,8 @@ function Vitals.build(frame: Frame): Vitals
 	local lastClass: string? = nil
 	local filled = 0 -- the way to the next level as the bar shows it
 	local reached = 0 -- the level the bar was last filled for
+	local rounding = false -- it is filling up for a level gained
+	local filledFor: string? = nil -- the class it was filled for
 	local earned, said = nil :: number?, -math.huge -- all the XP at the last look, and when a gain was said
 	local slot: string? = nil -- whose XP that was: every class has its own
 
@@ -250,11 +264,7 @@ function Vitals.build(frame: Frame): Vitals
 			lastLevel, lastClass = now, classId
 			level.Text = tostring(now)
 			level.TextSize = if now >= 1000 then 17 elseif now >= 100 then 20 else 22
-			-- the ranks are written for fire: any other class goes by its own name
-			local class = if classId then Classes[classId] else nil
-			rank.Text = if class and class.element ~= "Fire"
-				then class.name
-				else Ranks.forLevel(now).title
+			rank.Text = Ranks.forLevel(now, classId).title
 			local look = HudThemeModel.emblem(now)
 			if edge then
 				edge.Color = Color3.fromHex(look.glowHex)
@@ -266,10 +276,20 @@ function Vitals.build(frame: Frame): Vitals
 			then profile.into / profile.needed
 			elseif profile then 1
 			else 0
-		if now ~= reached then
-			reached, filled = now, 0 -- a new level begins at its beginning
+		if now ~= reached or classId ~= filledFor then
+			-- a level gained is seen to be filled up; anything else (another class, a preview) just begins
+			rounding = classId == filledFor and now > reached and reached > 0
+			filled = if rounding then filled else 0
+			reached, filledFor = now, classId
 		end
-		filled += (way - filled) * math.min(1, dt * FILL_RATE)
+		local goal, rate = way, FILL_RATE
+		if rounding then
+			goal, rate = 1.02, ROUND_RATE -- a little past the end, so that the end is reached
+		end
+		filled += (goal - filled) * math.min(1, dt * rate)
+		if rounding and filled >= 1 then
+			rounding, filled = false, 0
+		end
 		xp.set(filled)
 		onward.Text = if profile and profile.needed <= 0
 			then "MAX"

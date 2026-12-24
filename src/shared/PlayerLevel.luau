@@ -2,7 +2,7 @@
 --[[
 	The one place that decides "what level is this player". Every reader (HUD, nametags, ult
 	presentation, ult rules, debug tools) goes through here so a stray attribute name can never leave one
-	system at level 1 while another reads 500.
+	system at level 1 while another reads 1,000.
 
 	Order: the `PlayerLevel` attribute, then the older `Level` attribute, then 1. A value that is not a
 	finite number is skipped. The result is floored and clamped to 1..MAX.
@@ -13,11 +13,13 @@
 -- A Player, Model or anything with GetAttribute/SetAttribute (typed any so tests can pass tables)
 export type AttributeHolder = any
 
-local MAX = 500
+local MAX = 1000
 
 local PlayerLevel = {}
 
 PlayerLevel.MAX = MAX
+-- The levels that are told louder than others (client Hud/LevelToast, Vfx/LevelFx).
+PlayerLevel.MILESTONES = table.freeze({ 50, 100, 250, 500, 750, 1000 })
 PlayerLevel.PRIMARY_ATTRIBUTE = "PlayerLevel"
 PlayerLevel.FALLBACK_ATTRIBUTE = "Level"
 

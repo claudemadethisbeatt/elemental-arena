@@ -8,7 +8,8 @@
 	  Rime     a clean strip of ice that stays a moment, and mist rolling off its end
 	  Dawn     two level bands of light, side by side, that never cross
 
-	All of it is pooled (Vfx/FxParts, Vfx/BeamFx, World/FxPool). Drawing only.
+	Whatever trail its fighter has earned comes on top (Vfx/TrailFx). All of it is pooled (Vfx/FxParts, Vfx/BeamFx,
+	World/FxPool). Drawing only.
 ]]
 
 local Players = game:GetService("Players")
@@ -23,6 +24,7 @@ local FxTint = require("./FxTint")
 local OwnerLook = require("./OwnerLook")
 local SfxController = require("../Audio/SfxController")
 local SlideConfig = require(ReplicatedStorage.Shared.Config.Slide)
+local TrailFx = require("./TrailFx")
 
 type Ink = { core: Color3, glow: Color3, accent: Color3, alpha: number }
 -- One piece of the trail, from `from` (just behind the body) to `to`, on the ground.
@@ -119,6 +121,7 @@ local function finish(character: Model)
 	if slides[character] then
 		slides[character] = nil
 		EmberTrail.stop(character)
+		TrailFx.stop(character)
 		SfxController.stopChannel(CHANNEL, character)
 	end
 end
@@ -193,6 +196,7 @@ function SlideFx.begin(character: Model, way: Vector3)
 	else
 		FxPool.burst("Dust", root.Position + FEET - way.Unit * 0.8, 3, nil, -way.Unit)
 	end
+	TrailFx.run(character, SlideConfig.durationSeconds + GRACE)
 	SfxController.at(character, nil, "SlideScrape", { channel = CHANNEL, pitch = PITCH[class] })
 	if stepping == nil then
 		stepping = RunService.Heartbeat:Connect(step)

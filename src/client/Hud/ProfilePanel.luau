@@ -1,20 +1,25 @@
 --!strict
 --[[
-	Who I am: the crest and level of the class being played, the title worn, and four numbers worth remembering. Below, the
-	titles earned by doing something, lit or not, and the last few duels. Everything is the server's profile; nothing here can be changed but by
-	playing (titles are put on in the wardrobe). It is a white sheet (Palette.PAPER): dark words, deep accents.
+	Who I am, on the card I chose (Hud/CardArt): the insignia of my rank (Hud/RankMark), the class being played and its level,
+	the title worn, the way to the next level and what the next ones open; and four numbers worth remembering. Below, the
+	titles earned by doing something, lit or not, and the last few duels. Everything is the server's profile; nothing here
+	can be changed but by playing (titles and cards are put on in the wardrobe). It is a white sheet (Palette.PAPER): dark words, deep accents.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CardArt = require("./CardArt")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local HudKit = require("./HudKit")
 local Icons = require("./Icons")
+local LevelToast = require("./LevelToast")
 local Palette = require("./Palette")
 local Panel = require("./Panel")
 local Profile = require("../Profile")
 local ProfileSchema = require(ReplicatedStorage.Shared.ProfileSchema)
+local RankMark = require("./RankMark")
+local Ranks = require(ReplicatedStorage.Shared.Config.Ranks)
 
 local PAPER = Palette.PAPER
 
@@ -185,17 +190,18 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		fit(viewport)
 	end
 	strip.Position = UDim2.fromOffset(0, 390)
-	-- the crests are drawn in light, so theirs is the one dark field on the sheet
-	local badge = HudKit.frame(
+	local card = HudKit.frame(
 		body,
-		"Badge",
-		UDim2.fromOffset(0, 0),
-		UDim2.fromOffset(72, 72),
-		Palette.INK,
+		"Card",
+		UDim2.fromOffset(-10, -8),
+		UDim2.new(1, 20, 0, 98),
+		PAPER.CELL,
 		0
 	)
-	HudKit.corner(badge, 8)
-	local crest = HudKit.frame(badge, "Crest", UDim2.fromOffset(4, 4), UDim2.fromOffset(64, 64))
+	HudKit.corner(card, 8)
+	HudKit.hairline(card, PAPER.EMBER, 0)
+	local crest = HudKit.frame(body, "Crest", UDim2.fromOffset(0, 2), UDim2.fromOffset(76, 76))
+	crest.ZIndex = 2
 	local name = HudKit.label(
 		body,
 		"Name",
@@ -221,8 +227,8 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 	local xp = HudKit.bar(
 		body,
 		"Xp",
-		UDim2.fromOffset(88, 56),
-		UDim2.new(1, -88, 0, 4),
+		UDim2.fromOffset(88, 52),
+		UDim2.new(1, -96, 0, 6),
 		PAPER.CRIMSON,
 		Palette.EMBER
 	)
@@ -234,9 +240,23 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		"",
 		12,
 		PAPER.MUTED,
-		UDim2.fromOffset(88, 62),
-		UDim2.new(1, -88, 0, 16)
+		UDim2.fromOffset(88, 59),
+		UDim2.new(1, -96, 0, 16)
 	)
+
+	local onward = HudKit.label(
+		body,
+		"Onward",
+		"",
+		11,
+		PAPER.MUTED,
+		UDim2.fromOffset(88, 74),
+		UDim2.new(1, -96, 0, 14)
+	)
+	onward.TextTruncate = Enum.TextTruncate.AtEnd
+	for _, item in { name, title, xp.track, xpText, onward } :: { GuiObject } do
+		item.ZIndex = 2
+	end
 
 	local cells: { [string]: TextLabel } = {}
 	for i, entry in
@@ -251,7 +271,7 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		local cell = HudKit.frame(
 			body,
 			"Cell" .. entry[1],
-			UDim2.new(column * 0.5, column * 4, 0, 96 + line * 62),
+			UDim2.new(column * 0.5, column * 4, 0, 100 + line * 61),
 			UDim2.new(0.5, -4, 0, 56),
 			PAPER.CELL,
 			0
@@ -330,18 +350,22 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		})
 	end
 
-	local shownClass: string? = nil
+	local shownMark = ""
 	Profile.onChanged(function(state)
 		local classId = state.classId or "InfernoBrawler"
-		if classId ~= shownClass then
-			shownClass = classId
+		local mark = RankMark.key(classId, state.level)
+		if mark ~= shownMark then
+			shownMark = mark
 			crest:ClearAllChildren()
-			Icons.crest(crest, classId, UDim2.new(), 64)
+			RankMark.draw(crest, classId, state.level, UDim2.new(), 76, true)
 		end
+		CardArt.dress(card, if state.worn then state.worn.card else nil, true)
 		name.Text = string.upper(Classes[classId].name) .. "   LV " .. state.level
 		local worn =
 			Cosmetics.item("title", if state.worn then state.worn.title or "None" else "None")
-		title.Text = if worn and worn.name ~= "" then worn.name else "No title worn"
+		title.Text = Ranks.forLevel(state.level, classId).title
+			.. (if worn and worn.name ~= "" then "   " .. worn.name else "")
+		onward.Text = LevelToast.upcoming(classId, state.level)
 		xp.set(if state.needed > 0 then state.into / state.needed else 1)
 		xpText.Text = if state.needed > 0
 			then string.format("%d of %d XP to the next level", state.into, state.needed)

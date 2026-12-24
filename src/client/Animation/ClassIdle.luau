@@ -9,6 +9,8 @@
 	  Rime     nothing moves that does not have to. Every seven seconds one hand is raised, considered, and put back
 	  Dawn     planted, both hands over an upright blade, one long breath after another
 
+	Somebody may settle another way than their class does (Config/Expression IDLES): STYLES has those, for all four alike.
+
 	A motion is a sum of smooth waves and bumps of time, so it never snaps, whatever moment it is left at. Leaving is the
 	animator's: any clip, step or fall takes the body from exactly where this has it (ProceduralAnimator.beginBlend).
 ]]
@@ -162,6 +164,132 @@ local GESTURES: { [string]: (t: number, s: Spec, set: (string, number) -> ()) ->
 	end,
 }
 
+-- The other ways to settle, by the id of their item.
+local STYLES: { [string]: (t: number, s: Spec, set: (string, number) -> ()) -> () } = {
+	Folded = function(t, _, set)
+		local breath, look = math.sin(t * 1.4), bump(t, 8.3, 3, 2.2)
+		set("drop", 0.04)
+		set("ry", 0)
+		set("wp", 4 + 2 * breath)
+		set("lax", 48 + 2 * breath)
+		set("laz", 42)
+		set("le", 106)
+		set("rax", 44 + 2 * breath)
+		set("raz", -42)
+		set("re", 110)
+		set("llx", 6)
+		set("llz", -8)
+		set("rlx", -2)
+		set("rlz", 8)
+		set("hy", 24 * look)
+		set("hp", 3 - 5 * look)
+	end,
+	Behind = function(t, _, set)
+		local breath, rock = math.sin(t * 1.2), bump(t, 6.7, 2, 1.8)
+		set("drop", 0.02)
+		set("ry", 0)
+		set("wp", 3 + 2 * breath)
+		set("oz", -0.06 * rock)
+		set("lax", -26)
+		set("laz", 12)
+		set("le", 64)
+		set("rax", -26)
+		set("raz", -12)
+		set("re", 64)
+		set("llx", 2)
+		set("llz", -3)
+		set("rlx", -2)
+		set("rlz", 3)
+		set("hy", 12 * math.sin(t * 0.45))
+		set("hp", 5 + 5 * rock)
+	end,
+	Hips = function(t, _, set)
+		local breath, nod = math.sin(t * 1.6), bump(t, 7.1, 4, 1)
+		set("drop", 0.06)
+		set("ry", -8)
+		set("rr", 4)
+		set("ox", -0.08)
+		set("wp", 5 + 2 * breath)
+		set("wr", -4)
+		set("lax", -14)
+		set("laz", -46)
+		set("lay", 60)
+		set("le", 92)
+		set("rax", -14)
+		set("raz", 46)
+		set("ray", -60)
+		set("re", 92)
+		set("llx", 10)
+		set("llz", -10)
+		set("rlx", -4)
+		set("rlz", 6)
+		set("hp", 6 - 10 * nod)
+	end,
+	Lounge = function(t, _, set)
+		local breath, roll = math.sin(t * 1.1), math.sin(t * 0.5)
+		set("drop", 0.12)
+		set("ry", 10)
+		set("rr", 5)
+		set("wp", 9 + 3 * breath)
+		set("wr", -5)
+		set("lax", 146)
+		set("laz", -34)
+		set("le", 128)
+		set("rax", 146)
+		set("raz", 34)
+		set("re", 128)
+		set("llx", 14)
+		set("rlx", -8)
+		set("hp", 14 + 4 * roll)
+		set("hy", 14 * roll)
+	end,
+	Prowl = function(t, _, set)
+		local sway, look = math.sin(t * 1.3), math.sin(t * 0.7)
+		set("drop", 0.72 + 0.05 * math.sin(t * 2.6))
+		set("ox", 0.14 * sway)
+		set("rr", 3 * sway)
+		set("ry", -14 + 6 * sway)
+		set("wp", -26)
+		set("lax", 40 + 6 * sway)
+		set("laz", -30)
+		set("le", 50)
+		set("rax", 24 - 6 * sway)
+		set("raz", 34)
+		set("re", 62)
+		set("llx", 46)
+		set("llz", -14)
+		set("rlx", 8)
+		set("rlz", 16)
+		set("hp", 4)
+		set("hy", 22 * look)
+	end,
+	Weightless = function(t, _, set)
+		local float, drift = math.sin(t * 1.1), math.sin(t * 0.6)
+		set("drop", 0.22)
+		set("oy", 0.62 + 0.12 * float)
+		set("ry", -6 + 4 * drift)
+		set("rr", 2 * drift)
+		set("wp", 5 + 2 * float)
+		set("lax", 22 + 4 * float)
+		set("laz", -34 - 4 * float)
+		set("le", 24)
+		set("rax", 22 + 4 * float)
+		set("raz", 34 + 4 * float)
+		set("re", 24)
+		set("llx", 12)
+		set("llz", -3)
+		set("rlx", -10)
+		set("rlz", 3)
+		set("hp", 8)
+	end,
+}
+-- How far the toes point down while the feet are off the ground, in degrees.
+local HANGING = -28
+
+function ClassIdle.hasStyle(id: unknown): boolean
+	return type(id) == "string" and STYLES[id] ~= nil
+end
+
 -- Volt's foot: three taps and a rest, in degrees of the front ankle.
 local function tap(t: number): number
 	local beat = t % 2.3
@@ -170,14 +298,16 @@ end
 
 --[[
 	The stance at time `t`, over `base` (the class's own guard): `lit` is the Awakened weight, 0 to 1, which makes it wider,
-	lower and faster of breath; `calm` as above. The second value turns single joints further, in degrees about X.
+	lower and faster of breath; `calm` as above; `style` another way to settle than the class's own. The second value turns
+	single joints further, in degrees about X.
 ]]
 function ClassIdle.spec(
 	class: string,
 	base: Spec,
 	t: number,
 	lit: number,
-	calm: number
+	calm: number,
+	style: string?
 ): (Spec, { [string]: number })
 	local life = LIVES[class] or LIVES.InfernoBrawler
 	t *= 1 + 0.8 * lit
@@ -204,7 +334,8 @@ function ClassIdle.spec(
 		rlx = num(base.rlx) - sway * 1.4,
 	})
 	local joints: { [string]: number } = {}
-	local gesture = GESTURES[class]
+	local other = if style then STYLES[style] else nil
+	local gesture = other or GESTURES[class]
 	if calm > 0.003 and gesture then
 		local c = calm * calm * (3 - 2 * calm)
 		local any = out :: any
@@ -212,7 +343,9 @@ function ClassIdle.spec(
 			local from = num(any[field])
 			any[field] = from + (value - from) * c
 		end)
-		if class == "VoltHerald" then
+		if style == "Weightless" then
+			joints.LeftAnkle, joints.RightAnkle = HANGING * c, HANGING * c
+		elseif other == nil and class == "VoltHerald" then
 			joints.LeftAnkle = tap(t) * c
 		end
 	end

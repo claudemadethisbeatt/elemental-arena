@@ -72,12 +72,12 @@ local function context(character: Model): ClipFamilies.Context
 	}
 end
 
--- Play the named clip, as this fighter's class and health do it, once (or for `seconds`).
-function RemoteAnimator.play(character: Model, name: string, seconds: number?)
+-- Play the named clip, as this fighter's class and health do it, once (or for `seconds`). Returns how long it takes, nil
+-- when it cannot be played.
+function RemoteAnimator.play(character: Model, name: string, seconds: number?): number?
 	local clip, resolved = ClipFamilies.resolve(name, context(character))
-	if clip then
-		RemotePoser.play(character, resolved, seconds or clip.duration)
-	end
+	local span = if clip then seconds or clip.duration else 0
+	return if clip and RemotePoser.play(character, resolved, span) then span else nil
 end
 
 local function adopt(character: Model)
@@ -139,7 +139,8 @@ local function pose(character: Model, body: Body, dt: number, near: boolean)
 		lit,
 		ClipFamilies.getStancePatch(class),
 		class,
-		body.calm
+		body.calm,
+		if body.calm > 0 then OwnerLook.idleOf(character) else nil
 	)
 	local weights: { [string]: CFrame }? = nil
 	if near then

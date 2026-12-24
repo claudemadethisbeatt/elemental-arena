@@ -92,7 +92,7 @@ local abilityBar: AbilityBar.AbilityBar? = nil
 local meter: AwakeningMeter.Meter? = nil
 local keyOf: ((action: string) -> string)? = nil
 local menuScreen: ScreenGui? = nil
-local levelToast: ((number, number, { string }) -> ())? = nil
+local levelToast: LevelToast.Show? = nil
 local opens: { [string]: () -> () } = {} -- what each menu action opens, beside the older ones below
 local touchControls = false
 local quiet = 0 -- how far the combat plates have stepped back (Hud/PeaceModel)
@@ -147,6 +147,13 @@ local function announce(state: Profile.State, first: boolean)
 			color = Palette.GOLD,
 			cue = "UiDiscover",
 		})
+	elseif event.kind == "practice" then
+		show.show({
+			title = event.title or "",
+			line = string.format("Learned   +%d XP", event.amount or 0),
+			color = Palette.GOLD,
+			cue = "UiDiscover",
+		})
 	elseif event.kind == "treasure" then
 		show.show({
 			title = event.title or "",
@@ -156,7 +163,12 @@ local function announce(state: Profile.State, first: boolean)
 	end
 	if (event.levels or 0) > 0 then
 		if levelToast then
-			levelToast(state.level, event.levels or 0, event.opened or {})
+			levelToast(
+				state.level,
+				event.levels or 0,
+				event.opened or {},
+				state.classId or "InfernoBrawler"
+			)
 		end
 	end
 	if event.kind == "run" then
@@ -168,11 +180,14 @@ local function announce(state: Profile.State, first: boolean)
 		})
 	end
 	if event.kind == "title" or event.kind == "aura" then
+		local xp = event.amount or 0
 		show.show({
 			title = event.title or "",
-			line = if event.kind == "title"
+			line = (if event.kind == "title"
 				then "A new title, for the wardrobe"
-				else "A new drop colour, for the wardrobe",
+				else "A new drop colour, for the wardrobe") .. (if xp > 0
+				then string.format("   +%d XP", xp)
+				else ""),
 			color = Palette.GOLD,
 			cue = "UiDiscover",
 		})

@@ -1,5 +1,5 @@
 --!strict
--- A Level 1 and a Level 500 fighter are the same fighter. No server or shared module that decides a fight may read a
+-- A Level 1 and a Level 1,000 fighter are the same fighter. No server or shared module that decides a fight may read a
 -- player's level: the ones below may, each for the reason given, and anything new has to be argued for here.
 local TestKit = require("./TestKit")
 local fs = require("@lune/fs")

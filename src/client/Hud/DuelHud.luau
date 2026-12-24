@@ -11,6 +11,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CardArt = require("./CardArt")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local ConserveMotion = require("../Settings/ConserveMotion")
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
@@ -21,6 +22,8 @@ local HudKit = require("./HudKit")
 local Icons = require("./Icons")
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Palette = require("./Palette")
+local RankMark = require("./RankMark")
+local Ranks = require(ReplicatedStorage.Shared.Config.Ranks)
 local Requests = require("../Requests")
 local SfxController = require("../Audio/SfxController")
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
@@ -52,12 +55,19 @@ local function under(card: DuelState.Card): string
 	return table.concat(parts, "   ")
 end
 
+-- The card and the class of whoever fights, as everybody sees them.
+local function cardOf(card: DuelState.Card): string?
+	local player = Players:GetPlayerByUserId(card.id)
+	local id = if player then player:GetAttribute("Card") else nil
+	return if type(id) == "string" then id else nil
+end
+
 local PAPER = Palette.PAPER
 local CALL_MS = 800
 local BOARD_SIZE = Vector2.new(620, 58)
 local CALL_SIZE = Vector2.new(460, 88)
-local RIBBON_SIZE = Vector2.new(440, 164)
-local RIBBON_REST = UDim2.new(0.5, 0, 0, 282) -- clear of the scoreboard
+local RIBBON_SIZE = Vector2.new(440, 188)
+local RIBBON_REST = UDim2.new(0.5, 0, 0, 306) -- clear of the scoreboard
 local OFFER_SIZE = Vector2.new(440, 188)
 local URGENT_SECONDS = 3 -- the last of the time to decide
 
@@ -263,17 +273,8 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 	ribbon.Visible = false
 	local ribbonEdge =
 		HudKit.frame(ribbon, "Edge", UDim2.new(0, 0, 1, -4), UDim2.new(1, 0, 0, 4), Palette.GOLD, 0)
-	local ribbonBadge = HudKit.frame(
-		ribbon,
-		"Badge",
-		UDim2.new(0.5, -26, 0, 10),
-		UDim2.fromOffset(52, 52),
-		Palette.INK,
-		0
-	)
-	HudKit.corner(ribbonBadge, 8)
 	local ribbonCrest =
-		HudKit.frame(ribbonBadge, "Crest", UDim2.fromOffset(4, 4), UDim2.fromOffset(44, 44))
+		HudKit.frame(ribbon, "Crest", UDim2.new(0.5, -33, 0, 2), UDim2.fromOffset(66, 66))
 	local ribbonResult = HudKit.label(
 		ribbon,
 		"Result",
@@ -305,6 +306,18 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		UDim2.fromOffset(0, 126),
 		UDim2.new(1, 0, 0, 18),
 		Enum.TextXAlignment.Center
+	)
+
+	local ribbonRank = HudKit.label(
+		ribbon,
+		"Rank",
+		"",
+		14,
+		PAPER.TEXT,
+		UDim2.fromOffset(0, 146),
+		UDim2.new(1, 0, 0, 20),
+		Enum.TextXAlignment.Center,
+		HudKit.STRONG
 	)
 
 	-- again?
@@ -459,6 +472,17 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		frame:ClearAllChildren()
 		Icons.crest(frame, classId or "InfernoBrawler", UDim2.new(), pixels)
 	end
+	local function dressRank(frame: Frame, card: DuelState.Card, pixels: number, paper: boolean)
+		frame:ClearAllChildren()
+		RankMark.draw(
+			frame,
+			card.classId or "InfernoBrawler",
+			card.level or 1,
+			UDim2.new(),
+			pixels,
+			paper
+		)
+	end
 	local calls = 0
 	local function shout(text: string, color: Color3)
 		calls += 1
@@ -558,7 +582,7 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 					local half = halves[i]
 					half.name.Text = string.upper(card.name)
 					half.line.Text = under(card)
-					dressCrest(half.crest, card.classId, 80)
+					dressRank(half.crest, card, 80, false)
 					local rest = UDim2.fromScale(if i == 1 then 0 else 0.5, 0)
 					half.frame.Position = if ConserveMotion.isOn()
 						then rest
@@ -603,7 +627,10 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 			ribbonName.Text = string.upper(card.name)
 			ribbonLine.Text = under(card) .. "   " .. (HOW[duel.how or ""] or "")
 			ribbonEdge.BackgroundColor3 = accent.glow
-			dressCrest(ribbonCrest, card.classId, 44)
+			dressRank(ribbonCrest, card, 66, true)
+			local rank = Ranks.forLevel(card.level or 1, card.classId)
+			ribbonRank.Text = rank.title .. "   " .. rank.tag
+			CardArt.dress(ribbon, cardOf(card), true)
 			ribbon.Visible = true
 			ribbon.Position = if ConserveMotion.isOn() then RIBBON_REST else UDim2.fromScale(0.5, 0)
 			HudKit.tween(ribbon, 0.4, { Position = RIBBON_REST }, Enum.EasingStyle.Back)

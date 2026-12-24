@@ -10,6 +10,7 @@
 ]]
 
 local Check = require("./Check")
+local Cosmetics = require("../Cosmetics")
 local PlayerLevel = require("../PlayerLevel")
 
 export type Direction = "ClientToServer" | "ServerToClient"
@@ -178,8 +179,6 @@ local function shortText(value: unknown): boolean
 end
 local CLASS_KEYS: { [string]: boolean } = table.freeze({ classId = true })
 local WEAR_KEYS: { [string]: boolean } = table.freeze({ kind = true, id = true })
-local WEAR_KINDS: { [string]: boolean } =
-	table.freeze({ look = true, aura = true, fall = true, burst = true, title = true })
 
 local function validateClass(payload: unknown): boolean
 	return Check.hasOnlyKeys(payload, CLASS_KEYS)
@@ -191,7 +190,7 @@ local function validateWear(payload: unknown): boolean
 		return false
 	end
 	local request = payload :: { [string]: unknown }
-	return Check.isOneOf(request.kind, WEAR_KINDS) and shortText(request.id)
+	return Cosmetics.isKind(request.kind) and shortText(request.id)
 end
 
 local DUEL_KEYS: { [string]: boolean } = table.freeze({ action = true })

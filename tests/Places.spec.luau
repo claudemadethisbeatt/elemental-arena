@@ -611,7 +611,7 @@ suite["a quiet place can be stood in: floor under it at the height it names, in 
 	end
 end
 
-suite["the server gives what was found: a title once, the colour after enough of them, and nothing that counts in a fight"] = function()
+suite["the server gives what was found: a title and a little XP once, the colour after enough of them, and nothing that counts in a fight"] = function()
 	local g = Play.boot()
 	Play.start(g)
 	local engine, player = g.engine, g.player
@@ -628,9 +628,14 @@ suite["the server gives what was found: a title once, the colour after enough of
 	TestKit.falsy(table.find(titles(), place.id), "not at once")
 	engine.advance(5)
 	TestKit.truthy(table.find(titles(), place.id), "found")
-	TestKit.equal(engine.client("Profile").get().xp, xp, "no XP: there is nothing to grind")
+	TestKit.equal(engine.client("Profile").get().xp, xp + Discoveries.XP)
 	local service = engine.server("World/DiscoveryService")
 	TestKit.falsy(service.give(player, place.id), "once")
+	TestKit.equal(
+		engine.client("Profile").get().xp,
+		xp + Discoveries.XP,
+		"and never again: there is nothing to grind"
+	)
 	TestKit.falsy(service.give(player, "Sovereign"), "and no other title comes this way")
 	local given = 1
 	for _, other in Discoveries.PLACES do

@@ -770,6 +770,25 @@ local BURSTS: { [string]: (at: Vector3, ink: Ink) -> () } = {
 			FloorFx.rosette(at + UP * (i * 0.2), 4 + i * 3.5, ink.core, 520, 0.35, i * 70)
 		end
 	end,
+	-- a handful of stars, one after another, each with its spark on the ground
+	Starfall = function(at, ink)
+		for i = 1, 7 do
+			local angle = i / 7 * math.pi * 2
+			local foot = at + Vector3.new(math.cos(angle), 0, math.sin(angle)) * (2 + i % 3 * 1.8)
+			local from = foot + UP * 26 + Vector3.new(6, 0, 3)
+			FxParts.bar(from, foot, 0.16, ink.glow, 260, 0.1, i * 60)
+			FxParts.show({
+				shape = "Block",
+				color = ink.core,
+				from = CFrame.new(foot + UP * 0.4) * CFrame.Angles(0, i, math.pi / 4),
+				to = CFrame.new(foot + UP * 2.4) * CFrame.Angles(0, i + 3, math.pi / 4),
+				size = Vector3.one * 0.7,
+				grow = Vector3.one * 0.08,
+				ms = 560,
+				waitMs = i * 60 + 200,
+			})
+		end
+	end,
 }
 
 function ClassFx.knockout(at: Vector3, burst: string, winner: Player?)

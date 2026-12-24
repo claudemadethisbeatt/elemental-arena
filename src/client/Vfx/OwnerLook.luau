@@ -71,6 +71,13 @@ function OwnerLook.classOf(owner: Instance?): string?
 	return if type(id) == "string" then id else nil
 end
 
+-- The way this fighter settles (Config/Expression IDLES), nil for a dummy.
+function OwnerLook.idleOf(character: Model): string?
+	local player = Players:GetPlayerFromCharacter(character)
+	local id = if player then player:GetAttribute("Idle") else nil
+	return if type(id) == "string" then id else nil
+end
+
 -- The look of whatever `owner` made: a character, a player, or anything inside a character. A training dummy and nil
 -- have the plain one.
 function OwnerLook.of(owner: Instance?): Look

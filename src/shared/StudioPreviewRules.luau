@@ -1,7 +1,7 @@
 --!strict
 --[[
-	Pure rules for the Studio-only "enter at the level cap" playtest preview, so the top-level halos, aura and full
-	earthquake impact are visible the moment PLAY drops you in, without typing /lvl 500.
+	Pure rules for the Studio-only "enter at the level cap" playtest preview, so that everything there is to wear
+	and the full earthquake impact are there the moment PLAY drops you in, without typing /lvl 1000.
 
 	Gating, all of it required:
 	  - RunService:IsStudio() must be true (the server passes it in). A live server NEVER gets a preview level,

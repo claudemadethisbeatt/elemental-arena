@@ -1,7 +1,8 @@
 --!strict
 --[[
-	What a duel's turns set off beside the scoreboard: the shots, the slow last blow, the winner's pose, the crowd, and the
-	end of every gesture at the bell. One place, so the order of a round's end is written once.
+	What a duel's turns set off beside the scoreboard: the shots, how each fighter steps into the ring, the slow last blow,
+	the winner's pose, the crowd, and the end of every gesture at the bell. One place, so the order of a round's end is
+	written once.
 ]]
 
 local Players = game:GetService("Players")
@@ -15,8 +16,7 @@ local EdgeFx = require("./EdgeFx")
 local EmoteFx = require("./EmoteFx")
 local Fighters = require("../Feedback/Fighters")
 local Ms = require(ReplicatedStorage.Shared.Ms)
-local ProceduralAnimator = require("../Animation/ProceduralAnimator")
-local RemoteAnimator = require("../Animation/RemoteAnimator")
+local RankCrest = require("../Vfx/RankCrest")
 local RingFx = require("./RingFx")
 local SfxController = require("../Audio/SfxController")
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
@@ -38,10 +38,21 @@ local function onPhase(duel: DuelState.Duel, _before: string?)
 	if mine and DuelShots.isWatching() then
 		DuelShots.leave()
 	end
-	if duel.phase == "Intro" and duel.round == 1 and mine then
+	if duel.phase == "Intro" and duel.round == 1 then
 		-- the bodies arrive a moment after the word does
 		task.wait(Ms.seconds(ARRIVE_MS))
-		DuelShots.intro(duel, Ms.seconds(Timings.duelIntroMs - ARRIVE_MS - HANDOVER_MS))
+		if inView(duel) or mine then
+			for _, card in { duel.a, duel.b } do
+				local character = Fighters.characterOf(card.id)
+				local clip = if character then EmoteFx.chosen(character, "entrance") else nil
+				if character and clip then
+					EmoteFx.perform(character, clip, true)
+				end
+			end
+		end
+		if mine then
+			DuelShots.intro(duel, Ms.seconds(Timings.duelIntroMs - ARRIVE_MS - HANDOVER_MS))
+		end
 	elseif duel.phase == "Fight" then
 		EmoteFx.cancelAll()
 		if mine then
@@ -53,10 +64,9 @@ local function onPhase(duel: DuelState.Duel, _before: string?)
 		end)
 	elseif duel.phase == "Victory" and duel.winner and inView(duel) then
 		local character = Fighters.characterOf(duel.winner)
-		if character == Players.LocalPlayer.Character then
-			ProceduralAnimator.play("Victory")
-		elseif character then
-			RemoteAnimator.play(character, "Victory")
+		if character then
+			EmoteFx.perform(character, EmoteFx.chosen(character, "victory") or "Victory", true)
+			RankCrest.flourish(character)
 		end
 		if mine then
 			DuelShots.victory(duel.winner)

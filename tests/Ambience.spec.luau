@@ -141,6 +141,12 @@ suite["beside a lantern or a pond each class's own small thing happens, and stop
 		local prop = props.near(by)
 		TestKit.truthy(prop and not prop.water, "it finds the lantern")
 		engine.advance(16)
+		-- now and then it makes a gesture of its own there (World/Affinities), at no fixed moment, and settles again
+		for _ = 1, 60 do
+			if idle.answering() == 0 then
+				engine.advance(0.1)
+			end
+		end
 		TestKit.equal(idle.answering(), 1, class .. " has settled by it")
 		local seen = 0
 		for _ = 1, 40 do

@@ -206,6 +206,12 @@ function RemotePoser.isPlaying(character: Model): boolean
 	return entry ~= nil and not entry.leaving
 end
 
+-- The clip a body is in the middle of, nil when it has been let go of.
+function RemotePoser.current(character: Model): ClipDef?
+	local entry = active[character]
+	return if entry and not entry.leaving then entry.clip else nil
+end
+
 -- Let go of a body, blending out of the pose it holds.
 function RemotePoser.stop(character: Model)
 	local entry = active[character]

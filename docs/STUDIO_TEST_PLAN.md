@@ -3516,7 +3516,7 @@ Not verified by automated tests: replication, physics, animation and VFX.
 - **M6 Tiers:** `/lvl 50`, `/lvl 150`, `/lvl 250` and respawn: burst, ember vortex ring, boss pillar + sky-flash +
   fissure. Idle aura changes with the level. Effects disappear within ~5 s; Explorer shows no leftovers
   (`ElementalGroundFx`, `ElementalAfterimages`).
-- **P1 Aura rings:** `/lvl 250`, look at your character from every side: two slim translucent orbital rings, nothing crossing the head or torso.
+- **P1 Aura rings:** gone since Wave 3E. The crest that took their place is tried in S54.
 - **P2 Kit:** Ignition Fist (no projectile; eruption only when it connects), Crimson Rush (shoulder rush), Infernal Roar (cone telegraph, torrent, victims brace), M4 spiral + pillar. Repeat at `/lvl 250`.
 - **P3 Awakening:** press G at Lv 250 with a second player nearby: 9 s cutscene, 900-stud beam until 10 s, red sky for the full 25 s with golden lightning, Inferno Ascension overlay on you (and visible to the other client), camera restored afterwards. Die mid-cutscene: the camera must still come back.
 - **P4 Emotes:** `/emote ignite`, `/emote roar`.
@@ -3991,3 +3991,30 @@ The baked valley has not changed: no new bake. `Lighting` > `Technology` = Futur
 | Look at the people at the shrine from near, walking and standing | Four kinds of people with legs that walk and faces. They look about and do small things. |
 | Cast beside them; cast at their feet; **two clients:** one Awakens far away | They turn to see; they shy; they point at the light over the hills. |
 | *FPS and ping* on, at the shrine with eight players or test clients | No worse than before. |
+
+## S54. A thousand levels, gestures, rank and the wardrobe (D-040, not yet run)
+
+The baked valley has not changed: no new bake. `Lighting` > `Technology` = Future stays a setting made by hand. PLAY in Studio enters at level 1,000; `/lvl 1`,
+`/lvl 100` and so on show the others (Right Shift + 0 is 1,000). Nothing previewed is saved. A previewed level stays where it is whatever is earned: for the
+first three rows set the attribute `StudioPreviewLevel` of Workspace to `false` before PLAY.
+
+| Do | Expect |
+|---|---|
+| **With a save from before** (API access on): join | The same level on every class, the same looks, titles, shrines and treasures. `/xp 5000` twice and rejoin: it is kept. |
+| A new class: `/xp 90` a few times | The bar fills smoothly to its end and begins again. The notice at the right names what opened and what comes next, and is readable over a bright field. |
+| A new class: `/xp 57000`, then `/xp 500` (level 100). On from there `/xp 205000`, `/xp 500` (250); `/xp 401500`, `/xp 500` (500) | A larger notice with the new insignia, a line of gold running across it once. Nothing in the middle of the screen. |
+| Press the gesture key and use each of the six; put others in from the wardrobe and use every emote once | Each reads as what it is called, stands on the ground and comes in and out softly. Sounds are quiet and on the beat. |
+| During *Two-Step*, *Sit Down*, *Nap* and *Take a Seat*: walk, jump, strike, guard, dash, be hit | It ends in that moment and what you did happens. No sound comes after. Nobody ever slides about sitting. |
+| **Two clients, one with 150 ms of simulated lag:** the same, watched | The other sees each gesture and sees it end when the body moves. |
+| Look at yourself and at others at peace, from every side, at levels 1, 100, 250, 500, 750 and 1,000 | A small crest to the right of the shoulder, never over the body and never cut off. No rings, no outline. It is sharp near by and at 50 studs. |
+| Hit somebody; begin a duel; Awaken; go into first person; turn *Name tags* off | The crest is gone within a quarter of a second, and comes back in peace. |
+| A duel with an entrance and a victory chosen on both sides | Both enter in their own way before the bell, in the shot. The winner stands as chosen, even with a movement key held. The ribbon has their card, insignia and rank. |
+| Choose each trail; slide and dash | It stays behind and below the body and never hides a fighter. *Medium* and *Low*: still fine, or not there. |
+| Every hairstyle and accessory with a plain look, one with horns, one with a crown, one with a cloak | Nothing over the eyes and nothing cut through badly. Long hair swings. An accessory takes the place of what it would have cut. |
+| Each idle; stand still for a few seconds, then move | It settles softly and is gone at the first step. *Weightless* floats a little above the ground. |
+| Open the wardrobe on a desk, on a tablet and on a phone held both ways | Four categories and their shelves. The figure goes from pose to pose without a jump and stands on a disc of light. Dragging turns it, RESET SPIN brings it back. |
+| Put something on | WORN, a sound, a turn on the heel and a flash of light. With reduced motion: no turn. |
+| In *Emotes* choose the second place, put a gesture there that is already in the first | The two change places, in the wardrobe and in the row. |
+| Practise at the training floor until each thing on the list is done; rejoin; change class | *Learned +150 XP* once each. Still ticked after rejoining, and not for another class. |
+| Another player joins and respawns several times | Their name is over their head every time. |
+| *FPS and ping* on, at the shrine with eight players or test clients at level 1,000 | No worse than before; better near them, without the rings. |

@@ -18,8 +18,9 @@ export type Stats = {
 }
 export type Slot = {
 	xp: number,
-	worn: { [string]: string }, -- look, aura, fall, burst, title: what is chosen, checked again when it is used
+	worn: { [string]: string }, -- by kind (Shared/Cosmetics KINDS): what is chosen, checked again when it is used
 	titles: Set, -- earned by doing something; those a level gives are not stored
+	practice: Set, -- the practice milestones reached (Shared/Challenges), each worth its XP once
 	stats: Stats,
 	runs: { [string]: number }, -- parkour: best time in ms, by course
 	layout: any, -- this class's HUD layout, kept as sent
@@ -27,9 +28,9 @@ export type Slot = {
 
 local ClassSlot = {}
 
-ClassSlot.WORN = table.freeze({ "look", "aura", "fall", "burst", "title" })
 local COUNTS = table.freeze({ "kos", "duelWins", "duelLosses", "bestParries", "bestStreak" })
 local MOST = 200
+local MOST_WORN = 40
 local MAX_ID = 48
 
 local function whole(value: unknown): number
@@ -43,11 +44,26 @@ local function isId(value: unknown): boolean
 	return type(value) == "string" and #value > 0 and #value <= MAX_ID
 end
 
+local function set(raw: unknown): Set
+	local out: Set = {}
+	if type(raw) == "table" then
+		local count = 0
+		for id, on in raw :: { [any]: any } do
+			if isId(id) and on == true and count < MOST then
+				count += 1
+				out[id :: string] = true
+			end
+		end
+	end
+	return out
+end
+
 function ClassSlot.new(): Slot
 	return {
 		xp = 0,
 		worn = {},
 		titles = {},
+		practice = {},
 		stats = {
 			kos = 0,
 			duelWins = 0,
@@ -69,21 +85,16 @@ function ClassSlot.clean(raw: unknown): Slot
 	local source = raw :: { [string]: any }
 	slot.xp = LevelCurve.clampXp(source.xp)
 	if type(source.worn) == "table" then
-		for _, key in ClassSlot.WORN do
-			if isId(source.worn[key]) then
-				slot.worn[key] = source.worn[key]
-			end
-		end
-	end
-	if type(source.titles) == "table" then
+		-- a kind of a newer version is kept: what it chose is there again when it is known
 		local count = 0
-		for id, on in source.titles :: { [any]: any } do
-			if isId(id) and on == true and count < MOST then
+		for kind, id in source.worn :: { [any]: any } do
+			if isId(kind) and isId(id) and count < MOST_WORN then
 				count += 1
-				slot.titles[id] = true
+				slot.worn[kind] = id
 			end
 		end
 	end
+	slot.titles, slot.practice = set(source.titles), set(source.practice)
 	if type(source.stats) == "table" then
 		for _, key in COUNTS do
 			(slot.stats :: any)[key] = whole(source.stats[key])
@@ -118,6 +129,9 @@ function ClassSlot.merge(stored: Slot, session: Slot): Slot
 	merged.xp = math.max(stored.xp, session.xp)
 	for id in stored.titles do
 		merged.titles[id] = true
+	end
+	for id in stored.practice do
+		merged.practice[id] = true
 	end
 	for _, key in COUNTS do
 		(merged.stats :: any)[key] =

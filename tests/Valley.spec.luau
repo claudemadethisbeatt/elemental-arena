@@ -166,7 +166,7 @@ suite["mountains all the way round, each range higher and paler than the one bef
 		counts[name] = ridges.count()
 	end
 	TestKit.truthy(counts.Low > 20 and counts.Low < counts.Medium and counts.Medium < counts.High)
-	TestKit.truthy(counts.High <= 140, "few enough: " .. counts.High)
+	TestKit.truthy(counts.High <= 190, "few enough: " .. counts.High)
 	local folder = engine.workspace.Valley.ClientEffects.Ridges
 	TestKit.equal(#folder:GetChildren(), counts.High, "nothing of the others is left")
 	local covered = table.create(24, false)
@@ -182,7 +182,7 @@ suite["mountains all the way round, each range higher and paler than the one bef
 		TestKit.truthy(at.Y - part.Size.Y / 2 < 0, "it rises from below the valley's floor")
 		TestKit.falsy(part.CanCollide or part.CanQuery or part.CastShadow)
 		-- the bearings it stands before
-		local half = math.atan(part.Size.Z / 2 / flat)
+		local half = math.atan(part.Size.Z / 2 / flat) * 0.6 -- not out to where a slope runs into the ground
 		for step = -4, 4 do
 			local bearing = (math.atan2(at.Z, at.X) + half * step / 4) / (math.pi * 2) % 1
 			covered[math.floor(bearing * 24) + 1] = true

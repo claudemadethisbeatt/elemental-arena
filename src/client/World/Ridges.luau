@@ -1,8 +1,9 @@
 --!strict
 --[[
 	The land beyond the valley: three ranges of mountains, one behind the other, each higher, paler and bluer than the one
-	before, all the way round. Nobody ever gets there, so they are two wedges to a peak, still, unlit by any lamp and found
-	by no ray. How many ranges there are, and how many peaks to a range, is the preset's detail; on Low there is one.
+	before, all the way round. Nobody ever gets there, so a peak is a thin sheet of rock turned toward the valley: two slopes
+	that are never the same, and a lower shoulder leaning on one of them, wide enough to stand before its neighbours. Still,
+	unlit by any lamp and found by no ray. How many ranges there are, and how many peaks to a range, is the preset's detail; on Low there is one.
 
 	Their colour is the air's: the further away, the more of the sky's own tone they have taken on. When the light of the
 	valley changes, theirs follows a little at a time.
@@ -31,7 +32,8 @@ local RANGES: { Range } = {
 	{ out = 1050, low = 280, high = 470, share = 0.33, air = 0.62 },
 	{ out = 1750, low = 420, high = 700, share = 0.39, air = 0.8 },
 }
-local PEAKS = 66 -- in all, with every range there
+local PEAKS = 46 -- in all, with every range there
+local THIN = 26 -- studs from front to back
 local FOOT = -90 -- they rise from below the valley's floor: no gap shows under them
 local ROCK_LIT, ROCK_DARK = Color3.fromRGB(104, 112, 104), Color3.fromRGB(70, 80, 84)
 local FOLLOW_EVERY, FOLLOW = 0.5, 0.25
@@ -71,6 +73,20 @@ local function face(at: CFrame, size: Vector3, base: Color3, air: number)
 	table.insert(faces, made)
 end
 
+-- A peak whose foot is at `foot`: `split` of its width lies on one side of its top. One slope is in the light, one is not.
+local function peak(foot: CFrame, wide: number, tall: number, split: number, air: number)
+	for side = -1, 1, 2 do
+		local run = wide * (if side < 0 then split else 1 - split)
+		local at = foot * CFrame.new(wide * (split - 0.5) + side * run / 2, tall / 2, 0)
+		face(
+			at * CFrame.Angles(0, -side * math.pi / 2, 0),
+			Vector3.new(THIN, tall, run),
+			if side < 0 then ROCK_LIT else ROCK_DARK,
+			air
+		)
+	end
+end
+
 local function build()
 	for _, old in faces do
 		old.part:Destroy()
@@ -87,22 +103,20 @@ local function build()
 			-- every third or fourth stands above its neighbours, so the line of them has a rhythm
 			local rise = roll:NextNumber() * 0.55 + (if i % 4 == 1 then 0.45 else 0)
 			local tall = range.low + (range.high - range.low) * rise
-			local wide = 2 * math.pi * far / count * roll:NextNumber(0.72, 1.02)
-			local deep = tall * roll:NextNumber(0.7, 1)
-			local middle = origin + Vector3.new(0, FOOT + tall / 2, 0)
+			local wide = 2 * math.pi * far / count * roll:NextNumber(1.35, 1.8)
+			local middle = origin + Vector3.new(0, FOOT, 0)
 			local place = middle + Vector3.new(math.cos(angle), 0, math.sin(angle)) * far
 			local inward = CFrame.lookAt(place, middle)
-				* CFrame.Angles(0, roll:NextNumber(-0.35, 0.35), 0)
-			-- seen from the valley a peak is two slopes that meet: one in the light, one not
-			for side = -1, 1, 2 do
-				local half = inward * CFrame.new(side * wide / 4, 0, 0)
-				face(
-					half * CFrame.Angles(0, -side * math.pi / 2, 0),
-					Vector3.new(deep, tall, wide / 2),
-					if side < 0 then ROCK_LIT else ROCK_DARK,
-					range.air
-				)
-			end
+			peak(inward, wide, tall, roll:NextNumber(0.34, 0.66), range.air)
+			-- its shoulder, a little nearer, on the longer of its slopes
+			local side = if roll:NextNumber() < 0.5 then -1 else 1
+			peak(
+				inward * CFrame.new(side * wide * roll:NextNumber(0.2, 0.3), 0, -THIN),
+				wide * roll:NextNumber(0.5, 0.7),
+				tall * roll:NextNumber(0.5, 0.72),
+				roll:NextNumber(0.3, 0.7),
+				range.air
+			)
 		end
 	end
 	built = Quality.preset.name

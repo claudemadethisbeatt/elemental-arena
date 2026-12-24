@@ -394,20 +394,32 @@ suite["SfxEngine enforces missing-ID silence, same-frame dedupe, voice-cap evict
 	TestKit.truthy(fc3.accepted, "FireCast allowed again after dedupe window")
 	SfxEngine.reset(eng)
 
-	-- Fill every voice slot: 2 UiClick (prio 5), the rest MeleeWhoosh1 (prio 10)
+	-- Fill every voice slot: 1 UiClick (prio 5), 1 MeleeWhoosh1 (prio 10), the rest of other cues, for no cue and no
+	-- category may fill the house alone (SfxConfig.mostOf, CATEGORY_MOST)
 	local firstUi = SfxEngine.acquire(eng, "UiClick", 3.00, 0, 0)
-	local secondUi = SfxEngine.acquire(eng, "UiClick", 3.10, 0, 0)
-	TestKit.truthy(firstUi.accepted and secondUi.accepted, "seeded 2 low-priority voices")
-	for i = 1, SfxConfig.MAX_ACTIVE_VOICES - 2 do
-		local w = SfxEngine.acquire(eng, "MeleeWhoosh1", 3.10 + i * 0.035, 1, -1)
-		TestKit.truthy(w.accepted, "filled voice " .. tostring(i + 2))
+	TestKit.truthy(firstUi.accepted, "seeded a low-priority voice")
+	TestKit.truthy(SfxEngine.acquire(eng, "MeleeWhoosh1", 3.01, 1, -1).accepted, "and a whoosh")
+	local others = {
+		{ "HitConfirm", "BlockClang", "StaggerLight", "StaggerHeavy" },
+		{ "DashBurst", "JumpBurst", "LandingRush", "PerfectDodge", "WorldAirJump" },
+		{ "RushCast", "RoarCast", "FireBreath", "VoltCast" },
+		{ "WorldShatter", "WorldGround", "WorldShrine", "WorldLaunch", "WorldTreasure" },
+		{ "SteamHiss", "ShockBrace" },
+		{ "MusicDrum", "MusicTick" },
+	}
+	for _, cues in others do
+		for _, cue in cues do
+			TestKit.truthy(SfxEngine.acquire(eng, cue, 3.10, 0, 0).accepted, "filled with " .. cue)
+		end
 	end
 	TestKit.equal(#eng.voices, SfxConfig.MAX_ACTIVE_VOICES)
 
-	-- One more voice (FireImpact, prio 32, duck 0.50) must evict the oldest lowest-priority voice (firstUi)
+	-- One more voice (FireImpact, prio 32, duck 0.50) must evict the lowest-priority voice there is (a music tick)
 	local impact = SfxEngine.acquire(eng, "FireImpact", 4.00, 0, 0)
 	TestKit.truthy(impact.accepted, "one more voice is accepted by eviction")
-	TestKit.equal(impact.evictedVoiceId, (firstUi.voice :: SfxEngine.VoiceRecord).id)
+	for _, voice in eng.voices do
+		TestKit.truthy(voice.key ~= "MusicTick", "the least important voice made way")
+	end
 	TestKit.equal(#eng.voices, SfxConfig.MAX_ACTIVE_VOICES)
 
 	-- Ducking attenuates lower-priority voices (prio < 32) by 0.50, leaves prio >= 32 un-ducked,

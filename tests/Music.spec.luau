@@ -105,7 +105,11 @@ suite["in play: one look at a time, music follows a fight, and every bed is sile
 			seen[sound.Name] = true
 		end
 	end
-	TestKit.truthy(seen.MusicExplore and seen.AmbienceRain and seen.HaloHum)
+	TestKit.truthy(seen.MusicExplore and seen.AmbienceRain)
+	TestKit.falsy(
+		seen.HaloHum,
+		"the halo is the Templar's own loop (Vfx/UltModeFx), not a second one here"
+	)
 end
 
 suite["low health is said once, not every frame"] = function()

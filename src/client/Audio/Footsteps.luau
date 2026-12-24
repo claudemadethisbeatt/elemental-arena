@@ -5,9 +5,11 @@
 	others), from the foot that did it, shaped by the ground under it (Audio/FootstepModel). A landing is a heavier one, as
 	heavy as the fall was long.
 
-	What keeps a run from turning into a rattle: never two steps closer than FootstepModel.gap, never two sounding at once
-	for one fighter (each fighter has one channel in SfxController, and a new step takes it), and none at all in the air,
-	standing, sliding or being carried by a blow. Roblox's own "Running" sound is silenced on each body.
+	Each fighter's footfalls are counted for as long as the body lasts, and every other one is heard: no clock is involved, so
+	no speed, frame rate or change of pace can let two in a row through. A landing is a step that is heard, so the first
+	foot after it is not. There is one voice to a fighter's feet (one slot in SfxController, and a new step takes it), and
+	none at all in the air, standing, sliding or being carried by a blow. What the feet leave on the ground is theirs at
+	every step. Roblox's own "Running" sound is silenced on each body.
 ]]
 
 local Players = game:GetService("Players")
@@ -28,13 +30,13 @@ local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
 type Walker = {
 	plant: number?,
-	steppedAt: number,
+	stepCount: number,
 	airborne: boolean,
 	fall: number,
-	channel: string,
 	trailAt: number,
 }
 
+local CHANNEL = "steps" -- of each body
 local EAR = 55 -- studs from the camera within which steps are worth playing
 local SPRINT = 22 -- faster than a walk: these steps leave a print
 local DASH_TRAIL = 0.07 -- seconds between two marks of a dash, whose feet hardly touch the ground
@@ -53,7 +55,6 @@ local walkers: { [Model]: Walker } = {}
 local stopWatching: (() -> ())? = nil
 local stepping: RBXScriptConnection? = nil
 local params: RaycastParams
-local made = 0
 
 local function silence(character: Model)
 	task.spawn(function()
@@ -73,7 +74,6 @@ end
 
 local function play(
 	character: Model,
-	walker: Walker,
 	foot: string,
 	surface: FootstepModel.Surface,
 	speed: number,
@@ -83,16 +83,8 @@ local function play(
 	SfxController.at(character, foot, if speed > SPRINT then "SprintStep" else "Footstep", {
 		pitch = voice.pitch,
 		volume = voice.volume,
-		channel = walker.channel,
+		channel = CHANNEL,
 	})
-	if voice.layer and voice.layerVolume > 0 then
-		SfxController.at(
-			character,
-			foot,
-			voice.layer,
-			{ volume = voice.layerVolume, channel = walker.channel .. " layer" }
-		)
-	end
 end
 
 -- The surface under a body, or nil when its feet are off the ground.
@@ -120,7 +112,7 @@ local function step()
 		return
 	end
 	local ear = camera.CFrame.Position
-	local now = os.clock()
+	local now = os.clock() -- for the marks of a dash alone
 	local mine: Model? = Players.LocalPlayer.Character
 	for _, player in Players:GetPlayers() do
 		local character = player.Character
@@ -128,6 +120,7 @@ local function step()
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if
 			not (character and humanoid and root and root:IsA("BasePart"))
+			or not character:IsDescendantOf(workspace) -- on its way out: it has been forgotten
 			or humanoid.Health <= 0
 			or character:GetAttribute("SpawnDropState") == "Diving"
 			or character:GetAttribute("RagdollSeq") ~= nil
@@ -138,15 +131,7 @@ local function step()
 		local own = character == mine
 		local walker = walkers[character]
 		if walker == nil then
-			made += 1
-			walker = {
-				plant = nil,
-				steppedAt = 0,
-				airborne = false,
-				fall = 0,
-				channel = "steps " .. made,
-				trailAt = 0,
-			}
+			walker = { plant = nil, stepCount = 0, airborne = false, fall = 0, trailAt = 0 }
 			walkers[character] = walker
 		end
 		local velocity = root.AssemblyLinearVelocity
@@ -155,7 +140,8 @@ local function step()
 		local plant = FootstepModel.plant(phase)
 		local before = walker.plant
 		walker.plant = plant
-		local came = before ~= nil and plant ~= before -- a foot came down since the last frame
+		-- a foot came down since the last frame; a stride that begins anew runs backwards, and is no step
+		local came = before ~= nil and plant > before
 		-- a body that is carried slides: its legs may turn, but nobody is walking
 		local walking = speed >= FootstepModel.LEAST_SPEED
 			and not STILL[tostring(character:GetAttribute("CombatState"))]
@@ -172,7 +158,7 @@ local function step()
 				Synergy.trail(OwnerLook.classOf(character), at, velocity, ground)
 			end
 		end
-		local due = came and walking and now - walker.steppedAt >= FootstepModel.gap(speed)
+		local due = came and walking
 		if not due and not walker.airborne and velocity.Y > -FootstepModel.LANDING_FALL then
 			continue
 		end
@@ -185,25 +171,20 @@ local function step()
 		if walker.airborne then
 			walker.airborne = false
 			if walker.fall > FootstepModel.LANDING_FALL then
-				walker.steppedAt = now
-				play(
-					character,
-					walker,
-					"RightFoot",
-					surface,
-					FootstepModel.landing(walker.fall),
-					own
-				)
+				walker.stepCount = 0
+				play(character, "RightFoot", surface, FootstepModel.landing(walker.fall), own)
 				Synergy.touch(OwnerLook.classOf(character), at, surface, 0.9)
 			end
 			walker.fall = 0
 		elseif due then
-			walker.steppedAt = now
+			walker.stepCount += 1
 			if own then
 				surface = PathAudio.nextSurface() or surface -- the ground the foot comes down on
 			end
-			local foot = if plant % 2 == 0 then "LeftFoot" else "RightFoot"
-			play(character, walker, foot, surface, speed, own)
+			if FootstepModel.heard(walker.stepCount) then
+				local foot = if plant % 2 == 0 then "LeftFoot" else "RightFoot"
+				play(character, foot, surface, speed, own)
+			end
 			if speed > SPRINT then
 				Synergy.touch(OwnerLook.classOf(character), at, surface, 0.3)
 				Synergy.print(at, velocity, surface)
@@ -214,11 +195,9 @@ local function step()
 end
 
 local function forget(character: Model)
-	local walker = walkers[character]
-	if walker then
+	if walkers[character] then
 		walkers[character] = nil
-		SfxController.stopChannel(walker.channel)
-		SfxController.stopChannel(walker.channel .. " layer")
+		SfxController.stopChannel(CHANNEL, character)
 	end
 end
 
@@ -232,8 +211,12 @@ function Footsteps.start()
 	params.RespectCanCollide = true
 	stopWatching = CharacterWatch.start(function(_, character)
 		silence(character)
-		character.Destroying:Once(function()
-			forget(character)
+		local leaving: RBXScriptConnection
+		leaving = character.AncestryChanged:Connect(function()
+			if not character:IsDescendantOf(game) then
+				leaving:Disconnect()
+				forget(character)
+			end
 		end)
 	end)
 	stepping = RunService.Heartbeat:Connect(step)

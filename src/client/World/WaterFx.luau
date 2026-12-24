@@ -61,7 +61,16 @@ function WaterFx.step(player: Player, body: Vector3, velocity: Vector3, now: num
 		ripple(surface, 2.6 + 4 * fast, 700)
 		local back = Vector3.new(-velocity.X, speed * 1.2, -velocity.Z)
 		FxPool.burst("Splash", surface, 4 + 16 * fast, FOAM, back)
-		SfxController.playAtPosition("WorldSplash", surface, { volume = 0.4 + 0.6 * fast })
+		-- a stroke of a swimmer. A foot that wades is a footstep, and Audio/Footsteps sounds those
+		local character = player.Character
+		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
+		if humanoid and humanoid:GetState() == Enum.HumanoidStateType.Swimming then
+			SfxController.playAtPosition(
+				"WorldSplash",
+				surface,
+				{ owner = character, volume = 0.4 + 0.6 * fast }
+			)
+		end
 	end
 end
 

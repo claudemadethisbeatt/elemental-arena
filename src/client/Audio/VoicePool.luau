@@ -4,6 +4,9 @@
 	the blow it belongs to is long over by then. So at the start every recording the game can play is loaded once, those of
 	the Awakenings first, and each keeps a Sound that has it: a play takes that one, and gives it back when it is over.
 
+	A Sound is lent: `take` hands it out, and exactly one `give` or `drop` ends that. A second one does nothing, so no
+	Sound can ever be lent to two voices at once, and `lent` says how many are out: none, when the game is quiet.
+
 	Nothing waits for it. A cue asked for while its recording is still coming is started as always, and is heard as soon
 	as it is there.
 ]]
@@ -21,6 +24,8 @@ local BATCH = 6 -- loaded at once: the first of them are usable while the rest s
 
 local idle: { [string]: { Sound } } = {}
 local count = 0
+local out: { [Sound]: true } = {} -- lent now
+local lentNow = 0
 local folder: Folder? = nil
 local state: State = { ready = 0, all = 0, done = false }
 local warming = false
@@ -38,23 +43,54 @@ local function home(): Folder
 	return made
 end
 
--- A Sound that has this recording, if one is free; else a new one.
+local function lend(sound: Sound): Sound
+	out[sound] = true
+	lentNow += 1
+	return sound
+end
+
+-- Whether it was out at all; it no longer is.
+local function returned(sound: Sound): boolean
+	if not out[sound] then
+		return false
+	end
+	out[sound] = nil
+	lentNow -= 1
+	return true
+end
+
+-- A Sound that has this recording, if one is free: the one that has rested longest, so that what its last voice still
+-- has to say (a queued Stopped) is not taken for the next one's. Else a new one.
 function VoicePool.take(id: string): Sound
 	local list = idle[id]
 	while list and #list > 0 do
-		local sound = table.remove(list) :: Sound
+		local sound = table.remove(list, 1) :: Sound
 		count -= 1
 		if sound.Parent then
-			return sound
+			return lend(sound)
 		end
 	end
 	local made = Instance.new("Sound")
 	made.SoundId = id
-	return made
+	return lend(made)
+end
+
+-- Gone for good: the body it hung on takes it along.
+function VoicePool.drop(sound: Sound)
+	if returned(sound) then
+		sound:Destroy()
+	end
+end
+
+function VoicePool.lent(): number
+	return lentNow
 end
 
 -- Back as it came. One too many is destroyed.
 function VoicePool.give(sound: Sound)
+	if not returned(sound) then
+		return
+	end
 	local id = sound.SoundId
 	local list = idle[id] or {}
 	idle[id] = list

@@ -3820,7 +3820,7 @@ words, nothing cut off, the rematch buttons can be pressed.
 | N on the phone emulator, upright and on its side: hold a finger on a row, tap, scroll | A preview for as long as you hold; a tap keeps it; nothing is cut off or too small to hit. |
 | Awaken each class, with your eyes closed | You can tell the four apart. The sound begins with the key. |
 | Settings, Audio, right after joining: *Hit*, *Dash*, *Ult* | "Audio ready" within some seconds of joining; each class answers in its own voice. |
-| Walk, sprint, stop, jump, slide, on stone, wood, grass and in water | One step for each foot you see come down; never two at once; nothing while still or in the air. |
+| Walk, sprint, stop, jump, slide, on stone, wood, grass and in water | See S48: every other foot since D-034. |
 | Awaken each class on stairs, on a bridge, beside a wall, in a corner and under the cavern's roof | The camera stays at eye height or above, never in a wall, and moves without jumping. |
 
 ## S46. Comfort on the interface (D-033, not yet run)
@@ -3846,6 +3846,20 @@ words, nothing cut off, the rematch buttons can be pressed.
 | **Two clients,** far apart: one Awakens | The other sees a column over the hills and a ring from its foot; nothing about their own screen's light changes. Gone when it ends or the player leaves. |
 | Strike a straw figure and the dummy of the training floor: once, three times, a whole combo, while Awakened; then wait | Calm, cross, dizzy with stars; calm again within about six seconds. Everybody nearby sees the same face. |
 | *FPS and ping* on Low and High with all of this going on | Note the numbers. |
+
+## S48. Sounds that end (D-034, not yet run)
+
+| Do | Expect |
+|---|---|
+| Walk, sprint, start and stop quickly, jump and land, on stone, wood, grass, metal and through shallow water | A step at every other foot, always the same one; never two in a row, never two at once; a landing counts as a step |
+| Awaken each class and listen to the whole of it, with music off and on | Full, not hollow or ringing, no echo of itself; four different ones. The onset is gone when the release comes. Note the class and the second if one is still thin |
+| Awaken, and be knocked out during it; Awaken, and reset the character | It fades at once; nothing of it is left where you stood |
+| Be struck out of an ability's wind-up, and out of a charge | The breath and the hum stop with it |
+| Strike the dummy as fast as you can; press one ability again and again at Level 500 | Each blow is clear; nothing builds up into a roar |
+| Walk into a land and out again within a second; walk into one and strike something | The greeting fades as you leave, and as the fight begins |
+| Awaken as the Templar and wait until it ends | One steady hum with the hover, none after it |
+| **Two clients:** both walk side by side, both Awaken together, one leaves in the middle of it | Each has their own steps and their own Awakening; the one who left is silent at once |
+| Fight for ten minutes, then stand still in peace; look at the number of sounds playing in the Developer Console | It goes back to the wind and the music |
 
 ## S49. "100% computer", trees and layered effects (D-035, not yet run)
 

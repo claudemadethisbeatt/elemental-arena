@@ -430,6 +430,29 @@ Requested in writing by a human developer after a solo Studio playtest, on `feat
   - `HaloHum` is the Dawn Templar's alone now; it used to lie under every class's Awakening.
 - **Left for later, as asked:** a further graphics preset, and the trees' geometry (both now D-035).
 
+### D-034 Sounds that end, every other step, fuller Awakenings (2026-12-23)
+
+Requested in writing by a human developer after a Studio playtest of D-033, on `fix/audio-lifecycle`. Every number is
+**Provisional**, and nobody has heard the result yet. It replaces D-033's "a footstep for every footfall".
+
+- **Requested.** Sounds that stop when what makes them stops, and never pile up; a footstep at every other footfall, counted
+  and not timed, with one voice to a fighter; four Awakenings that are full and not hollow, still distinct, from the recordings
+  the repository already has.
+- **What was wrong.** Only 24 voices in all were a limit, so one cue could sound two dozen times at once; a cue asked for again
+  on the same fighter lay over itself; recordings without a cut played to their end, whatever that is; an Awakening's sounds,
+  a land's greeting and held loops outlived what they belonged to. The Awakenings played copies of one recording against each
+  other: the brace three times within half a second under every class, the Templar's chord out of a single hum, and the
+  halo's hum twice, at speeds 5% apart.
+- **Agent choices, to confirm or change:**
+  - The caps themselves (`SfxConfig.CUE_MOST`, `CATEGORY_MOST`, `LOOPS_MOST`, `LONGEST_MS`).
+  - A surface no longer adds a second quiet sound to a step: that was a second voice. Wood, metal, water and glass keep their
+    own pitch and loudness.
+  - Wading is heard as footsteps; the splash of `WaterFx` is a swimmer's stroke.
+  - The slot `UltVigil` is gone: it borrowed the recording of `HaloHum` and sounded together with it. `HaloHum` is now the
+    loop of the Templar's Awakened form, heard by everybody near.
+  - The Brawler's extra thump at the release is gone; his score begins with one.
+  - What is left on the ground at every step (prints, dust, the trail) still follows every step.
+
 ### D-035 "100% computer": a showcase preset, crafted trees and layered effects (2026-12-23)
 
 Requested in writing by a human developer, on `feat/fidelity-100-percent-computer`. Pictures only: no rule, hitbox, timing, map, class

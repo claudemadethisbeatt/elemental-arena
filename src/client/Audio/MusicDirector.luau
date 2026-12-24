@@ -56,6 +56,8 @@ function MusicDirector.step(dt: number)
 		low = seen.lowHealth
 		if low then
 			SfxController.play("LowHealthCue")
+		else
+			SfxController.stopCue("LowHealthCue") -- healed, or a new body
 		end
 	end
 	intensity = MusicModel.step(intensity, MusicModel.wanted(seen), dt)
@@ -65,6 +67,10 @@ function MusicDirector.step(dt: number)
 
 	local gap, loud = MusicModel.beat(intensity, seen.sudden)
 	if gap == nil then
+		if beat > 0 then -- the fight is over, and the last stroke with it
+			SfxController.stopCue("MusicDrum")
+			SfxController.stopCue("MusicTick")
+		end
 		sinceBeat, beat = 0, 0
 		return
 	end

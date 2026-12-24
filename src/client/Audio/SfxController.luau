@@ -4,7 +4,8 @@
 	Features:
 	- Clean no-op when a SoundId is nil or empty ("[MISSING]") so gameplay/testing never warns.
 	- Same-frame cue deduplication (0.04 s) so Anim + VFX hooks firing FireCast together play once.
-	- Per-play pitch and volume jitter, priority-based ducking, and hard voice cap eviction (SfxConfig.MAX_ACTIVE_VOICES).
+	- Per-play pitch and volume jitter, priority-based ducking, and hard voice caps by cue, by category and in all
+	  (Audio/SfxEngine): the voice that has to go fades over HANDOVER_MS, it is never chopped.
 	- A Sound that has its recording already is taken from Audio/VoicePool and given back, so nothing waits to be loaded.
 	- An Awakening's cues and a land's are scores (SfxConfig.SCORES): several recordings on one bus of their own, one voice.
 	- Every play is its own Sound instance, so playing a cue again (or picking a different sound from its
@@ -15,7 +16,12 @@
 	- What a fighter does sounds from the part of the body that does it: at() hangs the sound on a point of the character
 	  (Feedback/Rig), so it moves with the hand or the foot. What happens to a PLACE is playAtPosition(), on a
 	  self-cleaning Terrain Attachment, so short-lived VFX destruction never chops off audio tails.
-	- A play may name a `channel`: one voice at a time, the next takes it over. Every fighter's steps have one.
+	- Every voice of a fighter holds a slot of that fighter's: the `channel` the play names, or else its cue. A slot holds
+	  one voice, and the next takes it over, so asking again never stacks. A voice id is never used twice, which makes it
+	  the slot's generation: whatever was put off for later (a trim, a layer of a score, a fade) asks `current` first and
+	  does nothing for a voice that has been replaced, stopped or is already fading.
+	- What a body made ends with the body: when it leaves the game, everything it hung, owned or held goes (stopBody).
+	- Held sounds (loop, loopOn) are kept here too: one of a cue on one point, SfxConfig.LOOPS_MOST at once.
 	- Each voice goes to the mixer group of what it is and whose (SfxConfig.groupOf, Audio/Mixer).
 	- Presentation-only: zero remotes, zero gameplay state.
 ]]
@@ -35,10 +41,14 @@ local SfxEngine = require("./SfxEngine")
 local VoicePool = require("./VoicePool")
 
 local LOOP_IN_MS = 350
-local HANDOVER_MS = 45 -- how long a voice takes to leave its channel to the next
+local HANDOVER_MS = 45 -- how long a voice takes to leave its slot to the next
+local SCORE_HANDOVER_MS = 180 -- the same to a score, which is no blow: the two pass into one another
+local GONE_MS = 120 -- how long what a body leaves behind takes to go
+local BUZZ_DEPTH = 0.5
 local NEAR = 45 -- studs from the camera within which another fighter counts as part of this fight
 
--- `channel`: at most one voice of that name sounds. `owner`: the fighter it comes from, when it does not hang on one.
+-- `channel`: at most one voice of that name sounds from one body (or, without a body, at all). `owner`: the fighter it
+-- comes from, when it does not hang on one.
 export type Shape = { pitch: number?, volume: number?, channel: string?, owner: Model? }
 
 type LiveVoice = {
@@ -47,7 +57,9 @@ type LiveVoice = {
 	sound: Sound,
 	ownedHost: Instance?, -- optional Terrain Attachment destroyed with the voice
 	connections: { RBXScriptConnection },
-	channel: string?,
+	body: Model?, -- whose it is
+	slot: string?, -- what it holds of that body's, or of the screen's
+	ending: boolean, -- fading: no longer counted, and nothing may touch it again
 	-- a score's: its bus, whose volume is the voice's, and the layers beside `sound`
 	bus: SoundGroup?,
 	layers: { Sound }?,
@@ -58,7 +70,9 @@ local SfxController = {}
 local rng = Random.new()
 local engine = SfxEngine.new()
 local liveVoices: { [number]: LiveVoice } = {}
-local channels: { [string]: number } = {} -- the voice each channel holds
+local SCREEN = table.freeze({}) -- whose the slots of no body are
+local slots: { [any]: { [string]: number } } = {} -- the voice in each slot of each body
+local leaving: { [Model]: RBXScriptConnection } = {} -- for the bodies that have slots
 local gliding: { [number]: { Tween } } = {} -- what still moves of each voice
 local soundFolder: Folder? = nil
 local warnedFailedIds: { [string]: boolean } = {}
@@ -113,6 +127,32 @@ local function glide(
 	tween:Play()
 end
 
+-- The voice of this id, if it still is what it was started as.
+local function current(voiceId: number, sound: Sound?): LiveVoice?
+	local live = liveVoices[voiceId]
+	if live and not live.ending and (sound == nil or live.sound == sound) then
+		return live
+	end
+	return nil
+end
+
+local function holder(body: Model?, slot: string): number?
+	local own = slots[body or SCREEN]
+	return if own then own[slot] else nil
+end
+
+local function vacate(live: LiveVoice)
+	local own = slots[live.body or SCREEN]
+	if own and live.slot and own[live.slot] == live.id then
+		own[live.slot] = nil
+	end
+end
+
+-- The body a sound comes from: the fighter it was given to, or the one it hangs on.
+local function bodyOf(host: Instance?, owner: Model?): Model?
+	return owner or (if host then host:FindFirstAncestorOfClass("Model") else nil)
+end
+
 -- `lost`: the body it hung on is going, and takes the Sound with it.
 local function destroyLiveVoice(voiceId: number, lost: boolean?)
 	local live = liveVoices[voiceId]
@@ -128,9 +168,7 @@ local function destroyLiveVoice(voiceId: number, lost: boolean?)
 			tween:Cancel()
 		end
 	end
-	if live.channel and channels[live.channel] == voiceId then
-		channels[live.channel] = nil
-	end
+	vacate(live)
 	SfxEngine.release(engine, voiceId)
 	for _, conn in live.connections do
 		conn:Disconnect()
@@ -138,7 +176,7 @@ local function destroyLiveVoice(voiceId: number, lost: boolean?)
 	table.clear(live.connections)
 	local function let(sound: Sound)
 		if lost == true or sound.Parent == nil then
-			sound:Destroy()
+			VoicePool.drop(sound)
 		else
 			VoicePool.give(sound)
 		end
@@ -193,12 +231,14 @@ local function scheduleDuckRelease()
 	end)
 end
 
--- Release a voice's slot now and let its sound fade away.
+-- Release a voice's slot now and let its sound fade away. A voice that already does goes on doing so.
 local function fadeOut(voiceId: number, seconds: number)
-	local live = liveVoices[voiceId]
+	local live = current(voiceId)
 	if not live then
 		return
 	end
+	live.ending = true
+	vacate(live)
 	SfxEngine.release(engine, voiceId) -- no duck or volume sync may bring it back while it fades
 	if seconds > 0 and live.sound.Parent then
 		glide(voiceId, live.bus or live.sound, seconds, { Volume = 0 })
@@ -208,12 +248,9 @@ local function fadeOut(voiceId: number, seconds: number)
 	end
 end
 
--- Whose sound this is: the fighter it was given to, or the one it hangs on.
+-- Whose sound this is.
 local function whose(host: Instance?, owner: Model?): SfxConfig.Whose?
-	local body = owner
-	if body == nil and host then
-		body = host:FindFirstAncestorOfClass("Model")
-	end
+	local body = bodyOf(host, owner)
 	if body == nil then
 		return nil
 	end
@@ -229,8 +266,68 @@ local function whose(host: Instance?, owner: Model?): SfxConfig.Whose?
 end
 
 -- A sound that lasts as long as what makes it: looped, on a point of a body, faded in, and faded out by `stop`. It is no
--- voice of the engine's: it neither counts against the others nor gives way to them. nil when the cue has no sound.
+-- voice of the engine's: it neither counts against the one-shots nor gives way to them, but there is one of a cue on one
+-- point, and past SfxConfig.LOOPS_MOST the least important, oldest one ends. nil when the cue has no sound.
 export type Loop = { sound: Sound, stop: (seconds: number) -> () }
+type Held = {
+	sound: Sound,
+	key: string,
+	point: Instance,
+	body: Model?,
+	priority: number,
+	rise: Tween,
+	gone: RBXScriptConnection,
+}
+local held: { [number]: Held } = {}
+local loopsMade = 0 -- also the generation of a loop: a stop that comes late, or twice, finds nothing
+
+local function endLoop(loopId: number, seconds: number)
+	local loop = held[loopId]
+	if not loop then
+		return
+	end
+	held[loopId] = nil
+	loop.gone:Disconnect()
+	loop.rise:Cancel()
+	local sound = loop.sound
+	if seconds <= 0 or sound.Parent == nil then
+		sound:Destroy()
+		return
+	end
+	TweenService:Create(sound, TweenInfo.new(seconds), { Volume = 0 }):Play()
+	task.delay(seconds, function()
+		sound:Destroy()
+	end)
+end
+
+-- Makes room for a loop of `key` on `point`; false when every one there is matters more.
+local function roomForLoop(key: string, point: Instance, priority: number): boolean
+	local count, lowest = 0, nil :: number?
+	for id, loop in held do
+		if loop.key == key and loop.point == point then
+			endLoop(id, Ms.seconds(HANDOVER_MS))
+			return true
+		end
+		count += 1
+		local least = if lowest then held[lowest] else nil
+		if
+			least == nil
+			or loop.priority < least.priority
+			or (loop.priority == least.priority and id < (lowest :: number))
+		then
+			lowest = id
+		end
+	end
+	if count < SfxConfig.LOOPS_MOST or lowest == nil then
+		return true
+	end
+	if held[lowest].priority > priority then
+		return false
+	end
+	endLoop(lowest, Ms.seconds(HANDOVER_MS))
+	return true
+end
+
 function SfxController.loop(character: Model, limb: string, key: string): Loop?
 	local point = Rig.point(character, limb)
 	return if point then SfxController.loopOn(point, key, character) else nil
@@ -240,7 +337,7 @@ end
 function SfxController.loopOn(point: Instance, key: string, owner: Model?): Loop?
 	local entry = SfxConfig.SOUNDS[key]
 	local id, pitch, volume = SfxController.resolve(key)
-	if entry == nil or id == "" then
+	if entry == nil or id == "" or not roomForLoop(key, point, entry.priority) then
 		return nil
 	end
 	local sound = Instance.new("Sound")
@@ -255,29 +352,104 @@ function SfxController.loopOn(point: Instance, key: string, owner: Model?): Loop
 	sound.SoundGroup = Mixer.group(SfxConfig.groupOf(key, whose(point, owner)))
 	sound.Parent = point
 	sound:Play()
-	TweenService
-		:Create(sound, TweenInfo.new(Ms.seconds(LOOP_IN_MS)), { Volume = entry.volume * volume })
-		:Play()
+	local rise = TweenService:Create(
+		sound,
+		TweenInfo.new(Ms.seconds(LOOP_IN_MS)),
+		{ Volume = entry.volume * volume }
+	)
+	rise:Play()
+	loopsMade += 1
+	local loopId = loopsMade
+	held[loopId] = {
+		sound = sound,
+		key = key,
+		point = point,
+		body = bodyOf(point, owner),
+		priority = entry.priority,
+		rise = rise,
+		gone = sound.AncestryChanged:Connect(function()
+			if not sound:IsDescendantOf(game) then
+				endLoop(loopId, 0)
+			end
+		end),
+	}
 	return {
 		sound = sound,
 		stop = function(seconds)
-			if sound.Parent then
-				local fade = TweenService:Create(sound, TweenInfo.new(seconds), { Volume = 0 })
-				fade.Completed:Once(function()
-					sound:Destroy()
-				end)
-				fade:Play()
-			end
+			endLoop(loopId, seconds)
 		end,
 	}
 end
 
-function SfxController.stopChannel(channel: string)
-	local held = channels[channel]
-	if held then
-		channels[channel] = nil
-		fadeOut(held, Ms.seconds(HANDOVER_MS))
+-- Ends what a channel holds: `body`'s, or the screen's own.
+function SfxController.stopChannel(channel: string, body: Model?, fadeSeconds: number?)
+	local voiceId = holder(body, channel)
+	if voiceId then
+		fadeOut(voiceId, fadeSeconds or Ms.seconds(HANDOVER_MS))
 	end
+end
+
+function SfxController.holds(channel: string, body: Model?): boolean
+	return holder(body, channel) ~= nil
+end
+
+-- Ends everything a body makes: what hangs on it, what it left somewhere, what it holds.
+function SfxController.stopBody(body: Model, fadeSeconds: number?)
+	local fade = fadeSeconds or Ms.seconds(GONE_MS)
+	local ids: { number } = {}
+	for id, live in liveVoices do
+		if live.body == body then
+			table.insert(ids, id)
+		end
+	end
+	for _, id in ids do
+		fadeOut(id, fade)
+	end
+	table.clear(ids)
+	for id, loop in held do
+		if loop.body == body then
+			table.insert(ids, id)
+		end
+	end
+	for _, id in ids do
+		endLoop(id, fade)
+	end
+end
+
+-- Gives the slot to a voice. The first one of a body also sees to it that the body's sounds go when it does.
+local function occupy(live: LiveVoice)
+	local slot, body = live.slot, live.body
+	if slot == nil then
+		return
+	end
+	local whom: any = body or SCREEN
+	slots[whom] = slots[whom] or {}
+	slots[whom][slot] = live.id
+	if body and not leaving[body] then
+		leaving[body] = body.AncestryChanged:Connect(function()
+			if body:IsDescendantOf(game) then
+				return
+			end
+			SfxController.stopBody(body)
+			slots[body] = nil
+			leaving[body]:Disconnect()
+			leaving[body] = nil
+		end)
+	end
+end
+
+-- The Sound of a voice was taken out of the game: the body it hung on respawned, left, or was let go.
+local function whenLost(voiceId: number, sound: Sound): { RBXScriptConnection }
+	return {
+		sound.AncestryChanged:Connect(function()
+			if not sound:IsDescendantOf(game) then
+				destroyLiveVoice(voiceId, true)
+			end
+		end),
+		sound.Destroying:Once(function()
+			destroyLiveVoice(voiceId, true)
+		end),
+	}
 end
 
 -- One layer of a score, on its bus: struck or swelled, held, and let go.
@@ -298,7 +470,7 @@ local function layer(
 	if part.buzz then
 		local tremble = Instance.new("TremoloSoundEffect")
 		tremble.Frequency = part.buzz
-		tremble.Depth = 0.85
+		tremble.Depth = BUZZ_DEPTH
 		tremble.Duty = 0.5
 		tremble.Parent = sound
 	end
@@ -335,13 +507,13 @@ local function startScore(
 	host: Instance,
 	ownedHost: Instance?,
 	maxDistance: number?,
-	shape: Shape?
+	body: Model?,
+	slot: string?
 )
 	local bus = Instance.new("SoundGroup")
 	bus.Name = key
 	bus.Volume = record.effectiveVolume
-	bus.Parent =
-		Mixer.group(SfxConfig.groupOf(key, whose(host, if shape then shape.owner else nil)))
+	bus.Parent = Mixer.group(SfxConfig.groupOf(key, whose(host, body)))
 	local tone = Instance.new("EqualizerSoundEffect")
 	tone.LowGain, tone.MidGain, tone.HighGain = score.low, score.mid, score.high
 	tone.Parent = bus
@@ -364,8 +536,7 @@ local function startScore(
 		table.insert(sounds, sound)
 		local function still(work: () -> ()): () -> ()
 			return function()
-				local live = liveVoices[voiceId]
-				if live and live.bus == bus and sound.Parent then
+				if current(voiceId) and sound.Parent then
 					work()
 				end
 			end
@@ -384,24 +555,20 @@ local function startScore(
 		end
 	end
 	local first = table.remove(sounds, 1) :: Sound
-	local channel = if shape then shape.channel else nil
-	liveVoices[voiceId] = {
+	local live: LiveVoice = {
 		id = voiceId,
 		key = key,
 		sound = first,
 		ownedHost = ownedHost,
-		connections = {
-			first.Destroying:Once(function()
-				destroyLiveVoice(voiceId, true)
-			end),
-		},
-		channel = channel,
+		connections = whenLost(voiceId, first),
+		body = body,
+		slot = slot,
+		ending = false,
 		bus = bus,
 		layers = sounds,
 	}
-	if channel then
-		channels[channel] = voiceId
-	end
+	liveVoices[voiceId] = live
+	occupy(live)
 	task.delay(Ms.seconds(AwakeningScore.length(score)) + 0.05, function()
 		destroyLiveVoice(voiceId)
 	end)
@@ -414,9 +581,10 @@ local function startSound(
 	shape: Shape?
 ): boolean
 	pruneDeadVoices()
-	local channel = if shape then shape.channel else nil
-	if channel then
-		SfxController.stopChannel(channel)
+	local body = bodyOf(hostParent, if shape then shape.owner else nil)
+	local slot = (if shape then shape.channel else nil) or (if body then key else nil)
+	if body and not body:IsDescendantOf(game) then
+		slot = nil -- it is gone already: nobody would ever clear its slots
 	end
 
 	local result = SfxEngine.acquire(
@@ -427,10 +595,19 @@ local function startSound(
 		rng:NextNumber(-1, 1),
 		rng:NextNumber(),
 		rng:NextNumber(),
-		if shape then { pitch = shape.pitch, volume = shape.volume } else nil
+		{
+			pitch = if shape then shape.pitch else nil,
+			volume = if shape then shape.volume else nil,
+			replaces = if slot then holder(body, slot) else nil,
+		}
 	)
+	local score = if engine.overrides[key] == nil
+			and result.accepted
+			and SfxConfig.SOUNDS[key].soundId == ""
+		then SfxConfig.SCORES[key]
+		else nil
 	if result.evictedVoiceId ~= nil then
-		destroyLiveVoice(result.evictedVoiceId)
+		fadeOut(result.evictedVoiceId, Ms.seconds(if score then SCORE_HANDOVER_MS else HANDOVER_MS))
 	end
 	if not result.accepted or not result.voice then
 		if ownedHost and ownedHost.Parent then
@@ -441,9 +618,6 @@ local function startSound(
 
 	local record = result.voice
 	local soundId = result.soundId
-	local score = if engine.overrides[key] == nil and SfxConfig.SOUNDS[key].soundId == ""
-		then SfxConfig.SCORES[key]
-		else nil
 	if score then
 		startScore(
 			key,
@@ -452,7 +626,8 @@ local function startSound(
 			hostParent or getSoundFolder(),
 			ownedHost,
 			if hostParent then result.maxDistance else nil,
-			shape
+			body,
+			slot
 		)
 		syncLiveVolumes()
 		scheduleDuckRelease()
@@ -462,8 +637,7 @@ local function startSound(
 	sound.Name = key
 	sound.PlaybackSpeed = record.pitch
 	sound.Volume = record.effectiveVolume
-	sound.SoundGroup =
-		Mixer.group(SfxConfig.groupOf(key, whose(hostParent, if shape then shape.owner else nil)))
+	sound.SoundGroup = Mixer.group(SfxConfig.groupOf(key, whose(hostParent, body)))
 	if result.maxDistance and hostParent then
 		sound.RollOffMode = Enum.RollOffMode.InverseTapered
 		sound.RollOffMinDistance = 8
@@ -471,8 +645,8 @@ local function startSound(
 	end
 	sound.Parent = hostParent or getSoundFolder()
 
-	local connections: { RBXScriptConnection } = {}
 	local voiceId = record.id
+	local connections = whenLost(voiceId, sound)
 	table.insert(
 		connections,
 		sound.Ended:Connect(function()
@@ -485,53 +659,32 @@ local function startSound(
 			destroyLiveVoice(voiceId)
 		end)
 	)
-	table.insert(
-		connections,
-		sound.AncestryChanged:Connect(function()
-			if not sound:IsDescendantOf(game) then
-				destroyLiveVoice(voiceId, true)
-			end
-		end)
-	)
-
-	-- the body it hung on is gone: respawned, left, or let go
-	table.insert(
-		connections,
-		sound.Destroying:Once(function()
-			destroyLiveVoice(voiceId, true)
-		end)
-	)
-
-	liveVoices[voiceId] = {
+	local live: LiveVoice = {
 		id = voiceId,
 		key = key,
 		sound = sound,
 		ownedHost = ownedHost,
 		connections = connections,
-		channel = channel,
+		body = body,
+		slot = slot,
+		ending = false,
 	}
-	if channel then
-		channels[channel] = voiceId
-	end
+	liveVoices[voiceId] = live
+	occupy(live)
 
 	syncLiveVolumes()
 	scheduleDuckRelease()
 	task.delay(SfxConfig.LOAD_TIMEOUT_SECONDS, function()
-		local live = liveVoices[voiceId]
-		if live and live.sound == sound and not sound.IsLoaded then
+		if current(voiceId, sound) and not sound.IsLoaded then
 			warnLoadFailureOnce(key, soundId)
 			destroyLiveVoice(voiceId)
 		end
 	end)
-	local trimMs = result.trimMs
-	if trimMs then
-		task.delay(Ms.seconds(trimMs), function()
-			local live = liveVoices[voiceId]
-			if live and live.sound == sound then
-				fadeOut(voiceId, Ms.seconds(SfxConfig.TRIM_FADE_MS))
-			end
-		end)
-	end
+	task.delay(Ms.seconds(result.trimMs or SfxConfig.LONGEST_MS), function()
+		if current(voiceId, sound) then
+			fadeOut(voiceId, Ms.seconds(SfxConfig.TRIM_FADE_MS))
+		end
+	end)
 	sound:Play()
 	return true
 end
@@ -607,7 +760,16 @@ function SfxController.applyManifest(manifest: { [string]: unknown }): (number, 
 	return SfxEngine.applyManifest(engine, manifest)
 end
 
--- Stop and destroy all active SFX voices, owned attachments, and ducking state.
+-- How many held sounds there are.
+function SfxController.getLoopCount(): number
+	local count = 0
+	for _ in held do
+		count += 1
+	end
+	return count
+end
+
+-- Stop and destroy all active SFX voices, held sounds, owned attachments, and ducking state.
 function SfxController.stop()
 	local ids: { number } = {}
 	for id in liveVoices do
@@ -616,7 +778,18 @@ function SfxController.stop()
 	for _, id in ids do
 		destroyLiveVoice(id)
 	end
-	table.clear(channels)
+	table.clear(ids)
+	for id in held do
+		table.insert(ids, id)
+	end
+	for _, id in ids do
+		endLoop(id, 0)
+	end
+	for _, connection in leaving do
+		connection:Disconnect()
+	end
+	table.clear(leaving)
+	table.clear(slots)
 	SfxEngine.reset(engine)
 	if soundFolder then
 		soundFolder:Destroy()

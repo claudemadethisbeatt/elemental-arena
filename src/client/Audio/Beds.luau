@@ -3,6 +3,9 @@
 	The sounds that stay: the wind of each biome, the cavern's hum, and music when there is some. One looped Sound per bed
 	on its bus, always at the volume the blended biome mood asks for, so a walk from the snow into the cave is one long
 	crossfade. A bed whose cue has no sound at all makes none, and starts by itself once its slot is filled.
+
+	There is one Sound to a bed for good, so a bed cannot stack on itself. It is stopped by what it was told, not by whether
+	it is heard: a loop that is still loading reports that it is not playing, and would otherwise start later, unasked.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -14,8 +17,6 @@ local Mixer = require("./Mixer")
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local MusicDirector = require("./MusicDirector")
 local PathAudio = require("./PathAudio")
-local Players = game:GetService("Players")
-local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local SfxConfig = require("./SfxConfig")
 local SfxController = require("./SfxController")
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
@@ -27,6 +28,7 @@ type Bed = {
 	sound: Sound,
 	full: number,
 	level: number,
+	running: boolean, -- told to play
 	pitch: number,
 	tuned: boolean, -- follows the biome's tuning (Audio/MusicModel)
 	wanted: () -> number,
@@ -36,12 +38,6 @@ local Beds = {}
 
 local beds: { Bed } = {}
 local stepping: RBXScriptConnection? = nil
-
-local function awakened(): boolean
-	local character = Players.LocalPlayer.Character
-	local untilTime = character and character:GetAttribute(Presentation.awakeningUntilAttribute())
-	return type(untilTime) == "number" and untilTime > workspace:GetServerTimeNow()
-end
 
 local function add(cue: string, wanted: () -> number)
 	local entry = SfxConfig.SOUNDS[cue]
@@ -62,6 +58,7 @@ local function add(cue: string, wanted: () -> number)
 		sound = sound,
 		full = entry.volume * volume,
 		level = 0,
+		running = false,
 		pitch = entry.pitch * pitch,
 		tuned = entry.category == "Music",
 		wanted = wanted,
@@ -81,10 +78,14 @@ local function step(dt: number)
 			bed.sound.PlaybackSpeed = bed.pitch * MusicDirector.tuning()
 		end
 		-- a silent loop costs a voice: stop it, and start it again when it is wanted
-		if bed.level > 0 and not bed.sound.IsPlaying then
-			bed.sound:Play()
-		elseif bed.level <= 0 and bed.sound.IsPlaying then
-			bed.sound:Stop()
+		local running = bed.level > 0
+		if running ~= bed.running then
+			bed.running = running
+			if running then
+				bed.sound:Play()
+			else
+				bed.sound:Stop()
+			end
 		end
 	end
 end
@@ -114,13 +115,6 @@ function Beds.start()
 	add("MusicSudden", function()
 		return MusicDirector.layers.sudden
 	end)
-	-- the halo is the Templar's alone: under every class's Awakening it made the four of them one
-	add("HaloHum", function()
-		return if awakened()
-				and Players.LocalPlayer:GetAttribute("ClassId") == "DawnTemplar"
-			then 1
-			else 0
-	end)
 	PathAudio.start()
 	stepping = RunService.Heartbeat:Connect(step)
 end
@@ -132,6 +126,7 @@ function Beds.stop()
 		stepping = nil
 	end
 	for _, bed in beds do
+		bed.sound:Stop()
 		bed.sound:Destroy()
 	end
 	table.clear(beds)

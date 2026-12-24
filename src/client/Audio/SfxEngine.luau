@@ -5,8 +5,10 @@
 	Zero Roblox APIs and clock-injected (`now`), so Lune unit-tests voice caps, lowest-priority
 	+ oldest-FIFO eviction, ducking bounds, missing-ID silence, reported-pool picks, and dedupe directly.
 
-	A full house never silences a louder sound for a quieter one: a cue whose priority is below every voice
-	playing is the one that is skipped ("voice_cap"); an equal or higher one takes the lowest, oldest slot.
+	Three hard caps (SfxConfig): voices of one cue, of one category, and of all. A cue at its own cap takes over its oldest
+	voice. A full category or a full house never silences a louder sound for a quieter one: a cue whose priority is
+	below every voice there is the one that is skipped ("voice_cap"); an equal or higher one takes the lowest, oldest
+	slot. So one play ends at most one other, and nothing piles up.
 ]]
 
 local AssetManifest = require("../Config/AssetManifest")
@@ -17,6 +19,7 @@ export type SkipReason = "unknown_key" | "missing_id" | "deduped" | "voice_cap"
 export type VoiceRecord = {
 	id: number,
 	key: string,
+	category: SfxConfig.SoundCategory,
 	baseVolume: number,
 	effectiveVolume: number,
 	pitch: number,
@@ -35,8 +38,9 @@ export type AcquireResult = {
 	trimMs: number?,
 }
 
--- What one play changes about its cue: a footstep on wood, a distant crack. Multipliers; 1 changes nothing.
-export type Shape = { pitch: number?, volume: number? }
+-- What one play changes about its cue: a footstep on wood, a distant crack. Multipliers; 1 changes nothing. `replaces` is
+-- a voice this one takes over from: that one ends, whatever its priority, and no other.
+export type Shape = { pitch: number?, volume: number?, replaces: number? }
 
 export type Engine = {
 	nextId: number,
@@ -123,6 +127,53 @@ function SfxEngine.resolveSoundId(
 		poolDef
 end
 
+local function placeOf(engine: Engine, voiceId: number?): number?
+	for i, voice in engine.voices do
+		if voice.id == voiceId then
+			return i
+		end
+	end
+	return nil
+end
+
+-- The voice that has to end before this cue may begin, as its place in the list, or nil when there is room.
+local function makeRoom(engine: Engine, key: string, entry: SfxConfig.SfxEntry): number?
+	local function lowest(counts: (VoiceRecord) -> boolean): (number?, number)
+		local at: number?, count = nil, 0
+		for i, voice in engine.voices do
+			if not counts(voice) then
+				continue
+			end
+			count += 1
+			local held = if at then engine.voices[at] else nil
+			if
+				held == nil
+				or voice.priority < held.priority
+				or (voice.priority == held.priority and voice.startedAt < held.startedAt)
+			then
+				at = i
+			end
+		end
+		return at, count
+	end
+	local own, ofCue = lowest(function(voice)
+		return voice.key == key
+	end)
+	if ofCue >= SfxConfig.mostOf(key) then
+		return own
+	end
+	local kin, ofCategory = lowest(function(voice)
+		return voice.category == entry.category
+	end)
+	if ofCategory >= SfxConfig.CATEGORY_MOST[entry.category] then
+		return kin
+	end
+	local any, all = lowest(function()
+		return true
+	end)
+	return if all >= SfxConfig.MAX_ACTIVE_VOICES then any else nil
+end
+
 -- Request a voice slot. `unitVolJitter` and `unitPitchJitter` are normalized in [-1, 1].
 function SfxEngine.acquire(
 	engine: Engine,
@@ -176,23 +227,11 @@ function SfxEngine.acquire(
 	end
 
 	local evictedId: number? = nil
-	if #engine.voices >= SfxConfig.MAX_ACTIVE_VOICES then
-		local lowestIndex = 1
-		local lowest = engine.voices[1]
-		for i = 2, #engine.voices do
-			local candidate = engine.voices[i]
-			if
-				candidate.priority < lowest.priority
-				or (
-					candidate.priority == lowest.priority
-					and candidate.startedAt < lowest.startedAt
-				)
-			then
-				lowestIndex = i
-				lowest = candidate
-			end
-		end
-		if entry.priority < lowest.priority then
+	local replaced = placeOf(engine, if shape then shape.replaces else nil)
+	local givesWay = replaced or makeRoom(engine, key, entry)
+	if givesWay then
+		local lowest = engine.voices[givesWay]
+		if replaced == nil and entry.priority < lowest.priority then
 			return {
 				accepted = false,
 				reason = "voice_cap",
@@ -203,7 +242,7 @@ function SfxEngine.acquire(
 			}
 		end
 		evictedId = lowest.id
-		table.remove(engine.voices, lowestIndex)
+		table.remove(engine.voices, givesWay)
 	end
 
 	local uVol = if isFinite(unitVolJitter) then math.clamp(unitVolJitter :: number, -1, 1) else 0
@@ -236,6 +275,7 @@ function SfxEngine.acquire(
 	local record: VoiceRecord = {
 		id = id,
 		key = key,
+		category = entry.category,
 		baseVolume = baseVolume,
 		effectiveVolume = baseVolume
 			* SfxEngine.effectiveDuckFor(engine, entry.priority, engine.at),

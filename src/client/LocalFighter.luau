@@ -21,6 +21,7 @@ local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local InfernoAscension = require("./Vfx/InfernoAscension")
 local InfernoMoves = require("./Vfx/InfernoMoves")
 local InfernoVfx = require("./Vfx/InfernoVfx")
+local LandingWatch = require("./LandingWatch")
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
@@ -45,6 +46,8 @@ local debugUntil = 0 -- os.clock, Studio only
 local wispAt = 0
 local lastStyle, lastClass = "", ""
 local lastClearance = -1
+local goingOver = false -- the edge of a duel's ring, and down
+local GOING_DOWN = -4 -- studs a second
 
 local function rootOf(character: Model?): BasePart?
 	local root = character and character:FindFirstChild("HumanoidRootPart")
@@ -129,6 +132,18 @@ local function step()
 		if type(state) == "string" then state else nil,
 		character:GetAttribute("SpawnDropState") == "Diving"
 	)
+	local body = rootOf(character)
+	local over = body ~= nil
+		and state ~= "Dead"
+		and body.AssemblyLinearVelocity.Y < GOING_DOWN
+		and LandingWatch.isOffFloor(body.Position)
+	if over then
+		goingOver = true
+		ProceduralAnimator.play("RingOutFall") -- a loop: asked again it only goes on
+	elseif goingOver then
+		goingOver = false
+		ProceduralAnimator.stopClip("RingOutFall")
+	end
 	ProceduralAnimator.setAtEase(
 		state == "Idle" and CombatLock.isPeaceful(character, workspace:GetServerTimeNow())
 	)

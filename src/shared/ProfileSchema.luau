@@ -32,6 +32,7 @@ export type Duel = {
 	class: string,
 	won: boolean,
 	left: boolean, -- it ended because one of them went away
+	ring: boolean, -- it was decided over the edge; false in a save from before that was kept
 	parries: number,
 	fastestKoMs: number, -- of this player's, from the bell; 0: none
 }
@@ -157,6 +158,7 @@ function ProfileSchema.duel(raw: unknown): Duel?
 		class = if ProfileSchema.isClass(source.class) then source.class :: string else FIRST_CLASS,
 		won = source.won == true,
 		left = source.left == true,
+		ring = source.ring == true,
 		parries = count(source.parries, 999),
 		fastestKoMs = count(source.fastestKoMs, 36e5),
 	}

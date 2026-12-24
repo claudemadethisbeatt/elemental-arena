@@ -58,7 +58,8 @@ local BOARD_SIZE = Vector2.new(620, 58)
 local CALL_SIZE = Vector2.new(460, 88)
 local RIBBON_SIZE = Vector2.new(440, 164)
 local RIBBON_REST = UDim2.new(0.5, 0, 0, 282) -- clear of the scoreboard
-local OFFER_SIZE = Vector2.new(420, 128)
+local OFFER_SIZE = Vector2.new(440, 188)
+local URGENT_SECONDS = 3 -- the last of the time to decide
 
 local HOW: { [string]: string } =
 	{ ko = "by knockout", ring = "by the edge", left = "the other left", trade = "both fell" }
@@ -333,16 +334,37 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		"",
 		13,
 		PAPER.MUTED,
-		UDim2.fromOffset(0, 44),
+		UDim2.fromOffset(0, 42),
 		UDim2.new(1, 0, 0, 18),
 		Enum.TextXAlignment.Center
 	)
+	local offerWord = HudKit.label(
+		offer,
+		"Word",
+		"",
+		14,
+		PAPER.TEXT,
+		UDim2.fromOffset(0, 61),
+		UDim2.new(1, 0, 0, 18),
+		Enum.TextXAlignment.Center,
+		HudKit.STRONG
+	)
+	-- the time left to decide, running out toward the left
+	local track = HudKit.frame(
+		offer,
+		"Time",
+		UDim2.fromOffset(20, 84),
+		UDim2.new(1, -40, 0, 4),
+		PAPER.TRACK,
+		0
+	)
+	local timeLeft = HudKit.frame(track, "Left", UDim2.new(), UDim2.fromScale(1, 1), PAPER.EMBER, 0)
 	local checks: { Icons.Icon } = {}
 	for i = 1, 2 do
 		checks[i] = Icons.draw(
 			offer,
 			"Check",
-			UDim2.new(0.5, if i == 1 then -196 else 176, 0, 16),
+			UDim2.new(0.5, if i == 1 then -204 else 182, 0, 16),
 			22,
 			PAPER.TRACK
 		)
@@ -351,8 +373,8 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		offer,
 		"Again",
 		"REMATCH",
-		UDim2.fromOffset(20, 78),
-		UDim2.fromOffset(240, 36),
+		UDim2.fromOffset(20, 98),
+		UDim2.fromOffset(400, 38),
 		function()
 			if Requests.fire("DuelRequest", { action = "Rematch" }) then
 				SfxController.play("UiConfirm")
@@ -360,14 +382,28 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		end,
 		"primary"
 	)
+	local chose = false -- this player ended it: no need to be told that it is over
+	HudKit.button(
+		offer,
+		"Next",
+		"NEXT OPPONENT",
+		UDim2.fromOffset(20, 142),
+		UDim2.fromOffset(196, 34),
+		function()
+			chose = Requests.fire("DuelRequest", { action = "Requeue" })
+			SfxController.play("UiConfirm")
+		end,
+		"plain"
+	)
 	HudKit.button(
 		offer,
 		"Home",
-		"LEAVE",
-		UDim2.new(1, -140, 0, 78),
-		UDim2.fromOffset(120, 36),
+		"RETURN TO HUB",
+		UDim2.fromOffset(224, 142),
+		UDim2.fromOffset(196, 34),
 		function()
-			Requests.fire("DuelRequest", { action = "Leave" })
+			chose = Requests.fire("DuelRequest", { action = "Leave" })
+			SfxController.play("UiClick")
 		end,
 		"plain"
 	)
@@ -386,6 +422,18 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		Enum.TextXAlignment.Center,
 		HudKit.STRONG
 	)
+	local stopWaiting = HudKit.button(
+		screen,
+		"StopWaiting",
+		"STOP WAITING",
+		UDim2.new(0.5, -70, 1, -154),
+		UDim2.fromOffset(140, 28),
+		function()
+			Requests.fire("DuelRequest", { action = "Unqueue" })
+		end,
+		"plain"
+	)
+	stopWaiting.Visible = false
 	local leaveWatch = HudKit.button(
 		screen,
 		"LeaveWatch",
@@ -433,8 +481,22 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 		end)
 	end
 
+	local function fights(duel: DuelState.Duel): boolean
+		local me = Players.LocalPlayer.UserId
+		return duel.a.id == me or duel.b.id == me
+	end
 	local function refresh()
 		local duel = DuelState.mine() or (if watchedId then DuelState.byId(watchedId) else nil)
+		local before = shown
+		if
+			duel == nil
+			and before
+			and before.phase == "Decision"
+			and fights(before)
+			and not chose
+		then
+			shout("NO REMATCH", PAPER.MUTED)
+		end
 		shown = duel
 		board.Visible = duel ~= nil
 		if not duel then
@@ -463,10 +525,17 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 				string.format("%s %d - %d %s", duel.a.name, duel.rivalA, duel.rivalB, duel.b.name)
 			checks[1].tint(if duel.readyA then PAPER.EMBER else PAPER.TRACK)
 			checks[2].tint(if duel.readyB then PAPER.EMBER else PAPER.TRACK)
-			local ready = if duel.a.id == Players.LocalPlayer.UserId
-				then duel.readyA
-				else duel.readyB
+			local first = duel.a.id == Players.LocalPlayer.UserId
+			local ready = if first then duel.readyA else duel.readyB
+			local asked = if first then duel.readyB else duel.readyA
+			local foe = if first then duel.b.name else duel.a.name
 			again.Text = if ready then "WAITING" else "REMATCH"
+			offerWord.Text = if ready
+				then "Waiting for " .. foe
+				elseif asked then foe .. " wants a rematch"
+				else ""
+		else
+			chose = false
 		end
 	end
 
@@ -549,6 +618,7 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 			waiting.Text = if player:GetAttribute("Queued") == true
 				then "Waiting for an opponent"
 				else ""
+			stopWaiting.Visible = player:GetAttribute("QuickQueue") == true
 			for _, fit in fits do
 				fit()
 			end
@@ -579,6 +649,12 @@ function DuelHud.build(screen: ScreenGui): DuelHud
 			elseif duel.phase == "Decision" and duel.endsAt then
 				clock.Text = tostring(math.max(0, math.ceil(duel.endsAt - now)))
 				clock.TextSize, clock.TextColor3 = 30, Palette.MUTED
+				local left = math.max(0, duel.endsAt - now)
+				timeLeft.Size =
+					UDim2.fromScale(math.clamp(left / Ms.seconds(Timings.duelDecisionMs), 0, 1), 1)
+				timeLeft.BackgroundColor3 = if left > URGENT_SECONDS
+					then PAPER.EMBER
+					else PAPER.CRIMSON
 			else
 				clock.Text = ""
 			end

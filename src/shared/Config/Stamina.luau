@@ -17,6 +17,7 @@ export type StaminaConfig = {
 	sprintPerSecond: number,
 	sprintLeast: number, -- needed to begin a sprint
 	dashCost: number,
+	slideCost: number, -- a slide belongs to no burst of dashes: its cooldown is its rhythm
 	dashFatigue: number, -- added for each dash of the same burst
 	fatigueMs: number, -- a dash this soon after the last belongs to its burst
 	guardLeast: number, -- needed to raise a guard
@@ -34,6 +35,7 @@ local Stamina: StaminaConfig = {
 	sprintPerSecond = 7,
 	sprintLeast = 10,
 	dashCost = 14,
+	slideCost = 12,
 	dashFatigue = 7,
 	fatigueMs = 1300,
 	guardLeast = 8,

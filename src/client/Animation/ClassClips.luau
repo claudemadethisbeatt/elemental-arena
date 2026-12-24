@@ -1193,6 +1193,135 @@ function ClassClips.registerAll(
 		}))
 	)
 
+	-- Slides
+	own(
+		"VoltHerald",
+		"Slide", -- edge-on and upright, all of it on the front foot, the back arm thrown out behind
+		ClipLibrary.slideClip(G({
+			drop = 0.72,
+			oz = -0.2,
+			ry = -62,
+			rr = 5,
+			wp = -6,
+			wy = -8,
+			lax = 74,
+			laz = 14,
+			le = 60,
+			rax = -58,
+			raz = 44,
+			re = 8,
+			llx = 40,
+			rlx = -52,
+			rlz = 8,
+		}))
+	)
+	own(
+		"RimeWarden",
+		"Slide", -- hardly bent, a glide, open hands held low to either side
+		ClipLibrary.slideClip(G({
+			drop = 0.56,
+			ry = -16,
+			rp = 6,
+			wp = -2,
+			hp = 2,
+			lax = 18,
+			laz = 46,
+			le = 24,
+			rax = -10,
+			raz = -46,
+			re = 24,
+			llx = 46,
+			rlx = -22,
+		}))
+	)
+	own(
+		"DawnTemplar",
+		"Slide", -- down on the back knee, square behind the forward arm, the unseen blade trailing
+		ClipLibrary.slideClip(G({
+			drop = 1.02,
+			ry = 18,
+			wp = -14,
+			wy = 12,
+			hp = -4,
+			lax = 84,
+			laz = 34,
+			le = 96,
+			rax = -34,
+			raz = 40,
+			re = 14,
+			llx = 66,
+			llz = -8,
+			rlx = -40,
+			rlz = 12,
+		}))
+	)
+
+	-- Hard landings driven into the ground
+	local function slam(low: Spec): ClipDef
+		return seq(0.5, {
+			{ 0.05, G(low), "snap" },
+			{ 0.24, withSpec(G(low), { drop = (low.drop or 0) - 0.06 }), "hold" },
+		})
+	end
+	own(
+		"VoltHerald",
+		"LandingStrike", -- a heel, driven straight down, the body turned off it and already rising
+		slam({
+			drop = 0.6,
+			ry = -48,
+			rr = -6,
+			wp = -12,
+			wy = -10,
+			hp = 8,
+			lax = 40,
+			laz = 58,
+			le = 50,
+			rax = -50,
+			raz = 52,
+			re = 20,
+			llx = 34,
+			rlx = -30,
+		})
+	)
+	own(
+		"RimeWarden",
+		"LandingStrike", -- both open palms pressed to the floor, the back long and level
+		slam({
+			drop = 0.94,
+			rp = -10,
+			ry = 0,
+			wp = -50,
+			wy = 0,
+			hp = 14,
+			lAimP = -58,
+			le = 6,
+			rAimP = -58,
+			re = 6,
+			llx = 58,
+			rlx = -20,
+		})
+	)
+	own(
+		"DawnTemplar",
+		"LandingStrike", -- the unseen blade planted in front, both hands on it, one knee down
+		slam({
+			drop = 1.04,
+			rp = -4,
+			ry = 0,
+			wp = -20,
+			wy = 0,
+			hp = -8,
+			lax = 62,
+			laz = -20,
+			le = 48,
+			rax = 62,
+			raz = 20,
+			re = 48,
+			llx = 64,
+			rlx = -38,
+		})
+	)
+
 	-- Awakenings: each class's own way of letting go
 	own(
 		"VoltHerald",

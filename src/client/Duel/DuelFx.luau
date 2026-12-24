@@ -11,6 +11,7 @@ local Cinema = require("../Vfx/Cinema")
 local CrowdFx = require("../World/CrowdFx")
 local DuelShots = require("./DuelShots")
 local DuelState = require("./DuelState")
+local EdgeFx = require("./EdgeFx")
 local EmoteFx = require("./EmoteFx")
 local Fighters = require("../Feedback/Fighters")
 local Ms = require(ReplicatedStorage.Shared.Ms)
@@ -65,6 +66,7 @@ end
 
 function DuelFx.start()
 	RingFx.start()
+	EdgeFx.start()
 	DuelState.onPhase(onPhase)
 end
 

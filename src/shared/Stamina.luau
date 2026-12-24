@@ -117,6 +117,16 @@ function Stamina.dash(stamina: Stamina, config: Config, now: number)
 	spend(stamina, config, cost, now)
 end
 
+function Stamina.canSlide(stamina: Stamina, config: Config, now: number): boolean
+	return Stamina.get(stamina, config, now) >= config.slideCost
+end
+
+-- Pay for a slide that started. The caller has just checked canSlide at the same `now`.
+function Stamina.slide(stamina: Stamina, config: Config, now: number)
+	Stamina.update(stamina, config, now)
+	spend(stamina, config, config.slideCost, now)
+end
+
 -- Begin or end a sprint. Returns whether the fighter is sprinting afterwards.
 function Stamina.setSprinting(stamina: Stamina, config: Config, on: boolean, now: number): boolean
 	Stamina.update(stamina, config, now)
@@ -197,7 +207,10 @@ function Stamina.check(config: Config)
 		assert(isFinite(value) and value >= 0, "Config/Stamina " .. name .. " must be >= 0")
 	end
 	assert(config.max > 0 and config.regenPerSecond > 0, "stamina must exist and come back")
-	assert(config.dashCost <= config.max, "a dash must be affordable")
+	assert(
+		config.dashCost <= config.max and config.slideCost <= config.max,
+		"a dash and a slide must be affordable"
+	)
 	assert(config.sprintLeast <= config.max and config.guardLeast <= config.max, "so must the rest")
 end
 

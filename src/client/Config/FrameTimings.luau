@@ -112,6 +112,22 @@ FrameTimings.ACTIONS = table.freeze({
 		"Provisional — 14 st dash; confirm against T1.4 (directional dash)"
 	),
 
+	-- The slide (Shared/Config/Slide): left at any moment, and ended by the server's state
+	Slide = makeTiming(3, 40, 0, {
+		startsAtFrame = 0,
+		phase = "none",
+		targets = {},
+	}, "Provisional — Config/Slide", "Held while the server says Sliding"),
+
+	-- A hard landing turned into a blow (Shared/Config/Landing): it strikes at once and is paid for afterwards
+	LandingStrike = makeTiming(
+		0,
+		8,
+		22,
+		{ startsAtFrame = 0, phase = "none", targets = {} },
+		"Provisional — Config/Landing"
+	),
+
 	-- Fire / Inferno Brawler abilities (provisional pending T1.0 / T1.6 sign-off)
 	Fire1EmberBurst = makeTiming(
 		15,

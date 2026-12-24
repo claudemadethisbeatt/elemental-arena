@@ -40,6 +40,7 @@ local STATES: { [string]: StateView } = {
 	Blocking = { known = true, icon = "[#]", label = "BLOCKING" },
 	Dodging = { known = true, icon = "[<>]", label = "DODGING" },
 	Dashing = { known = true, icon = "[>>]", label = "DASHING" },
+	Sliding = { known = true, icon = "[_]", label = "SLIDING" },
 	Casting = { known = true, icon = "[*]", label = "CASTING" },
 	-- Added by Developer 1 with the Charging state (Elemental Energy); Developer 2 owns the final icon and label.
 	Charging = { known = true, icon = "[^]", label = "CHARGING" },

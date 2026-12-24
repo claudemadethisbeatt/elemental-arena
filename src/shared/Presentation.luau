@@ -9,6 +9,8 @@
 	or status starts, and written only then; a time in the past means "ready" or "ended".
 	  CombatAbility<slot>ReadyAt   absent before the first cast of that slot; a new life is a new character
 	  CombatDashReadyAt            the same for the dash and the block, written when their cooldown starts
+	  CombatSlideReadyAt           and for the slide and the landing strike
+	  CombatLandingReadyAt
 	  CombatBlockReadyAt           (a block's starts when it is raised, so it can be past before it is lowered)
 	  CombatAwakeningUntil         present while the fighter is Awakened (Inferno Awakening); cleared once it
 	                               ends, by defeat or by time, at the next write
@@ -71,6 +73,10 @@ local KINDS: { [string]: Kind } = {
 	Swing = { required = { "who", "stage" }, optional = {} },
 	-- `who`'s dash began, along (dx, dz).
 	Dash = { required = { "who", "dx", "dz" }, optional = {} },
+	-- `who` went down into a slide along (dx, dz). How long it lasts is CombatState's to say.
+	Slide = { required = { "who", "dx", "dz" }, optional = {} },
+	-- `who` turned a hard landing into a blow at (x, y, z). Its reach is Config/Landing.
+	Shockwave = { required = { "who", "x", "y", "z" }, optional = {} },
 	-- `who`'s ability left from (x, y, z) along (dx, dz) for at most `range` studs. Speed and width are Config.
 	Launch = {
 		required = { "who", "ability", "x", "y", "z", "dx", "dz", "range" },
@@ -137,6 +143,14 @@ end
 
 function Presentation.dashReadyAttribute(): string
 	return "CombatDashReadyAt"
+end
+
+function Presentation.slideReadyAttribute(): string
+	return "CombatSlideReadyAt"
+end
+
+function Presentation.landingReadyAttribute(): string
+	return "CombatLandingReadyAt"
 end
 
 function Presentation.blockReadyAttribute(): string
@@ -286,6 +300,15 @@ end
 
 function Presentation.dash(who: number, dx: number, dz: number): Event
 	return make("Dash", { who = who, dx = dx, dz = dz })
+end
+
+function Presentation.slide(who: number, dx: number, dz: number): Event
+	return make("Slide", { who = who, dx = dx, dz = dz })
+end
+
+-- A hard landing turned into a blow, at the feet.
+function Presentation.shockwave(who: number, x: number, y: number, z: number): Event
+	return make("Shockwave", { who = who, x = x, y = y, z = z })
 end
 
 function Presentation.launch(

@@ -514,6 +514,49 @@ CLIPS.DashLeft = dashVariant(
 	{ drop = 0.32, ox = -0.95, rr = 9, rp = -7, ry = -16, wp = -12, llz = -28, rlz = 20 }
 )
 
+-- Slide: down over a bent back leg with the front one out ahead, leaning away from where it goes; then a low tremble for
+-- as long as it lasts (loopStart skips the way down). One hand trails near the floor, the other stays up.
+-- `low` is the pose it settles in.
+function ClipLibrary.slideClip(low: Spec): ClipDef
+	local deep = withSpec(low, { drop = (low.drop or 0) + 0.08, wp = (low.wp or 0) - 4 })
+	local ride = withSpec(low, { drop = (low.drop or 0) - 0.04, rr = (low.rr or 0) + 2 })
+	return {
+		duration = 0.56,
+		looped = true,
+		loopStart = 0.2,
+		keyframes = {
+			{ time = 0, pose = GUARD, ease = nil },
+			frame(0.09, deep, "snap"),
+			frame(0.2, low, "settle"),
+			frame(0.38, ride, "smooth"),
+			frame(0.56, low, "smooth"),
+		},
+	}
+end
+do
+	local low: Spec = withSpec(GUARD_SPEC, {
+		drop = 0.98,
+		oz = 0.25,
+		rp = 14,
+		ry = -34,
+		rr = -6,
+		wp = -20,
+		wy = 14,
+		hp = 6,
+		lax = 58,
+		laz = 18,
+		le = 104,
+		rax = -46,
+		raz = 30,
+		re = 22,
+		llx = 62,
+		llz = -6,
+		rlx = -30,
+		rlz = 10,
+	})
+	CLIPS.Slide = ClipLibrary.slideClip(low)
+end
+
 -- Block: snap into a wide low crossed-forearm brace, then a slow breathing loop (loopStart skips the intro)
 do
 	local brace: Spec = withSpec(GUARD_SPEC, {
@@ -645,6 +688,82 @@ CLIPS.Land = freeClip(0.32, {
 	),
 	{ time = 0.32, pose = GUARD, ease = "settle" },
 })
+
+-- A hard landing driven on into the ground: down on one knee behind the right fist, held there a moment, and up.
+do
+	local down: Spec = withSpec(GUARD_SPEC, {
+		drop = 1.04,
+		oz = -0.3,
+		rp = -16,
+		ry = 16,
+		wp = -46,
+		wy = 14,
+		hp = 10,
+		rAimP = -74,
+		re = 4,
+		lax = -34,
+		laz = 40,
+		le = 30,
+		llx = 62,
+		llz = -8,
+		rlx = -34,
+		rlz = 10,
+	})
+	CLIPS.LandingStrike = freeClip(0.5, {
+		{ time = 0, pose = GUARD, ease = nil },
+		frame(0.05, down, "snap"),
+		frame(0.24, withSpec(down, { drop = 0.98, wp = -42 }), "hold"),
+		{ time = 0.5, pose = GUARD, ease = "settle" },
+	})
+end
+
+-- Over the edge of a ring: thrown back, arms and legs looking for something to hold (looped until there is ground).
+do
+	local back: Spec = {
+		air = true,
+		rp = 34,
+		ry = -10,
+		rr = 8,
+		wp = 12,
+		wy = -10,
+		hp = 12,
+		lax = 138,
+		laz = 46,
+		le = 26,
+		rax = 96,
+		raz = -58,
+		re = 40,
+		llx = 58,
+		lk = 34,
+		rlx = 12,
+		rk = 62,
+	}
+	local over: Spec = withSpec(back, {
+		rr = -8,
+		wy = 12,
+		lax = 92,
+		laz = 60,
+		le = 44,
+		rax = 142,
+		raz = -44,
+		re = 22,
+		llx = 16,
+		lk = 66,
+		rlx = 54,
+		rk = 30,
+	})
+	CLIPS.RingOutFall = {
+		duration = 0.88,
+		looped = true,
+		loopStart = 0.2,
+		keyframes = {
+			{ time = 0, pose = GUARD, ease = nil },
+			frame(0.2, back, "snap"),
+			frame(0.54, over, "smooth"),
+			frame(0.88, back, "smooth"),
+		},
+	}
+end
 
 -- Elemental Energy charge (looped): low brace, fists clenched at the hips, heaving chest and a
 -- slow pulsing power build. loopStart skips the gather-in on repeat.

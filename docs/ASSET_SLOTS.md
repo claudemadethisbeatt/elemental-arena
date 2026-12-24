@@ -50,10 +50,12 @@ or heard through something else, `silent` has nothing.
 | HitReactHeavy | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.HitReactHeavy` |
 | HitReactLight | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.HitReactLight` |
 | HitReactStun | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.HitReactStun` |
+| LandingStrike | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.LandingStrike` |
 | MeleeHit1 | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.MeleeHit1` |
 | MeleeHit2 | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.MeleeHit2` |
 | MeleeHit3 | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.MeleeHit3` |
 | MeleeHit4 | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.MeleeHit4` |
+| Slide | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, ANIMATIONS.Slide` |
 | Backward | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, DASH_DIRECTIONAL.Backward` |
 | Forward | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, DASH_DIRECTIONAL.Forward` |
 | Left | covered | procedural pose (Animation/ProceduralAnimator) | `src/client/Config/AssetManifest.luau, DASH_DIRECTIONAL.Left` |
@@ -116,7 +118,9 @@ or heard through something else, `silent` has nothing.
 | ImpactBass | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.ImpactBass` |
 | JumpBurst | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.JumpBurst` |
 | KoImpact | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.KoImpact` |
+| LandingRumble | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LandingRumble` |
 | LandingRush | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LandingRush` |
+| LandingStrike | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LandingStrike` |
 | LanternClang | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LanternClang` |
 | LevelUp | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LevelUp` |
 | LowHealthCue | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.LowHealthCue` |
@@ -147,6 +151,7 @@ or heard through something else, `silent` has nothing.
 | RushCast | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.RushCast` |
 | ShockBrace | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.ShockBrace` |
 | SkyDropImpact | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.SkyDropImpact` |
+| SlideScrape | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.SlideScrape` |
 | SprintStep | uploaded | its own reported pool | `src/client/Config/AssetManifest.luau, SOUNDS.SprintStep` |
 | StaggerHeavy | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerHeavy` |
 | StaggerLight | stand-in | another cue's sound, re-pitched and shortened | `src/client/Config/AssetManifest.luau, SOUNDS.StaggerLight` |

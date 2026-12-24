@@ -30,6 +30,7 @@ local Graphics = require(script.World.Graphics)
 local Hud = require(script.Hud.Hud)
 local IdleFx = require(script.Vfx.IdleFx)
 local Input = require(script.Input)
+local LandingWatch = require(script.LandingWatch)
 local LevelFx = require(script.Vfx.LevelFx)
 local LoadingScreen = require(script.Menu.LoadingScreen)
 local LocalFighter = require(script.LocalFighter)
@@ -95,6 +96,7 @@ Dressing.start()
 LevelFx.start()
 SwapFx.start()
 IdleFx.start()
+LandingWatch.start()
 CombatActions.start()
 TargetOutline.start()
 Footsteps.start()
@@ -198,6 +200,7 @@ if Features.startMenu then
 				{ "LightAttack", "strike" },
 				{ "Block", "guard" },
 				{ "Dash", "dash" },
+				{ "Slide", "slide" },
 				{ "Sprint", "sprint" },
 				{ "Charge", "charge" },
 				{ "Awaken", "awaken" },

@@ -20,6 +20,7 @@ export type State =
 	| "Dashing"
 	| "Casting"
 	| "Charging"
+	| "Sliding"
 	| "Stunned"
 	| "Dead"
 
@@ -34,6 +35,7 @@ local TRANSITIONS: { [State]: { [State]: true } } = {
 		Dashing = true,
 		Casting = true,
 		Charging = true,
+		Sliding = true,
 		Stunned = true,
 		Dead = true,
 	},
@@ -51,6 +53,17 @@ local TRANSITIONS: { [State]: { [State]: true } } = {
 	-- Holding R for Elemental Energy (Shared/Energy). Letting go, a full bar or the time limit end it in
 	-- Recovering; a damaging hit stuns it out.
 	Charging = { Recovering = true, Stunned = true, Dead = true },
+	-- A slide has no recovery: it runs out into Idle, and may be left at any moment for a strike, a guard, a dash or a
+	-- cast. (A jump is no state: the server sees the body rise and ends the slide.) A charge has to wait: it is planted.
+	Sliding = {
+		Idle = true,
+		Attacking = true,
+		Blocking = true,
+		Dashing = true,
+		Casting = true,
+		Stunned = true,
+		Dead = true,
+	},
 	-- Stunned -> Stunned refreshes a stun.
 	Stunned = { Idle = true, Stunned = true, Dead = true },
 	-- Only respawn leaves Dead, and it always lands in Idle.

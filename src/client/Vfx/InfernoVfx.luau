@@ -610,13 +610,13 @@ function InfernoVfx.playDashBurst(originCFrame: CFrame, direction: Vector3?, own
 		"WindShearRing",
 		Vector3.new(0.16, 3.2, 3.2),
 		dashCF * CFrame.Angles(0, math.rad(90), 0),
-		COLOR_PURE_WHITE,
-		0.32,
+		COLOR_SLIPSTREAM,
+		0.55,
 		Enum.PartType.Cylinder
 	)
 	if windRing then
 		trackTween(entry, windRing, info, {
-			Size = Vector3.new(0.08, 5.4, 5.4),
+			Size = Vector3.new(0.08, 4.2, 4.2),
 			CFrame = dashCF * CFrame.new(0, 0, 1.6) * CFrame.Angles(0, math.rad(90), 0),
 			Transparency = 1,
 		})
@@ -632,7 +632,7 @@ function InfernoVfx.playDashBurst(originCFrame: CFrame, direction: Vector3?, own
 			if side < 0 then "ChevronWingL" else "ChevronWingR",
 			Vector3.new(0.28, 0.16, 3.0),
 			wingCF,
-			COLOR_PURE_WHITE,
+			COLOR_CORE,
 			0.22
 		)
 		if wing then

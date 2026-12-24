@@ -67,6 +67,10 @@ local ANIMATIONS: { [string]: AnimationEntry } = {
 	MeleeHit4 = makeEntry("MeleeHit4", "Action3", 0.05, 0.12, false, 0.085, "MeleeWhoosh4"),
 	Block = makeEntry("Block", "Action2", 0.06, 0.08, true, 0, nil),
 	DirectionalDash = makeEntry("DirectionalDash", "Action3", 0.03, 0.07, false, 0, "DashBurst"),
+	-- its sound and its trail are Vfx/SlideFx's
+	Slide = makeEntry("Slide", "Action3", 0.05, 0.12, true, 0, nil),
+	-- its sounds are Vfx/ShockwaveFx's
+	LandingStrike = makeEntry("LandingStrike", "Action3", 0.03, 0.12, false, 0.08, nil),
 	Fire1EmberBurst = makeEntry("Fire1EmberBurst", "Action3", 0.05, 0.10, false, 0, "FireCast"),
 	Fire2BrawlerRush = makeEntry(
 		"Fire2BrawlerRush",

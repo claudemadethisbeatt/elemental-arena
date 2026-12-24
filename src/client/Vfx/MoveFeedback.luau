@@ -24,6 +24,7 @@ local FxTint = require("./FxTint")
 local InfernoMoves = require("./InfernoMoves")
 local InfernoVfx = require("./InfernoVfx")
 local Layers = require("./Layers")
+local SlideFx = require("./SlideFx")
 
 local MoveFeedback = {}
 
@@ -42,6 +43,7 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 			kind == "Swing"
 			or kind == "Cast"
 			or kind == "Dash"
+			or kind == "Slide"
 			or kind == "Awakened"
 			or kind == "ChargeStart"
 			or kind == "ChargeEnd"
@@ -95,8 +97,10 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 		)
 		if not ClassFx.dash(character, direction) then
 			InfernoVfx.playDashBurst(root.CFrame, direction, character)
-			InfernoMoves.dash(character)
+			InfernoMoves.dash(character, direction)
 		end
+	elseif kind == "Slide" then
+		SlideFx.begin(character, Vector3.new(event.dx :: number, 0, event.dz :: number))
 	elseif kind == "Awakened" then
 		if not ClassFx.awaken(character) then
 			InfernoVfx.playAwakeningBurst(root.CFrame * CFrame.new(0, -2.5, 0), character)

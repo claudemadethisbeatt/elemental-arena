@@ -18,6 +18,7 @@ local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 
 local DeviceClass = require("../DeviceClass")
+local DuelState = require("../Duel/DuelState")
 local Quality = require("./Quality")
 local QualityPresets = require(ReplicatedStorage.Shared.World.QualityPresets)
 
@@ -49,6 +50,7 @@ local started = false
 local focused = true
 local SETTLE_SECONDS = 3 -- after the focus is back: the engine catches up, and that is nobody's fault
 local settling = 0
+local DUEL_SECONDS = 1.5 -- how long the valley takes to draw back for a duel, and to come out again
 
 -- A new guard starts with everything drawn.
 local function renew()
@@ -143,6 +145,10 @@ function Graphics.start()
 		settling = SETTLE_SECONDS
 	end)
 	RunService.RenderStepped:Connect(function(dt)
+		if Quality.duel > 0 or DuelState.mine() then
+			local toward = if DuelState.mine() then dt else -dt
+			Quality.duel = math.clamp(Quality.duel + toward / DUEL_SECONDS, 0, 1)
+		end
 		if focused and settling > 0 then
 			settling -= dt
 			frames, elapsed = 0, 0

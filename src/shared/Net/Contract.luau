@@ -5,7 +5,7 @@
 	file is the only list of remotes. Conventions: docs/ARCHITECTURE.md, "Network contract".
 
 	ActionRequest is the one remote the client uses for combat: an action name, a sequence number and,
-	for a Dash or an Ability, the direction the player is aiming (dx, dz); an Ability also names its
+	for a Dash, a Slide or an Ability, the direction the player is aiming (dx, dz); an Ability also names its
 	slot. It is intent, never a result.
 ]]
 
@@ -30,6 +30,10 @@ local ACTIONS: { [string]: boolean } = table.freeze({
 	BlockStart = true,
 	BlockEnd = true,
 	Dash = true,
+	-- A slide along the ground toward (dx, dz) if given; the direction held bends it while it lasts.
+	Slide = true,
+	-- The strike of a hard landing (Shared/LandingRules). It names nothing: the server saw the fall itself.
+	LandingStrike = true,
 	Ability = true,
 	-- Inferno Awakening: no slot and no aim, like a block.
 	Awaken = true,
@@ -51,7 +55,7 @@ local ACTIONS: { [string]: boolean } = table.freeze({
 
 -- The actions that may carry a direction.
 local AIMED: { [string]: boolean } =
-	table.freeze({ Dash = true, Ability = true, AirJump = true, Special = true })
+	table.freeze({ Dash = true, Slide = true, Ability = true, AirJump = true, Special = true })
 
 -- What a validated ActionRequest holds. dx and dz travel together, and only with an AIMED action:
 -- the direction the player is moving or aiming in the world, each from -1 to 1 (the server normalizes
@@ -191,7 +195,13 @@ local function validateWear(payload: unknown): boolean
 end
 
 local DUEL_KEYS: { [string]: boolean } = table.freeze({ action = true })
-local DUEL_ACTIONS: { [string]: boolean } = table.freeze({ Rematch = true, Leave = true })
+local DUEL_ACTIONS: { [string]: boolean } = table.freeze({
+	Rematch = true,
+	Leave = true,
+	-- after a duel: on to the next opponent, from wherever one stands; and no longer
+	Requeue = true,
+	Unqueue = true,
+})
 
 local function validateDuel(payload: unknown): boolean
 	return Check.hasOnlyKeys(payload, DUEL_KEYS)
@@ -307,7 +317,8 @@ local remotes: { [string]: Remote } = {
 		burst = 2,
 		validate = validateTravel,
 	},
-	-- In a duel: ask for a rematch, or give up. Waiting for one is done by standing on a pad.
+	-- In a duel: ask for a rematch, give up, or go straight on to wait for the next one. Otherwise waiting is done by
+	-- standing on a pad.
 	DuelRequest = {
 		name = "DuelRequest",
 		direction = "ClientToServer",

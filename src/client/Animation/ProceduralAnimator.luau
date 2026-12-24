@@ -45,7 +45,7 @@ local EMPOWER_BLEND_SECONDS = 0.3
 local DIAGNOSTIC_DELAY_SECONDS = 2.0
 -- A looping pose goes on for as long as the server says this is what the fighter is doing. Every other loop is a fall.
 local HELD_BY: { [string]: string } =
-	table.freeze({ Block = "Blocking", EnergyCharge = "Charging" })
+	table.freeze({ Block = "Blocking", EnergyCharge = "Charging", Slide = "Sliding" })
 -- A pose is up before the server has answered, so it may wait this long for its reason, and no longer.
 local UNHELD_SECONDS = 0.6
 -- In the air, yet not moving at all for this long (a jump's top lasts a hundredth of it): the body stands on something.

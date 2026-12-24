@@ -24,6 +24,11 @@
 	was sent along and puts it back on that line if it is somewhere the dash could not have taken it
 	(Shared/Dash.overshoot).
 
+	A slide (Shared/SlideRules) is driven the same way, by a constraint on the root bounded by the slide's own force, but
+	its speed and its heading change all the way along: the server works both out at every step, from the clock and from
+	the direction the player holds. It pushes along the ground only, so gravity, slopes and jumping are the body's own. A
+	body that jumps out of it is told to `onHop`. What is left of the speed when it is cut short is `carry`.
+
 	Cleanup. One dash per character at a time. A stun or death stops it (stun eases out, death does not), and
 	so does the character being removed; the constraint, its attachment and the timers all go with it.
 	-- shortcut: the check at the end runs once, not along the way, and the owner may still be simulating
@@ -39,10 +44,12 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Dash = require(ReplicatedStorage.Shared.Dash)
 local MotionGuard = require(script.Parent.MotionGuard)
+local SlideRules = require(ReplicatedStorage.Shared.SlideRules)
 
 export type Run = {
 	root: BasePart,
@@ -60,6 +67,24 @@ export type Run = {
 	tween: Tween?,
 }
 
+export type Glide = {
+	humanoid: Humanoid,
+	root: BasePart,
+	attachment: Attachment,
+	velocity: LinearVelocity,
+	config: SlideRules.Config,
+	start: Vector3,
+	x: number,
+	z: number,
+	scale: number, -- a slowed fighter slides slower
+	beganAt: number, -- os.clock
+	sent: number, -- how far it has been driven
+	teleportedAt: unknown,
+	onHop: () -> (),
+	hopped: boolean,
+	carry: { speed: number, from: number, seconds: number }?,
+}
+
 -- A push goes on being the server's doing for a moment after it ends: the body still slides, and its owner's
 -- positions arrive late.
 local GRANT_AFTER_SECONDS = 0.5
@@ -67,6 +92,8 @@ local GRANT_AFTER_SECONDS = 0.5
 local Movement = {}
 
 local active: { [Model]: Run } = {}
+local glides: { [Model]: Glide } = {}
+local gliding: RBXScriptConnection? = nil
 
 local function toVec(vector: Vector3): Dash.Vec
 	return { x = vector.X, y = vector.Y, z = vector.Z }
@@ -287,6 +314,139 @@ function Movement.discard(run: Run)
 	run.attachment:Destroy()
 end
 
+-- Lets go of a slide. The body keeps what speed it has: its own feet, or the air, take it from there.
+local function endGlide(character: Model, glide: Glide)
+	if glides[character] == glide then
+		glides[character] = nil
+	end
+	glide.velocity:Destroy()
+	glide.attachment:Destroy()
+	local root = glide.root
+	if
+		not root:IsDescendantOf(workspace)
+		or character:GetAttribute("TeleportedAt") ~= glide.teleportedAt
+	then
+		return -- gone, or taken somewhere else by the server itself
+	end
+	local gone = (root.Position - glide.start) * Vector3.new(1, 0, 1)
+	if SlideRules.isOver(glide.config, gone.Magnitude, glide.sent) then
+		character:PivotTo(CFrame.new(glide.start) * root.CFrame.Rotation)
+		root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
+	end
+end
+
+local function driveGlides(dt: number)
+	local now = os.clock()
+	for character, glide in glides do
+		local carry = glide.carry
+		local speed: number
+		if carry then
+			local left = 1 - (now - carry.from) / carry.seconds
+			speed = carry.speed * math.max(0, left)
+		else
+			speed = SlideRules.speed(glide.config, now - glide.beganAt) * glide.scale
+			local held = glide.humanoid.MoveDirection
+			glide.x, glide.z = SlideRules.turn(glide.config, glide.x, glide.z, held.X, held.Z, dt)
+		end
+		if speed <= 0 or not glide.root:IsDescendantOf(workspace) then
+			endGlide(character, glide)
+			continue
+		end
+		glide.sent += speed * dt
+		glide.velocity.VectorVelocity = Vector3.new(glide.x, 0, glide.z) * speed
+		if
+			not glide.hopped
+			and carry == nil
+			and glide.root.AssemblyLinearVelocity.Y > glide.config.hopRiseSpeed
+		then
+			glide.hopped = true
+			glide.onHop()
+		end
+	end
+	if next(glides) == nil and gliding then
+		gliding:Disconnect()
+		gliding = nil
+	end
+end
+
+-- Send `character` sliding along the unit direction (x, z). Returns false, with nothing left behind, when the body cannot
+-- be driven (as for a dash). `onHop` is called once if it jumps out of it.
+function Movement.slide(
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	x: number,
+	z: number,
+	scale: number,
+	config: SlideRules.Config,
+	onHop: () -> ()
+): boolean
+	local mass = root.AssemblyMass
+	local force = mass * config.peakSpeed / config.forceRampSeconds
+	if
+		root.Anchored
+		or root.AssemblyRootPart.Anchored
+		or not isPositiveFinite(Vector3.new(force, 0, 0).X)
+	then
+		return false
+	end
+	Movement.stop(character, false)
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "SlideAttachment"
+	attachment.Parent = root
+	local velocity = Instance.new("LinearVelocity")
+	velocity.Name = "SlideVelocity"
+	velocity.Attachment0 = attachment
+	velocity.RelativeTo = Enum.ActuatorRelativeTo.World
+	velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
+	velocity.VectorVelocity = Vector3.new(x, 0, z) * SlideRules.speed(config, 0) * scale
+	velocity.ForceLimitsEnabled = true
+	velocity.ForceLimitMode = Enum.ForceLimitMode.PerAxis
+	velocity.MaxAxesForce = Vector3.new(force, 0, force)
+	velocity.Parent = root
+	glides[character] = {
+		humanoid = humanoid,
+		root = root,
+		attachment = attachment,
+		velocity = velocity,
+		config = config,
+		start = root.Position,
+		x = x,
+		z = z,
+		scale = scale,
+		beganAt = os.clock(),
+		sent = 0,
+		teleportedAt = character:GetAttribute("TeleportedAt"),
+		onHop = onHop,
+		hopped = false,
+		carry = nil,
+	}
+	MotionGuard.grant(
+		character,
+		config.durationSeconds + config.hopCarrySeconds + GRANT_AFTER_SECONDS
+	)
+	if gliding == nil then
+		gliding = RunService.Heartbeat:Connect(driveGlides)
+	end
+	return true
+end
+
+-- The slide was left for something else: what speed it had, up to `most`, dies away over `seconds`. 0 ends it now. A slide
+-- that is already dying away goes on doing so. Safe on a body that does not slide.
+function Movement.carry(character: Model, seconds: number, most: number)
+	local glide = glides[character]
+	if glide == nil or glide.carry then
+		return
+	end
+	local now = os.clock()
+	local speed = math.min(most, SlideRules.speed(glide.config, now - glide.beganAt) * glide.scale)
+	if seconds <= 0 or speed <= 0 then
+		endGlide(character, glide)
+	else
+		glide.carry = { speed = speed, from = now, seconds = seconds }
+	end
+end
+
 -- Start the prepared run. `deadline` is the Fighter's own end of the Dashing state (os.clock time): the dash
 -- eases out aiming to end then. Cannot fail.
 function Movement.begin(character: Model, run: Run, deadline: number)
@@ -305,9 +465,13 @@ function Movement.begin(character: Model, run: Run, deadline: number)
 	end)
 end
 
--- Stop a character's dash, if it has one. `eased`: slow to a stop first (a stun); otherwise end it at
+-- Stop a character's dash or slide, if it has one. `eased`: slow to a stop first (a stun); otherwise end it at
 -- once (death, the character leaving).
 function Movement.stop(character: Model, eased: boolean)
+	local glide = glides[character]
+	if glide then
+		endGlide(character, glide)
+	end
 	local run = active[character]
 	if not run then
 		return

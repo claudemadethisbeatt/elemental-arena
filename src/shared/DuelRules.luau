@@ -77,11 +77,14 @@ function DuelRules.other(duel: Duel, id: number): number
 	return if id == duel.a then duel.b else duel.a
 end
 
--- `id` is out of this round: knocked out, or over the edge. Counted once, and only while fighting.
-function DuelRules.fell(duel: Duel, id: number, how: string, now: number)
+-- `id` is out of this round: knocked out, or over the edge. Counted once, and only while fighting. Returns whether it was
+-- counted.
+function DuelRules.fell(duel: Duel, id: number, how: string, now: number): boolean
 	if duel.phase == "Fight" and (id == duel.a or id == duel.b) and duel.down[id] == nil then
 		duel.down[id] = { at = now, how = how }
+		return true
 	end
+	return false
 end
 
 -- `id` left the server or gave up: the other wins the duel, whatever the score.
@@ -171,6 +174,12 @@ function DuelRules.step(duel: Duel, now: number, timing: Timing): Event?
 	end
 	to(duel, "Over", now, 0)
 	return "over"
+end
+
+-- Has a body left the floor of a ring? `x`, `y`, `z`: the middle of the body from the middle of the floor. A fighter on
+-- their feet has it some three studs up; one that is no higher than the floor itself is on the way down.
+function DuelRules.isOffFloor(x: number, y: number, z: number, radius: number): boolean
+	return y < 1 or x * x + z * z > (radius + 2) * (radius + 2)
 end
 
 -- How much of the ring is left, 1 down to SMALLEST.

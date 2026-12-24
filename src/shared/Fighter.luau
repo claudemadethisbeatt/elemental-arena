@@ -21,7 +21,7 @@ local CombatState = require("./CombatState")
 export type State = CombatState.State
 
 -- The time an action costs. Only the timed action states can be started this way: Attacking,
--- Dodging, Dashing, Casting and Blocking. A block's "active" time is the longest it can be held (a
+-- Dodging, Dashing, Casting, Blocking, Charging and Sliding. A block's "active" time is the longest it can be held (a
 -- release that never arrives must not hold a guard forever), and its recovery is 0: releasing it, or
 -- holding it that long, returns straight to Idle.
 export type ActionSpec = {
@@ -56,6 +56,7 @@ local ACTION_STATES: { [State]: boolean } = table.freeze({
 	Casting = true,
 	Blocking = true,
 	Charging = true,
+	Sliding = true,
 })
 
 local Fighter = {}
@@ -74,6 +75,10 @@ local function checkSpec(spec: ActionSpec)
 	assert(
 		spec.state ~= "Blocking" or spec.recoverySeconds == 0,
 		"a block has no recovery: the table sends Blocking to Idle, never to Recovering"
+	)
+	assert(
+		spec.state ~= "Sliding" or spec.recoverySeconds == 0,
+		"a slide has no recovery: the table sends Sliding to Idle, never to Recovering"
 	)
 	assert(
 		(spec.cooldownKey == nil) == (spec.cooldownSeconds == nil),
@@ -183,13 +188,16 @@ function Fighter.startFromRecovery(fighter: Fighter, spec: ActionSpec, now: numb
 	return Fighter.start(fighter, spec, now)
 end
 
--- End a held action early (the player let go): a block goes straight to Idle, a charge to its recovery.
+-- End a held action early (the player let go): a block goes straight to Idle, a charge to its recovery, and a slide that
+-- was jumped out of to Idle.
 -- Returns whether the fighter was holding `state`. Any other state is left alone: a release that arrives
 -- late, twice, or after a stun changes nothing.
 function Fighter.release(fighter: Fighter, now: number, state: State?): boolean
 	Fighter.update(fighter, now)
 	local held = state or "Blocking"
-	if fighter.state ~= held or (held ~= "Blocking" and held ~= "Charging") then
+	if
+		fighter.state ~= held or (held ~= "Blocking" and held ~= "Charging" and held ~= "Sliding")
+	then
 		return false
 	end
 	if held == "Charging" then

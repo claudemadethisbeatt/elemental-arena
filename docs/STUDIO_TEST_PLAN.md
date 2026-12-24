@@ -3645,7 +3645,7 @@ Saving in Studio needs *Enable Studio Access to API Services* (Experience Settin
 |---|---|
 | Right Shift + 1, strike a dummy; Right Shift + 4, strike it again | Level 1 and Level 500 deal the same damage with the same cooldowns. Only looks differ. |
 | Open a chest | XP rises once, with one banner. The same chest gives nothing again. `/reclaim` resets it. |
-| `/xp 5000` | The level diamond moves. `/lvl` is only a preview and is not saved. |
+| `/xp 5000` | The bar on the level's white sheet moves, and the sheet says what was earned. `/lvl` is only a preview and is not saved. |
 | Collect a chest, Stop, Play again | Level, XP, found shrines and settings are still there. |
 | Play with API access off | One warning that nothing is saved, and the game plays on. |
 
@@ -3884,3 +3884,30 @@ Use a desktop with a dedicated graphics card and Roblox's own quality slider at 
 | **Two clients,** *Enemy effect opacity* at 20 % | The other's layers and lights are as faint as the rest of their effects. |
 | Ten minutes of fighting on it, then back to High; watch the instance count and memory | Both settle while fighting, and fall after the switch. |
 | The same walk and fight on Low and Medium | As light and as fast as before; no cover or leaves on Low. |
+
+## S50. A stable base (D-036, not yet run)
+
+The valley itself has not changed: a place baked as version 6 need not be baked again. `Lighting` > `Technology` = Future stays a setting made
+by hand. Alone unless a row says otherwise.
+
+| Do | Expect |
+|---|---|
+| **Each class,** on level ground, hands off the movement keys: one strike, all four, a dash, each ability, a guard, a charge, an Awakening; wait after each | Back into the class's own stance by itself, softly, within a moment. No pose stays, nothing snaps, no T-pose. |
+| Hold a charge and press *G* with the meter full; hold the guard and let go in the moment one is struck | The gathering pose ends with the key press; the guard comes down. |
+| Be stunned, be knocked out, respawn; finish a duel, won and lost; a gesture; leave the menu | The stance again each time. |
+| Training floor: strike the dummy, make it guard (`dummyblock`) for a while, then not | It gives way, guards for as long as it is told to, and stands as before afterwards. |
+| Join and open the class choice as early as you can; five times | Four whole figures, breathing, each in its own stance. Never an empty or half card. |
+| *N*, and run the pointer up and down the list quickly; change class and shelf quickly; *Fall* shelf | The figure ends in the last look, never in two at once; falls are seen falling; armour stays on the limbs. |
+| Hold the guard for five seconds and turn; each class | The shield stands before the chest the whole time and turns along; you can see a blow through it. It goes when you let go. |
+| Hold the guard in first person (*V*) | The shield is there, very faint. |
+| **Two clients:** one guards for five seconds, is struck, has the guard broken, is knocked out while guarding, leaves while guarding | The other sees the shield all along, and nothing of it after. Also with *Enemy effect opacity* at 0 %, and on Low. |
+| Travel to every shrine you have, most of all Ashen Arena, Amber Oasis, Sanctuary, Inner Vault and Mirror Isle | On your feet on the floor, in nothing, looking into the open. |
+| **Two clients** travel to the same shrine one after the other | Side by side. |
+| Join, drop in, start a duel, fall out of the world | Feet on the floor each time; no drop, no sinking. |
+| Follow a stroller at the shrine to the end of the walk | Feet on the ground, through no post and over no water; slows, looks about, turns round, goes on. |
+| Look at the bottom left on a bright field, in the Caldera and in Hollowroot; `/xp 500`; on a phone (emulator) upright and on its side | A white sheet with the level, a bar and a share. "+500", the bar fills smoothly; a level gained is a white sheet at the right edge. Nothing is cut off or covered. |
+| Sweep the pointer over a menu; travel out of a land while it greets; go on to the next round of a duel right after an Awakening | A few clicks and silence; the greeting ends; nothing of the Awakening goes on. |
+| *FPS and ping* on, "100% computer" on: alt-tab away for two minutes and come back; once more within 15 s of switching it on | It is still on and no strip was shown. The same on High with *Frame-rate guard* on: still High. |
+| Beside a second window, watch the game without its focus | Grass, water and crowns move a little coarser; a fight on the screen goes on as ever. |
+| Run through the woods on each preset, then stand still; turn round quickly | Grass, flowers and leaves come in softly and thin out toward the edge; no line on the ground, no piece that appears at a stroke. |
+| "100% computer", then High, then Low; watch the instance count | It falls each time, to where it was. |

@@ -537,7 +537,7 @@ which draw. `AdminRequest` carries the command; `Server/AdminService` decides by
 | Scars; debris | 6 to 90; 12 to 200, by preset | `World/GroundScars`; `World/DebrisPool` |
 | Bursts; rings | 4 emitters a kind; 10 | `World/FxPool` |
 | Voices | 24 | `Audio/SfxEngine` |
-| Spectators; walkers | 10 to 54; 2 to 12, by preset | `World/CrowdFx` |
+| Spectators; walkers | 10 to 54; 2 to 8, by preset | `World/CrowdFx` |
 
 The frame-rate guard first thins decoration (`Quality.relief`, after two and four slow seconds) and lowers the preset only
 after six. Code that draws decoration multiplies by `Quality.extra()`; nothing a fighter must read may ask it.
@@ -614,6 +614,22 @@ anything left over.
 - **Effects.** `Vfx/Layers` lays the seven beats of an effect round what a class draws already: `cast` (1 to 5), `hit` (6, 7),
   `residue` over a fresh scar, `gather` and `release` for an Awakening. It reads times and reach from the ability's config and decides
   nothing.
+
+### 12j. The stable base (built, never run in Studio; D-036)
+
+- **Poses that end.** `Animation/ProceduralAnimator` remembers a clip by the name it was asked for, so `stopClip` ends it whatever that name
+  means by then. A clip that loops needs a reason: `LocalFighter` hands on the server's CombatState (`setCombatState`), and one that has had
+  none for 0.6 s blends into the stance by itself. `Animation/RemotePoser` keeps what lies under a pose and gives it back.
+- **Previews.** `Cosmetics/Mannequin.build` always gives a figure. What the window asks for is one wish with a number; once a frame the figure
+  is brought to the newest. The body is asked for again until it is whole (`Shared/RigRules`), and a look that fails gives way to the plain one.
+- **The shield.** `Feedback/GuardShield` draws it on every body whose CombatState is "Blocking" and nothing else keeps or ends it.
+  `Feedback/GuardFx` goes on drawing what happens to a guard.
+- **Footing.** `Shared/World/Footing` says, pure, where a body may arrive and which parts of a round can be walked. It asks a probe: rays in
+  `Server/Teleport.arrive` and client `World/CrowdFx`, the built valley in `tests/support/BuiltWorld`.
+- **In the background.** `World/Graphics` writes `Quality.away`; a loop of something that is only to be looked at is connected through
+  `Quality.paced`. Loops that fight, move a fighter, hear a key or talk to the server are not.
+- **Coming and going.** `World/Fading` lets a small part grow in and out and says how solid the edge of a preset's reach is (`band`);
+  `GroundCover` and `LeafDressing` use it.
 
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 

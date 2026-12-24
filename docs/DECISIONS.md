@@ -474,3 +474,32 @@ pull request.)
   - Ultra goes a third of the way to the rich moods.
 - **What the engine does not offer.** Real volumetric light, reflections of the scene in water, and different grading for lights and shadows
   do not exist for a game's scripts. Shafts, haze, sky reflection, water colour and coloured ambient stand in for them.
+
+### D-036 Wave 3A: a stable base before anything new (2026-12-24)
+
+Requested in writing by a human developer (the "FIX" specification, first of six waves), on `fix/wave-3a-stability`. No rule of the
+fight, hitbox, timing, class, map or save format changes. Every number is **Provisional**; nobody has seen it in Studio.
+
+- **Requested.** Nobody left standing in a pose; character previews that always load; a blocking shield that is there as long as the
+  guard is; arrivals on solid ground and clear of things; people who walk only where there is ground; the white sheet behind level and
+  XP; no sound left over in a few named cases; a calmer game in the background without the frame-rate guard judging it; ground
+  detail that comes and goes softly.
+- **What was wrong.**
+  - *Poses.* A guard, a charge or a dive was taken down by a name looked up again: after a change of class that name meant another
+    clip, and the old one went on for good. A charge that ended in an Awakening left its pose behind. A `Humanoid` or `Animate`
+    script that arrived late was never heard. A dummy's joints kept the last pose, because nobody else writes them.
+  - *Previews.* The figure was made once, from a body the server might not have sent yet, or only half of; and it never moved.
+  - *Shield.* There was none: raising a guard drew one ring for 220 ms, on the defender's own screen only.
+  - *Arrivals.* Travellers to the Ashen Arena were put into a column, those to the Amber Oasis into rubble, and several faced a wall.
+  - *People.* Their round at the shrine went through the balustrades of all four avenues.
+  - *Guard.* The ordinary frame-rate guard went on judging a window in the background, so alt-tab could lower any preset.
+- **Agent choices, to confirm or change:**
+  - A looping pose may wait 0.6 s for the server's word; a body in the air that does not move at all for 0.4 s stands.
+  - The shield has a shape for each class already. The rest of the guard's look is wave 3B's.
+  - Somebody who arrives may be put up to 9 studs aside and turned to the open. No shrine was moved.
+  - Fewer strollers: 2, 3, 4, 6 and 8 by preset (2, 4, 7, 9 and 12 before). Birds, watchers and the training dummies stay.
+  - The level toast is a white sheet too.
+  - The game in the background moves its scenery 25 times a second. **Its frame rate is the engine's own:** Roblox gives a script no way to set
+    it. For 3 s after coming back no frame counts against a preset.
+  - Ground cover reaches further, and thins out over the outer 40 % of the way: 50, 72, 104 and 152 studs (42, 60, 84, 128 before), with the same
+    number of parts.

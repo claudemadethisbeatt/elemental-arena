@@ -62,7 +62,7 @@ Written by `lune run audio` from the source; `tests/AudioAudit.spec.luau` fails 
 | LandingRush | client/Audio/PathAudio.luau:104 | Silent Fallback | borrows a reported sound; upload its own |
 | LandingStrike | client/Animation/AnimationConfig.luau:73, client/Animation/ClassClips.luau:1430, client/Animation/ClassClips.luau:1450 +9 | Silent Fallback | borrows a reported sound; upload its own |
 | LanternClang | client/World/FoliageSway.luau:290 | Silent Fallback | borrows a reported sound; upload its own |
-| LevelUp | client/Hud/LevelToast.luau:154, client/Vfx/LevelFx.luau:44 | Silent Fallback | borrows a reported sound; upload its own |
+| LevelUp | client/Hud/LevelToast.luau:154, client/Vfx/LevelFx.luau:47 | Silent Fallback | borrows a reported sound; upload its own |
 | LowHealthCue | client/Audio/MusicDirector.luau:58, client/Audio/MusicDirector.luau:60 | Silent Fallback | borrows a reported sound; upload its own |
 | MeleeWhoosh1 | client/Animation/AnimationConfig.luau:64, client/Duel/EmoteActs.luau:141, client/Duel/EmoteActs.luau:142 +9 | Silent Fallback | borrows a reported sound; upload its own |
 | MeleeWhoosh2 | client/Animation/AnimationConfig.luau:65, client/Duel/EmoteActs.luau:154, client/Duel/EmoteActs.luau:163 +2 | Silent Fallback | borrows a reported sound; upload its own |

@@ -698,6 +698,14 @@ anything left over.
 - **Nothing grows.** `tests/Soak.spec` plays twenty rounds of everything twice over and compares what stands and what listens
   (`tests/support/Census`).
 
+### 12p. Whose level it is (built, never run in Studio; D-043)
+
+- XP lives in one place, `ClassSlot.xp` in the slot of its class. A level is never stored: `Server/ProfileService` works it out for a class (`levelOf`), and
+  everything that shows or asks for a level goes through that. `gain` is the only way XP grows, and only in the slot being played.
+- Before the save is read nobody knows the class: `addXp` keeps the amount (`owed`) and pays it afterwards.
+- `publish` writes `ClassId`, then `PlayerLevel`. The owner's own screen uses neither but the profile message, which has class, level and XP together.
+- `previewLevel` (Studio) is kept by class and never saved.
+
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 
 The server alone writes WalkSpeed (`Shared/Stride`). `Shared/Stamina` is one per life in `Server/Combat`.

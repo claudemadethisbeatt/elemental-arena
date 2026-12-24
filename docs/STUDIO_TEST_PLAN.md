@@ -3515,7 +3515,8 @@ Not verified by automated tests: replication, physics, animation and VFX.
 ### Drop-in camera, instant ground break and Lv 250 preview (manual, Studio)
 - Drop camera: after PLAY the dive is filmed from a low angle that swings around you over about 2 s, embers streaming past, with the FOV pulling wider as you speed up. At touchdown it blends back into the normal gameplay camera in about 0.4 s. Check: die or reset mid-dive (camera returns to you, FOV back to normal), trigger the Awakening cutscene mid-dive (the drop camera lets go, the cutscene owns the camera and restores it as before).
 - Ground break: the rings, scorch, cracks, chunks and first rumble start at the moment your feet touch, not after a visible pause. At Lv 250 the second rolling pulse lands about 0.16 s after the first. Clicking or tapping in the window blasts at the click (no round-trip wait); a second click in the same drop does nothing.
-- Lv 250 preview (Studio only): the repository now ships `StudioPreviewRules.ENABLED_BY_DEFAULT = true`, so every Studio playtest enters at Lv 250 on PLAY (Output prints `[StudioPreview] <name> enters at Lv 250 (Studio only)`). Set workspace attribute `StudioPreviewLevel` to a number 1-250 to pick another level, or to `false` to opt out for one run; set the constant to false in `src/shared/StudioPreviewRules.luau` to turn the default off. On a live server (not Studio) nothing happens whatever the attribute or the default says.
+- Level preview (Studio only): off since D-043. Set the attribute `StudioPreviewLevel` of Workspace to `true` or a number before PLAY to enter at the cap or at
+  that level with the class being played, or use `/lvl` at any time. No live server ever does this.
 
 ### Consolidation polish: sound, remote presentation, HUD card (manual, Studio, never run)
 - Sound cut-outs: with a reported id bound, trigger the Awakening roar, then spam light attacks and abilities for 10 s. The roar plays to its end and stays at its own volume once the impact's duck (about a quarter second) is over. In Output there is no `[SfxController] ... did not load` for any of the 12 reported pools; if one appears, that id is private, moderated or not audio.
@@ -3949,9 +3950,9 @@ The baked valley has not changed: no new bake. `Lighting` > `Technology` = Futur
 
 ## S54. A thousand levels, gestures, rank and the wardrobe (D-040, not yet run)
 
-The baked valley has not changed: no new bake. `Lighting` > `Technology` = Future stays a setting made by hand. PLAY in Studio enters at level 1,000; `/lvl 1`,
-`/lvl 100` and so on show the others (Right Shift + 0 is 1,000). Nothing previewed is saved. A previewed level stays where it is whatever is earned: for the
-first three rows set the attribute `StudioPreviewLevel` of Workspace to `false` before PLAY.
+The baked valley has not changed: no new bake. `Lighting` > `Technology` = Future stays a setting made by hand. `/lvl 1000` (Right Shift + 0),
+`/lvl 100` and so on show the class being played at that level; the other classes keep theirs (D-043). Nothing previewed is saved. A previewed level stays
+where it is whatever is earned: do the first three rows before using `/lvl`.
 
 | Do | Expect |
 |---|---|
@@ -4013,3 +4014,20 @@ Future stays a setting made by hand.
 | Use *Ignite*, *Roar*, *Cheer* and *Flare* from the gesture row as an Inferno Brawler and as another class | They play, with their fire or their strokes. |
 | `/class volt`, `/class rime`, `/class dawn`, `/class inferno`; `/class tidal` | The first four change the class. The last says it does not know that class. |
 | Run the self-test: `CombatDebug:Invoke("selftest", "", { verbose = true })`, two players | Its expected numbers were changed by hand for the Brawler's kit: S9-1 (65 at the end), S11-3 (86.75 and 65), S12, S14-1. Report every line that is not a pass. |
+
+
+## S57. Every class its own level (overhaul wave 2, D-043, not yet run)
+
+No new bake is needed. `Lighting` > `Technology` = Future stays a setting made by hand. **PLAY in Studio no longer enters at level 1,000.** Use `/lvl 1000`
+(Right Shift + 0) for that; it holds for the class being played and for no other.
+
+| Do | Expect |
+|---|---|
+| New save, choose a class, PLAY | Level 1, 0%, the first rank of that class. |
+| `/xp 60000`; change class; look at the sheet by the bars, the crest, the name over the head (second client) and the picker | The new class stands at level 1, 0% and its own first rank at once. The picker says *LV 1* on every class never played, and the old class's level on its card. |
+| Change back | The first class is exactly where it was. |
+| Watch both changes from a second client | No ring of light and no sound of a level gained when somebody only changes class. |
+| Beat somebody, or `/xp 500`, as the new class | Only that class's bar moves. When it reaches a new level the ring is there. |
+| **API access on:** give all four classes different XP, leave, rejoin, go through the four | Each has its own level again, and you come back as the class you left as. |
+| **With a save from before classes** (one level): join, then try each class | The Inferno Brawler has the level. The other three are at 1. |
+| `/lvl 1000` as one class, then change class; open the wardrobe for both | Everything is open for the first. The second is at its real level, and what the first may wear is locked for it. |

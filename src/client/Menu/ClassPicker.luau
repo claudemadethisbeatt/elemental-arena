@@ -167,11 +167,11 @@ function ClassPicker.open(playerGui: Instance, options: Options)
 		figure.silhouette(true)
 		table.insert(figures, figure)
 		Icons.crest(card, classId, UDim2.fromOffset(16, 16), 34)
-		if state and state.chosen and slot then
+		if state and state.chosen then
 			HudKit.label(
 				card,
 				"Level",
-				"LV " .. slot.level,
+				"LV " .. (if slot then slot.level else 1), -- one never played is at its beginning
 				16,
 				Palette.GOLD,
 				UDim2.new(1, -116, 0, 20),

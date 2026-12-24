@@ -37,6 +37,19 @@ suite["a knockout counts once, pays its XP, and shows on the profile"] = functio
 	TestKit.equal(state.xp, XpRules.KO)
 	local panel = engine.client("Hud/ProfilePanel")
 	TestKit.equal(panel.favourite(state.slots), "InfernoBrawler")
+	-- the next one as another class: its own first, and nothing more for the first class
+	local profiles = engine.server("ProfileService")
+	profiles.setClass(player, "DawnTemplar")
+	TestKit.equal(engine.client("Profile").get().stats.kos, 0)
+	engine.advance(12)
+	local other = Play.join(engine, "C", player.root.Position + Vector3.new(3, 0, 0))
+	combat.areaHit(player, other.UserId, player.root.Position, 500, 0)
+	engine.advance(0.3)
+	state = engine.client("Profile").get()
+	TestKit.equal(state.stats.kos, 1)
+	TestKit.truthy(state.xp > 0, "paid to the Templar")
+	TestKit.equal(state.slots.InfernoBrawler.xp, XpRules.KO, "and not to the Brawler")
+	TestKit.equal(state.slots.InfernoBrawler.kos, 1)
 	TestKit.equal(panel.time(41230), "41.2 s")
 	TestKit.equal(panel.time(95000), "1:35")
 	TestKit.equal(panel.time(0), "none yet")
@@ -69,6 +82,18 @@ suite["five parries in a row make a Parry Wall; a blow that lands ends the run"]
 	state = engine.client("Profile").get()
 	TestKit.equal(state.stats.bestParries, 5)
 	TestKit.truthy(table.find(state.titles, "ParryWall"), "earned")
+	-- four as one class and one as another are no five
+	local profiles = engine.server("ProfileService")
+	profiles.setClass(player, "VoltHerald")
+	for _ = 1, 4 do
+		blow("Parry", 0)
+	end
+	profiles.setClass(player, "RimeWarden")
+	blow("Parry", 0)
+	engine.advance(0.1)
+	state = engine.client("Profile").get()
+	TestKit.equal(state.stats.bestParries, 0)
+	TestKit.falsy(table.find(state.titles, "ParryWall"), "not the Warden's")
 end
 
 suite["a climb: the clock starts at the leaving, a teleport ends it, the summit gives its title once"] = function()

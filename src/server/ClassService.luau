@@ -44,7 +44,6 @@ local function apply(player: Player, classId: string)
 		return
 	end
 	shown[player] = classId
-	player:SetAttribute("ClassId", classId)
 	local character = player.Character
 	if character then
 		character:SetAttribute("ClassId", classId)

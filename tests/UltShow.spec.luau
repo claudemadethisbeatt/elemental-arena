@@ -306,6 +306,7 @@ suite["no wall of light: nothing large glows solid, no giant ball hangs there, a
 			local engine, player = game()
 			wearClass(engine, player, class)
 			player:SetAttribute("PlayerLevel", level)
+			engine.advance(3) -- the ring of a level gained is over
 			local where = class .. " at " .. level
 			local ult = engine.client("Vfx/UltPresentation")
 			ult.castLocal(player.Character, class, level)

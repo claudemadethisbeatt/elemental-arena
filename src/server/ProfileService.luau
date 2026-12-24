@@ -14,7 +14,11 @@
 	What the client sees: its level, on the Player (Shared/PlayerLevel), and a ProfileChanged message with the details,
 	sent on arrival and after each change. A level changes looks and titles only.
 
-	`previewLevel` shows another level for a Studio test. It is never saved.
+	Every class has a level and XP of its own, and nothing here may move either from one to another: XP goes to the class
+	being played, a previewed level belongs to the class it was asked for, and what is earned while the save is still being
+	read waits until it is known whose it is.
+
+	`previewLevel` shows another level of one class for a Studio test. It is never saved.
 	-- shortcut: no session lock. Two servers holding one player at once merge safely, but the later settings win;
 	-- add a lock if trading or currency is ever stored here.
 ]]
@@ -42,7 +46,8 @@ type Session = {
 	loaded: boolean,
 	dirty: boolean,
 	saving: boolean,
-	preview: number?,
+	owed: number, -- XP earned before the save was read
+	previews: { [string]: number? }, -- by class: the level a Studio test shows instead of the real one
 }
 
 local ProfileService = {}
@@ -90,8 +95,11 @@ local function slotOf(session: Session): ClassSlot.Slot
 	return ProfileSchema.slot(session.profile)
 end
 
-local function levelOf(session: Session): number
-	return session.preview or LevelCurve.levelFor(slotOf(session).xp)
+-- The level of a class of this player's: the one being played, unless another is named.
+local function levelOf(session: Session, classId: string?): number
+	local id = classId or ProfileSchema.classOf(session.profile)
+	local slot = session.profile.slots[id]
+	return session.previews[id] or LevelCurve.levelFor(if slot then slot.xp else 0)
 end
 
 -- Every worn thing as an attribute on the Player: how everybody draws them.
@@ -154,20 +162,17 @@ local function publish(player: Player, event: { [string]: any }?)
 	if not session or not session.loaded or player.Parent == nil then
 		return
 	end
-	local level = levelOf(session)
+	local classId, level = ProfileSchema.classOf(session.profile), levelOf(session)
+	-- the class first: a level that comes with another class is no level gained (Vfx/LevelFx)
+	player:SetAttribute("ClassId", classId)
 	PlayerLevel.set(player, level)
-	local character = player.Character
-	if character then
-		PlayerLevel.set(character, level)
-	end
 	local slot = slotOf(session)
 	local progress = LevelCurve.progress(slot.xp)
 	local worn = showWorn(player, session)
 	local others: { [string]: { level: number, xp: number, kos: number } } = {}
 	for id, other in session.profile.slots do
 		others[id] = {
-			-- a previewed level holds for every class, as it does when one of them asks to wear something
-			level = session.preview or LevelCurve.levelFor(other.xp),
+			level = levelOf(session, id),
 			xp = other.xp,
 			kos = other.stats.kos,
 		}
@@ -175,7 +180,7 @@ local function publish(player: Player, event: { [string]: any }?)
 	Network.send("ProfileChanged", player, {
 		level = level,
 		xp = slot.xp,
-		classId = ProfileSchema.classOf(session.profile),
+		classId = classId,
 		chosen = session.profile.active ~= nil,
 		slots = others,
 		worn = worn,
@@ -230,7 +235,8 @@ local function load(player: Player)
 		loaded = false,
 		dirty = false,
 		saving = false,
-		preview = nil,
+		owed = 0,
+		previews = {},
 	}
 	sessions[player] = session
 	local target = store
@@ -243,10 +249,7 @@ local function load(player: Player)
 		end
 		if ok then
 			local stored = ProfileSchema.migrate(result)
-			-- what was found while loading is kept
-			session.profile = if session.dirty
-				then ProfileSchema.merge(stored, session.profile)
-				else stored
+			session.profile = stored
 			session.canSave = not stored.future
 			if stored.future then
 				warn("[Profile] a newer version saved this profile: this session will not write it")
@@ -260,6 +263,9 @@ local function load(player: Player)
 	end
 	session.loaded = true
 	publish(player)
+	if session.owed > 0 then
+		ProfileService.addXp(player, session.owed, "earlier")
+	end
 end
 
 -- The last save of a session: wait for one already under way, then write whatever it missed.
@@ -286,10 +292,15 @@ end
 -- What the rest of the server calls
 --------------------------------------------------------------------------------
 
--- Add progression XP. Returns the levels gained.
+-- Add progression XP to the class being played, and to no other. Returns the levels gained. Until the save is read nobody
+-- knows which class that is: it is kept and paid then.
 function ProfileService.addXp(player: Player, amount: number, reason: string): number
 	local session = sessions[player]
 	if not session or not (amount > 0) then
+		return 0
+	end
+	if not session.loaded then
+		session.owed += amount
 		return 0
 	end
 	local gained = gain(session, amount)
@@ -535,11 +546,12 @@ function ProfileService.onChanged(listener: (player: Player) -> ())
 	table.insert(changed, listener)
 end
 
--- Show another level in a Studio test, without touching the save. nil goes back to the real one.
+-- Show another level of the class being played in a Studio test, without touching the save. nil goes back to the real one.
 function ProfileService.previewLevel(player: Player, level: number?)
 	local session = sessions[player]
-	if session then
-		session.preview = if level then PlayerLevel.clamp(level) else nil
+	if session and session.loaded then
+		local classId = ProfileSchema.classOf(session.profile)
+		session.previews[classId] = if level then PlayerLevel.clamp(level) else nil
 		publish(player)
 	end
 end

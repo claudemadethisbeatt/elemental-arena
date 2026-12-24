@@ -2,7 +2,8 @@
 --[[
 	A level gained, in the world: a ring and a column of the fighter's own light where they stand, for everybody near. It
 	follows the published level, so it is the same moment on every screen, and it is larger at a milestone
-	(Shared/PlayerLevel). A fighter who appears already at a level has not gained it.
+	(Shared/PlayerLevel). A fighter who appears already at a level has not gained it, and neither has one who becomes another
+	class: the level that comes with it is that class's own.
 ]]
 
 local Players = game:GetService("Players")
@@ -15,8 +16,10 @@ local SfxController = require("../Audio/SfxController")
 
 local LevelFx = {}
 
-local known: { [Player]: { level: number, classId: unknown } } = {}
-local connections: { [Player]: RBXScriptConnection } = {}
+-- For so long after a change of class a new level is that class's and not a gain: the two arrive one after the other.
+local SETTLE_SECONDS = 0.5
+
+local connections: { [Player]: { RBXScriptConnection } } = {}
 local shared: { RBXScriptConnection } = {}
 
 local function burst(player: Player, milestone: boolean)
@@ -46,28 +49,30 @@ local function burst(player: Player, milestone: boolean)
 end
 
 local function watch(player: Player)
-	known[player] = { level = PlayerLevel.get(player), classId = player:GetAttribute("ClassId") }
-	connections[player] = player
-		:GetAttributeChangedSignal(PlayerLevel.PRIMARY_ATTRIBUTE)
-		:Connect(function()
-			local before = known[player]
-			local now =
-				{ level = PlayerLevel.get(player), classId = player:GetAttribute("ClassId") }
-			known[player] = now
-			-- another class is another level, not a gain
-			if
-				before
-				and before.classId == now.classId
-				and now.level > before.level
-				and before.level >= 1
-			then
+	local level = PlayerLevel.get(player)
+	local classId: unknown, changedAt = player:GetAttribute("ClassId"), -math.huge
+	-- whichever of the two is heard first
+	local function noteClass()
+		local now = player:GetAttribute("ClassId")
+		if now ~= classId then
+			classId, changedAt = now, os.clock()
+		end
+	end
+	connections[player] = {
+		player:GetAttributeChangedSignal("ClassId"):Connect(noteClass),
+		player:GetAttributeChangedSignal(PlayerLevel.PRIMARY_ATTRIBUTE):Connect(function()
+			noteClass()
+			local before, now = level, PlayerLevel.get(player)
+			level = now
+			if now > before and os.clock() - changedAt > SETTLE_SECONDS then
 				local milestone = false
-				for _, level in PlayerLevel.MILESTONES do
-					milestone = milestone or (before.level < level and now.level >= level)
+				for _, at in PlayerLevel.MILESTONES do
+					milestone = milestone or (before < at and now >= at)
 				end
 				burst(player, milestone)
 			end
-		end)
+		end),
+	}
 end
 
 function LevelFx.start()
@@ -81,11 +86,12 @@ function LevelFx.start()
 	table.insert(
 		shared,
 		Players.PlayerRemoving:Connect(function(player)
-			known[player] = nil
-			local connection = connections[player]
-			if connection then
-				connection:Disconnect()
-				connections[player] = nil
+			local own = connections[player]
+			connections[player] = nil
+			if own then
+				for _, connection in own do
+					connection:Disconnect()
+				end
 			end
 		end)
 	)

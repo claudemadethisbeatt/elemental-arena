@@ -258,8 +258,11 @@ function Vitals.build(frame: Frame): Vitals
 			energy.set(0)
 		end
 
-		local now = PlayerLevel.get(player)
-		local classId = OwnerLook.classOf(player)
+		-- the profile tells class, level and XP in one message; the attributes come one by one, and between two of them a new
+		-- class would stand at the old one's level
+		local profile = Profile.get()
+		local now = if profile then profile.level else PlayerLevel.get(player)
+		local classId = if profile then profile.classId else OwnerLook.classOf(player)
 		if now ~= lastLevel or classId ~= lastClass then
 			lastLevel, lastClass = now, classId
 			level.Text = tostring(now)
@@ -271,7 +274,6 @@ function Vitals.build(frame: Frame): Vitals
 				edge.Transparency = 0.45 - 0.4 * look.intensity
 			end
 		end
-		local profile = Profile.get()
 		local way = if profile and profile.needed > 0
 			then profile.into / profile.needed
 			elseif profile then 1

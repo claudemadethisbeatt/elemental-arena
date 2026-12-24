@@ -5,7 +5,7 @@
 	input is refused, so the whole feature is inert on live servers.
 
 	Commands (case-insensitive, any extra spaces):
-	  /lvl N, /level N      set PlayerLevel and Level (clamped 1..1000)
+	  /lvl N, /level N      show the class being played at level N (1..1000); the others keep theirs
 	  /cd, /nocd            zero every cooldown, fill the ult charge
 	  /ult                  fire the ult now (bypasses charge and cooldown)
 	  /domain               the level cap + reset cooldowns + fire the ult

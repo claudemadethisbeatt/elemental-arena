@@ -5,7 +5,8 @@
 	anybody; a training dummy counts for nothing. Duels report themselves (Server/DuelService). The practice list of the
 	training floor (Shared/Challenges) is judged here too: each thing on it pays once to each class, for good.
 
-	The Player attributes Kos and Wins are this session's, for the board everybody sees.
+	The Player attributes Kos and Wins are this session's, for the board everybody sees. A run (parries, duels won in a row)
+	belongs to the class it was made with: another class begins its own.
 ]]
 
 local Players = game:GetService("Players")
@@ -21,6 +22,7 @@ local XpRules = require(ReplicatedStorage.Shared.XpRules)
 local StatsService = {}
 
 local parries: { [Player]: number } = {}
+local playing: { [Player]: string } = {} -- the class the runs are counted for
 -- one ledger per reason: the knockouts inside a duel must not eat the duel's own reward
 local ledgers: { [Player]: { [string]: XpRules.Ledger } } = {}
 local practising: { [Player]: { classId: string, progress: Challenges.Progress } } = {}
@@ -103,6 +105,14 @@ function StatsService.start()
 	assert(not started, "StatsService.start was already called")
 	started = true
 	Combat.observe(onEvent)
+	ProfileService.onChanged(function(player)
+		local classId = ProfileService.classOf(player)
+		if playing[player] ~= classId then
+			playing[player] = classId
+			parries[player] = 0
+			player:SetAttribute("Streak", 0)
+		end
+	end)
 	KoService.onKo(function(ko)
 		local victim, killer = ko.victimPlayer, ko.killerPlayer
 		if victim then
@@ -117,7 +127,7 @@ function StatsService.start()
 		end
 	end)
 	Players.PlayerRemoving:Connect(function(player)
-		parries[player] = nil
+		parries[player], playing[player] = nil, nil
 		practising[player] = nil
 		ledgers[player] = nil
 	end)

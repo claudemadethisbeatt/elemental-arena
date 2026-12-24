@@ -109,6 +109,40 @@ local function started(width: number, height: number): (any, any)
 	return g.engine, g.player
 end
 
+-- Does anything on the sheet lie outside it, or outside the part of the sheet it belongs to?
+local function nothingCut(sheet: any, name: string)
+	local function visit(parent: any, width: number, height: number)
+		for _, item in parent:GetChildren() do
+			if not item:IsA("GuiObject") or not item.Visible then
+				continue
+			end
+			local wide = item.Size.X.Scale * width + item.Size.X.Offset
+			local tall = item.Size.Y.Scale * height + item.Size.Y.Offset
+			local left = item.Position.X.Scale * width
+				+ item.Position.X.Offset
+				- item.AnchorPoint.X * wide
+			if parent:FindFirstChildOfClass("UIListLayout") then
+				left = 0
+			end
+			if item:IsA("TextLabel") or item:IsA("TextButton") or item:IsA("TextBox") then
+				TestKit.truthy(
+					left >= -0.5 and left + wide <= width + 0.5,
+					string.format(
+						"%s: %s runs from %.0f to %.0f of %.0f",
+						name,
+						item:GetFullName(),
+						left,
+						left + wide,
+						width
+					)
+				)
+			end
+			visit(item, wide, tall)
+		end
+	end
+	visit(sheet, sheet.Size.X.Offset, sheet.Size.Y.Offset)
+end
+
 suite["the knockout card, won and lost, on every screen"] = function()
 	for _, screen in SCREENS do
 		local engine, player = started(screen[2], screen[3])
@@ -128,6 +162,69 @@ suite["the knockout card, won and lost, on every screen"] = function()
 		readable(card, "the fallen's card on " .. screen[1])
 		inside(card, "the fallen's card on " .. screen[1], screen[2], screen[3])
 	end
+end
+
+suite["level and XP stand on a white sheet of their own: whole, readable, under nothing, on every screen"] = function()
+	for _, screen in SCREENS do
+		local _, player = started(screen[2], screen[3])
+		local widget = Play.find(player.screen, "HealthHeader")
+		local sheet = Play.find(widget, "LevelSheet")
+		TestKit.truthy(sheet and sheet.Visible, "there is a sheet on " .. screen[1])
+		TestKit.truthy(readable(sheet, "the level's sheet on " .. screen[1]) >= 3)
+		nothingCut(sheet, "the level's sheet on " .. screen[1])
+		local track = Play.find(sheet, "XpBar")
+		local fill = Play.find(track, "Fill")
+		TestKit.truthy(track.BackgroundTransparency == 0 and track.Size.Y.Offset >= 5, "a real bar")
+		TestKit.truthy(contrast(ground(fill), track.BackgroundColor3) >= 3, "its fill stands out")
+		-- the paper lies under what is written on it, and everything else in the widget keeps clear of it
+		for _, item in sheet:GetDescendants() do
+			if item:IsA("GuiObject") and item.Parent == sheet then
+				TestKit.truthy(item.ZIndex > sheet.ZIndex, item.Name .. " lies over the paper")
+			end
+		end
+		local right = sheet.Position.X.Offset + sheet.Size.X.Offset
+		local content = sheet.Parent
+		for _, item in content:GetChildren() do
+			if item:IsA("GuiObject") and item ~= sheet and item.Position.X.Scale == 0 then
+				TestKit.truthy(item.Position.X.Offset >= right, item.Name .. " is beside the sheet")
+			end
+		end
+		TestKit.truthy(
+			sheet.Position.Y.Offset + sheet.Size.Y.Offset
+				<= widget.Size.Y.Offset + content.Size.Y.Offset,
+			"and all of it is inside the widget"
+		)
+	end
+end
+
+suite["what is earned is said on the sheet, the bar follows it, and another class's XP is no gain"] = function()
+	local engine, player = started(1280, 720)
+	local sheet = Play.find(player.screen, "LevelSheet")
+	local above, fill = Play.find(sheet, "Above"), Play.find(sheet, "Fill")
+	engine.advance(1)
+	TestKit.equal(above.Text, "LV")
+	local before = fill.Size.X.Scale
+	engine.server("ProfileService").addXp(player, 30, "test")
+	engine.advance(0.1)
+	TestKit.equal(above.Text, "+30")
+	readable(sheet, "while it is said")
+	local soon = fill.Size.X.Scale
+	engine.advance(1)
+	TestKit.truthy(soon > before and fill.Size.X.Scale > soon, "it fills, and not in one jump")
+	engine.advance(1.2)
+	TestKit.equal(above.Text, "LV", "said, and gone")
+	engine.request(player, "ClassRequest", { classId = "RimeWarden" })
+	engine.advance(0.3)
+	TestKit.equal(above.Text, "LV", "its own XP, not earned now")
+end
+
+suite["a level gained is told on a white sheet as well"] = function()
+	local engine, player = started(1280, 720)
+	engine.server("ProfileService").addXp(player, 5000, "test")
+	engine.advance(0.6)
+	local toast = Play.find(player.screen, "LevelToast")
+	TestKit.equal(toast.GroupTransparency, 0, "shown")
+	TestKit.truthy(readable(toast, "the level toast") >= 1)
 end
 
 suite["the end of a duel: the call, the ribbon and the offer, for the winner and the loser"] = function()
@@ -167,40 +264,6 @@ suite["the end of a duel: the call, the ribbon and the offer, for the winner and
 		inside(offer, "the offer on " .. screen[1], screen[2], screen[3])
 		TestKit.falsy(called.Visible, "the call has gone")
 	end
-end
-
--- Does anything on the sheet lie outside it, or outside the part of the sheet it belongs to?
-local function nothingCut(sheet: any, name: string)
-	local function visit(parent: any, width: number, height: number)
-		for _, item in parent:GetChildren() do
-			if not item:IsA("GuiObject") or not item.Visible then
-				continue
-			end
-			local wide = item.Size.X.Scale * width + item.Size.X.Offset
-			local tall = item.Size.Y.Scale * height + item.Size.Y.Offset
-			local left = item.Position.X.Scale * width
-				+ item.Position.X.Offset
-				- item.AnchorPoint.X * wide
-			if parent:FindFirstChildOfClass("UIListLayout") then
-				left = 0
-			end
-			if item:IsA("TextLabel") or item:IsA("TextButton") or item:IsA("TextBox") then
-				TestKit.truthy(
-					left >= -0.5 and left + wide <= width + 0.5,
-					string.format(
-						"%s: %s runs from %.0f to %.0f of %.0f",
-						name,
-						item:GetFullName(),
-						left,
-						left + wide,
-						width
-					)
-				)
-			end
-			visit(item, wide, tall)
-		end
-	end
-	visit(sheet, sheet.Size.X.Offset, sheet.Size.Y.Offset)
 end
 
 suite["wardrobe, leaderboard, audio, settings and shrines are white sheets too, on every page and every screen"] = function()

@@ -1,8 +1,10 @@
 --!strict
 --[[
 	Bottom left: who I am and how I am. The health figure and its bar are the largest thing on the screen edge; stamina
-	and energy are two fine lines under it; the level sits in a diamond that burns brighter with rank. Statuses line up
-	above. Everything is read from the character's published attributes each frame.
+	and energy are two fine lines under it. The level and the way to the next one stand on a small white sheet of their own
+	(Palette.PAPER), so that they read over a bright field and a dark cave alike; its edge burns brighter with rank. What was
+	just earned is said on the sheet too. Statuses line up above. Everything is read from the character's published
+	attributes each frame, and the way to the next level from the profile.
 ]]
 
 local Players = game:GetService("Players")
@@ -16,6 +18,7 @@ local HudKit = require("../HudKit")
 local HudModel = require("../HudModel")
 local HudPolishModel = require("../HudPolishModel")
 local HudThemeModel = require("../HudThemeModel")
+local Ms = require(ReplicatedStorage.Shared.Ms)
 local OwnerLook = require("../../Vfx/OwnerLook")
 local Palette = require("../Palette")
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
@@ -31,33 +34,50 @@ local Vitals = {}
 
 local STATUS_SLOTS = 3
 local HURT = Color3.fromHex("FFFFFF")
+local PAPER = Palette.PAPER
+local GAIN_MS = 1800 -- how long an earning is said
+local FILL_RATE = 7 -- how quickly the bar follows what was earned: the share of the way still to go, a second
 
 function Vitals.build(frame: Frame): Vitals
-	-- the level diamond
-	local crest = HudKit.frame(frame, "Crest", UDim2.fromOffset(6, 30), UDim2.fromOffset(46, 46))
-	local gem = HudKit.frame(
-		crest,
-		"Gem",
-		UDim2.fromScale(0.5, 0.5),
-		UDim2.fromOffset(32, 32),
-		Palette.INK,
-		0.1
+	-- the level's own sheet; what is on it lies over it, whatever else the widget draws
+	local sheet =
+		HudKit.sheet(frame, "LevelSheet", UDim2.fromOffset(2, 2), UDim2.fromOffset(54, 80))
+	local edge = sheet:FindFirstChildOfClass("UIStroke")
+	local function onSheet(
+		name: string,
+		size: number,
+		color: Color3,
+		y: number,
+		font: Enum.Font
+	): TextLabel
+		local made = HudKit.label(
+			sheet,
+			name,
+			"",
+			size,
+			color,
+			UDim2.fromOffset(2, y),
+			UDim2.new(1, -4, 0, size + 4),
+			Enum.TextXAlignment.Center,
+			font
+		)
+		made.ZIndex = 3
+		return made
+	end
+	local above = onSheet("Above", 12, PAPER.MUTED, 4, HudKit.STRONG)
+	local level = onSheet("Level", 22, PAPER.TEXT, 19, HudKit.DISPLAY)
+	local onward = onSheet("Onward", 12, PAPER.MUTED, 60, HudKit.STRONG)
+	local xp = HudKit.bar(
+		sheet,
+		"XpBar",
+		UDim2.fromOffset(6, 50),
+		UDim2.new(1, -12, 0, 7),
+		PAPER.EMBER,
+		PAPER.GOLD
 	)
-	gem.AnchorPoint = Vector2.new(0.5, 0.5)
-	gem.Rotation = 45
-	HudKit.corner(gem, 3)
-	local gemEdge = HudKit.hairline(gem, Palette.EMBER, 45)
-	local level = HudKit.label(
-		crest,
-		"Level",
-		"1",
-		17,
-		Palette.TEXT,
-		UDim2.new(),
-		UDim2.fromScale(1, 1),
-		Enum.TextXAlignment.Center,
-		HudKit.DISPLAY
-	)
+	xp.track.BackgroundColor3, xp.track.BackgroundTransparency = PAPER.TRACK, 0
+	xp.track.ZIndex, xp.fill.ZIndex = 2, 3
+	xp.trail.Visible = false
 
 	local health = HudKit.label(
 		frame,
@@ -129,15 +149,6 @@ function Vitals.build(frame: Frame): Vitals
 	energy.trail.Visible = false
 	local gather = HudKit.hairline(energy.track, Palette.TEXT)
 	gather.Transparency = 1
-	local xp = HudKit.bar(
-		frame,
-		"XpBar",
-		UDim2.fromOffset(6, 80),
-		UDim2.fromOffset(46, 2),
-		Palette.GOLD,
-		Palette.TEXT
-	)
-	xp.trail.Visible = false
 
 	local statuses: { { frame: Frame, label: TextLabel } } = {}
 	for i = 1, STATUS_SLOTS do
@@ -167,6 +178,10 @@ function Vitals.build(frame: Frame): Vitals
 	local shown = -1
 	local lastLevel = 0
 	local lastClass: string? = nil
+	local filled = 0 -- the way to the next level as the bar shows it
+	local reached = 0 -- the level the bar was last filled for
+	local earned, said = nil :: number?, -math.huge -- all the XP at the last look, and when a gain was said
+	local slot: string? = nil -- whose XP that was: every class has its own
 
 	local function number(character: Model, name: string): number?
 		local value = character:GetAttribute(name)
@@ -234,23 +249,45 @@ function Vitals.build(frame: Frame): Vitals
 		if now ~= lastLevel or classId ~= lastClass then
 			lastLevel, lastClass = now, classId
 			level.Text = tostring(now)
-			level.TextSize = if now >= 100 then 14 else 17
+			level.TextSize = if now >= 1000 then 17 elseif now >= 100 then 20 else 22
 			-- the ranks are written for fire: any other class goes by its own name
 			local class = if classId then Classes[classId] else nil
 			rank.Text = if class and class.element ~= "Fire"
 				then class.name
 				else Ranks.forLevel(now).title
 			local look = HudThemeModel.emblem(now)
-			gemEdge.Color = Color3.fromHex(look.glowHex)
-			gemEdge.Transparency = 0.45 - 0.4 * look.intensity
+			if edge then
+				edge.Color = Color3.fromHex(look.glowHex)
+				edge.Transparency = 0.45 - 0.4 * look.intensity
+			end
 		end
 		local profile = Profile.get()
-		xp.set(
-			if profile and profile.needed > 0
-				then profile.into / profile.needed
-				elseif profile then 1
-				else 0
-		)
+		local way = if profile and profile.needed > 0
+			then profile.into / profile.needed
+			elseif profile then 1
+			else 0
+		if now ~= reached then
+			reached, filled = now, 0 -- a new level begins at its beginning
+		end
+		filled += (way - filled) * math.min(1, dt * FILL_RATE)
+		xp.set(filled)
+		onward.Text = if profile and profile.needed <= 0
+			then "MAX"
+			else math.floor(way * 100) .. "%"
+		if profile and (profile.xp ~= earned or profile.classId ~= slot) then
+			local before = if profile.classId == slot then earned else nil
+			slot = profile.classId
+			earned = profile.xp
+			if before and profile.xp > before then
+				said = os.clock()
+				above.Text = "+" .. (profile.xp - before)
+				above.TextColor3 = PAPER.EMBER
+			end
+		end
+		if os.clock() - said > Ms.seconds(GAIN_MS) then
+			above.Text = "LV"
+			above.TextColor3 = PAPER.MUTED
+		end
 
 		-- the statuses with longest to run
 		local active: { { name: string, left: number } } = {}

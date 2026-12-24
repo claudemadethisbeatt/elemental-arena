@@ -11,6 +11,10 @@
 	put where a ray from above meets bare ground: never on paving, in a building, in water or on ice. Nothing is higher
 	than a fighter's shin, and nothing collides, casts a shadow or is found by a ray.
 
+	Nature does not sow evenly. A slow noise over the land (`clump`) makes meadows where one kind of flower stands together,
+	shaded hollows of fern and mushrooms, and ordinary ground between them. And here and there, one cell in some forty, off
+	the paths, somebody has been: a cairn, a cold fire, a broken blade, a bowl with petals in it (FINDS).
+
 	Nothing pops: the outer part of the circle thins out to nothing (Fading.band), a new piece comes up over a moment, and
 	one that is taken up where it could be seen goes the same way.
 ]]
@@ -34,6 +38,9 @@ type Cell = {
 	wanted: number, -- pieces to be tried, as near as it is now
 	waits: boolean, -- in the queue
 	leaf: Color3?, -- of the tree that stands over it
+	petal: Color3, -- what blooms here
+	mood: number, -- the noise at this place (`clump`)
+	find: boolean, -- somebody left something here
 	solid: number, -- how much of it is to be seen, 0 to 1, by how far away it is
 }
 -- Puts one piece on the ground: `at` is where, `up` the ground's normal, `ground` its colour.
@@ -45,7 +52,7 @@ GroundCover.HIGHEST = 1.3 -- studs: no piece stands higher
 local CELL = 10
 local LOOK_EVERY = 0.25
 local TRIED = 40 -- pieces a frame, at most
-local PARTS_A_TRY = 1.95 -- about: some find no ground, some are three parts
+local PARTS_A_TRY = 2.2 -- about: some find no ground, some are three parts or more
 local CLOSE, CLOSE_SHARE = 0.34, 0.7 -- of the reach, and of the parts that lie within that
 local GIVEN = 30 -- cells that give their parts up at once when there are none left
 local SWAY_NEAR = 46
@@ -72,6 +79,18 @@ local starved = false -- every part there may be is on the ground, and a nearer 
 local CREAM, GOLD, WHITE =
 	Color3.fromRGB(246, 232, 200), Color3.fromRGB(240, 196, 92), Color3.fromRGB(248, 248, 244)
 local PETALS = { CREAM, GOLD, WHITE, WHITE }
+-- The flowers of a land, beside those that grow everywhere.
+local BLOOMS: { [string]: { Color3 } } = {
+	Moor = { Color3.fromRGB(150, 96, 168), Color3.fromRGB(184, 120, 176) }, -- heather
+	Mere = { Color3.fromRGB(108, 140, 214), Color3.fromRGB(226, 232, 250) },
+	Cascades = { Color3.fromRGB(236, 164, 186), Color3.fromRGB(250, 214, 224) },
+	Vale = { Color3.fromRGB(222, 84, 62), Color3.fromRGB(240, 196, 92) }, -- poppies
+	Hollow = { Color3.fromRGB(120, 214, 196), Color3.fromRGB(198, 236, 214) },
+	Fen = { Color3.fromRGB(196, 206, 120), Color3.fromRGB(150, 176, 214) },
+}
+local CAP, CAP_LIGHT = Color3.fromRGB(150, 74, 52), Color3.fromRGB(222, 200, 172)
+local GLOW_CAP = Color3.fromRGB(96, 220, 200)
+local STEEL, ASHES = Color3.fromRGB(142, 146, 156), Color3.fromRGB(58, 52, 52)
 local MOSS, FERN = Color3.fromRGB(88, 108, 56), Color3.fromRGB(74, 104, 58)
 local BARK, STONE = Color3.fromRGB(86, 64, 50), Color3.fromRGB(120, 116, 118)
 local FROST, EMBER = Color3.fromRGB(226, 236, 246), Color3.fromRGB(255, 118, 46)
@@ -133,6 +152,7 @@ end
 local BALL, BLOCK, ROUND, WEDGE =
 	Enum.PartType.Ball, Enum.PartType.Block, Enum.PartType.Cylinder, Enum.PartType.Wedge
 local LEAFY, SMOOTH = Enum.Material.LeafyGrass, Enum.Material.SmoothPlastic
+local SLATE, WOOD, METAL = Enum.Material.Slate, Enum.Material.Wood, Enum.Material.Metal
 local FLAT = CFrame.Angles(0, 0, math.pi / 2)
 
 -- A tuft: three blades that lean apart.
@@ -200,6 +220,75 @@ local PIECES: { [string]: Piece } = {
 			Vector3.new(0.16, wide * 0.55, wide * 0.55),
 			frame * CFrame.new(wide * 0.42, cell.roll:NextNumber(0, 0.05), 0) * FLAT
 		)
+	end,
+	-- higher and thinner than the rest: what is left standing between paths
+	tall = blades(Color3.fromRGB(158, 156, 86), 1.05, GroundCover.HIGHEST),
+	-- three of a kind on one foot
+	bloom = function(cell, at)
+		local roll = cell.roll
+		for i = 0, 2 do
+			local off = CFrame.Angles(0, i * 2.1 + roll:NextNumber(0, 0.8), 0)
+			local foot = CFrame.new(at) * off * CFrame.new(0, 0, -roll:NextNumber(0.1, 0.32))
+			local tall = roll:NextNumber(0.35, 0.72)
+			local head = foot * CFrame.Angles(-0.2, 0, 0) * CFrame.new(0, tall, 0)
+			put(
+				cell,
+				BLOCK,
+				LEAFY,
+				FERN,
+				Vector3.new(0.05, tall, 0.05),
+				foot * CFrame.Angles(-0.2, 0, 0) * CFrame.new(0, tall / 2, 0),
+				at
+			)
+			local wide = roll:NextNumber(0.2, 0.34)
+			put(cell, BALL, SMOOTH, cell.petal, Vector3.new(wide, wide, wide), head, at)
+		end
+	end,
+	mushroom = function(cell, at, _, ground)
+		local roll = cell.roll
+		local lit = cell.mood < -0.45 and ground.R + ground.G + ground.B < 0.9
+		for i = 1, 2 do
+			local tall = roll:NextNumber(0.16, 0.4) / i
+			local off = Vector3.new(roll:NextNumber(-0.4, 0.4), 0, roll:NextNumber(-0.4, 0.4))
+			local foot = CFrame.new(at + off)
+			local stem = foot * CFrame.new(0, tall / 2, 0) * FLAT
+			put(cell, ROUND, SMOOTH, CAP_LIGHT, Vector3.new(tall, 0.1, 0.1), stem)
+			put(
+				cell,
+				ROUND,
+				if lit then Enum.Material.Neon else SMOOTH,
+				if lit then GLOW_CAP else CAP,
+				Vector3.new(0.09, tall * 1.5, tall * 1.5),
+				foot * CFrame.new(0, tall, 0) * FLAT
+			)
+		end
+	end,
+	cone = function(cell, at)
+		local wide = cell.roll:NextNumber(0.2, 0.32)
+		put(
+			cell,
+			BALL,
+			Enum.Material.Wood,
+			BARK,
+			Vector3.new(wide, wide, wide),
+			CFrame.new(at + Vector3.new(0, wide * 0.4, 0))
+		)
+	end,
+	-- a stone that lies in the ground, and one beside it
+	stones = function(cell, at, up, ground)
+		for i = 1, 2 do
+			local wide = cell.roll:NextNumber(0.5, 1.2) / i
+			put(
+				cell,
+				BLOCK,
+				Enum.Material.Slate,
+				ground:Lerp(STONE, 0.75),
+				Vector3.new(wide, wide * 0.55, wide * 0.8),
+				lying(cell, at, up)
+					* CFrame.new(wide * (i - 1) * 1.8, 0, 0)
+					* CFrame.Angles(cell.roll:NextNumber(-0.3, 0.3), 0, 0.2)
+			)
+		end
 	end,
 	flower = function(cell, at)
 		local roll = cell.roll
@@ -277,9 +366,82 @@ local PIECES: { [string]: Piece } = {
 	end,
 }
 
+-- What somebody left behind. Each stands no higher than the rest, and none is there for anything but to be found.
+local FINDS: { [string]: Piece } = {
+	cairn = function(cell, at)
+		local high = 0
+		for i, wide in { 0.95, 0.66, 0.42 } do
+			local tall = wide * 0.42
+			put(
+				cell,
+				BLOCK,
+				Enum.Material.Slate,
+				STONE,
+				Vector3.new(wide, tall, wide * 0.85),
+				CFrame.new(at + Vector3.new(0, high + tall / 2, 0)) * CFrame.Angles(0, i * 1.3, 0)
+			)
+			high += tall
+		end
+	end,
+	fire = function(cell, at, up)
+		local bed = CFrame.new(at + up * 0.04) * FLAT
+		put(cell, ROUND, Enum.Material.Sand, ASHES, Vector3.new(0.08, 1.3, 1.3), bed)
+		for i = 1, 6 do
+			local angle = i / 6 * math.pi * 2
+			put(
+				cell,
+				BLOCK,
+				Enum.Material.Slate,
+				STONE,
+				Vector3.new(0.4, 0.3, 0.32),
+				CFrame.new(at + Vector3.new(math.cos(angle) * 0.85, 0.1, math.sin(angle) * 0.85))
+					* CFrame.Angles(0.2, angle, 0)
+			)
+		end
+		put(
+			cell,
+			BLOCK,
+			Enum.Material.Wood,
+			ASHES,
+			Vector3.new(0.14, 0.14, 1),
+			CFrame.new(at + up * 0.14) * CFrame.Angles(0.1, 0.8, 0)
+		)
+	end,
+	blade = function(cell, at)
+		local foot = CFrame.new(at) * CFrame.Angles(0.28, cell.roll:NextNumber(0, 6.28), 0.12)
+		local function up(high: number): CFrame
+			return foot * CFrame.new(0, high, 0)
+		end
+		put(cell, BLOCK, METAL, STEEL, Vector3.new(0.2, 0.8, 0.05), up(0.3))
+		put(cell, BLOCK, METAL, BARK, Vector3.new(0.56, 0.08, 0.12), up(0.72))
+		put(cell, BLOCK, WOOD, BARK, Vector3.new(0.1, 0.36, 0.1), up(0.92))
+	end,
+	bowl = function(cell, at)
+		local rest = CFrame.new(at + Vector3.new(0, 0.12, 0)) * FLAT
+		put(cell, ROUND, SLATE, STONE, Vector3.new(0.24, 0.8, 0.8), rest)
+		for i = 1, 3 do
+			put(
+				cell,
+				BLOCK,
+				SMOOTH,
+				cell.petal,
+				Vector3.new(0.16, 0.04, 0.2),
+				CFrame.new(at + Vector3.new(math.cos(i * 2.1) * 0.2, 0.26, math.sin(i * 2.1) * 0.2))
+					* CFrame.Angles(0.1, i, 0)
+			)
+		end
+	end,
+}
+local KINDS = { "cairn", "fire", "blade", "bowl" }
+local FIND_SHARE, FIND_OFF = 0.026, 7 -- of the cells; studs from any path
+
 -- What lies on a material, by how often; a name twice is twice as often, `none` leaves the ground bare.
 local GREEN =
-	{ "grass", "grass", "grass", "clover", "clover", "fern", "moss", "moss", "flower", "leaf" }
+	{ "grass", "grass", "tall", "clover", "clover", "fern", "moss", "moss", "flower", "stones" }
+-- And where the noise runs high or low (`clump`): a meadow, a hollow.
+local MEADOW = { "bloom", "bloom", "bloom", "tall", "tall", "grass", "flower", "clover" }
+local HOLLOW = { "fern", "fern", "mushroom", "moss", "moss", "leaf", "stones", "cone" }
+local HIGH, LOW = 0.24, -0.3
 local EARTH = { "moss", "moss", "pebble", "twig", "leaf", "fern", "none" }
 local TRAIL = { "pebble", "twig", "leaf", "none", "none", "none", "none", "none", "none" }
 local ROCK = { "moss", "moss", "pebble", "none" }
@@ -311,9 +473,24 @@ local OF: { [string]: { [string]: { string } } } = {
 }
 local FALLEN = { "leaf", "leaf", "leaf", "twig", "none" }
 
--- What stands at a roll of 0 up to 1 on a material of a realm, or nil for bare ground.
-function GroundCover.pick(realm: string, material: string, roll: number): string?
-	local list = (OF[realm] and OF[realm][material]) or ON[material]
+-- The slow noise that makes meadows and hollows, about -1 to 1. Two waves that do not repeat together.
+function GroundCover.clump(x: number, z: number): number
+	return math.clamp(
+		math.noise(x / 37.3, 11.5, z / 37.3) * 1.5 + math.noise(x / 13.7, 4.25, z / 13.7) * 0.5,
+		-1,
+		1
+	)
+end
+
+-- What stands at a roll of 0 up to 1 on a material of a realm, or nil for bare ground. `mood`: the noise there.
+function GroundCover.pick(realm: string, material: string, roll: number, mood: number?): string?
+	local own = OF[realm] and OF[realm][material]
+	local list = own or ON[material]
+	if list == GREEN or realm == "Moor" and own then
+		list = if (mood or 0) > HIGH then MEADOW elseif (mood or 0) < LOW then HOLLOW else list
+	elseif realm == "Hollow" and own and (mood or 0) < 0 then
+		list = HOLLOW
+	end
 	local name = list and list[math.floor(math.clamp(roll, 0, 0.9999) * #list) + 1]
 	return if name ~= "none" then name else nil
 end
@@ -369,6 +546,15 @@ function GroundCover.quota(parts: number, distance: number, far: number): number
 	return math.ceil(
 		each(1 - CLOSE_SHARE, distance) + (if far < close then each(CLOSE_SHARE, close) else 0)
 	)
+end
+
+-- Has somebody been in this cell? Off the paths, on ground that hardly slopes, and always in the same places.
+function GroundCover.hasFind(x: number, z: number): boolean
+	if seeded(x + 517, z - 211):NextNumber() >= FIND_SHARE then
+		return false
+	end
+	local wx, wz = (x + 0.5) * CELL, (z + 0.5) * CELL
+	return WorldShape.isOpenGround(wx, wz, FIND_OFF) and WorldShape.slope(wx, wz) < 0.25
 end
 
 local function look(eye: Vector3)
@@ -438,10 +624,17 @@ local function look(eye: Vector3)
 		for z = cz - n, cz + n do
 			local name = x .. "," .. z
 			if cells[name] == nil and far(x, z) < reach then
+				local roll = seeded(x, z)
+				local wx, wz = (x + 0.5) * CELL, (z + 0.5) * CELL
+				local blooms = BLOOMS[WorldShape.realm(wx, wz)] or PETALS
 				local cell: Cell = {
 					x = x,
 					z = z,
-					roll = seeded(x, z),
+					roll = roll,
+					mood = GroundCover.clump(wx, wz),
+					-- one colour to a patch, and the next patch another
+					petal = blooms[math.floor((GroundCover.clump(wz, wx) + 1) * 7) % #blooms + 1],
+					find = GroundCover.hasFind(x, z),
 					parts = {},
 					bends = {},
 					tried = 0,
@@ -483,7 +676,13 @@ local function try(cell: Cell)
 		return
 	end
 	local material = hit.Material.Name
-	local name = GroundCover.pick(WorldShape.realm(x, z), material, choice)
+	if cell.find and cell.tried == 1 and ON[material] and ON[material] ~= TRAIL then
+		-- the first thing in the cell, and on ground that something could grow on
+		local kind = KINDS[(cell.x * 3 + cell.z * 5) % #KINDS + 1]
+		FINDS[kind](cell, hit.Position, hit.Normal, STONE)
+		return
+	end
+	local name = GroundCover.pick(WorldShape.realm(x, z), material, choice, cell.mood)
 	if cell.leaf and name and material ~= "Snow" and roll:NextNumber() < 0.6 then
 		name = FALLEN[math.floor(choice * #FALLEN) + 1]
 	end

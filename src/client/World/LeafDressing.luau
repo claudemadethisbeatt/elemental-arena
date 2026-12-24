@@ -4,6 +4,10 @@
 	(server Builder/Flora); a preset with `leafParts` lays small plates over the masses of the nearest ones, like shingles,
 	each a little lighter or darker than what it lies on. They sway with their crown (FoliageSway.hang).
 
+	A mass is a ball, and no tree is made of balls. So one leaf in four is a sprig: longer, narrower, pointed, and standing
+	well off the mass, up on its shoulders and hanging from its underside, which breaks the round outline and lets the sky
+	through at the edge. A preset with few leaves has only the sprigs, on the three or four nearest trees. The light falls from above in colour as well: warm on top, cool and mossy beneath.
+
 	Where a leaf lies comes from its crown's own place, so a tree looks the same whenever one returns to it. The parts are
 	made once, a few a frame, and move from tree to tree; there are never more than the preset allows. A leaf comes and goes
 	over a moment (Fading), so that no tree changes at a stroke. Nothing here collides, casts a shadow or is found by a ray.
@@ -25,6 +29,9 @@ local FAR = 130
 local AWAY = CFrame.new(0, -960, 0)
 local COME_SECONDS = 0.7
 local GOLDEN = 2.39996
+local SPRIG = 4 -- every so many leaves
+local FEW = 1000 -- a preset with fewer parts than this has the sprigs alone
+local SUNLIT, SHADED = Color3.fromRGB(255, 232, 150), Color3.fromRGB(52, 74, 66)
 
 local folder: Instance? = nil
 local spare: { BasePart } = {}
@@ -69,6 +76,10 @@ local function take(): BasePart?
 	return part
 end
 
+local function onlySprigs(): boolean
+	return Quality.preset.leafParts < FEW
+end
+
 local function roundMass(part: BasePart): boolean
 	return part.Name == "Leaves" and part:IsA("Part") and part.Shape == Enum.PartType.Ball
 end
@@ -81,16 +92,27 @@ local function massesOf(crown: FoliageSway.Crown): number
 	return n
 end
 
--- One leaf: number `i` of a mass `size` wide whose middle is at `at`.
+-- One leaf: number `i` of a mass `size` wide whose middle is at `at`. Its frame, its size, how light it is, how far up the
+-- mass it lies (-1 to 1), and whether it is a sprig.
 function LeafDressing.lie(
 	at: Vector3,
 	size: number,
 	i: number,
 	roll: Random
-): (CFrame, Vector3, number)
+): (CFrame, Vector3, number, number, boolean)
 	local angle, high = i * GOLDEN + at.X, 0.96 - 1.36 * (i - 0.5) / PER_MASS
 	local flat = math.sqrt(math.max(0, 1 - high * high))
 	local out = Vector3.new(math.cos(angle) * flat, high, math.sin(angle) * flat)
+	local shade = 0.84 + 0.2 * high + roll:NextNumber(0, 0.24)
+	if i % SPRIG == 0 then
+		-- outward and up from the shoulders, outward and down from below
+		local long = size * roll:NextNumber(0.42, 0.62)
+		local way = (out + Vector3.new(0, if high > 0 then 0.5 else -0.9, 0)).Unit
+		local place = at + out * size * 0.46 + way * long * 0.42
+		local frame = CFrame.lookAt(place, place + way, Vector3.xAxis)
+			* CFrame.Angles(0, 0, roll:NextNumber(-1.5, 1.5))
+		return frame, Vector3.new(0.14, long * roll:NextNumber(0.3, 0.46), long), shade, high, true
+	end
 	local place = at + out * size * roll:NextNumber(0.47, 0.56)
 	-- it faces outward and a little up, so its lower edge stands off the mass
 	local look = out + Vector3.new(0, roll:NextNumber(0.35, 0.85), 0)
@@ -101,7 +123,7 @@ function LeafDressing.lie(
 			roll:NextNumber(-1, 1)
 		)
 	local wide = size * roll:NextNumber(0.24, 0.4)
-	return frame, Vector3.new(wide, wide * 1.3, 0.12), 0.84 + 0.2 * high + roll:NextNumber(0, 0.24)
+	return frame, Vector3.new(wide, wide * 1.3, 0.12), shade, high, false
 end
 
 -- Lays up to `most` leaves on a crown that was begun. Returns how many it laid, and whether the crown is done.
@@ -121,6 +143,10 @@ local function lay(crown: FoliageSway.Crown, most: number): (number, boolean)
 		local at = crown.rest[dress.mass].Position
 		local seed = math.floor(math.abs(at.X * 31 + at.Y * 7 + at.Z * 17)) * 16
 		while dress.leaf <= PER_MASS do
+			if dress.leaf % SPRIG ~= 0 and onlySprigs() then
+				dress.leaf += 1
+				continue
+			end
 			if laid >= most then
 				FoliageSway.hang(crown.model, dress.parts, dress.rest)
 				return laid, false
@@ -131,8 +157,12 @@ local function lay(crown: FoliageSway.Crown, most: number): (number, boolean)
 				return laid, true
 			end
 			local roll = Random.new(seed + dress.leaf) -- its own, whatever was laid before it
-			local frame, size, light = LeafDressing.lie(at, mass.Size.X, dress.leaf, roll)
-			local color = mass.Color
+			local frame, size, light, high, sprig =
+				LeafDressing.lie(at, mass.Size.X, dress.leaf, roll)
+			local color = if high > 0
+				then mass.Color:Lerp(SUNLIT, 0.16 * high)
+				else mass.Color:Lerp(SHADED, -0.3 * high);
+			(part :: Part).Shape = if sprig then Enum.PartType.Wedge else Enum.PartType.Block
 			part.Size = size
 			part.Color = Color3.new(
 				math.min(1, color.R * light),
@@ -165,7 +195,8 @@ local function look(eye: Vector3)
 	local wanted: { [Model]: boolean } = {}
 	table.clear(queue)
 	for _, crown in near do
-		local cost = massesOf(crown) * PER_MASS
+		local cost = massesOf(crown)
+			* (if onlySprigs() then math.floor(PER_MASS / SPRIG) else PER_MASS)
 		if cost > budget then
 			break
 		end
@@ -183,6 +214,7 @@ local function look(eye: Vector3)
 end
 
 local laying: FoliageSway.Crown? = nil
+local laidFor = "" -- the preset they were laid for: with another, every tree is dressed anew
 
 function LeafDressing.step(dt: number)
 	local camera = workspace.CurrentCamera
@@ -191,6 +223,13 @@ function LeafDressing.step(dt: number)
 	end
 	fading.step(dt)
 	looked += dt
+	if laidFor ~= Quality.preset.name then
+		laidFor = Quality.preset.name
+		laying = nil
+		for model in dressed do
+			strip(model)
+		end
+	end
 	if laying == nil and looked >= LOOK_EVERY then
 		looked = 0
 		look(camera.CFrame.Position)

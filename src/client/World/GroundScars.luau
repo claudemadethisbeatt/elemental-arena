@@ -122,6 +122,8 @@ local BROKEN: Layout = {
 	glowWidth = 0.018,
 }
 
+local strokeTurn = 0
+
 local LAYOUTS: { [string]: Layout } = {
 	InfernoBrawler = {
 		arm = BROKEN.arm,
@@ -141,7 +143,10 @@ local LAYOUTS: { [string]: Layout } = {
 		arm = function(i, radius)
 			local stroke = math.floor((i - 1) / 3)
 			local part = (i - 1) % 3
-			local trunk = turned(stroke * math.pi * 2 / 3 + math.random() * 0.7)
+			if part == 0 then
+				strokeTurn = stroke * math.pi * 2 / 3 + math.random() * 0.7
+			end
+			local trunk = turned(strokeTurn) -- its branches come right after a stroke, and grow out of it
 			if part == 0 then
 				local long = radius * 1.1
 				return trunk * CFrame.new(0, 0, -long / 2), long, radius * 0.045

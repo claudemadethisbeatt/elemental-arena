@@ -193,8 +193,11 @@ suite["ground cover: inside its number, under the shin, on bare ground only, the
 	local function lying(x: number, z: number): { string }
 		local out = {}
 		for _, part in effects:GetChildren() do
+			if part.Name ~= "Cover" then
+				continue
+			end
 			local at = part.CFrame.Position
-			if part.Name == "Cover" and at.Y > -900 then
+			if at.Y > -900 then
 				TestKit.falsy(part.CanCollide or part.CanQuery or part.CanTouch, "in the way")
 				TestKit.falsy(part.CastShadow)
 				TestKit.truthy(at.X <= 212 and at.Z <= 212, "on paving or in water")
@@ -382,10 +385,19 @@ suite["single leaves: they lie on their crown and go with it, never more than th
 	end
 	TestKit.truthy(looked > 60)
 	engine.client("World/Graphics").setPreset("High")
-	engine.advance(3)
+	engine.advance(4)
 	crowns, made = leaves.count()
-	TestKit.equal(crowns, 0)
-	TestKit.truthy(made < most / 3, "and the parts go, a few at a time: " .. made)
+	TestKit.truthy(made <= QualityPresets.get("High").leafParts, "the parts go: " .. made)
+	TestKit.truthy(crowns >= 1 and crowns <= 6, "a few trees keep their sprigs: " .. crowns)
+	for _, leaf in world.ClientEffects:GetChildren() do
+		if leaf.Name == "Leaf" and leaf.CFrame.Position.Y > -900 and leaf.Transparency < 0.5 then
+			TestKit.equal(leaf.Shape.Name, "Wedge", "and nothing but those")
+		end
+	end
+	engine.client("World/Graphics").setPreset("Medium")
+	engine.advance(4)
+	crowns, made = leaves.count()
+	TestKit.equal(crowns + made, 0, "none on Medium")
 end
 
 suite["shores: foam finds the edge of the water, stays few, and nothing floats where there is none"] = function()

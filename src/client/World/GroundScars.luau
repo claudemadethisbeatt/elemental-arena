@@ -176,7 +176,7 @@ local LAYOUTS: { [string]: Layout } = {
 		end,
 		burns = false,
 		melts = false,
-		lasts = 0.4,
+		lasts = 0.2,
 		coreSkin = Enum.Material.Slate,
 		coreColor = Color3.fromRGB(24, 26, 40),
 		crackSkin = Enum.Material.Slate,

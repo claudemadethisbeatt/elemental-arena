@@ -79,6 +79,8 @@ suite["four figures on the floor: each its own shape, none a disc, each as wide 
 	TestKit.equal(floor.of(nil), floor.flame, "a body without a class")
 end
 
+local DRAWN = 400 -- marks of a class
+
 -- How far a mark's patch reaches in each of twelve directions.
 local function outline(layout: any): { number }
 	local reach = table.create(12, 0)
@@ -100,7 +102,7 @@ suite["no patch is a disc and no two are alike, but Dawn's, which is drawn with 
 	for _, class in FOUR do
 		local uneven, changed = 0, 0
 		local before = outline(layouts[class])
-		for _ = 1, 12 do
+		for _ = 1, DRAWN do
 			local now = outline(layouts[class])
 			local least, most = math.huge, 0
 			for i, far in now do
@@ -114,8 +116,9 @@ suite["no patch is a disc and no two are alike, but Dawn's, which is drawn with 
 		if class == "DawnTemplar" then
 			TestKit.equal(changed, 0, "the same figure every time")
 		else
-			TestKit.truthy(uneven >= 10, class .. " is uneven: " .. uneven)
-			TestKit.truthy(changed > 60, class .. " is never the same: " .. changed)
+			-- shares of a large sample: a dozen marks swing too far from one run to the next to be judged by
+			TestKit.truthy(uneven > DRAWN * 0.83, class .. " is uneven: " .. uneven)
+			TestKit.truthy(changed > DRAWN * 5, class .. " is never the same: " .. changed)
 		end
 	end
 end
@@ -167,7 +170,7 @@ suite["fire chars what grew there, frost melts from its edge, lightning's mark i
 			TestKit.truthy(last < wide * 0.5, "melted: " .. wide .. " to " .. last)
 		end
 	end
-	TestKit.truthy(gone.VoltHerald < gone.InfernoBrawler * 0.55, "lightning is brief")
+	TestKit.truthy(gone.VoltHerald < gone.InfernoBrawler * 0.35, "lightning is brief")
 	TestKit.truthy(gone.RimeWarden < gone.InfernoBrawler, "frost before ash")
 end
 

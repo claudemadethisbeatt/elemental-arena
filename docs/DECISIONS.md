@@ -525,3 +525,26 @@ Requested in writing by a human developer (the "FIX" specification, second of si
   - While a duel lasts, what dresses the valley is drawn to 55 % of its distance, never nearer than 95 studs, over a second and a half.
   - The white rings and flashes of the Brawler's dash gave way to the trail and are smaller.
 - **Left open.** The slide has no button on a touch screen: the on-screen controls are the open touch pull request's.
+
+### D-038 Wave 3C: persons under the armour, marks that are no discs, a fuller valley (2026-12-24)
+
+Requested in writing by a human developer (the "FIX" specification, third of six waves), on `fix/wave-3c-visual-fidelity`. Every number is
+**Provisional**; nobody has seen it in Studio. Nothing here changes a hit, a reach, a speed or a cost.
+
+- **Requested.** Expressive anime-inspired characters; four languages of effects; organic marks instead of round ones; 20 to 30 % more to see
+  between duels, without a new bake; crowns that are no balls; mountains and a horizon; richer light and moving water.
+- **Agent choices, to confirm or change:**
+  - Each class is one person: hair, eyes, brows, mouth and clothes of its own, under every look. Nobody chooses between them, and Roblox's own
+    face and hair are hidden while one is worn. All of it is built from plain parts: no uploaded asset, no facial rig.
+  - The Dawn Templar's emblem is a sun. No religious sign is used.
+  - Walking is a movement of its own below a run, and each class takes a light and a heavy blow differently.
+  - A figure on the floor ends exactly where the ability reaches, so it can still be read as a warning.
+  - Fire chars what grew there, frost melts from its edge, lightning is gone after some three seconds, Dawn leaves a drawn sun.
+  - Ground cover has about a quarter more parts: 280, 760, 1,900 and 6,500 from *Medium* up; *Low* still has none. *High* now has sprigs on its
+    crowns (420 parts).
+  - Twelve scenes stand off the paths (benches with a view, standing stones, lanterns, blades, a boat, bones). They do nothing and are not
+    counted or rewarded; discoveries belong to the next wave.
+  - Contrast, shade and shafts of light were moved a little for the shrine, the valley, the Caldera, the moor and Hollowroot, inside the limits
+    that were there. The remaining lands keep the light they had.
+- **Left open.** Whether the eyes sit well on every head Roblox gives a player, how far the mountains show through the haze, and what it costs
+  on a weak computer can only be answered in Studio (STUDIO_TEST_PLAN S52).

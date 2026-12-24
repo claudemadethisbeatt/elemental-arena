@@ -4,8 +4,8 @@
 	steams where it is hot; lightning jumps to the nearest lantern; the light of dawn is seen where it is dark. Only for the
 	eye: nobody is faster, stronger or safer anywhere, and nothing here is known to the server.
 
-	Shown for fighters near the camera who are left in peace: a duel, a fight or an Awakening is never decorated. Everything
-	comes from the shared pools (Vfx/FxParts, World/FxPool) but the Templars' glow, of which there are LIGHTS.
+	Shown for fighters near the camera who are left in peace: a duel, a fight or an Awakening is never decorated, and neither
+	is a slide, a dash or a strike, whose own effects have the ground to themselves. Everything comes from the shared pools (Vfx/FxParts, World/FxPool) but the Templars' glow, of which there are LIGHTS.
 ]]
 
 local Players = game:GetService("Players")
@@ -246,7 +246,10 @@ local function visit(character: Model, root: BasePart, now: number)
 			someone.gestureAt = now + 1
 		end
 	end
-	if now >= someone.nextAt and Quality.preset.ambientParticles then
+	-- the glow stays through a move, or it would flicker; a sign waits until the move is over
+	local state = character:GetAttribute("CombatState")
+	local moving = state ~= nil and state ~= "Idle"
+	if now >= someone.nextAt and not moving and Quality.preset.ambientParticles then
 		someone.beat += 1
 		local ink = FxTint.forCharacter(character)
 		someone.nextAt = now + SIGNS[class](character, root, feeling, realm, someone.beat, ink)

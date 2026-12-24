@@ -18,6 +18,7 @@ local DuelService = require(script.Parent.DuelService)
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Network = require(script.Parent.Network)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
+local ProfileService = require(script.Parent.ProfileService)
 local RimService = require(script.Parent.RimService)
 local SparRules = require(ReplicatedStorage.Shared.SparRules)
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
@@ -39,8 +40,6 @@ type Dojo = {
 local HubService = {}
 
 local STEP_MS = 100
-local EMOTES: { [string]: boolean } =
-	{ bow = true, flex = true, ignite = true, roar = true, cheer = true, flare = true }
 local GONG_REACH, BELL_REACH = 9, 8
 local BOW_REACH = 9
 local DOJO_REACH = 15
@@ -95,7 +94,7 @@ local function emote(player: Player, id: string)
 	local now = os.clock()
 	local character = player.Character
 	if
-		not EMOTES[id]
+		not ProfileService.owns(player, "emote", id)
 		or not character
 		or not bodyOf(player)
 		or now - (emotedAt[player] or -math.huge) < Ms.seconds(Timings.emoteEveryMs)

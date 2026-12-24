@@ -82,6 +82,7 @@ local idleTime = 0
 local runPhase = 0
 local runWeight = 0
 local atEase = false -- nobody is fighting this fighter (setAtEase)
+local idleStyle: string? = nil -- the way it settles, if not its class's own (setIdle)
 local stillFor = 0
 local calm = 0
 local sway = Secondary.new()
@@ -362,7 +363,7 @@ local function getBaseLocomotionPose(dt: number): Pose
 		1
 	)
 	local idlePose =
-		computeCombatIdlePose(idleTime, empoweredWeight, stancePatch, currentClass, calm)
+		computeCombatIdlePose(idleTime, empoweredWeight, stancePatch, currentClass, calm, idleStyle)
 	local airAlpha = airWeight * airWeight * (3 - 2 * airWeight)
 	if runWeight < 0.005 then
 		return withMode(withAir(idlePose, airAlpha), dt)
@@ -744,6 +745,17 @@ function ProceduralAnimator.setAtEase(on: boolean)
 	atEase = on
 end
 
+-- The way it settles: an id of Config/Expression IDLES. Changing it while settled goes there in a blend.
+function ProceduralAnimator.setIdle(id: string?)
+	local style = if ClassIdle.hasStyle(id) then id else nil
+	if style ~= idleStyle then
+		idleStyle = style
+		if calm > 0 and activeClip == nil and boundRoot ~= nil then
+			beginBlend(ClassIdle.EASE_SECONDS)
+		end
+	end
+end
+
 -- How far it has settled, 0 to 1.
 function ProceduralAnimator.getCalm(): number
 	return calm
@@ -830,6 +842,11 @@ local SHOCK_CLIPS: { [string]: string } = {
 function ProceduralAnimator.playShock(kind: string): boolean
 	local clipName = SHOCK_CLIPS[kind]
 	return clipName ~= nil and ProceduralAnimator.play(clipName)
+end
+
+-- The clip playing now, by the name it was asked for; nil when the body is its own.
+function ProceduralAnimator.requested(): string?
+	return activeRequest
 end
 
 -- Is a clip whose name starts with `name` the one playing right now (e.g. "Block" while guarding)?

@@ -1,8 +1,8 @@
 --!strict
 --[[
 	A level gained, in the world: a ring and a column of the fighter's own light where they stand, for everybody near. It
-	follows the published level, so it is the same moment on every screen, and it is larger at 50, 100, 250 and 500. A
-	fighter who appears already at a level has not gained it.
+	follows the published level, so it is the same moment on every screen, and it is larger at a milestone
+	(Shared/PlayerLevel). A fighter who appears already at a level has not gained it.
 ]]
 
 local Players = game:GetService("Players")
@@ -15,7 +15,6 @@ local SfxController = require("../Audio/SfxController")
 
 local LevelFx = {}
 
-local MILESTONES = { 50, 100, 250, 500 }
 local known: { [Player]: { level: number, classId: unknown } } = {}
 local connections: { [Player]: RBXScriptConnection } = {}
 local shared: { RBXScriptConnection } = {}
@@ -63,7 +62,7 @@ local function watch(player: Player)
 				and before.level >= 1
 			then
 				local milestone = false
-				for _, level in MILESTONES do
+				for _, level in PlayerLevel.MILESTONES do
 					milestone = milestone or (before.level < level and now.level >= level)
 				end
 				burst(player, milestone)

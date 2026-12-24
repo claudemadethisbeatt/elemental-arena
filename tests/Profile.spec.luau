@@ -86,6 +86,85 @@ suite["no stored value makes migration error, and every result is complete"] = f
 	TestKit.truthy(kept.treasures.a and kept.treasures.b, "both shapes of a claim set are read")
 end
 
+-- The curve that ended at level 500, as the saves of its time were counted on it.
+local function firstTotal(level: number): number
+	local sum = 0
+	for at = 1, level - 1 do
+		sum += math.floor(80 + 6 * at + 0.06 * at * at)
+	end
+	return sum
+end
+
+suite["a save from before level 1,000 keeps every level it had, on every class, once"] = function()
+	for level = 1, 500 do
+		for _, into in { 0, 0.5 } do
+			local step = math.floor(80 + 6 * level + 0.06 * level * level)
+			local old = firstTotal(level) + (if level < 500 then math.floor(step * into) else 0)
+			local profile = ProfileSchema.migrate({
+				version = 3,
+				active = "VoltHerald",
+				slots = { VoltHerald = { xp = old } },
+			})
+			local now = LevelCurve.progress(ProfileSchema.slot(profile).xp)
+			TestKit.equal(now.level, level, "level " .. level)
+			if level < 500 then
+				TestKit.truthy(
+					math.abs(now.into / now.needed - into) < 0.01,
+					"as far into level " .. level
+				)
+			end
+			if level <= 100 then
+				TestKit.equal(ProfileSchema.slot(profile).xp, old, "nothing changed below 100")
+			end
+		end
+	end
+	-- a save of version 2, a class this game does not offer, and XP nobody could have had
+	local older = ProfileSchema.migrate({ version = 2, xp = firstTotal(300) })
+	TestKit.equal(LevelCurve.levelFor(ProfileSchema.slot(older).xp), 300)
+	local other = ProfileSchema.migrate({
+		version = 3,
+		slots = { Unknown = { xp = firstTotal(400) }, RimeWarden = { xp = 1e12 } },
+	})
+	TestKit.equal(LevelCurve.levelFor(other.slots.Unknown.xp), 400)
+	TestKit.equal(LevelCurve.levelFor(other.slots.RimeWarden.xp), 500, "the old cap, not the new")
+	-- written back it is of today, and is not brought over a second time
+	local stored = ProfileSchema.serialize(other)
+	TestKit.equal(stored.version, 4)
+	local again = ProfileSchema.migrate(stored)
+	TestKit.equal(again.slots.RimeWarden.xp, other.slots.RimeWarden.xp)
+	TestKit.falsy(again.future)
+	-- and a level past 500 survives the round trip, which a server on the first curve would cut off
+	local far = ProfileSchema.new()
+	ProfileSchema.slot(far, "DawnTemplar").xp = LevelCurve.totalFor(1000)
+	local back = ProfileSchema.migrate(ProfileSchema.serialize(far))
+	TestKit.equal(LevelCurve.levelFor(back.slots.DawnTemplar.xp), 1000)
+end
+
+suite["what is chosen of a kind this version does not know is kept, and practice is never lost in a merge"] = function()
+	local a = ProfileSchema.migrate({
+		version = 4,
+		slots = {
+			VoltHerald = {
+				xp = 5,
+				worn = { look = "x", hat = "Tall", emote3 = "wave", [7] = "no", aura = 9 },
+				practice = { Wall = true, Chain = "yes" },
+			},
+		},
+	})
+	local slot = a.slots.VoltHerald
+	TestKit.equal(slot.worn.hat, "Tall")
+	TestKit.equal(slot.worn.emote3, "wave")
+	TestKit.equal((slot.worn :: any)[7], nil)
+	TestKit.equal(slot.worn.aura, nil)
+	TestKit.truthy(slot.practice.Wall and not slot.practice.Chain)
+	local b = ProfileSchema.migrate({
+		version = 4,
+		slots = { VoltHerald = { practice = { Answer = true } } },
+	})
+	local merged = ProfileSchema.merge(a, b).slots.VoltHerald
+	TestKit.truthy(merged.practice.Wall and merged.practice.Answer)
+end
+
 suite["merging two copies keeps every claim and the higher XP"] = function()
 	local a, b = ProfileSchema.new(), ProfileSchema.new()
 	ProfileSchema.slot(a).xp, ProfileSchema.slot(b).xp = 900, 400
@@ -151,11 +230,7 @@ suite["duels: a save from before them loads, junk in them is dropped, the newest
 	TestKit.equal(table.concat(names, " "), "F E D C B")
 	local again = ProfileSchema.migrate(ProfileSchema.serialize(junk))
 	TestKit.equal(#again.duels, 4, "there and back")
-	TestKit.equal(
-		ProfileSchema.serialize(junk).version,
-		3,
-		"no new number: older servers still save"
-	)
+	TestKit.equal(ProfileSchema.serialize(junk).version, ProfileSchema.VERSION)
 end
 
 local function running(options: any?): any

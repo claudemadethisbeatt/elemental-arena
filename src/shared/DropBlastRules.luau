@@ -97,9 +97,11 @@ function DropBlastRules.canFire(
 end
 
 local DOMAIN_LEVEL = 250
-local CROWN = 1.15 -- how much bigger the look is at the level cap than at Lv 250
+local CROWN = 1.15 -- how much bigger the look is at CROWN_LEVEL than at Lv 250
+-- It is finished there. The levels beyond show in what is worn and done, not in how much of the screen a landing fills.
+local CROWN_LEVEL = 500
 
--- A look that is `atOne` at Lv 1, `atHundred` at Lv 100, `atDomain` at Lv 250 and a little more at the cap, straight
+-- A look that is `atOne` at Lv 1, `atHundred` at Lv 100, `atDomain` at Lv 250 and a little more at Lv 500, straight
 -- lines between, so every impact effect grows smoothly and never shrinks as the player levels.
 local function anchored(level: number, atOne: number, atHundred: number, atDomain: number): number
 	if level <= 100 then
@@ -107,7 +109,7 @@ local function anchored(level: number, atOne: number, atHundred: number, atDomai
 	elseif level <= DOMAIN_LEVEL then
 		return atHundred + (atDomain - atHundred) * (level - 100) / (DOMAIN_LEVEL - 100)
 	end
-	local beyond = (level - DOMAIN_LEVEL) / (PlayerLevel.MAX - DOMAIN_LEVEL)
+	local beyond = math.min(1, (level - DOMAIN_LEVEL) / (CROWN_LEVEL - DOMAIN_LEVEL))
 	return atDomain * (1 + (CROWN - 1) * beyond)
 end
 

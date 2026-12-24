@@ -517,6 +517,31 @@ suite["signs of a class are for peace: a fight has none, a Templar's glow goes o
 	end
 end
 
+suite["no sign is drawn into a move: a slide by the water has the ground to itself, and they come back after it"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, player = g.engine, g.player
+	player:SetAttribute("ClassId", "DawnTemplar")
+	engine.client("Vfx/IdleFx").clearAll()
+	local parts = engine.client("Vfx/FxParts")
+	local function watch(seconds: number): number
+		local busiest = 0
+		for _ = 1, seconds * 20 do
+			engine.advance(0.05)
+			busiest = math.max(busiest, (select(2, parts.counts())))
+		end
+		return busiest
+	end
+	TestKit.truthy(watch(4) > 0, "the light finds the water")
+	for _, state in { "Sliding", "Dashing", "Attacking" } do
+		player.Character:SetAttribute("CombatState", state)
+		watch(2) -- what was in the air already goes out
+		TestKit.equal(watch(3), 0, state)
+	end
+	player.Character:SetAttribute("CombatState", "Idle")
+	TestKit.truthy(watch(3) > 0, "and it finds it again")
+end
+
 --------------------------------------------------------------------------------
 
 local function seenAt(place: Discoveries.Place, change: { [string]: any }?): DiscoveryRules.Seen
@@ -611,7 +636,7 @@ suite["a quiet place can be stood in: floor under it at the height it names, in 
 	end
 end
 
-suite["the server gives what was found: a title once, the colour after enough of them, and nothing that counts in a fight"] = function()
+suite["the server gives what was found: a title and a little XP once, the colour after enough of them, and nothing that counts in a fight"] = function()
 	local g = Play.boot()
 	Play.start(g)
 	local engine, player = g.engine, g.player
@@ -628,9 +653,14 @@ suite["the server gives what was found: a title once, the colour after enough of
 	TestKit.falsy(table.find(titles(), place.id), "not at once")
 	engine.advance(5)
 	TestKit.truthy(table.find(titles(), place.id), "found")
-	TestKit.equal(engine.client("Profile").get().xp, xp, "no XP: there is nothing to grind")
+	TestKit.equal(engine.client("Profile").get().xp, xp + Discoveries.XP)
 	local service = engine.server("World/DiscoveryService")
 	TestKit.falsy(service.give(player, place.id), "once")
+	TestKit.equal(
+		engine.client("Profile").get().xp,
+		xp + Discoveries.XP,
+		"and never again: there is nothing to grind"
+	)
 	TestKit.falsy(service.give(player, "Sovereign"), "and no other title comes this way")
 	local given = 1
 	for _, other in Discoveries.PLACES do

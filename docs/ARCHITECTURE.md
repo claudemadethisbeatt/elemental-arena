@@ -684,6 +684,27 @@ anything left over.
 - **Straw figures** carry `HitKind` (an `ImpactRules` kind) beside `HitSeq`, and `BowSeq`. `MoodModel.react` lays a face for a moment over the mood.
 - **People.** `Figures.take(true)` is one of the shrine's own, with legs and a trade; `take()` is a face in the crowd, as before.
 
+### 12n. A thousand levels, gestures and rank (built, never run in Studio; D-040)
+
+- **The curve.** `Shared/LevelCurve` ends at level 1,000 (`PlayerLevel.MAX`). Its first hundred steps are the old ones; after that they grow
+  evenly. Saves of version 3 and older hold XP of the first curve: `ProfileSchema.migrate` brings every class's XP over with
+  `LevelCurve.fromFirst`, level for level. **Version 4** marks a save counted on today's curve. A server that only knows version 3 reads it but
+  never writes it, which keeps it from cutting off what is past its own cap.
+- **What can be worn.** `Shared/Cosmetics.KINDS` lists every place; a slot's `worn` is keyed by them, and a kind a server does not know is kept.
+  Looks and extras are in `Config/Cosmetics`; hair, emotes, idles, victories, entrances, trails and cards in `Config/Expression`; the pieces of
+  hair in `Config/Hairs`. The six places of the gesture row are the kinds `emote1` to `emote6`. A new thing is a row of data, plus a
+  clip, a drawing or pieces by its id; `tests/Expression.spec` says which one is missing.
+- **On the body.** The server publishes each choice as an attribute of the Player (`ProfileService.WORN_ATTRIBUTES`); the clients draw it.
+  The gesture row itself is told to its owner only.
+- **Gestures.** `Duel/EmoteFx.perform` plays any of them on any fighter: clip (`Animation/ExpressionClips`), then sounds and drawings on
+  their beats (`Duel/EmoteActs`). It looks every frame whether the fighter has begun to do something else and lets go of the body at once.
+  No clip loops, so none can be left on. The server only checks that a gesture is owned and that its fighter is out of a fight.
+- **Rank.** `Config/Ranks` has one ladder with names for each class; `Hud/RankMark` draws the insignia. `Vfx/RankCrest` floats it beside a
+  fighter whom `CombatLock.reason` finds in peace, for at most ten within 60 studs. `Vfx/IdleAura` has no rings and no outline any more.
+- **XP.** Duels and knockouts as before (`Shared/XpRules`); shrines and treasures as before; and new, each once to each class: the practice
+  list of the training floor, judged by `Server/StatsService`, and the quiet places (`Config/Discoveries.XP`).
+- **The figure** in the wardrobe (`Cosmetics/Mannequin`) blends from pose to pose, plays a gesture through and takes hair and an extra.
+
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 
 The server alone writes WalkSpeed (`Shared/Stride`). `Shared/Stamina` is one per life in `Server/Combat`.

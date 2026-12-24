@@ -58,6 +58,8 @@ local function easy(over: Spec): Spec
 	)
 end
 
+PlaceClips.easy = easy
+
 type Register = (name: string, clip: any, info: { family: string, class: string? }) -> ()
 
 function PlaceClips.registerAll(register: Register)

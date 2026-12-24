@@ -9,11 +9,11 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local HudKit = require("./HudKit")
-local Icons = require("./Icons")
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Palette = require("./Palette")
 local Panel = require("./Panel")
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
+local RankMark = require("./RankMark")
 
 export type Leaders = { panel: Panel.Panel, step: (dt: number) -> () }
 
@@ -87,22 +87,14 @@ function LeadersPanel.build(screen: ScreenGui): Leaders
 			local mine = player == Players.LocalPlayer
 			local row = HudKit.cell(list, "Row" .. i, UDim2.new(), UDim2.new(1, -10, 0, 40), mine)
 			row.LayoutOrder = i
-			-- the crests are drawn in light: each keeps a dark field of its own
-			local badge = HudKit.frame(
-				row,
-				"Badge",
-				UDim2.fromOffset(6, 5),
-				UDim2.fromOffset(30, 30),
-				Palette.INK,
-				0
-			)
-			HudKit.corner(badge, 4)
 			local classId = player:GetAttribute("ClassId")
-			Icons.crest(
-				badge,
+			RankMark.draw(
+				row,
 				if type(classId) == "string" then classId else "InfernoBrawler",
-				UDim2.fromOffset(3, 3),
-				24
+				PlayerLevel.get(player),
+				UDim2.fromOffset(2, 1),
+				38,
+				true
 			)
 			HudKit.label(
 				row,

@@ -95,17 +95,34 @@ local function levelOf(session: Session): number
 end
 
 -- Every worn thing as an attribute on the Player: how everybody draws them.
-local WORN_ATTRIBUTES: { [string]: string } =
-	{ look = "Look", aura = "Aura", fall = "Fall", burst = "Burst", title = "Title" }
+-- What is in the row of gestures is its owner's business; the rest shows on the body, or beside it.
+local WORN_ATTRIBUTES: { [string]: string } = {
+	look = "Look",
+	hair = "Hair",
+	extra = "Extra",
+	idle = "Idle",
+	victory = "Victory",
+	entrance = "Entrance",
+	aura = "Aura",
+	fall = "Fall",
+	burst = "Burst",
+	trail = "Trail",
+	title = "Title",
+	card = "Card",
+}
 
-local function showWorn(player: Player, session: Session): { [string]: string }
+local function wornBy(session: Session): { [string]: string }
 	local slot = slotOf(session)
-	local worn = Cosmetics.worn(
+	return Cosmetics.worn(
 		slot.worn,
 		ProfileSchema.classOf(session.profile),
 		levelOf(session),
 		slot.titles
 	)
+end
+
+local function showWorn(player: Player, session: Session): { [string]: string }
+	local worn = wornBy(session)
 	for kind, attribute in WORN_ATTRIBUTES do
 		if player:GetAttribute(attribute) ~= worn[kind] then
 			player:SetAttribute(attribute, worn[kind])
@@ -163,6 +180,7 @@ local function publish(player: Player, event: { [string]: any }?)
 		slots = others,
 		worn = worn,
 		titles = sortedKeys(slot.titles),
+		practice = sortedKeys(slot.practice),
 		stats = slot.stats,
 		runs = slot.runs,
 		into = progress.into,
@@ -386,27 +404,77 @@ function ProfileService.wear(player: Player, kind: any, id: string): boolean
 	if not Cosmetics.owns(kind, id, classId, levelOf(session), slot.titles) then
 		return false
 	end
-	slot.worn[kind] = id
+	for place, chosen in Cosmetics.put(wornBy(session), kind, id) do
+		slot.worn[place] = chosen
+	end
 	touch(session)
 	publish(player, { kind = "worn", id = id })
 	return true
 end
 
+-- May the class being played show this (a gesture it asks for)?
+function ProfileService.owns(player: Player, kind: string, id: string): boolean
+	local session = sessions[player]
+	return session ~= nil
+		and session.loaded
+		and Cosmetics.owns(
+			kind,
+			id,
+			ProfileSchema.classOf(session.profile),
+			levelOf(session),
+			slotOf(session).titles
+		)
+end
+
+-- A practice milestone (Shared/Challenges), once for good for the class that reached it. Returns whether it was new.
+function ProfileService.reachPractice(
+	player: Player,
+	id: string,
+	title: string,
+	xp: number
+): boolean
+	local session = sessions[player]
+	if not session or not session.loaded or slotOf(session).practice[id] then
+		return false
+	end
+	slotOf(session).practice[id] = true
+	local gained = gain(session, xp)
+	touch(session)
+	publish(player, {
+		kind = "practice",
+		id = id,
+		title = title,
+		amount = xp,
+		levels = gained.levels,
+		opened = gained.opened,
+	})
+	return true
+end
+
 -- A title earned by doing something, once for good. Returns whether it was new.
-local function grant(player: Player, kind: "title" | "aura", id: string): boolean
+-- `xp`: what finding it was worth besides.
+local function grant(player: Player, kind: "title" | "aura", id: string, xp: number?): boolean
 	local session = sessions[player]
 	local item = Cosmetics.item(kind, id)
 	if not session or not session.loaded or not item or slotOf(session).titles[id] then
 		return false
 	end
 	slotOf(session).titles[id] = true
+	local gained = gain(session, xp or 0)
 	touch(session)
-	publish(player, { kind = kind, id = id, title = item.name })
+	publish(player, {
+		kind = kind,
+		id = id,
+		title = item.name,
+		amount = xp,
+		levels = gained.levels,
+		opened = gained.opened,
+	})
 	return true
 end
 
-function ProfileService.grantTitle(player: Player, id: string): boolean
-	return grant(player, "title", id)
+function ProfileService.grantTitle(player: Player, id: string, xp: number?): boolean
+	return grant(player, "title", id, xp)
 end
 
 -- The same for a drop colour that no level opens. What was earned is kept in one list, titles and colours alike.

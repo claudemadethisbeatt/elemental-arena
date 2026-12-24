@@ -7,6 +7,7 @@ local Cosmetics = require("../src/shared/Cosmetics")
 local Engine = require("./support/Engine")
 local LevelCurve = require("../src/shared/LevelCurve")
 local Play = require("./support/Play")
+local PlayerLevel = require("../src/shared/PlayerLevel")
 local TestKit = require("./TestKit")
 local suite: TestKit.Suite = {}
 
@@ -60,7 +61,7 @@ suite["over a hundred looks, no two alike, each on limbs that exist and small en
 	end
 end
 
-suite["each class starts with two to four looks and has something to earn at 50, 100, 250 and 500"] = function()
+suite["each class starts with two to four looks and has something to earn at every milestone up to 1,000"] = function()
 	for _, class in FOUR do
 		local starters, at = 0, {}
 		for _, look in Config.LOOKS do
@@ -70,7 +71,7 @@ suite["each class starts with two to four looks and has something to earn at 50,
 			end
 		end
 		TestKit.truthy(starters >= 2 and starters <= 4, class .. " starts with " .. starters)
-		for _, level in { 50, 100, 250, 500 } do
+		for _, level in PlayerLevel.MILESTONES do
 			TestKit.truthy(at[level], class .. " at " .. level)
 			TestKit.truthy(
 				#Cosmetics.opened(class, level - 1, level) >= 2,
@@ -274,7 +275,7 @@ suite["at a previewed level every class's looks are open, as the server says whe
 		return #panel.rows("look", classId, engine.client("Profile").get(), "", "Locked")
 	end
 	TestKit.truthy(locked("InfernoBrawler") > 20 and locked("VoltHerald") > 20, "at level 1")
-	engine.server("ProfileService").previewLevel(player, 500)
+	engine.server("ProfileService").previewLevel(player, 1000)
 	engine.advance(0.1)
 	TestKit.equal(locked("InfernoBrawler"), 0)
 	TestKit.equal(locked("VoltHerald"), 0, "and the class that is not being played")
@@ -289,7 +290,10 @@ suite["the names people read are clean"] = function()
 	for _, class in FOUR do
 		TestKit.truthy(Classes[class], class)
 	end
-	for _, kind in { "aura", "fall", "burst", "title" } :: { any } do
+	for _, kind in Cosmetics.KINDS do
+		if kind == "look" then
+			continue
+		end
 		for _, item in Cosmetics.list(kind) do
 			TestKit.truthy(item.level > 0 or item.hint, item.id .. " says how it is earned")
 		end

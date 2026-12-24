@@ -1,14 +1,23 @@
 --!strict
 --[[
-	The wardrobe: a figure that wears whatever is under the pointer (or held by a finger), that a press leaves on, and that
-	can be turned by hand; and everything there is, owned or not, with what opens it. A small drawing of the body says what
-	would change. Five shelves: looks, drop colours, falls, knockout bursts, titles. Looks can be browsed for every class;
-	only the class being played can put one on. Wearing is a request: WORN appears when the server's next profile says so.
+	The wardrobe: a figure that wears, or does, whatever is under the pointer (or held by a finger), that a press leaves on,
+	and that can be turned by hand; and everything there is, owned or not, with what opens it. A small drawing of the body
+	says what would change. Four categories, each with its shelves:
+
+	  Style     outfits, hair, extras
+	  Moves     the six gestures of the row (one is chosen, then what goes there), the way to stand, to win, to enter
+	  Effects   drop colours, falls, knockout bursts, trails
+	  Name      titles and cards, shown on a card as others will read it
+
+	Looks can be browsed for every class; only the class being played can put one on. Wearing is a request: WORN appears when
+	the server's next profile says so. At the foot stands what the next levels open.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
+local CardArt = require("./CardArt")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local Config = require(ReplicatedStorage.Shared.Config.Cosmetics)
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
@@ -33,19 +42,50 @@ type Row = {
 	need: string,
 	owned: boolean,
 	hex: string?,
+	clip: string?,
 }
 
 local PAPER = Palette.PAPER
 
 local WardrobePanel = {}
 
-local SHELVES: { { kind: Cosmetics.Kind, name: string } } = {
-	{ kind = "look", name = "Looks" },
-	{ kind = "aura", name = "Drop" },
-	{ kind = "fall", name = "Fall" },
-	{ kind = "burst", name = "Knockout" },
-	{ kind = "title", name = "Titles" },
+type Shelf = { kind: Cosmetics.Kind, name: string }
+local CATEGORIES: { { name: string, shelves: { Shelf } } } = {
+	{
+		name = "Style",
+		shelves = {
+			{ kind = "look", name = "Looks" },
+			{ kind = "hair", name = "Hair" },
+			{ kind = "extra", name = "Extras" },
+		},
+	},
+	{
+		name = "Moves",
+		shelves = {
+			{ kind = "emote", name = "Emotes" },
+			{ kind = "idle", name = "Idle" },
+			{ kind = "victory", name = "Victory" },
+			{ kind = "entrance", name = "Entrance" },
+		},
+	},
+	{
+		name = "Effects",
+		shelves = {
+			{ kind = "aura", name = "Drop" },
+			{ kind = "fall", name = "Fall" },
+			{ kind = "burst", name = "Knockout" },
+			{ kind = "trail", name = "Trail" },
+		},
+	},
+	{
+		name = "Name",
+		shelves = {
+			{ kind = "title", name = "Titles" },
+			{ kind = "card", name = "Cards" },
+		},
+	},
 }
+WardrobePanel.CATEGORIES = CATEGORIES
 local FILTERS = { "All", "Owned", "Locked" }
 local TIER_COLOR: { [string]: Color3 } = {
 	Starter = PAPER.TRACK,
@@ -54,6 +94,8 @@ local TIER_COLOR: { [string]: Color3 } = {
 	Champion = Palette.GOLD,
 	Mythic = PAPER.CRIMSON,
 	Sovereign = PAPER.TEXT,
+	Ascendant = Color3.fromHex("2F6E8F"),
+	Eternal = Color3.fromHex("6A3FA0"),
 	Deed = PAPER.GOLD,
 }
 
@@ -80,7 +122,8 @@ function WardrobePanel.rows(
 		need: number,
 		tier: string,
 		hint: string?,
-		hex: string?
+		hex: string?,
+		clip: string?
 	)
 		local owned = Cosmetics.owns(kind, id, classId, level, titles)
 		if
@@ -100,6 +143,7 @@ function WardrobePanel.rows(
 			need = hint or (if need > 1 then "Level " .. need else "From the start"),
 			owned = owned,
 			hex = hex,
+			clip = clip,
 		})
 	end
 	if kind == "look" then
@@ -110,13 +154,17 @@ function WardrobePanel.rows(
 		end
 	else
 		for _, item in Cosmetics.list(kind) do
+			if item.classId ~= nil and item.classId ~= classId then
+				continue -- another class's own gesture: this one can never have it
+			end
 			add(
 				item.id,
 				if item.name == "" then "No title" else item.name,
 				item.level,
 				if item.level <= 0 then "Deed" else Config.tierOf(item.level),
 				item.hint,
-				item.hex
+				item.hex,
+				item.clip
 			)
 		end
 	end
@@ -205,6 +253,27 @@ local function drawing(parent: Instance): (changes: Cosmetics.Changes?) -> ()
 	end
 end
 
+-- What putting `id` in one of these places would touch: the head for hair, and the limbs an extra hangs on.
+function WardrobePanel.touched(kind: Cosmetics.Kind, id: string): Cosmetics.Changes
+	local out: Cosmetics.Changes = { limbs = {}, shapes = 0, finish = false }
+	if kind == "hair" then
+		out.limbs.Head, out.shapes = "shape", 1
+	else
+		for _, extra in Config.EXTRAS do
+			if extra.id ~= id then
+				continue
+			end
+			for _, block in extra.blocks do
+				if out.limbs[block.limb] == nil then
+					out.limbs[block.limb] = "shape"
+					out.shapes += 1
+				end
+			end
+		end
+	end
+	return out
+end
+
 type Line = {
 	button: TextButton,
 	badge: Frame,
@@ -239,12 +308,16 @@ local SHAPES: { [string]: { size: Vector2, window: Vector2, control: number, lin
 }
 local SPACE = 6
 local WORDS = 58 -- the three lines under the figure
+local FOOT = 17 -- the line under the list
+local CARD = 46 -- the card over the figure's feet
 local TURN_PER_PIXEL = 0.012
 local ASKED_MS = 1500 -- how long an answer to WEAR may take
 
 function WardrobePanel.build(screen: ScreenGui): Wardrobe
 	local figure: Mannequin.Mannequin? = nil
 	local shelf: Cosmetics.Kind = "look"
+	local category = CATEGORIES[1]
+	local place = 1 -- which of the six gestures is being chosen
 	local filter, search = "All", ""
 	local browsing: string? = nil -- a class, when it is not the one being played
 	local played: string? = nil
@@ -275,6 +348,31 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 	local window = HudKit.cell(body, "Window", UDim2.new(), UDim2.new())
 	window.Active = true -- a drag here turns the figure, not the view behind the sheet
 	local draw = drawing(window)
+	-- the name as others read it, for titles and cards
+	local card = HudKit.sheet(window, "Card", UDim2.new(), UDim2.new())
+	card.ZIndex = 3
+	card.Visible = false
+	local cardName = HudKit.label(
+		card,
+		"CardName",
+		Players.LocalPlayer.DisplayName,
+		15,
+		PAPER.TEXT,
+		UDim2.fromOffset(12, 5),
+		UDim2.new(1, -24, 0, 19),
+		nil,
+		HudKit.STRONG
+	)
+	cardName.TextTruncate = Enum.TextTruncate.AtEnd
+	local cardTitle = HudKit.label(
+		card,
+		"CardTitle",
+		"",
+		11,
+		PAPER.MUTED,
+		UDim2.fromOffset(12, 24),
+		UDim2.new(1, -24, 0, 15)
+	)
 	local reset = HudKit.button(
 		window,
 		"ResetSpin",
@@ -320,24 +418,57 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 	local differs = word("Differs", 40, 12, PAPER.EMBER)
 
 	local right = HudKit.frame(body, "Right", UDim2.new(), UDim2.new())
+	local arrange: () -> ()
+	local function open(kind: Cosmetics.Kind)
+		shelf = kind
+		chosen, under = nil, nil
+		SfxController.play("UiClick")
+		arrange()
+		rebuild()
+	end
+	local tabs: { TextButton } = {}
 	local shelfButtons: { [string]: TextButton } = {}
-	for _, entry in SHELVES do
-		local button = HudKit.button(
+	for i, group in CATEGORIES do
+		tabs[i] = HudKit.button(
 			right,
-			"Shelf" .. entry.name,
-			string.upper(entry.name),
+			"Category" .. group.name,
+			string.upper(group.name),
 			UDim2.new(),
 			UDim2.new(),
 			function()
-				shelf = entry.kind
-				chosen, under = nil, nil
-				SfxController.play("UiClick")
-				rebuild()
+				category = group
+				open(group.shelves[1].kind)
 			end,
 			"plain"
 		)
-		button.TextSize = 11
-		shelfButtons[entry.kind] = button
+		tabs[i].TextSize = 13
+		for _, entry in group.shelves do
+			local button = HudKit.button(
+				right,
+				"Shelf" .. entry.name,
+				string.upper(entry.name),
+				UDim2.new(),
+				UDim2.new(),
+				function()
+					category = group
+					open(entry.kind)
+				end,
+				"plain"
+			)
+			button.TextSize = 11
+			shelfButtons[entry.kind] = button
+		end
+	end
+	local places: { TextButton } = {}
+	for i = 1, Cosmetics.EMOTE_PLACES do
+		places[i] = HudKit.button(right, "Place" .. i, "", UDim2.new(), UDim2.new(), function()
+			place = i
+			chosen, under = nil, nil
+			SfxController.play("UiClick")
+			rebuild()
+		end, "plain")
+		places[i].TextSize = 11
+		places[i].TextTruncate = Enum.TextTruncate.AtEnd
 	end
 	local crests: { [string]: { button: TextButton, icon: Icons.Icon } } = {}
 	for _, classId in IconData.CRESTS do
@@ -421,12 +552,21 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 		Enum.TextXAlignment.Center
 	)
 
+	local foot =
+		HudKit.label(right, "Next", "", 12, PAPER.MUTED, UDim2.new(), UDim2.new(1, 0, 0, FOOT))
+	foot.TextTruncate = Enum.TextTruncate.AtEnd
+
+	-- Where something of this kind is worn: a gesture in the place that was picked.
+	local function placeOf(kind: Cosmetics.Kind): Cosmetics.Kind
+		return if kind == "emote" then "emote" .. place else kind
+	end
 	local function ask(row: Row)
 		if asked then
 			return
 		end
-		if Requests.fire("WearRequest", { kind = row.kind, id = row.id }) then
-			asked = { kind = row.kind, id = row.id, at = os.clock() }
+		local kind = placeOf(row.kind)
+		if Requests.fire("WearRequest", { kind = kind, id = row.id }) then
+			asked = { kind = kind, id = row.id, at = os.clock() }
 			chosen = row
 			SfxController.play("UiClick")
 			rebuild()
@@ -558,8 +698,10 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 	function show()
 		local classId, look, worn = standing()
 		local row = under or chosen
+		local on = worn[placeOf(shelf)]
 		local wearing = look
-		local clip: string?, light: Color3? = nil, nil
+		local clip: string?, light: Color3?, idle: string? = nil, nil, worn.idle
+		local outfit: { hair: string?, extra: string? } = { hair = worn.hair, extra = worn.extra }
 		if row then
 			caption.Text = row.name
 			need.Text = if row.owned then row.tier else row.tier .. "   " .. row.need
@@ -568,9 +710,7 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 			end
 		else
 			local known = Config.BY_ID[look]
-			local item = if shelf ~= "look" and worn[shelf]
-				then Cosmetics.item(shelf, worn[shelf])
-				else nil
+			local item = if shelf ~= "look" and on then Cosmetics.item(shelf, on) else nil
 			caption.Text = if item
 				then (if item.name == "" then "No title" else item.name)
 				elseif known then known.name
@@ -584,24 +724,38 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 			draw(changes)
 			differs.Text = if row then WardrobePanel.difference(changes) else ""
 		else
-			draw(nil)
-			local id = if row then row.id else worn[shelf]
-			differs.Text = if row and row.id == worn[shelf] then "What you wear now" else ""
+			local id = if row then row.id else on
+			differs.Text = if row and row.id == on then "What you wear now" else ""
 			local item = if id then Cosmetics.item(shelf, id) else nil
-			if shelf == "fall" and item then
+			local worked = shelf == "hair" or shelf == "extra"
+			local tried = if worked and row and row.id ~= on then row.id else nil
+			draw(if tried then WardrobePanel.touched(shelf, tried) else nil)
+			if worked then
+				(outfit :: any)[shelf] = id
+			elseif shelf == "idle" then
+				idle = id
+			elseif shelf == "aura" or shelf == "trail" then
+				light = if item and item.hex then Color3.fromHex(item.hex) else nil
+			elseif item then
 				clip = item.clip
-			elseif shelf == "aura" and item and item.hex then
-				light = Color3.fromHex(item.hex)
 			end
+		end
+		card.Visible = category.name == "Name"
+		if card.Visible then
+			local named = if shelf == "title" and row then row.id else worn.title or "None"
+			local title = Cosmetics.item("title", named)
+			cardTitle.Text = if title and title.name ~= "" then title.name else "No title worn"
+			CardArt.dress(card, if shelf == "card" and row then row.id else worn.card)
 		end
 		if asked then
 			need.Text = "Putting it on"
 		end
 		if figure then
 			figure.stance(classId)
+			figure.idle(idle)
 			figure.pose(clip)
 			figure.glow(light)
-			figure.wear(wearing)
+			figure.wear(wearing, outfit)
 		end
 	end
 
@@ -622,12 +776,23 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 		if asked and worn[asked.kind] == asked.id then
 			asked = nil
 			SfxController.play("UiConfirm")
+			if figure then
+				figure.flourish()
+			end
 		end
 		if not figure then
 			figure = Mannequin.build(window, classId, look)
 		end
+		for i, group in CATEGORIES do
+			tabs[i].TextColor3 = if group == category then PAPER.EMBER else PAPER.MUTED
+		end
 		for kind, button in shelfButtons do
 			button.TextColor3 = if kind == shelf then PAPER.EMBER else PAPER.MUTED
+		end
+		for i, button in places do
+			local item = Cosmetics.item("emote", worn["emote" .. i] or "")
+			button.Text = if item then item.name else tostring(i)
+			button.TextColor3 = if i == place then PAPER.EMBER else PAPER.MUTED
 		end
 		for name, button in filterButtons do
 			button.TextColor3 = if name == filter then PAPER.EMBER else PAPER.MUTED
@@ -649,8 +814,9 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 				chosen = row
 			end
 			local mine = classId == playing
-			local on = mine and worn[row.kind] == row.id
-			local waiting = asked ~= nil and asked.id == row.id and asked.kind == row.kind
+			local kind = placeOf(row.kind)
+			local on = mine and worn[kind] == row.id
+			local waiting = asked ~= nil and asked.id == row.id and asked.kind == kind
 			line.button.Name = row.id
 			line.button.Visible = true
 			line.button.Size = UDim2.new(1, -10, 0, fit.line)
@@ -662,7 +828,14 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 				else TIER_COLOR[row.tier] or PAPER.FAINT
 			line.name.Text = row.name
 			line.name.TextColor3 = if row.owned then PAPER.TEXT else PAPER.FAINT
-			line.tier.Text = if row.owned then row.tier else row.tier .. "   " .. row.need
+			local elsewhere = false
+			for i_ = 1, if mine and shelf == "emote" and not on then Cosmetics.EMOTE_PLACES else 0 do
+				elsewhere = elsewhere or worn["emote" .. i_] == row.id
+			end
+			line.tier.Text = if not row.owned
+				then row.tier .. "   " .. row.need
+				elseif elsewhere then row.tier .. "   In the row: these two change places"
+				else row.tier
 			line.wear.Visible = row.owned and mine and not on
 			line.wear.Text = if waiting then "..." else "WEAR"
 			line.wear.Size = UDim2.fromOffset(84, fit.line - 12)
@@ -675,6 +848,15 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 			lines[i].row = nil
 		end
 		nothing.Visible = #rows == 0
+		local level = if state and state.classId == classId then state.level else nil
+		local at, opens = nil :: number?, {}
+		if level then
+			at, opens = Cosmetics.nextUnlock(classId, level)
+		end
+		foot.Text = if at
+			then string.format("Level %d opens  %s", at, table.concat(opens, "   "))
+			elseif level then "Every level's things are yours"
+			else ""
 		local now = table.concat({ shelf, classId, filter, search }, "|")
 		if now ~= listed then
 			listed = now
@@ -684,7 +866,7 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 	end
 
 	-- Puts everything where this shape of sheet has it.
-	local function arrange()
+	function arrange()
 		local fit = SHAPES[shape]
 		local across = fit.size.X - 48
 		local down = fit.size.Y - 84
@@ -693,18 +875,31 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 		words.Position = UDim2.fromOffset(0, fit.window.Y + 4)
 		words.Size = UDim2.fromOffset(fit.window.X, WORDS)
 		reset.Size = UDim2.fromOffset(88, control)
+		card.Position = UDim2.new(0, 10, 1, -control - CARD - 16)
+		card.Size = UDim2.new(1, -20, 0, CARD)
 		local x = if shape == "Upright" then 0 else fit.window.X + 20
 		local y = if shape == "Upright" then fit.window.Y + WORDS + 10 else 0
 		local wide = across - x
 		right.Position = UDim2.fromOffset(x, y)
 		right.Size = UDim2.fromOffset(wide, down - y)
-		local step = (wide + SPACE) / #SHELVES
-		for i, entry in SHELVES do
-			local button = shelfButtons[entry.kind]
-			button.Position = UDim2.fromOffset((i - 1) * step, 0)
-			button.Size = UDim2.fromOffset(step - SPACE, control)
+		local function row(buttons: { TextButton }, from: number, tall: number, span: number?)
+			local step = ((span or wide) + SPACE) / #buttons
+			for i, button in buttons do
+				button.Position = UDim2.fromOffset((i - 1) * step, from)
+				button.Size = UDim2.fromOffset(step - SPACE, tall)
+			end
 		end
-		local second = control + 8
+		row(tabs, 0, control)
+		for _, group in CATEGORIES do
+			local own: { TextButton } = {}
+			for _, entry in group.shelves do
+				local button = shelfButtons[entry.kind]
+				button.Visible = group == category
+				table.insert(own, button)
+			end
+			row(own, control + SPACE, control)
+		end
+		local second = control * 2 + SPACE + 8
 		for i, classId in IconData.CRESTS do
 			crests[classId].button.Position = UDim2.fromOffset((i - 1) * 40, second)
 		end
@@ -714,16 +909,32 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 			filterButtons[name].Size = UDim2.fromOffset(56, 34)
 		end
 		local top = second + 42
-		if shape == "Upright" then
+		local left = wide - #FILTERS * 62 -- of the line the filters are on
+		if shape == "Upright" and shelf == "look" then
 			box.Position = UDim2.fromOffset(0, top)
 			box.Size = UDim2.fromOffset(wide, control)
 			top += control + 8
 		else
-			box.Position = UDim2.fromOffset(168, second)
-			box.Size = UDim2.fromOffset(wide - 168 - #FILTERS * 62, 34)
+			-- beside the crests, where there are any
+			local from = if shelf == "look" then 168 else 0
+			box.Position = UDim2.fromOffset(from, second)
+			box.Size = UDim2.fromOffset(left - from, 34)
+		end
+		for _, button in places do
+			button.Visible = shelf == "emote"
+		end
+		-- a low screen has no line to spare: there the places stand where the search is
+		box.Visible = not (shape == "Low" and shelf == "emote")
+		if not box.Visible then
+			row(places, second, control, left - SPACE)
+			search, box.Text = "", "" -- nothing is searched for where nobody can see what
+		else
+			row(places, top, control)
+			top += if shelf == "emote" then control + 8 else 0
 		end
 		list.Position = UDim2.fromOffset(0, top)
-		list.Size = UDim2.fromOffset(wide, down - y - top)
+		list.Size = UDim2.fromOffset(wide, down - y - top - FOOT - 4)
+		foot.Position = UDim2.fromOffset(0, down - y - FOOT)
 		nothing.Position = UDim2.fromOffset(0, top + 24)
 	end
 	arrange()

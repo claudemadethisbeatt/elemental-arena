@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Quiet places and small courtesies the valley answers, as data. Each gives a title once and nothing else: no XP, no list
+	Quiet places and small courtesies the valley answers, as data. Each gives a title and a little XP, once: no list
 	to work off, nothing on the map. A title's `hint` in the wardrobe is all that is ever said about it.
 
 	A place is found by standing still in it, in peace, for `seconds`; the server watches (Server/World/DiscoveryService). `y`
@@ -22,6 +22,8 @@ export type Place = {
 }
 
 local Discoveries = {}
+
+Discoveries.XP = 200 -- between a shrine and a hidden one (Config/Shrines)
 
 local PLACES: { Place } = {
 	-- the middle of the standing stones on the moor

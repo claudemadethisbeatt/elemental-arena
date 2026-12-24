@@ -43,7 +43,7 @@ local EMBLEM_MOLTEN = table.freeze({ name = "MOLTEN", coreHex = "#FFD93D", glowH
 
 HudThemeModel.URGENT_SECONDS = 5
 -- Shared/PlayerLevel.MAX (tests/HudTheme.spec keeps them equal); this pure client module cannot require it.
-HudThemeModel.LEVEL_CAP = 500
+HudThemeModel.LEVEL_CAP = 1000
 local MOLTEN_LEVEL = 250
 
 local function isFinite(value: unknown): boolean

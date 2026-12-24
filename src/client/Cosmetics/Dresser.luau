@@ -1,7 +1,7 @@
 --!strict
 --[[
-	Puts a person (Config/Personas: a face, hair, clothes) and over it a look (Config/Cosmetics) on a body: one small part per block, welded to its limb, or placed once for a figure in a
-	window. The parts exist only on this screen. They have no mass and nothing can touch or hit them, so a fighter in a
+	Puts a person (Config/Personas: a face, hair, clothes) and over it a look and one extra (Config/Cosmetics) on a body: one
+	small part per block, welded to its limb, or placed once for a figure in a window. The parts exist only on this screen. They have no mass and nothing can touch or hit them, so a fighter in a
 	seven-piece armour is exactly the fighter the server knows. Parts that come off are kept and worn again.
 
 	A person lives (`live`): the eyes blink, lids, brows and mouth go with the mood of the moment, and what hangs from the
@@ -13,6 +13,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local Config = require(ReplicatedStorage.Shared.Config.Cosmetics)
 local Personas = require(ReplicatedStorage.Shared.Config.Personas)
+
+-- What is worn beside the look: another style of hair (Config/Hairs), and one of Cosmetics.EXTRAS.
+export type Outfit = { hair: string?, extra: string? }
 
 export type Mood = "calm" | "fierce" | "hurt"
 
@@ -155,33 +158,49 @@ local function paints(look: Config.Look): { [string]: Paint }
 	return colours
 end
 
--- What is put on for a look: the person it belongs to, as far as the armour leaves room, and the armour. Without `fine`
--- the small pieces of the face are left out.
-local function piecesOf(look: Config.Look, fine: boolean): { any }
+local EXTRAS: { [string]: Config.Extra } = {}
+for _, extra in Config.EXTRAS do
+	EXTRAS[extra.id] = extra
+end
+
+-- What is put on for a look: the person it belongs to, as far as the armour leaves room, the armour, as far as the extra
+-- does, and the extra. Without `fine` the small pieces of the face are left out.
+local function piecesOf(look: Config.Look, fine: boolean, outfit: Outfit?): { any }
 	local persona: Personas.Persona? = Personas.BY_CLASS[look.classId]
 	local out: { any } = if persona
-		then Personas.shown(persona :: Personas.Persona, look.set.pieces, fine)
+		then Personas.shown(
+			persona :: Personas.Persona,
+			look.set.pieces,
+			fine,
+			if outfit then outfit.hair else nil
+		)
 		else {}
+	local extra: Config.Extra? = if outfit and outfit.extra then EXTRAS[outfit.extra] else nil
 	for _, block in look.set.blocks do
-		table.insert(out, block)
+		if not (extra and table.find(extra.instead, block.piece)) then
+			table.insert(out, block)
+		end
+	end
+	if extra then
+		table.move(extra.blocks, 1, #extra.blocks, #out + 1, out)
 	end
 	return out
 end
 
 -- How many pieces that is.
-function Dresser.count(lookId: string, fine: boolean?): number
+function Dresser.count(lookId: string, fine: boolean?, outfit: Outfit?): number
 	local look = Config.BY_ID[lookId]
-	return if look then #piecesOf(look, fine ~= false) else 0
+	return if look then #piecesOf(look, fine ~= false, outfit) else 0
 end
 
 -- Has this body every limb the look hangs on? A body arrives on a client piece by piece, and what is dressed too early
 -- goes without the rest for its whole life.
-function Dresser.ready(body: Model, lookId: string): boolean
+function Dresser.ready(body: Model, lookId: string, outfit: Outfit?): boolean
 	local look = Config.BY_ID[lookId]
 	if not look then
 		return false
 	end
-	for _, block in piecesOf(look, true) do
+	for _, block in piecesOf(look, true, outfit) do
 		if body:FindFirstChild(block.limb) == nil then
 			return false
 		end
@@ -191,7 +210,13 @@ end
 
 -- `still`: the body stands in a window, where nothing simulates; parts are anchored where they belong. `fine` false: seen
 -- from afar.
-function Dresser.dress(body: Model, lookId: string, still: boolean?, fine: boolean?): Dress?
+function Dresser.dress(
+	body: Model,
+	lookId: string,
+	still: boolean?,
+	fine: boolean?,
+	outfit: Outfit?
+): Dress?
 	local look = Config.BY_ID[lookId]
 	if not look then
 		return nil
@@ -205,7 +230,7 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?, fine: boole
 	local turning: { Turning } = {}
 	local living: { Living } = {}
 	local laid: { Laid } = {}
-	for _, block in piecesOf(look, fine ~= false) do
+	for _, block in piecesOf(look, fine ~= false, outfit) do
 		local limb = body:FindFirstChild(block.limb)
 		if not (limb and limb:IsA("BasePart")) then
 			continue

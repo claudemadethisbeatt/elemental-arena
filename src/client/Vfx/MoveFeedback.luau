@@ -14,6 +14,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Styles = require(ReplicatedStorage.Shared.Config.Styles)
 
@@ -25,6 +26,7 @@ local InfernoMoves = require("./InfernoMoves")
 local InfernoVfx = require("./InfernoVfx")
 local Layers = require("./Layers")
 local SlideFx = require("./SlideFx")
+local TrailFx = require("./TrailFx")
 
 local MoveFeedback = {}
 
@@ -95,6 +97,7 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 			0.35,
 			0.06
 		)
+		TrailFx.run(character, DashConfig.durationSeconds)
 		if not ClassFx.dash(character, direction) then
 			InfernoVfx.playDashBurst(root.CFrame, direction, character)
 			InfernoMoves.dash(character, direction)

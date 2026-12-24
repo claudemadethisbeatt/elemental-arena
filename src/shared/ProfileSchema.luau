@@ -15,6 +15,9 @@
 	     An older save becomes the Inferno Brawler's, the only class there was
 	     `duels`, the last few duels, came later and needed no new number: a save without it has none yet, and a server
 	     that does not know it carries it along in `extra`. A higher number would lock such a server out of the save
+	  4  the same shape, with XP counted on the curve that goes to level 1,000. The XP of an older save is brought over
+	     level for level (LevelCurve.fromFirst). Here the lock is wanted: a server that still counts on the first curve would
+	     read this XP as less than it is and cut off what is past its cap, so it must not write
 ]]
 
 local ClassSlot = require("./ClassSlot")
@@ -50,7 +53,8 @@ export type Profile = {
 	future: boolean,
 }
 
-local VERSION = 3
+local VERSION = 4
+local NEW_CURVE = 4 -- the first version whose XP is counted on today's LevelCurve
 local FIRST_CLASS = "InfernoBrawler"
 local MAX_CLAIMS = 400
 local MAX_ID = 48
@@ -239,7 +243,12 @@ function ProfileSchema.migrate(raw: unknown): Profile
 			for id, raw_ in source.slots :: { [any]: any } do
 				-- a class this version does not offer keeps its save
 				if type(id) == "string" and #id <= MAX_ID then
-					profile.slots[id] = ClassSlot.clean(raw_)
+					local slot = raw_
+					if version < NEW_CURVE and type(raw_) == "table" then
+						slot = table.clone(raw_)
+						slot.xp = LevelCurve.fromFirst(raw_.xp)
+					end
+					profile.slots[id] = ClassSlot.clean(slot)
 				end
 			end
 		end
@@ -248,7 +257,7 @@ function ProfileSchema.migrate(raw: unknown): Profile
 			else nil
 	else
 		local slot = ProfileSchema.slot(profile, FIRST_CLASS)
-		slot.xp = if version >= 1 then LevelCurve.clampXp(source.xp) else legacyXp(source)
+		slot.xp = if version >= 1 then LevelCurve.fromFirst(source.xp) else legacyXp(source)
 		slot.layout = if type(source.layout) == "table" then source.layout else nil
 		if slot.xp > 0 or next(profile.treasures) or next(profile.shrines) then
 			profile.active = FIRST_CLASS -- somebody who has played already is not asked again

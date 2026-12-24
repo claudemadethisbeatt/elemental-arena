@@ -2,8 +2,9 @@
 --[[
 	A figure in a window: the canonical body, alive in a class's own idle and in any look, turning slowly by itself or by
 	hand. Nothing simulates inside a ViewportFrame, so the joints are worked out here, from the same poses the fighter
-	itself takes. The light stands behind the eye and turns with it, so the side one sees is the side that is lit. As a
-	silhouette it is one dark shape with the class's light behind it.
+	itself takes: one pose runs into the next, and a gesture is played through, over and over with a breath between. The light
+	stands behind the eye and turns with it, so the side one sees is the side that is lit; its colour follows from one class to
+	another rather than jumping. As a silhouette it is one dark shape with the class's light behind it.
 
 	A figure never stays empty or half there. The body it is made from comes from the server and may not have arrived, or
 	only in part, when a window opens: then it is asked for again until it is whole. What the window asks for is one
@@ -29,11 +30,13 @@ local RigRules = require(ReplicatedStorage.Shared.RigRules)
 
 export type Mannequin = {
 	frame: ViewportFrame,
-	wear: (lookId: string) -> (),
+	wear: (lookId: string, outfit: Dresser.Outfit?) -> (),
 	stance: (classId: string) -> (),
 	silhouette: (on: boolean) -> (),
-	-- in the middle of this clip instead of on guard (a fall); nil for the stance again
+	-- this clip instead of the stance: a fall is held, a gesture played through again and again; nil for the stance again
 	pose: (clip: string?) -> (),
+	idle: (style: string?) -> (), -- another way to stand than the class's own (Config/Expression IDLES)
+	flourish: () -> (), -- something was put on: a turn on the heel, and it is lit up for a moment
 	glow: (color: Color3?) -> (), -- another light than the class's own
 	turn: (radians: number) -> (), -- by hand
 	hold: (on: boolean) -> (), -- a hand is on it: it does not turn by itself
@@ -92,6 +95,13 @@ local STILL_AT = 0.6 -- the moment of its idle a figure holds under reduced moti
 local TURN = 0.45 -- radians a second
 local REST = 1.4 -- seconds it stays as it was left before it turns by itself again
 local HOME_REST = 4
+local BLEND = 0.22 -- seconds from one pose to the next
+local BREATH = 0.7 -- seconds in the stance between two rounds of a gesture
+local FOLLOW = 7 -- how quickly the light follows, the share of the way a second
+local WHIRL = 9 -- radians a second a flourish begins with
+local FLOOR = 0.25 -- under the soles
+local NEAR, BACK = 10.5, 13 -- studs from the eye
+local AMBIENT = Color3.fromRGB(150, 140, 140)
 Mannequin.HOME = 0.5 -- three quarters from the front
 
 -- Has everything of this body arrived?
@@ -203,19 +213,31 @@ local function newRig(world: Instance): Rig?
 	return { model = model, joints = jointsOf(model), whole = isWhole(model) }
 end
 
--- The pose of this class (or of a fall) at a moment.
-local function poseAt(classId: string, clip: string?, now: number): PoseBuilder.Pose
-	local flying = if clip then ClipLibrary.CLIPS[clip] else nil
-	if flying then
-		local span = math.max(1e-3, flying.duration - flying.loopStart)
-		return PoseBuilder.samplePose(flying, flying.loopStart + now % span)
+-- The pose of this class (or of a clip that began `since` seconds ago) at a moment.
+local function poseAt(
+	classId: string,
+	clip: string?,
+	now: number,
+	since: number,
+	style: string?
+): PoseBuilder.Pose
+	local playing = if clip
+		then ClipFamilies.resolve(clip, { tier = "High", style = "Classic", class = classId })
+		else nil
+	if playing and playing.looped then
+		local span = math.max(1e-3, playing.duration - playing.loopStart)
+		return PoseBuilder.samplePose(playing, playing.loopStart + now % span)
+	elseif playing then
+		-- it ends in the guard, so the breath between is taken there
+		return PoseBuilder.samplePose(playing, since % (playing.duration + BREATH))
 	end
 	return ClipLibrary.computeCombatIdlePose(
 		now,
 		0,
 		ClipFamilies.getStancePatch(classId),
 		classId,
-		1
+		1,
+		style
 	)
 end
 
@@ -224,7 +246,7 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 	frame.Name = "Figure"
 	frame.Size = UDim2.fromScale(1, 1)
 	frame.BackgroundTransparency = 1
-	frame.Ambient = Color3.fromRGB(150, 140, 140)
+	frame.Ambient = AMBIENT
 	frame.Parent = parent
 	local world = Instance.new("WorldModel")
 	world.Parent = frame
@@ -232,10 +254,29 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 	camera.FieldOfView = 34
 	camera.Parent = frame
 	frame.CurrentCamera = camera
+	local floor = Instance.new("Part")
+	floor.Name = "Floor"
+	floor.Shape = Enum.PartType.Cylinder
+	floor.Size = Vector3.new(0.12, 6.4, 6.4)
+	floor.CFrame = CFrame.new(0, -3 - FLOOR, 0) * CFrame.Angles(0, 0, math.pi / 2)
+	floor.Material = Enum.Material.SmoothPlastic
+	floor.Transparency = 0.35
+	floor.Anchored = true
+	floor.CanCollide = false
+	floor.Parent = world
 
 	-- what the window asks for, and the number of the wish
 	local class, shown, clip = classId, lookId, nil :: string?
+	local outfit: Dresser.Outfit = {}
+	local style: string? = nil
 	local wish = 1
+	-- when the clip began, and the pose the figure had when it, or the way it stands, was changed
+	local clipAt = os.clock()
+	local last: PoseBuilder.Pose, from: PoseBuilder.Pose? = {}, nil
+	local fromAt = 0
+	-- the light as it is, on its way to what it should be; and how much of a flourish is left in it
+	local lit: Color3? = nil
+	local spark = 0
 	-- what stands there, and for which wish it was dressed
 	local rig: Rig? = nil
 	local dress: Dresser.Dress? = nil
@@ -249,16 +290,29 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 	local held, homing = false, false
 	local rest, speed = 0, TURN
 
-	local function light()
+	-- `dt` nil: all at once.
+	local function light(dt: number?)
 		local accent = Palette.accent(class)
-		frame.LightColor = tinted or accent.core
+		local wanted = tinted or accent.core
+		local now = if lit and dt then lit:Lerp(wanted, 1 - math.exp(-dt * FOLLOW)) else wanted
+		lit = now
+		spark = if dt then math.max(0, spark - dt * 2.4) else spark
+		frame.LightColor = now:Lerp(Color3.new(1, 1, 1), spark * 0.7)
+		frame.Ambient = AMBIENT:Lerp(now, 0.18 + spark * 0.4)
+		floor.Color = now:Lerp(Palette.INK, 0.72)
+		floor.Transparency = if dark then 1 else 0.35
 		frame.ImageColor3 = if dark
 			then accent.deep:Lerp(Color3.new(), 0.72)
 			else Color3.new(1, 1, 1)
 	end
+	-- From here to wherever the figure is asked to go next, without a jump.
+	local function turnTo()
+		from = table.clone(last)
+		fromAt = os.clock()
+		clipAt = fromAt
+	end
+	local far = NEAR
 	local function look()
-		-- a body lying in the air is longer than one that stands
-		local far = if clip then 13.5 else 10.5
 		camera.CFrame = CFrame.lookAt(
 			Vector3.new(math.sin(angle) * far, 1.4, -math.cos(angle) * far),
 			Vector3.new(0, -0.2, 0)
@@ -284,15 +338,34 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 			rig = nil
 		end
 	end
+	local function isFall(): boolean
+		return clip ~= nil and string.sub(clip, 1, 4) == "Fall" or clip == "SkyDive"
+	end
 	local function stand()
 		if rig then
-			local now = if ConserveMotion.isOn() then STILL_AT else os.clock()
-			solve(rig.model, rig.joints, poseAt(class, clip, now))
+			local clock = os.clock()
+			local now = if ConserveMotion.isOn() then STILL_AT else clock
+			local pose = poseAt(class, clip, now, clock - clipAt, style)
+			local before = from
+			local way = (clock - fromAt) / BLEND
+			if before and way < 1 and not ConserveMotion.isOn() then
+				local share = PoseBuilder.applyEase(way, "settle")
+				local mixed: PoseBuilder.Pose = {}
+				for joint, at in pose do
+					mixed[joint] = (before[joint] or CFrame.identity):Lerp(at, share)
+				end
+				pose = mixed
+			else
+				from = nil
+			end
+			last = pose
+			solve(rig.model, rig.joints, pose)
 			if dress then
 				dress.follow()
 				dress.spin(os.clock())
 				if not ConserveMotion.isOn() then
-					dress.live(now, if clip then "fierce" else "calm", if clip then 26 else 0)
+					local falls = isFall()
+					dress.live(now, if falls then "fierce" else "calm", if falls then 26 else 0)
 				end
 			end
 		end
@@ -304,7 +377,7 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 			return
 		end
 		for _, id in { shown or "", Cosmetics.default("look", class) } do
-			local ok, made = pcall(Dresser.dress, rig.model, id, true)
+			local ok, made = pcall(Dresser.dress, rig.model, id, true, true, outfit)
 			if ok and made then
 				dress = made
 				return
@@ -337,30 +410,41 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 	settle()
 	return {
 		frame = frame,
-		wear = function(id)
-			if id ~= shown then
-				shown = id
+		wear = function(id, beside)
+			local own: Dresser.Outfit = beside or {}
+			if id ~= shown or own.hair ~= outfit.hair or own.extra ~= outfit.extra then
+				shown, outfit = id, own
 				wish += 1
 				arrive()
 			end
 		end,
 		stance = function(id)
 			if id ~= class then
+				turnTo()
 				class = id
 				wish += 1
-				light()
 			end
 		end,
 		pose = function(id)
 			if id ~= clip then
+				turnTo()
 				clip = id
-				look()
-				arrive()
+			end
+		end,
+		idle = function(id)
+			if id ~= style then
+				turnTo()
+				style = id
+			end
+		end,
+		flourish = function()
+			spark = 1
+			if not (held or ConserveMotion.isOn()) then
+				homing, rest, speed = false, 0, WHIRL
 			end
 		end,
 		glow = function(color)
 			tinted = color
-			light()
 		end,
 		turn = function(radians)
 			homing = false
@@ -403,6 +487,10 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 				speed += (TURN - speed) * (1 - math.exp(-dt * 3))
 			end
 			angle += dt * speed
+			-- a body in the middle of something takes up more room than one that stands
+			local wanted = if clip then BACK else NEAR
+			far += (wanted - far) * (if ConserveMotion.isOn() then 1 else 1 - math.exp(-dt * FOLLOW))
+			light(dt)
 			look()
 			settle()
 		end,

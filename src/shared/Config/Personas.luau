@@ -13,7 +13,8 @@
 	feet, and `wear` the cloth of whatever armour is worn over it.
 
 	`part` says what of it lives: eyes blink, lids and brows follow the mood, tails of cloth and hair hang and trail.
-	`fine` is what nobody sees from afar. `under`: pieces of armour that take this one's place.
+	`fine` is what nobody sees from afar. `under`: pieces of armour that take this one's place. Whatever of the head is
+	painted as hair, or says `hair`, makes room for another style.
 ]]
 
 export type Part = "eye" | "lid" | "brow" | "mouth" | "tail"
@@ -26,6 +27,7 @@ export type Block = {
 	part: Part?,
 	fine: boolean,
 	under: { string },
+	hair: boolean, -- of the hair: gone when another style is worn (Config/Hairs)
 }
 export type Paint = { hex: string, material: string }
 export type Persona = {
@@ -33,6 +35,8 @@ export type Persona = {
 	palette: { [string]: Paint },
 	blocks: { Block },
 }
+
+local Hairs = require("./Hairs")
 
 local Personas = {}
 
@@ -66,15 +70,19 @@ local function read(row: string, into: { Block })
 	local paint = string.match(fields[4], "%a+") :: string
 	local part: Part? = nil
 	local fine = false
+	local hair = limb == "Head" and (string.sub(paint, 1, 4) == "hair" or paint == "shaved")
 	local under: { string } = {}
 	for word in string.gmatch(fields[5] or "", "%S+") do
 		if string.sub(word, 1, 1) == "-" then
 			table.insert(under, string.sub(word, 2))
 		elseif word == "fine" then
 			fine = true
+		elseif word == "hair" then
+			hair = true
 		else
 			assert(PARTS[word], "no such part of a persona: " .. word)
 			part = word :: any
+			hair = hair and word ~= "brow"
 		end
 	end
 	local sides: { number } = if twice == "2" then { 1, -1 } else { 1 }
@@ -95,6 +103,7 @@ local function read(row: string, into: { Block })
 			part = part,
 			fine = fine,
 			under = under,
+			hair = hair,
 		})
 	end
 end
@@ -252,7 +261,7 @@ Personas.BY_CLASS = table.freeze({
 			"Head Block | 0.44 0.2 0.1 | 0.12 0.42 -0.65 0 0 16 | hairLight",
 			"Head Block | 0.08 0.62 0.3 | 0.64 0.12 0 0 0 0 | shaved",
 			-- the tail, tied high
-			"Head Block | 0.26 0.2 0.26 | 0 0.52 0.72 30 | metal",
+			"Head Block | 0.26 0.2 0.26 | 0 0.52 0.72 30 | metal | hair",
 			"Head Wedge | 0.36 1.1 0.3 | 0 0.1 1 190 | hair | tail",
 			"Head Wedge | 0.24 0.8 0.2 | -0.16 0.2 1.06 200 0 10 | hairLight | tail",
 			-- a mark under one eye
@@ -300,8 +309,8 @@ Personas.BY_CLASS = table.freeze({
 			"UpperTorso Block | 1.76 0.42 1.36 | 0 0.82 0 | fur | -mantle",
 			"UpperTorso Block | 1.4 0.26 1.5 | 0 0.98 0.02 6 | fur | -mantle",
 			"UpperTorso Block | 2.08 1.3 1.1 | 0 0 0 | coat | -cuirass -mantle -cloak",
-			"2 LowerTorso Block | 0.72 1.7 0.12 | 0.68 -0.8 -0.6 5 0 4 | coat | tail -sash -tassets",
-			"LowerTorso Block | 2.1 1.9 0.12 | 0 -0.86 0.62 -7 | coat | tail -cloak",
+			"2 LowerTorso Block | 0.72 1.7 0.12 | 0.68 -0.8 -0.6 5 0 4 | coat | tail -sash -tassets -longCoat",
+			"LowerTorso Block | 2.1 1.9 0.12 | 0 -0.86 0.62 -7 | coat | tail -cloak -longCoat",
 			"2 LowerArm Block | 1.1 0.9 1.1 | 0 0.1 0 | coat | -gauntlet -bladeBracer -wrap",
 			"2 LowerArm Block | 1.2 0.22 1.2 | 0 -0.36 0 | fur | -gauntlet -bladeBracer -wrap",
 		},
@@ -339,8 +348,8 @@ Personas.BY_CLASS = table.freeze({
 			"UpperTorso Block | 0.5 0.5 0.06 | 0 0.24 -0.62 | gold | -cuirass -mantle -cloak -core",
 			"UpperTorso Block | 0.5 0.5 0.05 | 0 0.24 -0.62 0 0 45 | gold | -cuirass -mantle -cloak -core",
 			"UpperTorso Block | 1.24 1.56 0.1 | 0 -0.02 0.55 | coat | -cuirass -mantle -cloak",
-			"LowerTorso Block | 1.2 1.6 0.1 | 0 -0.84 -0.58 4 | coat | tail -sash -tassets",
-			"LowerTorso Block | 1.2 1.6 0.1 | 0 -0.84 0.58 -4 | coat | tail -cloak",
+			"LowerTorso Block | 1.2 1.6 0.1 | 0 -0.84 -0.58 4 | coat | tail -sash -tassets -longCoat",
+			"LowerTorso Block | 1.2 1.6 0.1 | 0 -0.84 0.58 -4 | coat | tail -cloak -longCoat",
 			"UpperTorso Block | 1 0.22 1.36 | -0.76 0.86 0 0 0 8 | cape | -mantle -cloak -halfCloak",
 			"UpperTorso Block | 1.06 2 0.1 | -0.66 -0.16 0.7 -8 | cape | tail -mantle -cloak -halfCloak",
 			"LowerTorso Block | 2.1 0.3 1.12 | 0 0.08 0 | leather | -belt -sash",
@@ -350,11 +359,30 @@ Personas.BY_CLASS = table.freeze({
 	}),
 }) :: { [string]: Persona }
 
+local STYLES: { [string]: { Block } } = {}
+for id, rows in Hairs do
+	local blocks: { Block } = {}
+	for _, row in rows do
+		-- said of every piece, whatever it is painted with
+		read(row .. (if #string.split(row, "|") > 4 then " hair" else " | hair"), blocks)
+	end
+	for _, block in blocks do
+		table.freeze(block)
+	end
+	STYLES[id] = table.freeze(blocks) :: any
+end
+Personas.STYLES = table.freeze(STYLES)
+
 -- What of a persona shows under armour made of these pieces (Config/Cosmetics `Set.pieces`); from afar without the fine.
-function Personas.shown(who: Persona, pieces: { string }, fine: boolean): { Block }
+-- `hair`: another style than their own (an id of Config/Hairs).
+function Personas.shown(who: Persona, pieces: { string }, fine: boolean, hair: string?): { Block }
 	local out: { Block } = {}
+	local style: { Block }? = if hair then STYLES[hair] else nil
+	if style then
+		table.move(style, 1, #style, 1, out)
+	end
 	for _, block in who.blocks do
-		local covered = false
+		local covered = block.hair and style ~= nil
 		for _, piece in block.under do
 			covered = covered or table.find(pieces, piece) ~= nil
 		end

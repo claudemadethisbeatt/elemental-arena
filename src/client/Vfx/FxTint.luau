@@ -2,7 +2,7 @@
 --[[
 	Who is this fighter, visually: class palette colours and level tier for any player or character.
 	Class comes from the player's ClassId attribute (default Inferno Brawler); the tier from PlayerLevel
-	(Shared.PlayerLevel): 1-99 Burst/Wisps, 100-249 Vortex/Embers, 250+ Boss/Pressure.
+	(Shared.PlayerLevel): 1-99 Burst, 100-249 Vortex, 250+ Boss.
 ]]
 
 local Players = game:GetService("Players")

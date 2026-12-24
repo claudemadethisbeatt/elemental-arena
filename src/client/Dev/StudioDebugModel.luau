@@ -5,7 +5,7 @@
 	input is refused, so the whole feature is inert on live servers.
 
 	Commands (case-insensitive, any extra spaces):
-	  /lvl N, /level N      set PlayerLevel and Level (clamped 1..500)
+	  /lvl N, /level N      set PlayerLevel and Level (clamped 1..1000)
 	  /cd, /nocd            zero every cooldown, fill the ult charge
 	  /ult                  fire the heavy/light ult now (bypasses charge and cooldown)
 	  /domain               the level cap + reset cooldowns + fire the ult
@@ -47,6 +47,7 @@ StudioDebugModel.HOTKEYS = table.freeze({
 	Two = "/lvl 100",
 	Three = "/lvl 250",
 	Four = "/lvl 500",
+	Zero = "/lvl 1000",
 	Five = "/ult",
 	Six = "/domain",
 	Seven = "/cd",

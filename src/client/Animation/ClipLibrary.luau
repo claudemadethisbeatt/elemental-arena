@@ -76,10 +76,11 @@ local function computeCombatIdlePose(
 	e: number,
 	stance: Spec?,
 	class: string?,
-	calm: number?
+	calm: number?,
+	style: string? -- another way to settle than the class's own (Animation/ClassIdle)
 ): Pose
 	local base = if stance then withSpec(GUARD_SPEC, stance) else GUARD_SPEC
-	local spec, joints = ClassIdle.spec(class or "InfernoBrawler", base, t, e, calm or 0)
+	local spec, joints = ClassIdle.spec(class or "InfernoBrawler", base, t, e, calm or 0, style)
 	local pose = build(spec)
 	for key, degrees in joints do
 		pose[key] = pose[key] * CFrame.Angles(degrees * PoseBuilder.RAD, 0, 0)

@@ -107,8 +107,8 @@ suite["every hotkey maps to a valid command"] = function()
 		count += 1
 		TestKit.truthy(parse(text).ok, text)
 	end
-	TestKit.equal(count, 9, "four levels, ult, domain, cooldowns and the two emotes")
-	for key, level in { One = 1, Two = 100, Three = 250, Four = 500 } do
+	TestKit.equal(count, 10, "five levels, ult, domain, cooldowns and the two emotes")
+	for key, level in { One = 1, Two = 100, Three = 250, Four = 500, Zero = 1000 } do
 		TestKit.equal((parse(StudioDebugModel.HOTKEYS[key]).command :: any).level, level, key)
 	end
 end

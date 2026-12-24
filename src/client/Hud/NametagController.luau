@@ -1,7 +1,8 @@
 --!strict
 --[[
-	Overhead BillboardGui nametag + equipped Banner controller.
-	- Shows player name, Level, equipped Banner title/colors, and rank tag.
+	Overhead BillboardGui nametag: the name on the card its player chose (Hud/CardArt), a white sheet like everything that has
+	to be read, with the level and rank under it.
+	- Shows player name, level, rank title and rank tag. The insignia itself floats beside the fighter (Vfx/RankCrest).
 	- AUTOMATICALLY HIDES on LocalPlayer's own character so it never clutters your view.
 	- Visible on all other players; supports a global Hide/Show toggle (setAllHidden).
 	- Cleans up cleanly on PlayerRemoving, CharacterRemoving, and stop().
@@ -10,11 +11,15 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local CardArt = require("./CardArt")
+local Palette = require("./Palette")
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local Ranks = require(ReplicatedStorage.Shared.Config.Ranks)
 
 local NametagController = {}
 
+local PAPER = Palette.PAPER
+local PLACED_SECONDS = 5
 local started = false
 local allHidden = false
 local tagsByPlayer: { [Player]: BillboardGui } = {}
@@ -33,21 +38,23 @@ end
 local function updateTag(player: Player, gui: BillboardGui)
 	local lvl = PlayerLevel.get(player)
 	local cleanLevel = math.clamp(lvl, 1, PlayerLevel.MAX)
-	local banner = Ranks.forLevel(cleanLevel)
+	local class = player:GetAttribute("ClassId")
+	local rank = Ranks.forLevel(cleanLevel, class)
+	local worn = player:GetAttribute("Card")
 
-	local accent = Color3.fromHex(banner.accentHex)
-	local bg = Color3.fromHex(banner.bgHex)
+	local accent = Color3.fromHex(rank.accentHex)
+	local deep = Color3.fromHex(rank.bgHex) -- the rank's own dark: what is written in it reads on paper
 
 	local card = gui:FindFirstChild("Card") :: Frame?
 	if card then
-		card.BackgroundColor3 = bg
+		CardArt.dress(card, if type(worn) == "string" then worn else nil)
 		local stroke = card:FindFirstChildOfClass("UIStroke")
 		if stroke then
-			stroke.Color = accent
+			stroke.Color = deep
 		end
 		local stripe = card:FindFirstChild("AccentStripe") :: Frame?
 		if stripe then
-			stripe.BackgroundColor3 = accent
+			stripe.BackgroundColor3 = Palette.accent(class).glow
 		end
 		local nameLbl = card:FindFirstChild("PlayerName") :: TextLabel?
 		if nameLbl then
@@ -55,13 +62,14 @@ local function updateTag(player: Player, gui: BillboardGui)
 		end
 		local metaLbl = card:FindFirstChild("BannerMeta") :: TextLabel?
 		if metaLbl then
-			metaLbl.Text = string.format("LV %d  •  %s", cleanLevel, string.upper(banner.title))
-			metaLbl.TextColor3 = accent
+			metaLbl.Text = string.format("LV %d  •  %s", cleanLevel, string.upper(rank.title))
+			metaLbl.TextColor3 = deep
 		end
 		local rankLbl = card:FindFirstChild("RankBadge") :: TextLabel?
 		if rankLbl then
-			rankLbl.Text = banner.tag
-			rankLbl.BackgroundColor3 = accent
+			rankLbl.Text = rank.tag
+			rankLbl.TextColor3 = accent
+			rankLbl.BackgroundColor3 = deep
 		end
 	end
 
@@ -76,12 +84,20 @@ local function attachToCharacter(player: Player, character: Model)
 	end
 
 	local head = character:FindFirstChild("Head") or character:WaitForChild("Head", 3)
+	-- CharacterAdded can come before the body stands in the world: it is waited for, not given up
+	local since = os.clock()
+	while character.Parent == nil and player.Character == character do
+		if os.clock() - since > PLACED_SECONDS then
+			return
+		end
+		task.wait()
+	end
 	local root = character:FindFirstChild("HumanoidRootPart")
 	local adornee: Instance? = if head and head:IsA("BasePart")
 		then head
 		elseif root and root:IsA("BasePart") then root
 		else nil
-	if not adornee or not character.Parent then
+	if not adornee or not character.Parent or player.Character ~= character then
 		return
 	end
 
@@ -98,8 +114,8 @@ local function attachToCharacter(player: Player, character: Model)
 	local card = Instance.new("Frame")
 	card.Name = "Card"
 	card.Size = UDim2.fromScale(1, 1)
-	card.BackgroundColor3 = Color3.fromHex("#2A1510")
-	card.BackgroundTransparency = 0.14
+	card.BackgroundColor3 = PAPER.SHEET
+	card.BackgroundTransparency = PAPER.CLEAR
 	card.BorderSizePixel = 0
 	card.Parent = gui
 
@@ -108,9 +124,9 @@ local function attachToCharacter(player: Player, character: Model)
 	corner.Parent = card
 
 	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 1.4
+	stroke.Thickness = 1
 	stroke.Transparency = 0.25
-	stroke.Color = Color3.fromHex("#FF6A1A")
+	stroke.Color = PAPER.EMBER
 	stroke.Parent = card
 
 	local stripe = Instance.new("Frame")
@@ -118,7 +134,7 @@ local function attachToCharacter(player: Player, character: Model)
 	stripe.Size = UDim2.new(0, 4, 1, -8)
 	stripe.Position = UDim2.fromOffset(4, 4)
 	stripe.BorderSizePixel = 0
-	stripe.BackgroundColor3 = Color3.fromHex("#FF6A1A")
+	stripe.BackgroundColor3 = PAPER.EMBER
 	stripe.Parent = card
 
 	local sCorner = Instance.new("UICorner")
@@ -134,7 +150,7 @@ local function attachToCharacter(player: Player, character: Model)
 	nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	nameLbl.Font = Enum.Font.GothamBold
 	nameLbl.TextSize = 12
-	nameLbl.TextColor3 = Color3.fromHex("#F8FAFC")
+	nameLbl.TextColor3 = PAPER.TEXT
 	nameLbl.Text = player.DisplayName
 	nameLbl.Parent = card
 
@@ -147,8 +163,8 @@ local function attachToCharacter(player: Player, character: Model)
 	metaLbl.TextTruncate = Enum.TextTruncate.AtEnd
 	metaLbl.Font = Enum.Font.RobotoMono
 	metaLbl.TextSize = 9
-	metaLbl.TextColor3 = Color3.fromHex("#FF6A1A")
-	metaLbl.Text = "LV 1  •  EMBER INITIATE"
+	metaLbl.TextColor3 = PAPER.MUTED
+	metaLbl.Text = ""
 	metaLbl.Parent = card
 
 	local rankLbl = Instance.new("TextLabel")
@@ -158,8 +174,8 @@ local function attachToCharacter(player: Player, character: Model)
 	rankLbl.Size = UDim2.fromOffset(28, 15)
 	rankLbl.Font = Enum.Font.GothamBlack
 	rankLbl.TextSize = 8
-	rankLbl.TextColor3 = Color3.fromHex("#120C0E")
-	rankLbl.BackgroundColor3 = Color3.fromHex("#FF6A1A")
+	rankLbl.TextColor3 = PAPER.SHEET
+	rankLbl.BackgroundColor3 = PAPER.TEXT
 	rankLbl.Text = "I"
 	rankLbl.Parent = card
 
@@ -201,6 +217,8 @@ local function bindPlayer(player: Player)
 
 	table.insert(list, player:GetAttributeChangedSignal("PlayerLevel"):Connect(refresh))
 	table.insert(list, player:GetAttributeChangedSignal("Level"):Connect(refresh))
+	table.insert(list, player:GetAttributeChangedSignal("ClassId"):Connect(refresh))
+	table.insert(list, player:GetAttributeChangedSignal("Card"):Connect(refresh))
 	table.insert(
 		list,
 		player.CharacterAdded:Connect(function(char)

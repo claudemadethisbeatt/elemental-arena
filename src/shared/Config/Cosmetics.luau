@@ -1,12 +1,13 @@
 --!strict
 --[[
 	Everything a fighter can wear, as data. A LOOK is one armour set of a class in one finish; the catalogue is built here
-	from seven sets and four finishes per class, 112 in all, so no look is a model somebody has to keep in step with the
-	others: every set is a short list of blocks fixed to limbs, and every finish says what they are made of.
+	from nine sets and four finishes per class, 144 in all, so no look is a model somebody has to keep in step with the
+	others: every set is a short list of blocks fixed to limbs, and every finish says what they are made of. An EXTRA is one
+	small thing worn over any look, made of the same blocks and in that look's finish.
 
-	Beside looks there are drop colours, falls, knockout bursts and titles. Shared/Cosmetics says who may wear what. None of
-	it is known to the server's combat code, no block collides or can be hit, and no entry carries a combat number
-	(tests/Wardrobe.spec).
+	Beside them there are drop colours, falls, knockout bursts and titles; hair, gestures and cards are in Config/Expression.
+	Shared/Cosmetics says who may wear what. None of it is known to the server's combat code, no block collides or can be
+	hit, and no entry carries a combat number (tests/Wardrobe.spec).
 ]]
 
 export type Shape = "Block" | "Wedge" | "Ball" | "Cylinder"
@@ -19,6 +20,7 @@ export type Block = {
 	at: { number }, -- x, y, z from the limb's middle, then degrees about each axis
 	role: Role,
 	spin: number?, -- turns a minute about its own middle: halos and sigils
+	piece: string, -- which piece of the set it belongs to
 }
 -- `pieces`: the names of what it is made of, for whatever has to make room under it (Config/Personas).
 export type Set = { id: string, name: string, pieces: { string }, blocks: { Block } }
@@ -40,6 +42,17 @@ export type Look = {
 	set: Set,
 	finish: Finish,
 	tier: string,
+}
+-- `instead`: the pieces of a look that make room for it.
+export type Extra = {
+	id: string,
+	name: string,
+	level: number,
+	hint: string?,
+	hex: string?,
+	clip: string?,
+	blocks: { Block },
+	instead: { string },
 }
 export type Item = {
 	id: string,
@@ -200,6 +213,103 @@ local PIECES: { [string]: { Row } } = {
 		{ "Chest", "Block", { 1.1, 1.1, 0.06 }, { 0, 0.5, 1.3, 0, 0, 45 }, "glow", 5 },
 		{ "Chest", "Block", { 0.7, 0.7, 0.08 }, { 0, 0.5, 1.32 }, "trim", -5 },
 	},
+	-- of the sets past level 500
+	collarWings = {
+		{ "Chest", "Wedge", { 0.16, 0.95, 0.8 }, { 0.82, 1.2, 0.3, 0, 0, -18 }, "plate" },
+		{ "Chest", "Wedge", { 0.16, 0.95, 0.8 }, { -0.82, 1.2, 0.3, 0, 0, 18 }, "plate" },
+		{ "Chest", "Wedge", { 0.08, 0.6, 0.5 }, { 0.98, 1.3, 0.36, 0, 0, -18 }, "glow" },
+		{ "Chest", "Wedge", { 0.08, 0.6, 0.5 }, { -0.98, 1.3, 0.36, 0, 0, 18 }, "glow" },
+	},
+	longCoat = {
+		{ "Hips", "Block", { 1.02, 1.9, 0.12 }, { 0.56, -0.92, 0.68, -7, 0, 3 }, "cloth" },
+		{ "Hips", "Block", { 1.02, 1.9, 0.12 }, { -0.56, -0.92, 0.68, -7, 0, -3 }, "cloth" },
+		{ "Hips", "Block", { 0.5, 1.5, 0.1 }, { 0.82, -0.72, -0.58, 5, 0, 4 }, "cloth" },
+		{ "Hips", "Block", { 0.5, 1.5, 0.1 }, { -0.82, -0.72, -0.58, 5, 0, -4 }, "cloth" },
+		{ "Hips", "Block", { 1.06, 0.12, 0.16 }, { 0.61, -1.84, 0.79, -7, 0, 3 }, "trim" },
+		{ "Hips", "Block", { 1.06, 0.12, 0.16 }, { -0.61, -1.84, 0.79, -7, 0, -3 }, "trim" },
+	},
+	kneeCrest = {
+		{ "Shin", "Wedge", { 0.36, 0.5, 0.3 }, { 0, 0.56, -0.62 }, "glow" },
+	},
+	coreStar = {
+		{ "Chest", "Block", { 0.86, 0.86, 0.1 }, { 0, 0.22, -0.66, 0, 0, 45 }, "trim", 2 },
+		{ "Chest", "Block", { 0.5, 0.5, 0.12 }, { 0, 0.22, -0.7 }, "glow", -3 },
+	},
+	-- extras, worn over any look
+	glasses = {
+		{ "Head", "Block", { 0.46, 0.06, 0.05 }, { 0.26, 0.22, -0.68 }, "trim" },
+		{ "Head", "Block", { 0.46, 0.06, 0.05 }, { -0.26, 0.22, -0.68 }, "trim" },
+		{ "Head", "Block", { 0.4, 0.05, 0.05 }, { 0.26, -0.18, -0.68 }, "trim" },
+		{ "Head", "Block", { 0.4, 0.05, 0.05 }, { -0.26, -0.18, -0.68 }, "trim" },
+		{ "Head", "Block", { 0.05, 0.4, 0.05 }, { 0.49, 0.02, -0.67 }, "trim" },
+		{ "Head", "Block", { 0.05, 0.4, 0.05 }, { -0.49, 0.02, -0.67 }, "trim" },
+		{ "Head", "Block", { 0.05, 0.06, 0.6 }, { 0.64, 0.14, -0.34 }, "trim" },
+		{ "Head", "Block", { 0.05, 0.06, 0.6 }, { -0.64, 0.14, -0.34 }, "trim" },
+	},
+	earrings = {
+		{ "Head", "Ball", { 0.15, 0.15, 0.15 }, { 0.68, -0.18, -0.06 }, "glow" },
+		{ "Head", "Ball", { 0.15, 0.15, 0.15 }, { -0.68, -0.18, -0.06 }, "glow" },
+		{ "Head", "Block", { 0.08, 0.34, 0.08 }, { 0.69, -0.42, -0.06, 0, 45, 0 }, "trim" },
+		{ "Head", "Block", { 0.08, 0.34, 0.08 }, { -0.69, -0.42, -0.06, 0, 45, 0 }, "trim" },
+	},
+	halfMask = {
+		{ "Head", "Block", { 0.94, 0.4, 0.14 }, { 0, -0.36, -0.6 }, "plate" },
+		{ "Head", "Block", { 0.98, 0.06, 0.16 }, { 0, -0.18, -0.6 }, "trim" },
+		{ "Head", "Block", { 0.08, 0.16, 1 }, { 0.62, -0.26, -0.1 }, "cloth" },
+		{ "Head", "Block", { 0.08, 0.16, 1 }, { -0.62, -0.26, -0.1 }, "cloth" },
+	},
+	headphones = {
+		{ "Head", "Block", { 1.3, 0.12, 0.24 }, { 0, 0.76, 0 }, "plate" },
+		{ "Head", "Block", { 0.12, 0.66, 0.2 }, { 0.7, 0.46, 0 }, "plate" },
+		{ "Head", "Block", { 0.12, 0.66, 0.2 }, { -0.7, 0.46, 0 }, "plate" },
+		{ "Head", "Cylinder", { 0.26, 0.6, 0.6 }, { 0.72, 0.06, 0 }, "trim" },
+		{ "Head", "Cylinder", { 0.26, 0.6, 0.6 }, { -0.72, 0.06, 0 }, "trim" },
+		{ "Head", "Cylinder", { 0.3, 0.32, 0.32 }, { 0.73, 0.06, 0 }, "glow" },
+		{ "Head", "Cylinder", { 0.3, 0.32, 0.32 }, { -0.73, 0.06, 0 }, "glow" },
+	},
+	satchel = {
+		{ "Chest", "Block", { 0.18, 2.2, 1.16 }, { 0, 0, 0, 0, 0, -38 }, "trim" },
+		{ "Hips", "Block", { 0.34, 0.64, 0.76 }, { 1.2, -0.2, 0.08 }, "cloth" },
+		{ "Hips", "Block", { 0.4, 0.26, 0.8 }, { 1.2, 0.04, 0.08 }, "plate" },
+		{ "Hips", "Block", { 0.42, 0.12, 0.14 }, { 1.22, -0.08, 0.08 }, "glow" },
+	},
+	hipLantern = {
+		{ "Hips", "Block", { 0.06, 0.34, 0.06 }, { -1.18, -0.16, 0 }, "trim" },
+		{ "Hips", "Block", { 0.42, 0.1, 0.42 }, { -1.2, -0.36, 0 }, "plate" },
+		{ "Hips", "Block", { 0.3, 0.38, 0.3 }, { -1.2, -0.58, 0 }, "glow" },
+		{ "Hips", "Block", { 0.42, 0.1, 0.42 }, { -1.2, -0.8, 0 }, "plate" },
+	},
+	backFan = {
+		{ "Chest", "Block", { 0.34, 1.5, 0.06 }, { 0, 1, 0.86 }, "cloth" },
+		{ "Chest", "Block", { 0.34, 1.5, 0.06 }, { 0.46, 0.9, 0.87, 0, 0, -28 }, "plate" },
+		{ "Chest", "Block", { 0.34, 1.5, 0.06 }, { -0.46, 0.9, 0.87, 0, 0, 28 }, "plate" },
+		{ "Chest", "Block", { 0.34, 1.5, 0.06 }, { 0.84, 0.58, 0.88, 0, 0, -56 }, "cloth" },
+		{ "Chest", "Block", { 0.34, 1.5, 0.06 }, { -0.84, 0.58, 0.88, 0, 0, 56 }, "cloth" },
+		{ "Chest", "Block", { 0.3, 0.3, 0.12 }, { 0, 0.24, 0.88, 0, 0, 45 }, "glow" },
+	},
+	spirit = {
+		{ "Chest", "Ball", { 0.56, 0.56, 0.56 }, { -1.5, 1.5, 0.2 }, "glow" },
+		{ "Chest", "Wedge", { 0.12, 0.3, 0.16 }, { -1.36, 1.84, 0.2, 0, 90, 0 }, "trim" },
+		{ "Chest", "Wedge", { 0.12, 0.3, 0.16 }, { -1.64, 1.84, 0.2, 0, -90, 0 }, "trim" },
+		{ "Chest", "Block", { 0.06, 0.12, 0.05 }, { -1.4, 1.52, -0.08 }, "plate" },
+		{ "Chest", "Block", { 0.06, 0.12, 0.05 }, { -1.6, 1.52, -0.08 }, "plate" },
+	},
+	backBanners = {
+		{ "Chest", "Block", { 0.08, 2.1, 0.08 }, { 0.6, 1.1, 0.78, 0, 0, -9 }, "trim" },
+		{ "Chest", "Block", { 0.08, 2.1, 0.08 }, { -0.6, 1.1, 0.78, 0, 0, 9 }, "trim" },
+		{ "Chest", "Block", { 0.6, 0.9, 0.05 }, { 1.04, 1.6, 0.78, 0, 0, -9 }, "cloth" },
+		{ "Chest", "Block", { 0.6, 0.9, 0.05 }, { -1.04, 1.6, 0.78, 0, 0, 9 }, "cloth" },
+		{ "Chest", "Block", { 0.24, 0.24, 0.07 }, { 1.04, 1.64, 0.78, 0, 0, 36 }, "glow" },
+		{ "Chest", "Block", { 0.24, 0.24, 0.07 }, { -1.04, 1.64, 0.78, 0, 0, -36 }, "glow" },
+	},
+	folded = {
+		{ "Chest", "Wedge", { 0.1, 1.7, 0.5 }, { 0.42, 0.3, 0.95, 10, 0, 12 }, "trim" },
+		{ "Chest", "Wedge", { 0.1, 1.7, 0.5 }, { -0.42, 0.3, 0.95, 10, 0, -12 }, "trim" },
+		{ "Chest", "Wedge", { 0.08, 1.5, 0.44 }, { 0.68, 0.44, 0.98, 12, 0, 22 }, "glow" },
+		{ "Chest", "Wedge", { 0.08, 1.5, 0.44 }, { -0.68, 0.44, 0.98, 12, 0, -22 }, "glow" },
+		{ "Chest", "Wedge", { 0.06, 1.2, 0.36 }, { 0.92, 0.62, 1, 14, 0, 34 }, "glow" },
+		{ "Chest", "Wedge", { 0.06, 1.2, 0.36 }, { -0.92, 0.62, 1, 14, 0, -34 }, "glow" },
+	},
 }
 
 local function blocksOf(names: { string }): { Block }
@@ -226,6 +336,7 @@ local function blocksOf(names: { string }): { Block }
 						}),
 						role = row[5],
 						spin = row[6],
+						piece = name,
 					})
 				)
 			end
@@ -281,6 +392,34 @@ local SETS: { [string]: { SetRow } } = {
 				"embers",
 			},
 		},
+		{
+			name = "Ashen Emperor",
+			pieces = {
+				"spikedPauldron",
+				"gauntlet",
+				"coreStar",
+				"collarWings",
+				"longCoat",
+				"greaves",
+				"band",
+				"embers",
+			},
+		},
+		{
+			name = "Heart of the Volcano",
+			pieces = {
+				"slabPauldron",
+				"gauntlet",
+				"cuirass",
+				"coreStar",
+				"collarWings",
+				"longCoat",
+				"kneeCrest",
+				"greaves",
+				"horns",
+				"embers",
+			},
+		},
 	},
 	VoltHerald = {
 		{ name = "Courier", pieces = { "coilBracer", "harness", "band" } },
@@ -302,6 +441,35 @@ local SETS: { [string]: { SetRow } } = {
 				"bladeBracer",
 				"cuirass",
 				"cloak",
+				"greaves",
+				"crown",
+				"arcs",
+				"sigil",
+			},
+		},
+		{
+			name = "Stormcaller",
+			pieces = {
+				"finPauldron",
+				"coilBracer",
+				"coreStar",
+				"collarWings",
+				"longCoat",
+				"boots",
+				"visor",
+				"arcs",
+			},
+		},
+		{
+			name = "The Last Thunder",
+			pieces = {
+				"finPauldron",
+				"bladeBracer",
+				"cuirass",
+				"coreStar",
+				"collarWings",
+				"longCoat",
+				"kneeCrest",
 				"greaves",
 				"crown",
 				"arcs",
@@ -346,6 +514,34 @@ local SETS: { [string]: { SetRow } } = {
 				"sigil",
 			},
 		},
+		{
+			name = "Aurora Court",
+			pieces = {
+				"crystalPauldron",
+				"bladeBracer",
+				"mantle",
+				"coreStar",
+				"longCoat",
+				"boots",
+				"crown",
+				"shards",
+			},
+		},
+		{
+			name = "Midwinter Sovereign",
+			pieces = {
+				"crystalPauldron",
+				"gauntlet",
+				"cuirass",
+				"coreStar",
+				"collarWings",
+				"longCoat",
+				"kneeCrest",
+				"greaves",
+				"horns",
+				"shards",
+			},
+		},
 	},
 	DawnTemplar = {
 		{ name = "Novice", pieces = { "wrap", "sash", "mantle" } },
@@ -382,6 +578,34 @@ local SETS: { [string]: { SetRow } } = {
 				"crown",
 				"sunCrest",
 				"sigil",
+			},
+		},
+		{
+			name = "Solar Vanguard",
+			pieces = {
+				"roundPauldron",
+				"gauntlet",
+				"coreStar",
+				"longCoat",
+				"tassets",
+				"boots",
+				"band",
+				"sunCrest",
+			},
+		},
+		{
+			name = "The Unsetting Sun",
+			pieces = {
+				"slabPauldron",
+				"gauntlet",
+				"cuirass",
+				"coreStar",
+				"collarWings",
+				"longCoat",
+				"kneeCrest",
+				"greaves",
+				"crown",
+				"sunCrest",
 			},
 		},
 	},
@@ -463,9 +687,13 @@ local LEVELS = {
 	{ 75, 100, 125, 200 },
 	{ 150, 175, 210, 250 },
 	{ 275, 325, 400, 500 },
+	{ 550, 600, 675, 750 },
+	{ 800, 850, 925, 1000 },
 }
 
 local TIERS: { { any } } = {
+	{ 1000, "Eternal" },
+	{ 750, "Ascendant" },
 	{ 500, "Sovereign" },
 	{ 250, "Mythic" },
 	{ 100, "Champion" },
@@ -519,6 +747,72 @@ local function items(list: { Item }): { Item }
 	return table.freeze(list) :: any
 end
 
+type ExtraRow = { id: string, name: string, level: number, piece: string?, instead: { string }? }
+local extras: { Extra } = {}
+for _, row in
+	{
+		{ id = "None", name = "Nothing", level = 1 },
+		{
+			id = "Glasses",
+			name = "Round glasses",
+			level = 18,
+			piece = "glasses",
+			instead = { "visor" },
+		},
+		{ id = "Earrings", name = "Drop earrings", level = 38, piece = "earrings" },
+		{ id = "HalfMask", name = "Half mask", level = 65, piece = "halfMask" },
+		{
+			id = "Headphones",
+			name = "Headphones",
+			level = 95,
+			piece = "headphones",
+			instead = { "crown", "horns", "band" },
+		},
+		{
+			id = "Satchel",
+			name = "Courier's satchel",
+			level = 135,
+			piece = "satchel",
+			instead = { "harness" },
+		},
+		{ id = "Lantern", name = "Hip lantern", level = 195, piece = "hipLantern" },
+		{ id = "Fan", name = "Great fan", level = 290, piece = "backFan", instead = { "sigil" } },
+		{
+			id = "Spirit",
+			name = "Shoulder spirit",
+			level = 440,
+			piece = "spirit",
+			instead = { "embers", "shards" },
+		},
+		{
+			id = "Banners",
+			name = "Two banners",
+			level = 640,
+			piece = "backBanners",
+			instead = { "sigil", "arcs", "shards" },
+		},
+		{
+			id = "Wings",
+			name = "Folded light",
+			level = 1000,
+			piece = "folded",
+			instead = { "sigil", "arcs", "shards", "cloak", "halfCloak" },
+		},
+	} :: { ExtraRow }
+do
+	table.insert(
+		extras,
+		table.freeze({
+			id = row.id,
+			name = row.name,
+			level = row.level,
+			blocks = if row.piece then blocksOf({ row.piece }) else table.freeze({}) :: any,
+			instead = table.freeze(row.instead or {}) :: any,
+		}) :: any
+	)
+end
+Cosmetics.EXTRAS = table.freeze(extras) :: { Extra }
+
 -- The colour of the dive and its slam.
 Cosmetics.AURAS = items({
 	{ id = "Class", name = "Class colours", level = 1 },
@@ -527,6 +821,8 @@ Cosmetics.AURAS = items({
 	{ id = "Rose", name = "Rose", level = 100, hex = "FF7FA6" },
 	{ id = "Abyss", name = "Abyss", level = 250, hex = "4B6BFF" },
 	{ id = "Eclipse", name = "Eclipse", level = 500, hex = "B06BFF" },
+	{ id = "Aurora", name = "Aurora", level = 750, hex = "5FF0C4" },
+	{ id = "Everlight", name = "Everlight", level = 1000, hex = "FFE7B0" },
 	-- no level opens it (Config/Discoveries)
 	{
 		id = "Wanderlight",
@@ -542,6 +838,7 @@ Cosmetics.FALLS = items({
 	{ id = "Freefall", name = "Freefall dive", level = 25, clip = "FallFreefall" },
 	{ id = "Meteor", name = "Meteor spin", level = 100, clip = "FallMeteor" },
 	{ id = "Sovereign", name = "Sovereign glide", level = 250, clip = "FallSovereign" },
+	{ id = "Spear", name = "Falling spear", level = 625, clip = "FallSpear" },
 })
 -- What an opponent goes down in.
 Cosmetics.BURSTS = items({
@@ -550,6 +847,7 @@ Cosmetics.BURSTS = items({
 	{ id = "Lightning", name = "Lightning pillar", level = 100 },
 	{ id = "Fracture", name = "Frost fracture", level = 250 },
 	{ id = "Sunfall", name = "Sunfall", level = 500 },
+	{ id = "Starfall", name = "Starfall", level = 725 },
 })
 -- `level` 0 is earned by doing something, said in `hint`; the server grants it (Server/TitleService).
 Cosmetics.TITLES = items({
@@ -559,6 +857,9 @@ Cosmetics.TITLES = items({
 	{ id = "Champion", name = "Champion", level = 100 },
 	{ id = "Mythic", name = "Mythic", level = 250 },
 	{ id = "Sovereign", name = "Sovereign", level = 500 },
+	{ id = "Storied", name = "Storied", level = 625 },
+	{ id = "Ascendant", name = "Ascendant", level = 750 },
+	{ id = "Eternal", name = "Eternal", level = 1000 },
 	{ id = "ParryWall", name = "Parry Wall", level = 0, hint = "Parry five blows in a row" },
 	{
 		id = "SkyWalker",

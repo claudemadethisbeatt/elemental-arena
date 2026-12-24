@@ -18,10 +18,10 @@ end
 
 suite["the preview is off in Studio unless the attribute or the default turns it on"] = function()
 	TestKit.equal(StudioPreviewRules.level(true, false, nil), nil, "default off")
-	TestKit.equal(StudioPreviewRules.level(true, true, nil), 500, "default on")
-	TestKit.equal(StudioPreviewRules.level(true, false, true), 500, "attribute true")
+	TestKit.equal(StudioPreviewRules.level(true, true, nil), 1000, "default on")
+	TestKit.equal(StudioPreviewRules.level(true, false, true), 1000, "attribute true")
 	TestKit.equal(StudioPreviewRules.level(true, false, 100), 100, "attribute number")
-	TestKit.equal(StudioPreviewRules.level(true, false, 9999), 500, "clamped to the maximum")
+	TestKit.equal(StudioPreviewRules.level(true, false, 9999), 1000, "clamped to the maximum")
 	TestKit.equal(StudioPreviewRules.level(true, false, 1), 1)
 end
 

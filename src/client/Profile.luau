@@ -9,7 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ProfileSchema = require(ReplicatedStorage.Shared.ProfileSchema)
 
 export type Event = {
-	kind: "xp" | "treasure" | "shrine" | "class" | "worn" | "title" | "aura" | "run",
+	kind: "xp" | "treasure" | "shrine" | "class" | "worn" | "title" | "aura" | "run" | "practice",
 	id: string?,
 	title: string?,
 	amount: number?, -- XP; the time in ms of a run
@@ -24,6 +24,7 @@ export type State = {
 	slots: { [string]: { level: number, xp: number, kos: number? } }?,
 	worn: { [string]: string }?,
 	titles: { string }?,
+	practice: { string }?, -- the practice milestones this class has reached (Shared/Challenges)
 	stats: { [string]: number }?,
 	runs: { [string]: number }?,
 	level: number,

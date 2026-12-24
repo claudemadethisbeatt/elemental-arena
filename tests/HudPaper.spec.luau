@@ -309,7 +309,14 @@ suite["the wardrobe on every screen: each shelf fits, and every row and button i
 		local sheet = Play.find(Play.find(player.screen, "ElementalMenus"), "Wardrobe")
 		local scale = sheet:FindFirstChildOfClass("UIScale").Scale
 		local phone = math.min(screen[2], screen[3]) < 600
-		for _, shelf in { "Looks", "Drop", "Fall", "Knockout", "Titles" } do
+		local shelves: { string } = {}
+		for _, group in engine.client("Hud/WardrobePanel").CATEGORIES do
+			for _, entry in group.shelves do
+				table.insert(shelves, entry.name)
+			end
+		end
+		TestKit.equal(#shelves, 13)
+		for _, shelf in shelves do
 			Play.click(Play.find(sheet, "Shelf" .. shelf))
 			engine.advance(0.05)
 			local where = shelf .. " on " .. screen[1]

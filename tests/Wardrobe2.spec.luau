@@ -204,7 +204,7 @@ suite["wardrobe: WORN appears when the server says so, and the list keeps its ro
 	TestKit.falsy(far.Worn.Visible, "not on the client's word")
 	engine.advance(2)
 	TestKit.equal(player:GetAttribute("Look"), rows[2].Name, "nothing was put on")
-	TestKit.equal(#shown(sheet), 28)
+	TestKit.equal(#shown(sheet), 36)
 end
 
 suite["wardrobe: shelves, classes and filters each show their own, and nothing is left over from the last"] = function()
@@ -220,7 +220,7 @@ suite["wardrobe: shelves, classes and filters each show their own, and nothing i
 	end
 	Play.click(Play.find(sheet, "ShelfFall"))
 	engine.advance(0.1)
-	TestKit.equal(#shown(sheet), 4, "four falls")
+	TestKit.equal(#shown(sheet), 5, "five falls")
 	TestKit.equal(caption.Text, "Standard drop", "the one worn, by the class that is played")
 	Play.click(Play.find(sheet, "ShelfLooks"))
 	Play.click(Play.find(sheet, "ClassInfernoBrawler"))

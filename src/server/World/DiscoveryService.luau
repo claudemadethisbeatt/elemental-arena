@@ -1,7 +1,7 @@
 --!strict
 --[[
-	Gives what the quiet places of the valley give (Config/Discoveries): a title, once, to the class that found it, and a drop
-	colour to whoever found enough of them. The server watches where a body really stands; a client asks for nothing.
+	Gives what the quiet places of the valley give (Config/Discoveries): a title and a little XP, once, to the class that
+	found it, and a drop colour to whoever found enough of them. The server watches where a body really stands; a client asks for nothing.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,7 +23,7 @@ end
 
 -- Something was found. Returns whether it was new.
 function DiscoveryService.give(player: Player, id: string): boolean
-	if not FOUND[id] or not ProfileService.grantTitle(player, id) then
+	if not FOUND[id] or not ProfileService.grantTitle(player, id, Discoveries.XP) then
 		return false
 	end
 	local found = 0

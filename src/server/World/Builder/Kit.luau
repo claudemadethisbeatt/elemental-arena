@@ -139,6 +139,18 @@ function Kit.random(low: number, high: number): number
 	return rng:NextNumber(low, high)
 end
 
+-- Runs `work` on a stream of its own, then moves the common one on by `draws`, as if `work` had drawn that many numbers
+-- from it. So a tree can be made of more or other pieces, and nothing built after it is anywhere else.
+function Kit.aside(seed: number, draws: number, work: () -> ())
+	local common = rng
+	rng = Random.new(seed)
+	work()
+	rng = common
+	for _ = 1, draws do
+		rng:NextNumber()
+	end
+end
+
 function Kit.world(x: number, y: number, z: number): Vector3
 	return (origin * CFrame.new(x, y, z)).Position
 end

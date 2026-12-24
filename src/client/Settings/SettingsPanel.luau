@@ -2,7 +2,8 @@
 --[[
 	The settings sheet, drawn from Config/Settings: a page per group, one for the key bindings and one for the HUD's
 	arrangement. Every change takes effect at once and saves itself (Settings/SettingsStore). "Reset to defaults" asks
-	for a second press, because it takes the bindings and the layout with it.
+	for a second press, because it takes the bindings and the layout with it. The arrows of a choice pass over an option that
+	is behind a gate: the highest graphics preset has a row of its own and three sheets to answer (Settings/GateSheet).
 ]]
 
 local Players = game:GetService("Players")
@@ -11,6 +12,8 @@ local UserInputService = game:GetService("UserInputService")
 
 local ClassVoice = require("../Audio/ClassVoice")
 local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
+local GateSheet = require("./GateSheet")
+local Graphics = require("../World/Graphics")
 local HudKit = require("../Hud/HudKit")
 local Input = require("../Input")
 local InputConfig = require(ReplicatedStorage.Shared.Config.Input)
@@ -18,9 +21,12 @@ local Ms = require(ReplicatedStorage.Shared.Ms)
 local Palette = require("../Hud/Palette")
 local Panel = require("../Hud/Panel")
 local Profile = require("../Profile")
+local QualityGate = require(ReplicatedStorage.Shared.QualityGate)
+local QualityPresets = require(ReplicatedStorage.Shared.World.QualityPresets)
 local Settings = require(ReplicatedStorage.Shared.Config.Settings)
 local SettingsStore = require("./SettingsStore")
 local SfxController = require("../Audio/SfxController")
+local ShowcaseStrip = require("./ShowcaseStrip")
 local SlotModel = require("../Hud/SlotModel")
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 local VoicePool = require("../Audio/VoicePool")
@@ -195,7 +201,12 @@ local function toggle(parent: Frame, field: Settings.Field): (any) -> ()
 end
 
 local function choice(parent: Frame, field: Settings.Field): (any) -> ()
-	local options = field.options :: { string }
+	local options: { string } = {}
+	for _, option in field.options :: { string } do
+		if option ~= field.gated then
+			table.insert(options, option)
+		end
+	end
 	local text = HudKit.label(
 		parent,
 		"Choice",
@@ -217,7 +228,9 @@ local function choice(parent: Frame, field: Settings.Field): (any) -> ()
 			return
 		end
 		lastAt = os.clock()
-		local at = table.find(options, SettingsStore.get(field.key)) or 1
+		-- from the gated option, which comes after all of these, one step back is the last of them
+		local at = table.find(options, SettingsStore.get(field.key))
+			or (if by < 0 then #options + 1 else #options)
 		SfxController.play("UiClick")
 		SettingsStore.set(field.key, options[(at - 1 + by) % #options + 1])
 	end
@@ -248,9 +261,42 @@ local function choice(parent: Frame, field: Settings.Field): (any) -> ()
 	end
 end
 
+-- Under the presets: the one that is not reached by its arrows. Returns how to show the preset in use.
+local function showcase(parent: Instance, order: number, gate: GateSheet.Sheet): (any) -> ()
+	local able = Graphics.supportsShowcase()
+	local line = row(
+		parent,
+		order,
+		QualityPresets.SHOWCASE,
+		if able
+			then "Extreme showcase for dedicated desktop GPUs"
+			else "A desktop showcase: this device plays better without it"
+	)
+	local button = HudKit.button(
+		line,
+		"Showcase",
+		"",
+		UDim2.new(1, -158, 0.5, -13),
+		UDim2.fromOffset(148, 26),
+		function()
+			SfxController.play("UiClick")
+			if SettingsStore.get("graphics") == QualityPresets.SHOWCASE then
+				SettingsStore.set("graphics", ShowcaseStrip.back())
+			else
+				gate.open()
+			end
+		end,
+		"plain"
+	)
+	button.Visible = able
+	return function(now)
+		button.Text = if now == QualityPresets.SHOWCASE then "Leave 100%" else QualityGate.TRIGGER
+	end
+end
+
 -- Under the sliders: three sounds of this player's own class to set them by, and whether every sound is loaded yet.
 local function tryOut(parent: Instance)
-	local line = row(parent, 90, "Try it", "")
+	local line = row(parent, 900, "Try it", "")
 	local state = line:FindFirstChild("Hint") :: TextLabel
 	for i, try in TRIES do
 		HudKit.button(
@@ -294,12 +340,16 @@ function SettingsPanel.build(
 	screen: ScreenGui,
 	options: Options
 ): (Panel.Panel, (page: string) -> ())
+	local gate: GateSheet.Sheet
 	local panel = Panel.build(screen, "Settings", "SETTINGS", SIZE, function(open)
 		if not open then
 			Input.capture(nil)
+			gate.close()
 		end
 	end)
 	local body = panel.body
+	gate = GateSheet.build(body.Parent :: Instance)
+	ShowcaseStrip.build(screen)
 	local pages: { [string]: ScrollingFrame } = {}
 	local tabs: { [string]: TextButton } = {}
 	local names = table.clone(Settings.groups) :: { string }
@@ -333,11 +383,18 @@ function SettingsPanel.build(
 
 	local shows: { [string]: (any) -> () } = {}
 	for i, field in Settings.fields do
-		local line = row(pages[field.group], i, field.label, field.hint)
+		local line = row(pages[field.group], i * 10, field.label, field.hint)
 		shows[field.key] = if field.kind == "number"
 			then slider(line, field)
 			elseif field.kind == "toggle" then toggle(line, field)
 			else choice(line, field)
+		if field.gated then
+			local put, also = shows[field.key], showcase(pages[field.group], i * 10 + 1, gate)
+			shows[field.key] = function(now)
+				put(now)
+				also(now)
+			end
+		end
 	end
 
 	tryOut(pages.Audio)

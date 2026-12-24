@@ -19,6 +19,7 @@ local HypeModel = require(ReplicatedStorage.Shared.HypeModel)
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Quality = require("./Quality")
+local QualityPresets = require(ReplicatedStorage.Shared.World.QualityPresets)
 local SfxController = require("../Audio/SfxController")
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 
@@ -32,8 +33,10 @@ local CrowdFx = {}
 local ARENA_FAR = 150
 local WALK_FAR = 170
 local WALK_NEAR = 75
-local SEATS: { [string]: number } = { Low = 10, Medium = 22, High = 40, Ultra = 54 }
-local WALKERS: { [string]: number } = { Low = 2, Medium = 4, High = 7, Ultra = 9 }
+local SEATS: { [string]: number } =
+	{ Low = 10, Medium = 22, High = 40, Ultra = 54, [QualityPresets.SHOWCASE] = 54 }
+local WALKERS: { [string]: number } =
+	{ Low = 2, Medium = 4, High = 7, Ultra = 9, [QualityPresets.SHOWCASE] = 12 }
 local REVIEW_MS = 400
 local CHEER_AT = 0.62
 

@@ -112,6 +112,11 @@ end
 function DebrisPool.step(dt: number)
 	local parts: { BasePart } = {}
 	local frames: { CFrame } = {}
+	local last = chunks[#chunks]
+	if #chunks > Quality.preset.maxDebris and not last.live then
+		table.remove(chunks) -- more than a lower preset has a use for
+		last.part:Destroy()
+	end
 	for _, chunk in chunks do
 		if chunk.live then
 			chunk.age += dt

@@ -30,6 +30,7 @@ local CameraFx = require("./CameraFx")
 local CharacterWatch = require("./CharacterWatch")
 local DomainEnvironment = require("./DomainEnvironment")
 local GroundFx = require("./GroundFx")
+local Layers = require("./Layers")
 local LightningFx = require("./LightningFx")
 local OwnerLook = require("./OwnerLook")
 local Quality = require("../World/Quality")
@@ -303,6 +304,7 @@ function UltPresentation.cast(params: CastParams)
 
 	-- Stage 1: charge. The class gathers its power, a low shake builds.
 	show.charge(stage)
+	Layers.gather(stage, params.classId)
 	if heavy and caster then
 		AwakeningVoice.on(caster)
 	end
@@ -316,6 +318,7 @@ function UltPresentation.cast(params: CastParams)
 	-- Stage 2: release. The class's show, the first shockwave of sound, a heavy camera hit.
 	after(cast, chargeTime, function()
 		show.release(stage)
+		Layers.release(stage, params.classId)
 		-- camera: heavy impact kick now, then a sustained low rumble for as long as the show stands
 		if shake > 0.02 then
 			CameraFx.impact(math.clamp(shake, 0.3, 1.8))

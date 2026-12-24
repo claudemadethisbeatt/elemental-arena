@@ -5,13 +5,17 @@
 	and sends the whole set back after a quiet moment (Timings.settingsSaveDebounceMs). The server cleans and saves it.
 
 	A change made before the profile arrived is kept: it wins over the saved value of the same key.
+
+	One option of one setting is behind a gate (Config/Settings `gated`): `set` refuses it, `pass` takes the gate.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Profile = require("../Profile")
+local QualityGate = require(ReplicatedStorage.Shared.QualityGate)
 local Requests = require("../Requests")
+local Settings = require(ReplicatedStorage.Shared.Config.Settings)
 local SettingsRules = require(ReplicatedStorage.Shared.SettingsRules)
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 
@@ -52,7 +56,7 @@ function SettingsStore.get(key: string): any
 	return values[key]
 end
 
-function SettingsStore.set(key: string, value: any)
+local function put(key: string, value: any)
 	local clean = SettingsRules.clean(key, value)
 	if clean == nil or clean == values[key] then
 		return
@@ -61,6 +65,24 @@ function SettingsStore.set(key: string, value: any)
 	touched[key] = true
 	announce(key)
 	saveSoon()
+end
+
+function SettingsStore.set(key: string, value: any)
+	local field = Settings.byKey[key]
+	if field and field.gated ~= nil and field.gated == value then
+		return
+	end
+	put(key, value)
+end
+
+-- Choose the gated option of `key`, with a gate that every sheet of was answered. False, and nothing changed, otherwise.
+function SettingsStore.pass(key: string, gate: QualityGate.Gate): boolean
+	local field = Settings.byKey[key]
+	if field == nil or field.gated == nil or not QualityGate.spend(gate) then
+		return false
+	end
+	put(key, field.gated)
+	return true
 end
 
 function SettingsStore.keybinds(): SettingsRules.Keybinds

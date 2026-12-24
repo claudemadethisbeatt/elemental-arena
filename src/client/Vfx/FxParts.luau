@@ -2,7 +2,8 @@
 --[[
 	One ring of glowing parts for every short shape the class effects draw: blocks, bars, rings, pillars, shards. The parts
 	are made once and used again, oldest first when all are busy, and one loop moves them, so a long fight makes no
-	instance, no tween and no thread. The size of the ring follows the graphics preset.
+	instance, no tween and no thread. The size of the ring is the graphics preset's (`effectParts`); what a lower preset has
+	no use for is given up as soon as it is not shown.
 ]]
 
 local RunService = game:GetService("RunService")
@@ -27,7 +28,7 @@ type Slot = { part: Part, spec: Spec?, bornAt: number }
 
 local FxParts = {}
 
-FxParts.MOST = 220 -- a burst of moves and the ghosts of two dashes together
+FxParts.MOST = 220 -- on High: a burst of moves and the ghosts of two dashes together
 local AWAY = CFrame.new(0, -900, 0)
 
 local folder: Folder? = nil
@@ -64,6 +65,10 @@ local function rest(slot: Slot)
 	busy -= 1
 end
 
+local function limit(): number
+	return Quality.preset.effectParts
+end
+
 local function step()
 	local now = os.clock()
 	for _, slot in slots do
@@ -76,6 +81,9 @@ local function step()
 				put(slot, spec, t)
 			end
 		end
+	end
+	while #slots > limit() and slots[#slots].spec == nil do
+		(table.remove(slots) :: Slot).part:Destroy()
 	end
 	if busy <= 0 and stepping then
 		stepping:Disconnect()
@@ -100,10 +108,6 @@ local function make(): Slot
 	part.Transparency = 1
 	part.Parent = home
 	return { part = part, spec = nil, bornAt = 0 }
-end
-
-local function limit(): number
-	return math.floor(FxParts.MOST * math.clamp(Quality.preset.emitterRate, 0.35, 1))
 end
 
 function FxParts.show(spec: Spec)

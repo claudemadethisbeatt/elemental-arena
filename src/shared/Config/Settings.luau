@@ -7,6 +7,8 @@
 	Settings are presentation and controls only. None of them changes a combat result.
 ]]
 
+local QualityPresets = require("../World/QualityPresets")
+
 export type Field = {
 	key: string,
 	label: string,
@@ -20,8 +22,11 @@ export type Field = {
 	unit: string?,
 	-- choice
 	options: { string }?,
+	gated: string?, -- the option that is chosen by passing Shared/QualityGate, and in no other way
 	hint: string?,
 }
+
+local SHOWCASE = QualityPresets.SHOWCASE
 
 local function number(
 	key: string,
@@ -90,7 +95,15 @@ local FIELDS: { Field } = {
 	number("ambience", "Ambience", "Audio", 60, 0, 100, 5),
 	number("music", "Music", "Audio", 60, 0, 100, 5),
 
-	choice("graphics", "Quality", "Graphics", "High", { "Low", "Medium", "High", "Ultra" }),
+	table.freeze({
+		key = "graphics",
+		label = "Quality",
+		group = "Graphics" :: "Graphics",
+		kind = "choice" :: "choice",
+		default = QualityPresets.DEFAULT,
+		options = QualityPresets.ORDER,
+		gated = SHOWCASE,
+	}),
 	toggle(
 		"autoGuard",
 		"Auto-FPS guard",

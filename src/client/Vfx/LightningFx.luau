@@ -3,14 +3,17 @@
 	Jagged lightning: golden for the Lightning-Fire contrast of the Level 250 / awakened Inferno Brawler, in whatever
 	two colours the caller gives for anybody else's.
 	A bolt is a handful of thin neon segments between jittered points, flickered out in well under half a
-	second. Parts only (no assets). A live-part budget drops new bolts when the screen is already busy, and
-	every bolt destroys itself on a timer.
+	second. Parts only (no assets), and on a preset with ribbons (Vfx/BeamFx) a soft corona round each segment. A live-part
+	budget drops new bolts when the screen is already busy, and every bolt destroys itself on a timer.
 ]]
 
 local Debris = game:GetService("Debris")
 local TweenService = game:GetService("TweenService")
 
-local MAX_LIVE_PARTS = 140
+local BeamFx = require("./BeamFx")
+local Quality = require("../World/Quality")
+
+local MAX_LIVE_PARTS = 140 -- on a preset without the fullest effects
 
 local LightningFx = {}
 
@@ -57,7 +60,8 @@ function LightningFx.bolt(
 		return
 	end
 	local n = math.clamp(segments or 6, 2, 12)
-	if live + n * 2 > MAX_LIVE_PARTS then
+	local full = Quality.preset.layers >= 3
+	if live + n * 2 > MAX_LIVE_PARTS * (if full then 2 else 1) then
 		return
 	end
 	local dir = delta / length
@@ -74,6 +78,16 @@ function LightningFx.bolt(
 		local p0, p1 = points[i], points[i + 1]
 		local len = (p1 - p0).Magnitude
 		if len > 0.05 then
+			if full then
+				BeamFx.show({
+					from = p0,
+					to = p1,
+					color = glow or LightningFx.GOLD,
+					width = thick * 5,
+					alpha = 0.7,
+					ms = lifetime * 1000,
+				})
+			end
 			-- hot white core wrapped in a thicker golden glow
 			for layer = 1, 2 do
 				local seg = Instance.new("Part")

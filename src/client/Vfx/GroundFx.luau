@@ -2,15 +2,16 @@
 --[[
 	Ground scorch and cracks: a dark burn disc with glowing fissures radiating from an impact. Used for
 	heavy hits, MeleeHit4, the ult detonation and the sky-drop slam. Parts only, no textures (no asset
-	ids). MAX_SETS sets are made once and used in turn, the oldest first (Vfx/Ring); each fades by itself.
+	ids). The graphics preset's number of sets (`cracks`) is made once and used in turn, the oldest first (Vfx/Ring); each
+	fades by itself.
 ]]
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 
+local Quality = require("../World/Quality")
 local Ring = require("./Ring")
 
-local MAX_SETS = 8
 local LIFETIME = 5
 local MOST_CRACKS = 14
 local AWAY = CFrame.new(0, -940, 0)
@@ -52,7 +53,7 @@ local function rest(set: Set)
 end
 
 local sets = Ring.new(function()
-	return MAX_SETS
+	return Quality.preset.cracks
 end, function(): Set
 	local scorch = piece("Scorch", Enum.Material.Slate)
 	scorch.Shape = Enum.PartType.Cylinder

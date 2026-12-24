@@ -8,6 +8,11 @@
 	bounds in LIMITS hold for every biome (tests/WorldRules.spec): bloom never rises above the preset's and its threshold
 	never falls under 1.25, so light combat effects stay sharp and nothing spikes at a border; the sun's clock stays
 	within half an hour, so shadows do not sweep across the ground as somebody walks.
+
+	Every biome has a second, `rich` mood for the graphics presets with `cinema` (QualityPresets): the same place an hour
+	later in the day. The sun stands lower, so shadows are long; shade is deeper and cooler, light warmer; the air has more
+	depth far away; and each biome leans further into its own weather and colour. A preset takes a share of it. Its own
+	bounds are LIMITS.rich, and the bounds on bloom, density, exposure and the readable floor hold for it as well.
 ]]
 
 export type Rgb = { number } -- 0..255
@@ -46,6 +51,8 @@ export type Mood = {
 	motes: number,
 	embers: number,
 	leaves: number,
+	spores: number,
+	water: Rgb, -- the colour of its depth
 	-- beds of sound, 0..1
 	windSound: number,
 	cavernSound: number,
@@ -60,6 +67,14 @@ Biomes.LIMITS = table.freeze({
 	clockMost = 15.5,
 	exposureMost = 0.18,
 	densityMost = 0.36,
+	rich = table.freeze({
+		clockLeast = 15.9,
+		clockMost = 16.4,
+		brightnessMost = 2.8,
+		raysMost = 0.12,
+		contrastMost = 0.16,
+		saturationMost = 0.14, -- depth, not neon
+	}),
 })
 
 local BASE: Mood = {
@@ -95,12 +110,141 @@ local BASE: Mood = {
 	motes = 0.15,
 	embers = 0,
 	leaves = 0,
+	spores = 0,
+	water = { 12, 84, 92 }, -- the engine's own
 	windSound = 0.35,
 	cavernSound = 0,
 }
 Biomes.BASE = table.freeze(BASE)
 
-type Entry = { title: string, mood: Mood }
+type Entry = { title: string, mood: Mood, rich: Mood }
+
+-- What the later hour does everywhere; RICH says what it does here.
+local function later(mood: Mood): any
+	local out: any = table.clone(mood)
+	out.clock = 16.15 + (mood.clock - 15) * 0.4
+	out.brightness = math.min(Biomes.LIMITS.rich.brightnessMost, mood.brightness * 1.12)
+	for i, share in { 0.8, 0.86, 0.94 } do -- shade is lit by the sky: darker, and bluer
+		out.ambient = if i == 1 then {} else out.ambient
+		out.outdoor = if i == 1 then {} else out.outdoor
+		out.ambient[i] = mood.ambient[i] * share
+		out.outdoor[i] = mood.outdoor[i] * (share + 0.06)
+	end
+	out.diffuse = math.min(1, mood.diffuse + 0.1)
+	out.specular = 1
+	out.density = math.min(Biomes.LIMITS.densityMost, mood.density + 0.03)
+	out.haze = mood.haze * 1.25
+	out.glare = mood.glare + 0.1
+	out.bloomSize = 16 -- tight: a core glows, not what stands round it
+	out.rays = if mood.rays > 0 then 0.09 else 0
+	out.contrast = mood.contrast + 0.05
+	out.saturation = mood.saturation + 0.02
+	return out
+end
+
+local RICH: { [string]: { [string]: any } } = {
+	-- gold and amber: a late afternoon in the autumn woods
+	Shrine = {
+		shiftTop = { 255, 220, 166 },
+		air = { 232, 212, 184 },
+		decay = { 146, 116, 96 },
+		tint = { 255, 251, 243 },
+		motes = 0.45,
+		leaves = 0.25,
+	},
+	Valley = {
+		shiftTop = { 255, 216, 156 },
+		air = { 234, 210, 176 },
+		decay = { 146, 112, 88 },
+		tint = { 255, 250, 241 },
+		motes = 0.6,
+		leaves = 0.4,
+	},
+	Vale = {
+		shiftTop = { 255, 208, 142 },
+		air = { 240, 210, 166 },
+		decay = { 156, 116, 84 },
+		tint = { 255, 249, 238 },
+		motes = 0.7,
+		leaves = 0.8,
+	},
+	-- slate and turquoise
+	Mere = {
+		shiftTop = { 222, 236, 236 },
+		density = 0.27,
+		haze = 1.9,
+		air = { 180, 210, 214 },
+		decay = { 78, 114, 126 },
+		tint = { 246, 253, 255 },
+		motes = 0.6,
+		water = { 14, 66, 78 },
+	},
+	Cascades = {
+		air = { 188, 220, 222 },
+		decay = { 82, 122, 130 },
+		motes = 0.7,
+		water = { 16, 80, 84 },
+	},
+	-- nothing between the eye and the horizon
+	Moor = {
+		shiftTop = { 244, 244, 250 },
+		density = 0.15,
+		offset = 0.16,
+		haze = 0.6,
+		contrast = 0.12,
+		leaves = 0.45,
+	},
+	Skybreak = { density = 0.12, offset = 0.18, haze = 0.45, contrast = 0.12 },
+	Vista = { density = 0.17, offset = 0.16 },
+	-- the glow of what still burns, under a dark sky
+	Caldera = {
+		brightness = 1.85,
+		shiftTop = { 255, 182, 122 },
+		density = 0.3,
+		haze = 2.1,
+		air = { 206, 138, 106 },
+		decay = { 98, 54, 46 },
+		contrast = 0.15,
+		tint = { 255, 246, 236 },
+		cloudColor = { 172, 134, 120 },
+		embers = 0.6,
+	},
+	Flats = {
+		brightness = 1.95,
+		shiftTop = { 255, 194, 146 },
+		haze = 1.9,
+		air = { 198, 152, 138 },
+		decay = { 98, 68, 74 },
+		contrast = 0.15,
+		embers = 0.55,
+	},
+	Colosseum = {
+		shiftTop = { 255, 206, 150 },
+		air = { 216, 190, 164 },
+		decay = { 122, 92, 82 },
+		contrast = 0.14,
+	},
+	Frost = { shiftTop = { 206, 224, 255 }, contrast = 0.13, water = { 24, 78, 104 } },
+	Fen = { haze = 2.6, spores = 0.6, water = { 26, 52, 42 } },
+	Dunes = { shiftTop = { 255, 206, 140 }, air = { 236, 200, 150 }, decay = { 160, 116, 82 } },
+	-- a roof of leaves: dark under it, and the light that does come in stands in shafts
+	Hollow = {
+		ambient = { 58, 72, 78 },
+		outdoor = { 88, 104, 106 },
+		density = 0.3,
+		rays = 0.12,
+		contrast = 0.14,
+		spores = 1,
+	},
+	Cavern = {
+		clock = 16.15,
+		ambient = { 46, 42, 70 },
+		outdoor = { 46, 42, 70 },
+		glare = 0,
+		contrast = 0.15,
+		spores = 0.4,
+	},
+}
 
 local function biome(title: string, changes: { [string]: any }): Entry
 	local mood: any = table.clone(BASE)
@@ -108,7 +252,7 @@ local function biome(title: string, changes: { [string]: any }): Entry
 		assert(mood[name] ~= nil, "no such mood number: " .. name)
 		mood[name] = value
 	end
-	return table.freeze({ title = title, mood = table.freeze(mood) })
+	return { title = title, mood = table.freeze(mood) } :: any
 end
 
 local LIST: { [string]: Entry } = {
@@ -346,6 +490,15 @@ local LIST: { [string]: Entry } = {
 		cavernSound = 1,
 	}),
 }
+for name, entry in LIST do
+	local rich = later(entry.mood)
+	for key, value in RICH[name] do
+		assert(rich[key] ~= nil, "no such mood number: " .. key)
+		rich[key] = value
+	end
+	entry.rich = table.freeze(rich)
+	table.freeze(entry)
+end
 Biomes.LIST = table.freeze(LIST)
 
 function Biomes.get(name: string): Entry

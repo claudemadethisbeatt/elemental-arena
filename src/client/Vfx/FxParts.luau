@@ -131,7 +131,7 @@ function FxParts.show(spec: Spec)
 		put(slot, spec, 0)
 	end
 	if not stepping then
-		stepping = RunService.Heartbeat:Connect(step)
+		stepping = RunService.Heartbeat:Connect(Quality.paced(step))
 	end
 end
 

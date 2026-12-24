@@ -116,7 +116,7 @@ function FxLights.flash(spec: Spec)
 	lamp.light.Range = math.min(FxLights.WIDEST, spec.range)
 	lamp.light.Shadows = Quality.preset.lightShadows and nextLamp <= SHADOWED
 	if not stepping then
-		stepping = RunService.Heartbeat:Connect(step)
+		stepping = RunService.Heartbeat:Connect(Quality.paced(step))
 	end
 end
 

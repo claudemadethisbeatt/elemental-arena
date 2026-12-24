@@ -5,10 +5,11 @@
 	each a little lighter or darker than what it lies on. They sway with their crown (FoliageSway.hang).
 
 	Where a leaf lies comes from its crown's own place, so a tree looks the same whenever one returns to it. The parts are
-	made once, a few a frame, and move from tree to tree; there are never more than the preset allows. Nothing here
-	collides, casts a shadow or is found by a ray.
+	made once, a few a frame, and move from tree to tree; there are never more than the preset allows. A leaf comes and goes
+	over a moment (Fading), so that no tree changes at a stroke. Nothing here collides, casts a shadow or is found by a ray.
 ]]
 
+local Fading = require("./Fading")
 local FoliageSway = require("./FoliageSway")
 local FxPool = require("./FxPool")
 local Quality = require("./Quality")
@@ -22,10 +23,13 @@ local LOOK_EVERY = 0.4
 local LAID = 90 -- leaves a frame, at most: a tree comes into leaf over a moment, not in one
 local FAR = 130
 local AWAY = CFrame.new(0, -960, 0)
+local COME_SECONDS = 0.7
 local GOLDEN = 2.39996
 
 local folder: Instance? = nil
 local spare: { BasePart } = {}
+local every: { [BasePart]: true } = {} -- on a crown, on its way there or back, or spare
+local fading = Fading.new(COME_SECONDS)
 local made = 0
 local dressed: { [Model]: Dress } = {}
 local queue: { FoliageSway.Crown } = {}
@@ -35,14 +39,18 @@ function LeafDressing.start(effects: Instance)
 	folder = effects
 end
 
+local function keep(part: BasePart)
+	part.CFrame = AWAY
+	table.insert(spare, part)
+end
+
 local function strip(model: Model)
 	local dress = dressed[model]
 	if dress then
 		dressed[model] = nil
 		FoliageSway.hang(model, nil, nil)
 		for _, part in dress.parts do
-			part.CFrame = AWAY
-			table.insert(spare, part)
+			fading.sink(part, keep)
 		end
 	end
 end
@@ -54,6 +62,7 @@ local function take(): BasePart?
 		local new = FxPool.plain("Leaf")
 		new.Material = Enum.Material.LeafyGrass
 		new.CFrame = AWAY
+		every[new] = true
 		new.Parent = folder
 		return new
 	end
@@ -131,6 +140,7 @@ local function lay(crown: FoliageSway.Crown, most: number): (number, boolean)
 				math.min(1, color.B * light)
 			)
 			part.CFrame = frame
+			fading.rise(part, 0)
 			table.insert(dress.parts, part)
 			table.insert(dress.rest, frame)
 			dress.leaf += 1
@@ -179,13 +189,16 @@ function LeafDressing.step(dt: number)
 	if not camera or folder == nil then
 		return
 	end
+	fading.step(dt)
 	looked += dt
 	if laying == nil and looked >= LOOK_EVERY then
 		looked = 0
 		look(camera.CFrame.Position)
 		-- a preset with fewer: what is spare goes
 		while made > Quality.preset.leafParts and #spare > 0 do
-			(table.remove(spare) :: BasePart):Destroy()
+			local part = table.remove(spare) :: BasePart
+			every[part] = nil
+			part:Destroy()
 			made -= 1
 		end
 	end
@@ -213,15 +226,14 @@ end
 function LeafDressing.clearAll()
 	laying = nil
 	table.clear(queue)
-	for model, dress in dressed do
+	fading.clear()
+	for model in dressed do
 		FoliageSway.hang(model, nil, nil)
-		for _, part in dress.parts do
-			part:Destroy()
-		end
 	end
-	for _, part in spare do
+	for part in every do
 		part:Destroy()
 	end
+	table.clear(every)
 	table.clear(dressed)
 	table.clear(spare)
 	made = 0

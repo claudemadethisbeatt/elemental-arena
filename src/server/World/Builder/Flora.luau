@@ -1,38 +1,58 @@
 --!strict
--- Trees and undergrowth, made of tapered curved trunks and layered canopies. Leaves never collide or cast query
--- hits; each canopy is one swaying model.
+--[=[
+	Trees and undergrowth, made of tapered curved trunks and layered canopies. Leaves never collide or cast query hits; each
+	canopy is one swaying model.
+
+	A crown is tiers of leaf clumps with air between them: masses of different sizes, and between them fans that are thick at
+	the branch and run out to an edge, over a small dark heart ("Heart": its size tells the client's World/LeafDressing how
+	wide the pad is, which hangs the single leaves on the crowns near the camera). A tree is never one colour: every tone is a walk of four, and each cluster
+	stands somewhere else on it.
+
+	What decides where things stand is drawn from the common stream (Kit.random) exactly as often as it was before the
+	crowns had this shape (`draws`): the rest of the valley must not move because a tree has another leaf.
+]=]
 
 local Kit = require("./Kit")
 
 local SKIN = Kit.SKIN
 
-export type Leaves = { light: Color3, dark: Color3 }
+-- From the shade under the crown to the sun on top of it, and the colour of the leaves that fall.
+export type Leaves = { ramp: { Color3 }, light: Color3, dark: Color3, fallen: Color3 }
 
 local Flora = {}
 
-local function leaves(r: number, g: number, b: number, r2: number, g2: number, b2: number): Leaves
-	return { light = Color3.fromRGB(r, g, b), dark = Color3.fromRGB(r2, g2, b2) }
+Flora.HEART = 0.6 -- of a pad's spread
+
+local function leaves(dark: string, low: string, high: string, light: string): Leaves
+	local ramp = {}
+	for i, hex in { dark, low, high, light } do
+		ramp[i] = Color3.fromHex(hex)
+	end
+	return { ramp = ramp, light = ramp[4], dark = ramp[1], fallen = ramp[3] }
 end
 
-Flora.MAPLE = leaves(206, 62, 44, 128, 30, 38)
-Flora.GINKGO = leaves(232, 176, 62, 164, 104, 36)
-Flora.PINE = leaves(58, 92, 72, 28, 52, 50)
-Flora.JADE = leaves(112, 150, 84, 54, 88, 62)
-Flora.BLOSSOM = leaves(238, 176, 190, 178, 104, 134)
-Flora.CHARRED = leaves(96, 60, 50, 52, 36, 38)
-Flora.SNOW = leaves(226, 234, 244, 92, 118, 124)
-Flora.FEN = leaves(128, 140, 72, 58, 76, 52)
-Flora.PALM = leaves(142, 152, 74, 82, 100, 54)
-Flora.ELDER = leaves(66, 104, 74, 28, 54, 48)
-Flora.DRY = leaves(196, 160, 92, 132, 100, 60)
+Flora.MAPLE = leaves("6E1A24", "AE2C26", "CF5A28", "E39A40") -- crimson, burnt orange, amber
+Flora.GINKGO = leaves("8C4E1E", "C07A26", "E2A63A", "F0C868") -- burnt orange, gold, sunlit ochre
+Flora.PINE = leaves("182E2E", "28483C", "406650", "6C8A64") -- mossy evergreen
+Flora.JADE = leaves("2C4A36", "4C7042", "70944E", "A2B466")
+Flora.BLOSSOM = leaves("8E4C6A", "C67C98", "E8A8B8", "F6D2D2")
+Flora.CHARRED = leaves("2C2022", "4C302C", "6E3E2E", "96542E") -- the last of the fire is still in it
+Flora.SNOW = leaves("4E6A72", "7E9A9E", "BCCED4", "E6EEF6") -- silver sage under snow
+Flora.FEN = leaves("323F2E", "566638", "7E8A48", "A6A868")
+Flora.PALM = leaves("465630", "6A7E3E", "8E9C4C", "B6B66C")
+Flora.ELDER = leaves("182F2A", "2E4F3A", "4A7048", "7C945A")
+Flora.DRY = leaves("6E5C38", "8E8048", "AE9E5E", "CCB67C") -- wind-swept olive
 
+local UP = Vector3.yAxis
 local LEAF = { solid = false, shadow = true } :: Kit.Options
 local LEAF_QUIET = { solid = false, shadow = false } :: Kit.Options
 
 local function leafSkin(tone: Leaves, light: number): Kit.Skin
+	local along = math.clamp(light, 0, 1) * (#tone.ramp - 1)
+	local step = math.min(#tone.ramp - 1, math.floor(along) + 1)
 	return {
 		material = Enum.Material.LeafyGrass,
-		color = tone.dark:Lerp(tone.light, math.clamp(light, 0, 1)),
+		color = tone.ramp[step]:Lerp(tone.ramp[step + 1], along - step + 1),
 		vary = 0.07,
 	}
 end
@@ -43,45 +63,79 @@ local function canopy(
 	spread: number,
 	tone: Leaves,
 	shade: number,
-	tufts: number
+	tufts: number,
+	second: Vector3?, -- where a smaller cluster sits beside the pad: the end of a forked twig
+	casting: number? -- how many of the fans throw a shadow of their own
 )
-	-- a cloud pad, as on a trained garden pine: a shaded flat core, a ragged rim of small tufts, a lit crown
-	Kit.drum(
-		model,
-		"Leaves",
-		CFrame.new(at - Vector3.new(0, spread * 0.16, 0))
-			* CFrame.Angles(Kit.random(-0.12, 0.12), Kit.random(0, 3), Kit.random(-0.12, 0.12)),
-		spread * 0.2,
-		spread * 0.86,
-		leafSkin(tone, 0.12 + shade),
-		LEAF
-	)
-	local turn = Kit.random(0, 6)
-	for i = 0, tufts - 1 do
-		local angle = turn + i * 6.283 / tufts
-		local out = spread * Kit.random(0.34, 0.5)
+	local function clump(where: Vector3, size: number, light: number, shadow: boolean?)
 		Kit.ball(
 			model,
 			"Leaves",
-			at
-				+ Vector3.new(
-					math.cos(angle) * out,
-					spread * Kit.random(-0.02, 0.14),
-					math.sin(angle) * out
-				),
-			spread * Kit.random(0.34, 0.48),
-			leafSkin(tone, 0.4 + shade),
-			LEAF_QUIET
+			where,
+			size,
+			leafSkin(tone, light + shade + Kit.random(-0.12, 0.12)),
+			{ solid = false, shadow = shadow == true }
 		)
 	end
-	Kit.ball(
+	-- the dark heart: small, so that light comes through between it and the ends of the crown
+	Kit.drum(
 		model,
-		"Leaves",
-		at + Vector3.new(0, spread * 0.15, 0),
-		spread * 0.56,
-		leafSkin(tone, 0.72 + shade),
-		LEAF_QUIET
+		"Heart",
+		CFrame.new(at - Vector3.new(0, spread * 0.14, 0))
+			* CFrame.Angles(Kit.random(-0.2, 0.2), Kit.random(0, 3), Kit.random(-0.2, 0.2)),
+		spread * 0.18,
+		spread * Flora.HEART,
+		leafSkin(tone, 0.06 + shade),
+		LEAF
 	)
+	-- the lower tier hangs and is darker; the upper one lies higher, further in and nearer the light
+	local turn = Kit.random(0, 6)
+	for i = 0, tufts - 1 do
+		local shadow = i < (casting or 0)
+		local angle = turn + (i + Kit.random(-0.22, 0.22)) * 6.283 / tufts
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		if i % 2 == 0 then
+			clump(
+				at + out * spread * Kit.random(0.24, 0.38) + UP * spread * Kit.random(-0.07, 0.06),
+				spread * Kit.random(0.36, 0.54),
+				0.34,
+				shadow
+			)
+		else
+			local long = spread * Kit.random(0.56, 0.72)
+			local from = at + UP * spread * Kit.random(0.02, 0.12)
+			Kit.part(
+				model,
+				"Leaves",
+				CFrame.lookAt(from, from + out)
+					* CFrame.Angles(-Kit.random(0.12, 0.42), 0, Kit.random(-0.5, 0.5))
+					* CFrame.new(0, 0, -long / 2),
+				Vector3.new(spread * Kit.random(0.3, 0.44), spread * Kit.random(0.24, 0.34), long),
+				leafSkin(tone, 0.52 + shade + Kit.random(-0.14, 0.14)),
+				{ solid = false, shadow = shadow, shape = Enum.PartType.Wedge }
+			)
+		end
+	end
+	-- what the sun is on, a little off the middle; and a last mass on the twig beside the pad, or above it
+	local aside = Kit.random(0, 6)
+	local off = Vector3.new(math.cos(aside), 0, math.sin(aside)) * spread
+	clump(at + off * 0.1 + UP * spread * 0.12, spread * Kit.random(0.42, 0.52), 0.78)
+	clump(second or at - off * 0.2 + UP * spread * 0.26, spread * Kit.random(0.24, 0.32), 0.7)
+end
+
+-- What a pad and a whole crown drew from the common stream when the valley was laid out (see the head of this file).
+local function padDraws(tufts: number): number
+	return 10 + 7 * tufts
+end
+
+local function treeDraws(spec: any): number
+	local pad = padDraws(spec.tufts or 5)
+	local branch = 6 + pad + (if spec.curtains then 24 else 0)
+	return 20 + (spec.branches or 5) * branch + pad + 1 + (if spec.petals then 2 else 0)
+end
+
+local function seedOf(x: number, z: number): number
+	return math.floor(x * 37 + z * 101) % 100003 + 1
 end
 
 export type TreeSpec = {
@@ -129,23 +183,59 @@ function Flora.tree(parent: Instance, x: number, z: number, spec: TreeSpec)
 		local reach = (b - a).Unit * girth * 0.22
 		Kit.rod(model, "Trunk", a - reach, b + reach, girth * (1 - 0.62 * i / steps), bark, {
 			solid = i < 3,
-			shadow = true,
+			shadow = i < 3, -- further up it stands in the crown's own
 		})
 	end
+	Kit.aside(seedOf(x, z), treeDraws(spec), function()
+		Flora.dress(model, spec, { x = x, z = z, turn = turn, girth = girth, bark = bark }, trunkAt)
+	end)
+end
+
+type Stem = { x: number, z: number, turn: number, girth: number, bark: Kit.Skin }
+
+-- Everything of a shrine tree but its trunk: the foot, the limbs and the crown.
+function Flora.dress(model: Model, spec: TreeSpec, stem: Stem, trunkAt: (number) -> Vector3)
+	local turn, girth, bark = stem.turn, stem.girth, stem.bark
+	local base = trunkAt(0)
+	-- the foot: roots as high as a knee at the trunk that run out into the ground, and stones they have closed round
 	for i = 0, 4 do
 		local angle = turn + i * 1.257 + Kit.random(-0.25, 0.25)
-		local out = Vector3.new(math.cos(angle), 0, math.sin(angle)) * girth * Kit.random(1.5, 2.2)
-		Kit.rod(
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local long = girth * Kit.random(1.5, 2.2)
+		local tip = Vector3.new(stem.x, 0, stem.z) + out * (long + girth * 0.1)
+		local sunk = math.min(base.Y, Kit.ground(tip.X, tip.Z) - 0.5) -- on a slope it reaches down to the ground
+		Kit.wedge(
 			model,
 			"Root",
-			base + Vector3.new(0, girth * 1.5, 0),
-			base + out + Vector3.new(0, 0.2, 0),
-			girth * 0.5,
+			CFrame.lookAt(Vector3.zero, out)
+				+ Vector3.new(base.X, sunk, base.Z)
+				+ out * (long / 2 + girth * 0.1),
+			Vector3.new(
+				girth * Kit.random(0.34, 0.5),
+				base.Y - sunk + 0.8 + girth * Kit.random(0.7, 1.15),
+				long
+			),
 			bark,
 			LEAF_QUIET
 		)
 	end
+	for i = 1, 2 do
+		local angle = turn + i * 2.2 + Kit.random(-0.4, 0.4)
+		local out = girth * Kit.random(0.95, 1.5)
+		local px, pz = stem.x + math.cos(angle) * out, stem.z + math.sin(angle) * out
+		local size = girth * Kit.random(0.4, 0.7)
+		Kit.part(
+			model,
+			"RootStone",
+			CFrame.new(px, Kit.ground(px, pz) + size * 0.08, pz)
+				* CFrame.Angles(Kit.random(-0.4, 0.4), Kit.random(0, 6), Kit.random(-0.4, 0.4)),
+			Vector3.new(size * 1.3, size * 0.8, size),
+			if i == 1 then SKIN.rock else SKIN.moss,
+			LEAF_QUIET
+		)
+	end
 	local crown = Kit.model(model, "Crown")
+	local own = Kit.random(-0.1, 0.14) -- no two trees of a kind are quite one colour
 	local branches = spec.branches or 5
 	for i = 1, branches do
 		local t = 0.5 + 0.4 * i / branches
@@ -157,7 +247,14 @@ function Flora.tree(parent: Instance, x: number, z: number, spec: TreeSpec)
 		local tip = from + out * length + Vector3.new(0, length * 0.42, 0)
 		Kit.rod(model, "Limb", from, elbow, girth * 0.36, bark, LEAF_QUIET)
 		Kit.rod(model, "Limb", elbow - out * 0.2, tip, girth * 0.22, bark, LEAF_QUIET)
-		canopy(crown, tip, spec.spread * Kit.random(0.5, 0.62), spec.tone, t * 0.3, spec.tufts or 5)
+		-- it forks: the lesser arm comes out from under the leaves and carries a cluster of its own
+		local pad = spec.spread * Kit.random(0.52, 0.64)
+		local fork = angle + (if i % 2 == 0 then 0.75 else -0.75)
+		local twig = elbow
+			+ Vector3.new(math.cos(fork), 0, math.sin(fork)) * length * Kit.random(0.42, 0.56)
+			+ Vector3.new(0, length * Kit.random(0.3, 0.52), 0)
+		Kit.rod(model, "Twig", elbow, twig, girth * 0.13, bark, LEAF_QUIET)
+		canopy(crown, tip, pad, spec.tone, own + (t - 0.6) * 0.3, spec.tufts or 5, twig)
 		if spec.curtains then
 			for s = 1, 6 do
 				local drop = spec.height * Kit.random(0.16, 0.46)
@@ -184,13 +281,15 @@ function Flora.tree(parent: Instance, x: number, z: number, spec: TreeSpec)
 	canopy(
 		crown,
 		top + Vector3.new(0, spec.spread * 0.12, 0),
-		spec.spread * 0.78,
+		spec.spread * 0.8,
 		spec.tone,
-		0.3,
-		spec.tufts or 5
+		own + 0.16,
+		spec.tufts or 5,
+		nil,
+		if spec.tufts then 1 else 2
 	)
 	Kit.sway(crown, "Canopy", trunkAt(0.45), 1)
-	crown:SetAttribute("Leaf", spec.tone.light)
+	crown:SetAttribute("Leaf", spec.tone.fallen)
 	if spec.petals then
 		local source = Kit.anchor(
 			model,
@@ -200,7 +299,7 @@ function Flora.tree(parent: Instance, x: number, z: number, spec: TreeSpec)
 		)
 		Kit.emitter(source, "Petals", {
 			texture = "sparkles_main.dds",
-			colors = { spec.tone.light, spec.tone.dark },
+			colors = { spec.tone.fallen, spec.tone.ramp[2] },
 			sizes = { 0.32, 0.3, 0.18 },
 			alpha = { 0, 0.05, 1 },
 			rate = 5,
@@ -215,7 +314,8 @@ function Flora.tree(parent: Instance, x: number, z: number, spec: TreeSpec)
 	end
 end
 
--- A conifer: tiers of crossed triangular boughs, each tier turned an eighth from the one below.
+-- A conifer: tiers of crossed triangular boughs, each tier turned an eighth from the one below, no two boughs as long or
+-- as steep, dark underneath and lighter toward the top.
 function Flora.pine(
 	parent: Instance,
 	x: number,
@@ -237,16 +337,23 @@ function Flora.pine(
 		local tall = height * 0.92 / tiers * 1.75
 		local at = CFrame.new(x, y + height * (0.14 + 0.74 * t), z)
 			* CFrame.Angles(0, math.rad(turn + tier * 45), 0)
-		for side = 0, 3 do
-			Kit.wedge(
-				model,
-				"Needles",
-				at * CFrame.Angles(0, side * math.pi / 2, 0) * CFrame.new(0, 0, -span / 4),
-				Vector3.new(span * 0.3, tall, span / 2),
-				leafSkin(tone or Flora.PINE, 0.2 + 0.7 * t),
-				if side % 2 == 0 then LEAF else LEAF_QUIET
-			)
-		end
+		Kit.aside(seedOf(x, z) + tier, 8, function()
+			for side = 0, 3 do
+				local long = span / 2 * Kit.random(0.82, 1.16)
+				Kit.wedge(
+					model,
+					"Needles",
+					at
+						* CFrame.Angles(0, side * math.pi / 2 + Kit.random(-0.16, 0.16), 0)
+						* CFrame.new(0, -tall * Kit.random(0, 0.07), 0)
+						* CFrame.Angles(-Kit.random(0, 0.1), 0, 0)
+						* CFrame.new(0, 0, -long / 2),
+					Vector3.new(span * Kit.random(0.24, 0.36), tall, long),
+					leafSkin(tone or Flora.PINE, 0.14 + 0.62 * t + Kit.random(-0.1, 0.16)),
+					if side % 2 == 0 then LEAF else LEAF_QUIET
+				)
+			end
+		end)
 	end
 end
 
@@ -281,12 +388,12 @@ function Flora.shrub(parent: Instance, x: number, z: number, size: number, tone:
 					math.sin(angle) * size * 0.35
 				),
 			size * (0.95 - 0.16 * i),
-			leafSkin(tone, 0.3 + 0.28 * i),
+			leafSkin(tone, 0.16 + 0.34 * i),
 			LEAF_QUIET
 		)
 	end
 	Kit.sway(model, "Shrub", base, 1)
-	model:SetAttribute("Leaf", tone.light)
+	model:SetAttribute("Leaf", tone.fallen)
 end
 
 -- A clump of tall blades that lean away from whoever runs through them.
@@ -308,7 +415,7 @@ function Flora.grass(parent: Instance, x: number, z: number, height: number, ton
 		)
 	end
 	Kit.sway(model, "Grass", base, 1)
-	model:SetAttribute("Leaf", tone.light)
+	model:SetAttribute("Leaf", tone.fallen)
 end
 
 -- A date palm: a leaning ringed trunk and a crown of drooping fronds.
@@ -353,7 +460,7 @@ function Flora.palm(parent: Instance, x: number, z: number, height: number)
 		)
 	end
 	Kit.sway(crown, "Canopy", at(0.7), 1.2)
-	crown:SetAttribute("Leaf", Flora.PALM.light)
+	crown:SetAttribute("Leaf", Flora.PALM.fallen)
 end
 
 -- One of the Hollow's elders: a trunk as wide as a house on buttress roots, bark ribs, great limbs and a roof
@@ -410,6 +517,20 @@ function Flora.elder(parent: Instance, x: number, z: number, height: number, gir
 			LEAF_QUIET
 		)
 	end
+	-- seven limbs with a pad, two strands each, then the top: what they drew before
+	Kit.aside(seedOf(x, z), 7 * (12 + padDraws(5)) + padDraws(6) + 1, function()
+		Flora.roof(model, at, turn, height, girth)
+	end)
+end
+
+-- The elder's limbs and its roof of leaves.
+function Flora.roof(
+	model: Model,
+	at: (number) -> Vector3,
+	turn: number,
+	height: number,
+	girth: number
+)
 	local crown = Kit.model(model, "Crown")
 	for i = 0, 6 do
 		local t = 0.62 + 0.05 * i
@@ -436,7 +557,7 @@ function Flora.elder(parent: Instance, x: number, z: number, height: number, gir
 			SKIN.bark,
 			LEAF_QUIET
 		)
-		canopy(crown, tip, height * Kit.random(0.26, 0.34), Flora.ELDER, i * 0.03, 5)
+		canopy(crown, tip, height * Kit.random(0.28, 0.36), Flora.ELDER, i * 0.03, 5)
 		for s = 1, 2 do
 			local drop = height * Kit.random(0.1, 0.24)
 			Kit.box(
@@ -454,9 +575,9 @@ function Flora.elder(parent: Instance, x: number, z: number, height: number, gir
 			)
 		end
 	end
-	canopy(crown, at(1), height * 0.36, Flora.ELDER, 0.25, 6)
+	canopy(crown, at(1), height * 0.38, Flora.ELDER, 0.16, 6, nil, 2)
 	Kit.sway(crown, "Canopy", at(0.6), 0.5)
-	crown:SetAttribute("Leaf", Flora.ELDER.light)
+	crown:SetAttribute("Leaf", Flora.ELDER.fallen)
 end
 
 -- A cluster of shelf mushrooms; `lit` gives the largest a soft light.

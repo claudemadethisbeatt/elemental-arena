@@ -31,6 +31,7 @@ local GroundFx = require("./GroundFx")
 local InfernoAscension = require("./InfernoAscension")
 local InfernoMoves = require("./InfernoMoves")
 local InfernoVfx = require("./InfernoVfx")
+local Layers = require("./Layers")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local Styles = require(ReplicatedStorage.Shared.Config.Styles)
 
@@ -97,6 +98,7 @@ local function playHit(
 		InfernoVfx.playImpactKick(hitCFrame, weight, attacker)
 	end
 	InfernoVfx.playHitReact(hitCFrame, finisher or killed, attacker)
+	Layers.hit(attacker, targetRoot.Position, finisher or killed or ability ~= nil)
 	flash(target, tint.glow)
 	if Clarity.damageNumbers then
 		DamageNumbers.show(targetRoot.Position, damage, stageIndex, killed, tint.glow)

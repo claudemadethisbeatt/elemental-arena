@@ -4,7 +4,7 @@
 	normal: a scorched core, crooked radial cracks, heaved rubble and a glow that cools. Whose power it was shows in how the
 	same pieces are laid (LAYOUTS): Inferno's crater is cracked volcanic glass, Volt's fork like lightning in wood, Rime's
 	are a six-armed crystal with every angle exact, Dawn's a ring of the sun let into the stone. The preset caps how many
-	exist; a new one over the cap replaces the oldest. Slots sit at slightly different heights, so overlapping
+	exist and how long they last; a new one over the cap replaces the oldest. Slots sit at slightly different heights, so overlapping
 	scars never share a plane.
 ]]
 
@@ -328,15 +328,28 @@ function GroundScars.step(dt: number)
 	end
 	local passed = sinceFade
 	sinceFade = 0
+	local longer = Quality.preset.scarTime
+	local life, fade, glowing = LIFE * longer, FADE * longer, GLOW * longer
+	-- a lower preset has no use for the last ones: they go once they are done
+	local last = slots[#slots]
+	if #slots > Quality.preset.maxScars and not last.live then
+		table.remove(slots)
+		last.core:Destroy()
+		for _, list in { last.cracks, last.glows, last.rubble } do
+			for _, part in list do
+				part:Destroy()
+			end
+		end
+	end
 	for _, slot in slots do
 		if slot.live then
 			slot.age += passed
-			if next(keeping) and slot.age > LIFE - FADE and kept(slot) then
-				slot.age = LIFE - FADE -- cooled, but not going
+			if next(keeping) and slot.age > life - fade and kept(slot) then
+				slot.age = life - fade -- cooled, but not going
 			end
-			local cooled = math.clamp(slot.age / GLOW, 0, 1)
-			local gone = math.clamp((slot.age - (LIFE - FADE)) / FADE, 0, 1)
-			if slot.heat > 0 and slot.age < GLOW + 0.3 then
+			local cooled = math.clamp(slot.age / glowing, 0, 1)
+			local gone = math.clamp((slot.age - (life - fade)) / fade, 0, 1)
+			if slot.heat > 0 and slot.age < glowing + 0.3 then
 				for _, glow in slot.glows do
 					glow.Transparency = 0.1 + 0.9 * cooled
 				end

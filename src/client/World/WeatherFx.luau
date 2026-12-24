@@ -106,6 +106,19 @@ local RECIPES: { [string]: Recipe } = {
 		falls = false,
 		stretch = 0.5,
 	},
+	spores = {
+		texture = "sparkles_main.dds",
+		color = Color3.fromRGB(196, 222, 150),
+		size = 0.16,
+		alpha = 0.3,
+		life = 9,
+		speed = 0.5,
+		rate = 24,
+		glow = 0.7,
+		gust = 0.2,
+		falls = false,
+		stretch = 0,
+	},
 	motes = {
 		texture = "sparkles_main.dds",
 		color = Color3.fromRGB(246, 240, 206),
@@ -131,7 +144,8 @@ local air: Part? = nil
 local emitters: { [string]: ParticleEmitter } = {}
 local far: Part? = nil -- the second layer: the same drift, larger and further away, so the air has depth
 local deep: { [string]: ParticleEmitter } = {}
-local DEEP = { "snow", "ash", "embers", "leaves" }
+local DEEP = { "snow", "ash", "embers", "leaves", "motes", "spores" }
+local HANGS: { [string]: boolean } = { motes = true, spores = true } -- what only hangs in the air
 local covered = false
 local looked = math.huge
 local params: RaycastParams
@@ -210,7 +224,7 @@ function WeatherFx.step(dt: number)
 	for kind, recipe in RECIPES do
 		local emitter = emitters[kind]
 		local share = if covered and recipe.falls then 0 else mood[kind] * budget
-		if kind == "motes" and not Quality.preset.ambientParticles then
+		if HANGS[kind] and not Quality.preset.ambientParticles then
 			share = 0
 		end
 		emitter.Rate = recipe.rate * share
@@ -219,7 +233,10 @@ function WeatherFx.step(dt: number)
 		local copy = deep[kind]
 		if copy then
 			copy.Rate = emitter.Rate * 0.5
-			copy.Enabled = emitter.Enabled and Quality.preset.deepWeather and Quality.relief == 0
+			copy.Enabled = emitter.Enabled
+				and Quality.preset.deepWeather
+				and Quality.relief == 0
+				and (Quality.preset.cinema > 0 or not HANGS[kind])
 			copy.Acceleration = emitter.Acceleration
 		end
 	end

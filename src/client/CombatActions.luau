@@ -35,6 +35,7 @@ local GuardFx = require("./Feedback/GuardFx")
 local Hit = require(ReplicatedStorage.Shared.Hit)
 local InfernoMoves = require("./Vfx/InfernoMoves")
 local InfernoVfx = require("./Vfx/InfernoVfx")
+local Layers = require("./Vfx/Layers")
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local ProceduralAnimator = require("./Animation/ProceduralAnimator")
@@ -338,9 +339,11 @@ local function ability(me: Facts, slot: number): boolean?
 	Requests.send("Ability", lookAim(), slot)
 	ProceduralAnimator.play(ABILITY_CLIPS[slot])
 	local awakenedUntil = number(me.character, Presentation.awakeningUntilAttribute(), 0)
-	if not ClassFx.ability(me.character, slot, awakenedUntil > me.serverNow) then
+	local awake = awakenedUntil > me.serverNow
+	if not ClassFx.ability(me.character, slot, awake) then
 		InfernoMoves.play(me.character, slot)
 	end
+	Layers.cast(me.character, slot, awake)
 	return true
 end
 

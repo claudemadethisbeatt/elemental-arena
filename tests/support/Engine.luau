@@ -619,6 +619,7 @@ function Engine.new(options: {
 		InputChanged = signal(),
 		JumpRequest = signal(),
 		WindowFocusReleased = signal(),
+		WindowFocused = signal(),
 		LastInputTypeChanged = signal(),
 		TouchEnabled = false,
 		KeyboardEnabled = true,

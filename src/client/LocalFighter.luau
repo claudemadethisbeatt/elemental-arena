@@ -124,9 +124,13 @@ local function step()
 	if type(health) == "number" and type(most) == "number" and most > 0 then
 		ProceduralAnimator.setHealthFraction(health / most)
 	end
+	local state = character:GetAttribute("CombatState")
+	ProceduralAnimator.setCombatState(
+		if type(state) == "string" then state else nil,
+		character:GetAttribute("SpawnDropState") == "Diving"
+	)
 	ProceduralAnimator.setAtEase(
-		character:GetAttribute("CombatState") == "Idle"
-			and CombatLock.isPeaceful(character, workspace:GetServerTimeNow())
+		state == "Idle" and CombatLock.isPeaceful(character, workspace:GetServerTimeNow())
 	)
 	ProceduralAnimator.setMode(UltModeRules.stanceOf(character))
 	-- how far big hats or wings push the guard hands out, 0 to 1

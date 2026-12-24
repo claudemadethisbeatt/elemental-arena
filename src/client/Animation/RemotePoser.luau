@@ -5,9 +5,10 @@
 	this only blends a clip's pose over a remote rig while it is playing, then lets go.
 
 	Each frame, after the Animator has written the rig, every active joint is set to
-	current:Lerp(clipPose, weight). Because it blends over whatever the remote rig is doing, no rest pose
-	has to be captured, and the blend in/out is smooth. The clip data and sampler are the same ones the
-	local animator uses (ClipFamilies / PoseBuilder.samplePose).
+	under:Lerp(clipPose, weight), where `under` is what the rig itself does: what somebody else wrote into the
+	joint since the last frame, or, on a body nobody else poses (a training dummy, a fighter far away), what was
+	there before the first pose. That is also what a body is given back, so none is left standing in a pose. The
+	clip data and sampler are the same ones the local animator uses (ClipFamilies / PoseBuilder.samplePose).
 
 	Cleanup: a pose ends at its time, when the character is removed, or on stop()/clearAll().
 ]]
@@ -19,9 +20,13 @@ local PoseBuilder = require("./PoseBuilder")
 
 type JointKey = PoseBuilder.JointKey
 type ClipDef = PoseBuilder.ClipDef
+type Pose = PoseBuilder.Pose
 
 type Entry = {
 	joints: { [JointKey]: any },
+	under: Pose, -- the body's own pose, below this one
+	wrote: Pose, -- what this module wrote last: anything else in a joint is somebody else's
+	from: Pose?, -- the pose that was on the body when this one took over
 	clip: ClipDef,
 	clipStart: number,
 	leaving: boolean, -- let go of: only blending out
@@ -75,11 +80,26 @@ end
 
 RemotePoser.jointsOf = captureJoints
 
-local function release(character: Model)
+local function same(a: CFrame, b: CFrame): boolean
+	return (a.Position - b.Position).Magnitude < 1e-3
+		and (a.LookVector - b.LookVector).Magnitude < 1e-3
+		and (a.UpVector - b.UpVector).Magnitude < 1e-3
+end
+
+-- `replaced`: another pose takes over in this moment, so the joints stay as they are.
+local function release(character: Model, replaced: boolean?)
 	local entry = active[character]
 	if entry then
 		entry.ancestry:Disconnect()
 		active[character] = nil
+		if not replaced and character:GetAttribute("RagdollSeq") == nil then
+			for key, joint in entry.joints do
+				local last = entry.wrote[key] :: CFrame?
+				if joint.Parent and last and same(joint.Transform, last) then
+					joint.Transform = entry.under[key]
+				end
+			end
+		end
 	end
 	if next(active) == nil and stepConn then
 		stepConn:Disconnect()
@@ -117,14 +137,22 @@ local function step()
 					t = clip.duration -- hold the last pose until the time is up
 				end
 			end
-			local weight = math.min(
-				smooth((now - entry.startedAt) / BLEND_IN),
-				smooth((entry.endsAt - now) / BLEND_OUT)
-			)
+			local arrived = smooth((now - entry.startedAt) / BLEND_IN)
+			local staying = smooth((entry.endsAt - now) / BLEND_OUT)
 			local pose = PoseBuilder.samplePose(entry.clip, t)
+			local from = entry.from
 			for key, joint in entry.joints do
 				if joint.Parent then
-					joint.Transform = joint.Transform:Lerp(pose[key] or CFrame.identity, weight)
+					local last = entry.wrote[key] :: CFrame?
+					if last == nil or not same(joint.Transform, last) then
+						entry.under[key] = joint.Transform
+					end
+					local under = entry.under[key]
+					local start = if from then from[key] or under else under
+					local shown = start:Lerp(pose[key] or CFrame.identity, arrived)
+					shown = under:Lerp(shown, staying)
+					joint.Transform = shown
+					entry.wrote[key] = shown
 				end
 			end
 		end
@@ -143,14 +171,18 @@ function RemotePoser.play(character: Model, clipName: string, seconds: number): 
 	if not clip or not character.Parent then
 		return false
 	end
-	release(character)
-	local joints = captureJoints(character)
+	local before = active[character]
+	release(character, true)
+	local joints = if before then before.joints else captureJoints(character)
 	if next(joints) == nil then
 		return false
 	end
 	local now = os.clock()
 	active[character] = {
 		joints = joints,
+		under = if before then before.under else {},
+		wrote = if before then before.wrote else {},
+		from = if before then table.clone(before.wrote) else nil,
 		clip = clip,
 		clipStart = now,
 		startedAt = now,

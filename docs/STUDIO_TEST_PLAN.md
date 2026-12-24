@@ -3950,7 +3950,7 @@ nothing without it. Alone unless a row says otherwise.
 | The same with three avatars that differ: a classic head, a modern one, one with a large hat | The same person each time. Note every head on which the eyes or the hair sit wrong. |
 | Put on each look of the wardrobe, for each class | The armour lies over the clothes; nothing flickers or pokes through. |
 | Stand, walk, run, stop, jump; watch hair, scarf, coat and cape | They hang, trail behind and settle. None goes through the back or stands off the body. |
-| Take a light blow, a heavy one, a guarded one; be stunned for its whole length; Awaken; lose and win a duel | The body and the face answer, each class in its own way. The reeling lasts as long as the stun and no longer. |
+| Take a light blow, a heavy one, a guarded one; be stunned for its whole length; Awaken; lose a duel | The body answers, each class in its own way. The face is hurt in a stun and a defeat, fierce in an attack and while Awakened (it has none for a victory). The reeling lasts as long as the stun and no longer. |
 | First person, all the way in | No hair, lashes or brows before the camera. |
 | Walk slowly, then run, **each class** | Two movements, and no jerk or sliding feet between them. |
 | **Each class**, every ability, on High and on Low, on grass, on stone, on a slope | Flames that curl outward; lightning that forks; a broken star of ice; a drawn figure of light. No plain opening disc. It ends where the reach does. |

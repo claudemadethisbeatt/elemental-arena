@@ -428,4 +428,26 @@ Requested in writing by a human developer after a solo Studio playtest, on `feat
     version out of a player's save. The opponent's display name at the time is stored with them.
   - The input buffer indicator and the quiet HUD ship switched off.
   - `HaloHum` is the Dawn Templar's alone now; it used to lie under every class's Awakening.
-- **Left for later, as asked:** a further graphics preset, and the trees' geometry.
+- **Left for later, as asked:** a further graphics preset, and the trees' geometry (both now D-035).
+
+### D-035 "100% computer": a showcase preset, crafted trees and layered effects (2026-12-23)
+
+Requested in writing by a human developer, on `feat/fidelity-100-percent-computer`. Pictures only: no rule, hitbox, timing, map, class
+or save format changes. Every number is **Provisional**; nobody has seen it in Studio. (D-034 is the audio lifecycle, in its own
+pull request.)
+
+- **Requested.** A fifth graphics preset that is only ever chosen on purpose, through four presses with fixed words; the richest
+  light, air, water, trees, ground and effects the engine can draw on it; the lower presets as light as they are.
+- **Agent choices, to confirm or change:**
+  - The lighting technology (Future) is set for the whole place in `default.project.json`, because no script may change it. Every
+    preset is drawn with it; the engine falls back by itself where a device cannot. This is the one change players on Low also get.
+  - The guard never lowers the showcase. After six seconds under 24 fps the game offers the way back, at most every two minutes.
+    It goes back by itself in one case: under 6 fps on average over the first 15 seconds with the window in front.
+  - On a phone or a tablet the button is not there, and a saved choice is drawn as High and kept for the desktop.
+  - The trees changed for everybody, since the baked valley is one: 31,871 parts instead of 30,864, 8,465 shadow casters instead of 8,497.
+    Everything that is not a tree is where it was. `WorldConfig.VERSION` is 6: a baked place must be baked again.
+  - Small amounts of ground cover and of the light that blows throw are on Medium and High as well (220 and 600 parts; 2 and 4 lights).
+    Low has none.
+  - Ultra goes a third of the way to the rich moods.
+- **What the engine does not offer.** Real volumetric light, reflections of the scene in water, and different grading for lights and shadows
+  do not exist for a game's scripts. Shafts, haze, sky reflection, water colour and coloured ambient stand in for them.

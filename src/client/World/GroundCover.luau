@@ -113,6 +113,11 @@ local function put(
 	frame: CFrame,
 	foot: Vector3?
 )
+	-- on a bank or by a terrace's edge the ground a little to the side is not where the ray met it: nothing hangs in the air
+	local own = frame.Position - origin
+	if own.Y - WorldShape.height(own.X, own.Z) > GroundCover.HIGHEST - 0.1 then
+		return
+	end
 	local part = table.remove(spare)
 	if part == nil then
 		if made >= Quality.preset.coverParts then
@@ -435,9 +440,6 @@ local FINDS: { [string]: Piece } = {
 local KINDS = { "cairn", "fire", "blade", "bowl" }
 local FIND_SHARE, FIND_OFF = 0.026, 7 -- of the cells; studs from any path
 
-local SPREADS: { [string]: boolean } = { bloom = true, mushroom = true, stones = true }
-local STEEP = 0.84 -- of the ground's normal, upward
-
 -- What lies on a material, by how often; a name twice is twice as often, `none` leaves the ground bare.
 local GREEN =
 	{ "grass", "grass", "tall", "clover", "clover", "fern", "moss", "moss", "flower", "stones" }
@@ -688,9 +690,6 @@ local function try(cell: Cell)
 	local name = GroundCover.pick(WorldShape.realm(x, z), material, choice, cell.mood)
 	if cell.leaf and name and material ~= "Snow" and roll:NextNumber() < 0.6 then
 		name = FALLEN[math.floor(choice * #FALLEN) + 1]
-	end
-	if name and SPREADS[name] and hit.Normal.Y < STEEP then
-		name = "grass" -- what stands on several feet has no room on a bank
 	end
 	local piece = if name then PIECES[name] else nil
 	if piece then

@@ -190,6 +190,14 @@ suite["an ability marks its way: a few places apart, by preset, and a storm of t
 	end
 	TestKit.truthy(counted.Low >= 2 and counted.Low <= 6, "one on Low: " .. counted.Low)
 	TestKit.truthy(counted.Ultra > counted.Low * 1.8, "more on Ultra: " .. counted.Ultra)
+	-- one fighter who throws without a pause marks no more than one who takes their time
+	engine.advance(30)
+	for _ = 1, 10 do
+		react.sweep(player.Character, player.root.Position, way, 30)
+		engine.advance(0.02)
+	end
+	engine.advance(0.5)
+	TestKit.truthy(#patches(engine) <= counted.Ultra * 1.6, "one at a time: " .. #patches(engine))
 	-- twelve fighters throwing without a pause
 	for _ = 1, 60 do
 		for i = 1, 12 do

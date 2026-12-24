@@ -93,6 +93,20 @@ suite["every scene has a place: open, level, dry, off the paths, near where it w
 		kinds[wish[1]] = true
 	end
 	TestKit.truthy(#places >= 10)
+	-- wished for in the middle of a path, it stands beside it
+	local tried = 0
+	for i = 0, 400 do
+		local angle, out = i * 0.61, 170 + i % 23 * 10
+		local x, z = math.cos(angle) * out, math.sin(angle) * out
+		if tried < 8 and WorldShape.pathDistance(x, z) < 2 then
+			local there, across = nooks.seek(x, z)
+			if there then
+				tried += 1
+				TestKit.truthy(WorldShape.pathDistance(there, across) >= 9, "on a path")
+			end
+		end
+	end
+	TestKit.truthy(tried >= 2, "no path was tried")
 	for kind in nooks.SCENES do
 		TestKit.truthy(kinds[kind], kind .. " is nowhere")
 	end
@@ -131,6 +145,7 @@ suite["a scene is there as one comes near, in nobody's way, and is given up when
 	for _ = 1, 6 do
 		stand(Vector3.new(-2000, 20, -2000))
 		TestKit.equal((nooks.count()), 0, "given up")
+		TestKit.equal(#folder:GetChildren(), 0, "and out of the world")
 		stand(near)
 	end
 	TestKit.equal(select(2, nooks.count()), parts, "the same again, and no more")

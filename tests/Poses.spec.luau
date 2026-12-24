@@ -160,9 +160,10 @@ suite["a stun longer than its blow keeps the body reeling, and is over the momen
 	engine.advance(2)
 	TestKit.truthy(engine.server("Combat").stun(me, 1.1))
 	engine.advance(0.3)
-	TestKit.truthy(animator.isPlaying("Stagger"), "reeling")
-	engine.advance(0.7)
-	TestKit.truthy(animator.isPlaying("Stagger"), "to the end")
+	for _ = 1, 42 do
+		engine.advance(1 / 60)
+		TestKit.truthy(animator.isPlaying("Stagger"), "reeling without a break to the end")
+	end
 	engine.advance(0.2)
 	TestKit.falsy(animator.isPlaying("Stagger"), "and no longer")
 end

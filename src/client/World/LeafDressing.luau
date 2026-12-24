@@ -108,7 +108,7 @@ function LeafDressing.lie(
 		-- outward and up from the shoulders, outward and down from below
 		local long = size * roll:NextNumber(0.42, 0.62)
 		local way = (out + Vector3.new(0, if high > 0 then 0.5 else -0.9, 0)).Unit
-		local place = at + out * size * 0.46 + way * long * 0.42
+		local place = at + out * size * 0.43 + way * long * 0.36
 		local frame = CFrame.lookAt(place, place + way, Vector3.xAxis)
 			* CFrame.Angles(0, 0, roll:NextNumber(-1.5, 1.5))
 		return frame, Vector3.new(0.14, long * roll:NextNumber(0.3, 0.46), long), shade, high, true
@@ -154,7 +154,8 @@ local function lay(crown: FoliageSway.Crown, most: number): (number, boolean)
 			local part = take()
 			if part == nil then
 				FoliageSway.hang(crown.model, dress.parts, dress.rest)
-				return laid, true
+				-- leaves still on their way off another tree are worth waiting for
+				return laid, fading.leaving() == 0
 			end
 			local roll = Random.new(seed + dress.leaf) -- its own, whatever was laid before it
 			local frame, size, light, high, sprig =

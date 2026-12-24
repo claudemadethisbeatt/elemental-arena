@@ -389,11 +389,14 @@ suite["single leaves: they lie on their crown and go with it, never more than th
 	crowns, made = leaves.count()
 	TestKit.truthy(made <= QualityPresets.get("High").leafParts, "the parts go: " .. made)
 	TestKit.truthy(crowns >= 1 and crowns <= 6, "a few trees keep their sprigs: " .. crowns)
+	local sprigs = 0
 	for _, leaf in world.ClientEffects:GetChildren() do
-		if leaf.Name == "Leaf" and leaf.CFrame.Position.Y > -900 and leaf.Transparency < 0.5 then
+		if leaf.Name == "Leaf" and leaf.CFrame.Position.Y > -900 then
+			sprigs += 1
 			TestKit.equal(leaf.Shape.Name, "Wedge", "and nothing but those")
 		end
 	end
+	TestKit.truthy(sprigs > 60, "sprigs: " .. sprigs)
 	engine.client("World/Graphics").setPreset("Medium")
 	engine.advance(4)
 	crowns, made = leaves.count()

@@ -20,7 +20,8 @@ export type Block = {
 	role: Role,
 	spin: number?, -- turns a minute about its own middle: halos and sigils
 }
-export type Set = { id: string, name: string, blocks: { Block } }
+-- `pieces`: the names of what it is made of, for whatever has to make room under it (Config/Personas).
+export type Set = { id: string, name: string, pieces: { string }, blocks: { Block } }
 export type Finish = {
 	id: string,
 	name: string,
@@ -488,6 +489,7 @@ for _, classId in { "InfernoBrawler", "VoltHerald", "RimeWarden", "DawnTemplar" 
 		local set: Set = table.freeze({
 			id = classId .. i,
 			name = row.name,
+			pieces = table.freeze(row.pieces) :: any,
 			blocks = blocksOf(row.pieces),
 		})
 		for j, finish in WEARS[classId] do

@@ -291,6 +291,9 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 			if dress then
 				dress.follow()
 				dress.spin(os.clock())
+				if not ConserveMotion.isOn() then
+					dress.live(now, if clip then "fierce" else "calm", if clip then 26 else 0)
+				end
 			end
 		end
 	end

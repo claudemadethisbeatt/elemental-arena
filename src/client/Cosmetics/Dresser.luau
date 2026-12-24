@@ -1,17 +1,25 @@
 --!strict
 --[[
-	Puts a look (Config/Cosmetics) on a body: one small part per block, welded to its limb, or placed once for a figure in a
+	Puts a person (Config/Personas: a face, hair, clothes) and over it a look (Config/Cosmetics) on a body: one small part per block, welded to its limb, or placed once for a figure in a
 	window. The parts exist only on this screen. They have no mass and nothing can touch or hit them, so a fighter in a
 	seven-piece armour is exactly the fighter the server knows. Parts that come off are kept and worn again.
+
+	A person lives (`live`): the eyes blink, lids, brows and mouth go with the mood of the moment, and what hangs from the
+	head, the shoulders and the hips swings, and trails behind somebody who runs.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local Config = require(ReplicatedStorage.Shared.Config.Cosmetics)
+local Personas = require(ReplicatedStorage.Shared.Config.Personas)
+
+export type Mood = "calm" | "fierce" | "hurt"
 
 export type Dress = {
 	spin: (now: number) -> (),
+	-- the face and whatever hangs, for a body in this mood that moves at `speed` studs a second
+	live: (now: number, mood: Mood, speed: number) -> (),
 	-- in a window, where nothing is welded: every piece back on its limb, after the limbs were moved
 	follow: () -> (),
 	clear: () -> (),
@@ -24,10 +32,38 @@ export type Dress = {
 
 type Laid = { part: Part, limb: BasePart, at: CFrame }
 type Turning = { set: (CFrame) -> (), at: CFrame, turns: number }
+type Living = {
+	kind: Personas.Part,
+	part: Part,
+	set: (CFrame) -> (),
+	at: CFrame,
+	size: Vector3,
+	side: number, -- of the face: 1 right, -1 left
+	-- a tail turns about its upper end, outward from the body
+	upper: Vector3,
+	out: number,
+	phase: number,
+}
+type Feature = {
+	open: number,
+	browDown: number,
+	browTurn: number,
+	mouthTall: number,
+	mouthWide: number,
+}
 
 local Dresser = {}
 
-local MOST_SPARE = 220
+local MOST_SPARE = 420
+local MOODS: { [string]: Feature } = {
+	calm = { open = 1, browDown = 0, browTurn = 0, mouthTall = 1, mouthWide = 1 },
+	fierce = { open = 0.78, browDown = 0.05, browTurn = 9, mouthTall = 1.8, mouthWide = 1.15 },
+	hurt = { open = 0.2, browDown = -0.03, browTurn = -15, mouthTall = 2.2, mouthWide = 0.7 },
+}
+local BLINK_SECONDS = 0.13
+local BLINK_EVERY = 3.1 -- and up to as much again by chance
+local SHUT = 0.12 -- of an eye's height, closed
+local MOST_LIFT = 42 -- degrees a tail flies up behind a runner
 local spare: { Part } = {}
 
 local SHAPES: { [string]: Enum.PartType } = {
@@ -39,6 +75,16 @@ local SHAPES: { [string]: Enum.PartType } = {
 -- Cloth of the body under the armour.
 local CLOTHED =
 	{ "UpperTorso", "LowerTorso", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg" }
+local SHOD = { "LeftFoot", "RightFoot" }
+local BARE = {
+	"Head",
+	"LeftUpperArm",
+	"RightUpperArm",
+	"LeftLowerArm",
+	"RightLowerArm",
+	"LeftHand",
+	"RightHand",
+}
 
 local function take(): Part
 	local part = table.remove(spare)
@@ -69,12 +115,13 @@ local function material(name: string): Enum.Material
 end
 
 local function paints(look: Config.Look): { [string]: Paint }
+	local persona: Personas.Persona? = Personas.BY_CLASS[look.classId]
 	local class = Classes[look.classId]
 	local glow, accent = Color3.fromHex(class.palette.glow), Color3.fromHex(class.palette.accent)
 	local finish = look.finish
 	local toward = Color3.fromHex(finish.toward)
 	local black = Color3.new(0.04, 0.035, 0.04)
-	return {
+	local colours: { [string]: Paint } = {
 		plate = {
 			color = accent:Lerp(toward, finish.bend):Lerp(black, finish.dark * 0.6),
 			material = material(finish.plate),
@@ -92,6 +139,39 @@ local function paints(look: Config.Look): { [string]: Paint }
 		},
 		glow = { color = glow, material = Enum.Material.Neon, transparency = 0.08 },
 	}
+	if persona then
+		for name, paint in persona.palette do
+			colours["own " .. name] = {
+				color = Color3.fromHex(paint.hex),
+				material = material(paint.material),
+				transparency = 0,
+			}
+		end
+		-- a darker finish has darker cloth
+		local wear = colours["own wear"]
+		wear.color = wear.color:Lerp(black, finish.dark * 0.35)
+		colours.cloth = wear
+	end
+	return colours
+end
+
+-- What is put on for a look: the person it belongs to, as far as the armour leaves room, and the armour. Without `fine`
+-- the small pieces of the face are left out.
+local function piecesOf(look: Config.Look, fine: boolean): { any }
+	local persona: Personas.Persona? = Personas.BY_CLASS[look.classId]
+	local out: { any } = if persona
+		then Personas.shown(persona :: Personas.Persona, look.set.pieces, fine)
+		else {}
+	for _, block in look.set.blocks do
+		table.insert(out, block)
+	end
+	return out
+end
+
+-- How many pieces that is.
+function Dresser.count(lookId: string, fine: boolean?): number
+	local look = Config.BY_ID[lookId]
+	return if look then #piecesOf(look, fine ~= false) else 0
 end
 
 -- Has this body every limb the look hangs on? A body arrives on a client piece by piece, and what is dressed too early
@@ -101,7 +181,7 @@ function Dresser.ready(body: Model, lookId: string): boolean
 	if not look then
 		return false
 	end
-	for _, block in look.set.blocks do
+	for _, block in piecesOf(look, true) do
 		if body:FindFirstChild(block.limb) == nil then
 			return false
 		end
@@ -109,26 +189,29 @@ function Dresser.ready(body: Model, lookId: string): boolean
 	return true
 end
 
--- `still`: the body stands in a window, where nothing simulates; parts are anchored where they belong.
-function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
+-- `still`: the body stands in a window, where nothing simulates; parts are anchored where they belong. `fine` false: seen
+-- from afar.
+function Dresser.dress(body: Model, lookId: string, still: boolean?, fine: boolean?): Dress?
 	local look = Config.BY_ID[lookId]
 	if not look then
 		return nil
 	end
 	local colours = paints(look)
+	local persona: Personas.Persona? = Personas.BY_CLASS[look.classId]
 	local folder = Instance.new("Folder")
 	folder.Name = "Look"
 	local worn: { Part } = {}
 	local limbs: { [BasePart]: boolean } = {}
 	local turning: { Turning } = {}
+	local living: { Living } = {}
 	local laid: { Laid } = {}
-	for _, block in look.set.blocks do
+	for _, block in piecesOf(look, fine ~= false) do
 		local limb = body:FindFirstChild(block.limb)
 		if not (limb and limb:IsA("BasePart")) then
 			continue
 		end
 		limbs[limb] = true
-		local paint = colours[block.role]
+		local paint = if block.paint then colours["own " .. block.paint] else colours[block.role]
 		local at = block.at
 		local place = CFrame.new(at[1], at[2], at[3])
 			* CFrame.Angles(math.rad(at[4]), math.rad(at[5]), math.rad(at[6]))
@@ -142,8 +225,10 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 		part.CFrame = limb.CFrame * place
 		local set: (CFrame) -> ()
 		if still then
-			table.insert(laid, { part = part, limb = limb, at = place })
+			local own: Laid = { part = part, limb = limb, at = place }
+			table.insert(laid, own)
 			set = function(frame)
+				own.at = frame
 				part.CFrame = limb.CFrame * frame
 			end
 		else
@@ -161,17 +246,101 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 		if block.spin then
 			table.insert(turning, { set = set, at = place, turns = block.spin })
 		end
+		if block.part then
+			-- the upper end of what hangs, however the piece itself is turned
+			local half = Vector3.new(0, part.Size.Y / 2, 0)
+			table.insert(living, {
+				kind = block.part,
+				part = part,
+				set = set,
+				at = place,
+				size = part.Size,
+				side = if at[1] < 0 then -1 else 1,
+				upper = if place.UpVector.Y < 0 then -half else half,
+				out = if at[3] < 0 then 1 else -1,
+				phase = #living * 0.7,
+			})
+		end
 	end
-	local function tint()
-		for _, name in CLOTHED do
+	local function cover(names: { string }, paint: Paint?)
+		if paint == nil then
+			return
+		end
+		for _, name in names do
 			local limb = body:FindFirstChild(name)
-			if limb and limb:IsA("BasePart") and limb.Color ~= colours.cloth.color then
-				limb.Color = colours.cloth.color
+			if limb and limb:IsA("BasePart") and limb.Color ~= paint.color then
+				limb.Color, limb.Material = paint.color, paint.material
 			end
 		end
 	end
+	local function tint()
+		cover(CLOTHED, colours["own cloth"] or colours.cloth)
+		cover(BARE, colours["own skin"])
+		cover(SHOD, colours["own boots"])
+	end
 	tint()
+	-- the face Roblox paints on a head would look out from under the one that is put there
+	local head = body:FindFirstChild("Head")
+	if persona and head then
+		for _, item in head:GetChildren() do
+			if item:IsA("Decal") then
+				item.Transparency = 1
+			end
+		end
+	end
 	folder.Parent = body
+	local blinkAt, shownFace = 0, ""
+	local function look_(now: number, mood: Mood)
+		if now > blinkAt + BLINK_SECONDS then
+			blinkAt = now + BLINK_EVERY * (1 + math.random())
+		end
+		local blinks = now >= blinkAt and mood ~= "hurt"
+		local key = mood .. (if blinks then " shut" else "")
+		if key == shownFace then
+			return
+		end
+		shownFace = key
+		local feature = MOODS[mood]
+		local open = if blinks then SHUT else feature.open
+		local tall = 0
+		for _, piece in living do
+			tall = math.max(tall, if piece.kind == "eye" then piece.size.Y else 0)
+		end
+		for _, piece in living do
+			local size = piece.size
+			if piece.kind == "eye" then
+				piece.part.Size = Vector3.new(size.X, math.max(0.05, size.Y * open), size.Z)
+			elseif piece.kind == "lid" then
+				piece.set(CFrame.new(0, -tall / 2 * (1 - open), 0) * piece.at)
+			elseif piece.kind == "brow" then
+				piece.set(
+					CFrame.new(0, -feature.browDown, 0)
+						* piece.at
+						* CFrame.Angles(0, 0, math.rad(feature.browTurn * piece.side))
+				)
+			elseif piece.kind == "mouth" then
+				piece.part.Size =
+					Vector3.new(size.X * feature.mouthWide, size.Y * feature.mouthTall, size.Z)
+			end
+		end
+	end
+	local function trail(now: number, speed: number)
+		local lift, fast = math.min(MOST_LIFT, speed * 1.4), math.min(1, speed / 26)
+		for _, piece in living do
+			if piece.kind == "tail" then
+				local flutter = math.sin(now * 1.7 + piece.phase) * 1.8 * (1 - fast)
+					+ math.sin(now * 11 + piece.phase) * 5 * fast
+				-- in front of the legs cloth is blown against them; it only hangs and stirs
+				local flown = if piece.at.Position.Z > 0 then lift else 0
+				piece.set(
+					piece.at
+						* CFrame.new(piece.upper)
+						* CFrame.Angles(math.rad((flown + flutter) * piece.out), 0, 0)
+						* CFrame.new(-piece.upper)
+				)
+			end
+		end
+	end
 	-- a body that is destroyed takes its parts with it: they cannot be worn again
 	local gone = false
 	local watching = body.Destroying:Once(function()
@@ -201,7 +370,12 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 				piece.set(piece.at * CFrame.Angles(0, 0, now * piece.turns / 60 * math.pi * 2))
 			end
 		end,
+		live = function(now, mood, speed)
+			look_(now, mood)
+			trail(now, speed)
+		end,
 		clear = function()
+			table.clear(living)
 			if not gone then
 				watching:Disconnect()
 				for _, part in worn do

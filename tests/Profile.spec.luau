@@ -630,42 +630,58 @@ suite["on the screen: the sheet, the picker and the light of a level follow the 
 		local engine, player = g.engine, g.player
 		local service = engine.server("ProfileService")
 		local sheet = Play.find(player.screen, "LevelSheet")
-		local parts = engine.client("Vfx/FxParts")
 		TestKit.equal(PlayerLevel.get(player), 1, "PLAY gives nobody a level")
-		local function drawn(): number
-			return select(2, parts.counts())
+		-- The light of a level gained: its pillars, taller than a house, where the fighter stands. Not everything that is drawn:
+		-- a fighter at rest has sparks of its own now and then, in the same pool.
+		local function pillars(): number
+			local folder = engine.workspace:FindFirstChild("ElementalFxParts")
+			local count = 0
+			for _, part in if folder then folder:GetChildren() else {} do
+				local off = part.CFrame.Position - player.root.Position
+				local beside = (off * Engine.roblox.Vector3.new(1, 0, 1)).Magnitude < 1
+				count += if part.Transparency < 1 and part.Size.X > 20 and beside then 1 else 0
+			end
+			return count
+		end
+		-- none in the seconds after something, at whatever moment one looks
+		local function dark(seconds: number, why: string)
+			for _ = 1, seconds * 10 do
+				engine.advance(0.1)
+				TestKit.equal(pillars(), 0, why)
+			end
 		end
 		local function shown(level: string, share: string, class: string)
 			TestKit.equal(Play.find(sheet, "Level").Text, level, class)
 			TestKit.equal(Play.find(sheet, "Onward").Text, share, class)
 		end
 		service.setClass(player, "VoltHerald")
+		engine.advance(1)
 		service.addXp(player, LevelCurve.totalFor(60) + LevelCurve.stepAt(60) // 2, "test")
+		engine.advance(0.1)
+		TestKit.equal(pillars(), 2, "60 levels gained are seen")
 		engine.advance(12)
 		shown("60", "50%", "Volt")
 		service.setClass(player, "RimeWarden")
 		engine.advance(0.1)
 		shown("1", "0%", "Rime")
-		engine.advance(12)
-		TestKit.equal(drawn(), 0, "quiet")
+		dark(3, "a switch to a lower level")
 		service.setClass(player, "VoltHerald")
 		engine.advance(0.1)
 		shown("60", "50%", "Volt again")
-		TestKit.equal(drawn(), 0, "a switch is no level gained")
-		engine.advance(12)
+		TestKit.equal(pillars(), 0, "a switch is no level gained")
+		dark(3, "nor is it one a little later")
 		service.addXp(player, LevelCurve.stepAt(60), "test")
 		engine.advance(0.1)
-		TestKit.truthy(drawn() > 0, "a level gained is seen")
+		TestKit.equal(pillars(), 2, "a level gained is seen")
 		-- two classes at one level: the next step of either is still a step
 		service.setClass(player, "DawnTemplar")
 		service.addXp(player, LevelCurve.totalFor(61), "test")
 		engine.advance(12)
 		service.setClass(player, "VoltHerald")
-		engine.advance(12)
-		TestKit.equal(drawn(), 0)
+		dark(3, "a switch between equals")
 		service.addXp(player, LevelCurve.stepAt(61), "test")
 		engine.advance(0.1)
-		TestKit.truthy(drawn() > 0, "after a switch between equals")
+		TestKit.equal(pillars(), 2, "after a switch between equals")
 	end
 end
 

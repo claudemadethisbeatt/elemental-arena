@@ -13,9 +13,7 @@
 	  /xp N                 add progression XP on the server (1..1000000)
 	  /discover             discover every shrine, to try fast travel
 	  /reclaim              forget claimed XP treasures, to collect them again
-	  /clearance X          accessory clearance 0..1
 	  /servertier T         Novice | Sky | Domain: pretend this server is that tier (server logs the gate verdict)
-	  /emote ignite|roar    Fist-Ignite Smirk / Dragon Roar Flex (Inferno Brawler presentation only)
 ]]
 
 export type Command =
@@ -24,9 +22,7 @@ export type Command =
 	| { kind: "ult" }
 	| { kind: "domain" }
 	| { kind: "class", classId: string }
-	| { kind: "clearance", value: number }
 	| { kind: "servertier", tierId: string }
-	| { kind: "emote", emoteId: string }
 	| { kind: "xp", amount: number }
 	| { kind: "discover" }
 	| { kind: "reclaim" }
@@ -49,11 +45,7 @@ StudioDebugModel.HOTKEYS = table.freeze({
 	Five = "/ult",
 	Six = "/domain",
 	Seven = "/cd",
-	Eight = "/emote ignite",
-	Nine = "/emote roar",
 })
-
-StudioDebugModel.EMOTES = table.freeze({ ignite = true, roar = true })
 
 local function fail(message: string): Result
 	return { ok = false, command = nil, error = message }
@@ -140,23 +132,6 @@ function StudioDebugModel.parse(
 			return fail("unknown class (try: Inferno, Volt, Rime, Dawn)")
 		end
 		return { ok = true, command = { kind = "class", classId = id }, error = nil }
-	elseif name == "clearance" then
-		local n = tonumber(args)
-		if n == nil or not isFinite(n) then
-			return fail("usage: /clearance <0-1>")
-		end
-		return {
-			ok = true,
-			command = { kind = "clearance", value = math.clamp(n, 0, 1) },
-			error = nil,
-		}
-	end
-	if name == "emote" then
-		local id = string.lower(string.match(args, "^%s*(%a+)") or "")
-		if StudioDebugModel.EMOTES[id] == nil then
-			return fail("usage: /emote <ignite|roar>")
-		end
-		return { ok = true, command = { kind = "emote", emoteId = id }, error = nil }
 	end
 	if name == "servertier" then
 		local id = StudioDebugModel.resolveClass(args, tiers or {})

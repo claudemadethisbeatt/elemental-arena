@@ -22,15 +22,6 @@ WeatherCycle.DEFAULT = "Golden" :: Kind
 -- What the cycle walks through. A Storm is not weather: it comes with a tornado and goes with it.
 WeatherCycle.ORDER = table.freeze({ "Golden", "Ember", "Drizzle", "Fog", "Squall" } :: { Kind })
 
-WeatherCycle.TITLES = table.freeze({
-	Golden = "Golden hour",
-	Ember = "Drifting embers",
-	Drizzle = "Moonlit rain",
-	Fog = "Heavy fog",
-	Squall = "Windy squall",
-	Storm = "Storm",
-}) :: { [string]: string }
-
 WeatherCycle.FLOOR = table.freeze({ brightness = 1.45, outdoor = 92, ambient = 66 })
 
 local function pull(to: any, share: number): Pull

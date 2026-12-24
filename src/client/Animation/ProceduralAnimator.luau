@@ -37,7 +37,6 @@ local computeCombatIdlePose = ClipLibrary.computeCombatIdlePose
 local computeRunPose = ClipLibrary.computeRunPose
 
 local BLEND_IN_SECONDS = 0.07
-local CLEARANCE_RATE = 3 -- full range per 0.33 s
 local BLEND_OUT_SECONDS = 0.18
 local RUN_IN_SECONDS = 0.16
 local RUN_OUT_SECONDS = 0.17
@@ -98,10 +97,7 @@ local currentPose: Pose = {}
 local boundRoot: BasePart? = nil
 local halted = false
 local empowered = false
-local clearanceTarget = 0
-local clearanceShown = 0
 local currentTier: ClipFamilies.Tier = "High"
-local currentStyle = "Classic"
 local currentClass = "InfernoBrawler"
 local stancePatch: PoseBuilder.Spec? = nil
 local gait = ClipFamilies.getGait("InfernoBrawler")
@@ -487,20 +483,10 @@ local function update(frameSeconds: number)
 			blending = false
 		end
 	end
-	-- ease toward the accessory clearance so changing it never pops the arms
-	local clearanceStep = dt * CLEARANCE_RATE
-	clearanceShown += math.clamp(clearanceTarget - clearanceShown, -clearanceStep, clearanceStep)
-	local clearance = if clearanceShown > 0.001
-		then PoseBuilder.clearanceOffsets(clearanceShown)
-		else nil
 	local weight = settleWeight(dt)
 	for key, entry in joints do
 		if entry.instance.Parent then
 			local target = pose[key] or CFrame.identity
-			local extra = if clearance then clearance[key] else nil
-			if extra then
-				target = target * extra
-			end
 			local carried = if weight then weight[key] else nil
 			if carried then
 				target = target * carried
@@ -653,8 +639,6 @@ end
 function ProceduralAnimator.bindCharacter(character: Model)
 	ProceduralAnimator.unbind()
 	boundCharacter = character
-	-- clearance belongs to a character: a previous rig's value must not leak onto this one
-	clearanceTarget, clearanceShown = 0, 0
 
 	-- Stop the default Animate script / tracks BEFORE reading rest transforms
 	identityRest = suppressDefaultAnimation(character)
@@ -707,7 +691,7 @@ function ProceduralAnimator.getBoundJointCount(): number
 end
 
 local function context(): ClipFamilies.Context
-	return { tier = currentTier, style = currentStyle, class = currentClass }
+	return { tier = currentTier, class = currentClass }
 end
 
 function ProceduralAnimator.hasClip(clipName: string): boolean
@@ -766,18 +750,6 @@ function ProceduralAnimator.jolt(pitch: number, yaw: number, roll: number)
 	Secondary.kick(sway, pitch, yaw, roll)
 end
 
--- Accessory/bounds clearance 0..1 for characters whose head accessories clip the guard hands.
--- Clamped here and again in PoseBuilder, shoulder-only, so it cannot invert a joint.
-function ProceduralAnimator.setClearance(amount: number)
-	clearanceTarget = if type(amount) == "number" and amount == amount
-		then math.clamp(amount, 0, 1)
-		else 0
-end
-
-function ProceduralAnimator.getClearance(): number
-	return clearanceTarget
-end
-
 -- Health-based strike silhouettes: crisp (High) -> hunched and heavy (Mid) -> ragged all-in (Low).
 -- Presentation only; the caller passes the humanoid's health fraction.
 function ProceduralAnimator.setHealthFraction(fraction: number)
@@ -788,20 +760,7 @@ function ProceduralAnimator.getTier(): string
 	return currentTier
 end
 
--- Equip a combo style (callers decide whether the player has unlocked it).
-function ProceduralAnimator.setStyle(style: string): boolean
-	if not ClipFamilies.hasStyle(style) then
-		return false
-	end
-	currentStyle = style
-	return true
-end
-
-function ProceduralAnimator.getStyle(): string
-	return currentStyle
-end
-
--- Select the class: swaps the idle/locomotion personality and what Dodge/Finisher/Signature resolve to.
+-- Select the class: its stance, its gait and its own clips.
 function ProceduralAnimator.setClass(class: string): boolean
 	if not ClipFamilies.hasClass(class) then
 		return false
@@ -810,10 +769,6 @@ function ProceduralAnimator.setClass(class: string): boolean
 	stancePatch = ClipFamilies.getStancePatch(class)
 	gait, walk = ClipFamilies.getGait(class), ClipFamilies.getWalk(class)
 	return true
-end
-
-function ProceduralAnimator.getClass(): string
-	return currentClass
 end
 
 -- Picks the dash clip from the move direction in character space (x = right, z = back).
@@ -831,19 +786,6 @@ function ProceduralAnimator.getClipDuration(clipName: string): number?
 	return if clip then clip.duration else nil
 end
 
-local SHOCK_CLIPS: { [string]: string } = {
-	Slide = "ShockSlide",
-	Brace = "ShockBrace",
-	Resist = "ShockResist",
-	WalkThrough = "ShockWalkThrough",
-}
-
--- `kind`: Slide / Brace / Resist / WalkThrough. Feedback/GuardFx plays them for a parry and a guard break.
-function ProceduralAnimator.playShock(kind: string): boolean
-	local clipName = SHOCK_CLIPS[kind]
-	return clipName ~= nil and ProceduralAnimator.play(clipName)
-end
-
 -- The clip playing now, by the name it was asked for; nil when the body is its own.
 function ProceduralAnimator.requested(): string?
 	return activeRequest
@@ -853,14 +795,6 @@ end
 function ProceduralAnimator.isPlaying(name: string): boolean
 	local playing = activeClipName
 	return playing ~= nil and string.sub(playing, 1, #name) == name
-end
-
-function ProceduralAnimator.stopShock()
-	for _, clipName in
-		{ "ShockBrace", "ShockResist", "ShockWalkThrough", "ShockSlide", "ShockStagger" }
-	do
-		ProceduralAnimator.stopClip(clipName)
-	end
 end
 
 -- Freeze the pose for a moment on a heavy connect. Bounded, so a wrong number cannot hang a fighter.

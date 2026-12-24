@@ -1,7 +1,7 @@
 --!strict
 --[[
 	The sky-drop spawn as everyone sees it. The server (SpawnDropService) publishes SpawnDropState
-	("Diving" then "Landed"), SpawnDropSeq and SpawnDropHeight on the character; this module reacts on
+	("Diving" then "Landed"), SpawnDropSeq on the character; this module reacts on
 	every client:
 	  Diving  aura ribbons on hands and feet, wind streaks, afterimage ghosts, the dive pose
 	          (RemotePoser for others, ProceduralAnimator for you); for you also a capped fall speed (so the

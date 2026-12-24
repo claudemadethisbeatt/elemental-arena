@@ -1,7 +1,7 @@
 --!strict
 --[[
 	The local fighter's own presentation, apart from any HUD: it binds the animators to each new body, keeps the
-	animator's stance in step with what the server publishes (health, class, style, accessory clearance), and turns the
+	animator's stance in step with what the server publishes (health, class), and turns the
 	published Awakening into its cutscene, its look and its end. One owner, so the HUD only draws.
 
 	Awakening here is only ever what CombatAwakeningUntil says; the Studio debug ult is the one exception, and says so.
@@ -45,8 +45,7 @@ local bodyConnections: { RBXScriptConnection } = {}
 local published = false -- the Awakening was on at the last look
 local debugUntil = 0 -- os.clock, Studio only
 local wispAt = 0
-local lastStyle, lastClass = "", ""
-local lastClearance = -1
+local lastClass = ""
 local goingOver = false -- the edge of a duel's ring, and down
 local GOING_DOWN = -4 -- studs a second
 
@@ -156,17 +155,6 @@ local function step()
 	)
 	ProceduralAnimator.setIdle(OwnerLook.idleOf(character))
 	ProceduralAnimator.setMode(UltModeRules.stanceOf(character))
-	-- how far big hats or wings push the guard hands out, 0 to 1
-	local clearance = character:GetAttribute("AnimClearance")
-	if type(clearance) == "number" and clearance ~= lastClearance then
-		lastClearance = clearance
-		ProceduralAnimator.setClearance(clearance)
-	end
-	local style = player:GetAttribute("ComboStyle")
-	if type(style) == "string" and style ~= lastStyle then
-		lastStyle = style
-		ProceduralAnimator.setStyle(style)
-	end
 	local class = player:GetAttribute("ClassId")
 	if type(class) == "string" and class ~= lastClass then
 		lastClass = class

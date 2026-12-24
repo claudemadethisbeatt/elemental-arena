@@ -17,7 +17,10 @@ Fast, readable, skill-based arena fights where each player wields one element, a
 
 These are benchmarks only. No assets, characters, animations or code are taken from them.
 
-## Signature mechanic: elemental interaction (Confirmed concept)
+## Elemental interaction (retired: D-042)
+
+> The Water kit and Steam were built, never offered to players, and removed on 2026-12-24 (DECISIONS D-042). What follows here
+> and in "WP-B" below is the record of that plan, not of the game.
 
 Abilities leave elemental effects on players, other abilities and designated props. When two
 different elements meet, the server can produce a **reaction** with its own gameplay effect. Reactions
@@ -208,8 +211,6 @@ provisional specification against the merged `Fighter` combat core (`T1.1`, `D-0
 Temporary) and closes all eight `T1.0` review gaps and all eleven review questions in
 [DEVELOPER2_REVIEWS.md](DEVELOPER2_REVIEWS.md) without modifying any `src/` code:
 
-- **Full Revision 2 specification:** [STEAM_AND_ABILITIES_SPEC.md](STEAM_AND_ABILITIES_SPEC.md)
-- **Trigger & limit pipeline diagram:** [../art/concepts/steam-reaction-flow.svg](../art/concepts/steam-reaction-flow.svg)
 - **Key Revision 2 refinements (all Provisional until both developers confirm `T1.0` / `Q-01`):**
   1. **Status-triggered Steam only in Phase 1:** Drops `Ember Patch` and `Wet Patch` ground zones for
      the first playable slice so `Steam` is the single ground hazard zone.

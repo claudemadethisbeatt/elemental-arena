@@ -229,11 +229,8 @@ end
 
 local HudLayoutModel = {}
 
-HudLayoutModel.SCHEMA_VERSION = SCHEMA_VERSION
 HudLayoutModel.MIN_SCALE = MIN_SCALE
 HudLayoutModel.MAX_SCALE = MAX_SCALE
-HudLayoutModel.MIN_OPACITY = MIN_OPACITY
-HudLayoutModel.MAX_OPACITY = MAX_OPACITY
 HudLayoutModel.MIN_VISIBLE_OPACITY = MIN_VISIBLE_OPACITY
 HudLayoutModel.SAFE_MARGIN_PX = SAFE_MARGIN_PX
 HudLayoutModel.PRESET_ORDER = table.freeze(PRESET_ORDER)

@@ -25,7 +25,6 @@ local function smooth(from: number, to: number, value: number): number
 	local t = math.clamp((value - from) / (to - from), 0, 1)
 	return t * t * (3 - 2 * t)
 end
-WorldShape.smooth = smooth
 
 local function mix(a: number, b: number, t: number): number
 	return a + (b - a) * t
@@ -331,7 +330,6 @@ local RIVER: Path = {
 		{ x = 116, y = 4, z = 40 },
 	}, 6),
 }
-WorldShape.RIVER = RIVER
 WorldShape.RIVER_LEVEL = 9
 
 local POOLS: { Pool } = {
@@ -535,8 +533,6 @@ local function skybreak(x: number, z: number, height: number): number
 	ground = mix(93.5, ground, smooth(40, 52, court))
 	return mix(height, math.max(ground, if z < -340 then height else 0), w)
 end
-
-WorldShape.COLOSSEUM = table.freeze({ x = -10, z = 250, floor = 4 })
 
 local function colosseum(x: number, z: number, height: number): number
 	local dx, dz = x + 10, z - 250

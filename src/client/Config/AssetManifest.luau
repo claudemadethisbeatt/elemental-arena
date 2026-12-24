@@ -9,11 +9,6 @@
 	and InfernoVfx.applyManifest (or edit the defaults here) for 30-second bulk binding.
 ]]
 
-export type ManifestValidation = {
-	valid: boolean,
-	invalidKeys: { string },
-}
-
 local AssetManifest = {}
 
 AssetManifest.ANIMATIONS = table.freeze({
@@ -31,14 +26,6 @@ AssetManifest.ANIMATIONS = table.freeze({
 	HitReactLight = "", -- [MISSING] Elemental_HitReact_Light (R15, Action4, 12f @ 60Hz)
 	HitReactHeavy = "", -- [MISSING] Elemental_HitReact_Heavy (R15, Action4, 20f @ 60Hz)
 	HitReactStun = "", -- [MISSING] Elemental_HitReact_StunLoop (R15, Action4, looped)
-})
-
--- Optional directional dash variant slots for 4-way strafe leans once dash direction is passed.
-AssetManifest.DASH_DIRECTIONAL = table.freeze({
-	Forward = "", -- [MISSING] Elemental_Dash_Forward
-	Backward = "", -- [MISSING] Elemental_Dash_Backward
-	Left = "", -- [MISSING] Elemental_Dash_Left
-	Right = "", -- [MISSING] Elemental_Dash_Right
 })
 
 AssetManifest.SOUNDS = table.freeze({
@@ -59,11 +46,6 @@ AssetManifest.SOUNDS = table.freeze({
 	RushCast = "", -- [MISSING] a flame drawn in behind a charge
 	RoarCast = "", -- [MISSING] a long breath before the roar
 	FireImpact = "", -- [MISSING] Ember/Flame detonation impact
-	EvolvedFireCast = "", -- [MISSING] Lv50+ evolved Ability1 cast (Solar Lance)
-	EvolvedFireImpact = "", -- [MISSING] Lv50+ evolved Ability1 impact (Solar Lance)
-	EvolvedRushCast = "", -- [MISSING] Lv50+ evolved Ability2 rush (Cataclysm Stride)
-	EvolvedRoarCast = "", -- [MISSING] Lv50+ evolved Ability3 roar buildup (Supernova Roar)
-	EvolvedRoarImpact = "", -- [MISSING] Lv50+ evolved Ability3 roar shockwave (Supernova Roar)
 	SteamHiss = "", -- [MISSING] pressurized Steam reaction hiss
 	AwakeningActivate = "", -- [MISSING] Awakening [G] activation burst
 	AwakeningExpire = "", -- [MISSING] Awakening [G] dissipation cue
@@ -187,10 +169,7 @@ AssetManifest.SOUNDS = table.freeze({
 
 local VFX_SLOTS: { [string]: string } = {
 	sparkTextureId = "", -- [MISSING] optional ember spark particle texture
-	flameRibbonTextureId = "", -- [MISSING] optional flame arc flipbook/texture
 	smokeTextureId = "", -- [MISSING] optional warm char smoke puff texture
-	arcMeshId = "", -- [MISSING] optional curved sweep arc mesh
-	ringMeshId = "", -- [MISSING] optional grounded eruption ring mesh
 }
 AssetManifest.VFX = table.freeze(VFX_SLOTS)
 
@@ -208,24 +187,6 @@ function AssetManifest.isValidAssetId(value: unknown): boolean
 		return false
 	end
 	return string.match(digits, "^0+$") == nil
-end
-
--- Validates a table of { [key]: assetId } against an allowed schema table.
-function AssetManifest.validateMap(
-	candidate: { [string]: unknown },
-	schema: { [string]: unknown }
-): ManifestValidation
-	local invalid: { string } = {}
-	for key, value in candidate do
-		if schema[key] == nil or not AssetManifest.isValidAssetId(value) then
-			table.insert(invalid, tostring(key))
-		end
-	end
-	table.sort(invalid)
-	return {
-		valid = #invalid == 0,
-		invalidKeys = invalid,
-	}
 end
 
 return table.freeze(AssetManifest)

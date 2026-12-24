@@ -87,10 +87,6 @@ function KoFx.watch(character: Model)
 	end)
 end
 
-function KoFx.isDown(character: Model): boolean
-	return character:GetAttribute(ATTRIBUTE) ~= nil
-end
-
 function KoFx.clearAll()
 	table.clear(played)
 	for _, character in Fighters.all() do

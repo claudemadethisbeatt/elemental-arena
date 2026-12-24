@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Base procedural clip library: the guard stance, CombatIdle / RunBlend generators and the hand-tuned
-	core clips (melee combo, dashes, block, jump, land, charge, Inferno abilities, Awakening).
+	core clips (melee combo, dashes, block, jump, land, charge, Inferno abilities).
 	Generated families (health tiers, styles, reactions, class moves) live in ClipFamilies.luau.
 ]]
 
@@ -1030,75 +1030,12 @@ CLIPS.Fire3FlameUpper = strikeClip({
 	}),
 })
 
--- Awakening: deep crouch, rise into a hover, arms thrown skyward, slow sway, release
-do
-	local crouch = withSpec(GUARD_SPEC, {
-		drop = 0.64,
-		rp = -10,
-		ry = 0,
-		wp = -34,
-		wy = 0,
-		hp = -16,
-		lax = 60,
-		laz = 14,
-		le = 110,
-		rax = 60,
-		raz = -14,
-		re = 110,
-		llx = 40,
-		llz = -14,
-		rlx = 36,
-		rlz = 14,
-	})
-	local rise: Spec = {
-		air = true,
-		oy = 0.62,
-		rp = 4,
-		ry = 0,
-		wp = 22,
-		hp = 40,
-		lax = 158,
-		laz = -34,
-		le = 12,
-		rax = 158,
-		raz = 34,
-		re = 12,
-		llx = -6,
-		llz = -10,
-		lk = 30,
-		rlx = -14,
-		rlz = 10,
-		rk = 42,
-	}
-	local sway = withSpec(rise, { oy = 0.68, wr = 1.5, laz = -52, raz = 52, lax = 150, rax = 150 })
-	local sway2 = withSpec(sway, { oy = 0.66, wr = -1.5 })
-	CLIPS.Awakening = freeClip(1.25, {
-		{ time = 0, pose = GUARD, ease = nil },
-		frame(0.28, crouch, "windup"),
-		frame(0.52, rise, "snap"),
-		frame(0.72, sway, "follow"),
-		frame(0.86, sway2, "hold"),
-		{ time = 1.25, pose = GUARD, ease = "settle" },
-	})
-end
-
--- Player-facing names used in design docs and the task list
-local CLIP_ALIASES: { [string]: string } = {
-	Dash = "DirectionalDash",
-	IgnitionFist = "Fire1EmberBurst",
-	CrimsonRush = "Fire2BrawlerRush",
-	InfernalRoar = "Fire3FlameUpper",
-}
-
 ClipLibrary.CLIPS = CLIPS
 ClipLibrary.MELEE_DEFS =
 	{ MeleeHit1 = MELEE1, MeleeHit2 = MELEE2, MeleeHit3 = MELEE3, MeleeHit4 = MELEE4 }
-ClipLibrary.OVERSHOOT = OVERSHOOT
-ClipLibrary.ALIASES = CLIP_ALIASES
 ClipLibrary.GUARD_SPEC = GUARD_SPEC
 ClipLibrary.GUARD = GUARD
 ClipLibrary.FALL = FALL
-ClipLibrary.SNAP_SECONDS = SNAP_SECONDS
 ClipLibrary.computeCombatIdlePose = computeCombatIdlePose
 ClipLibrary.computeRunPose = computeRunPose
 ClipLibrary.strikeClip = strikeClip

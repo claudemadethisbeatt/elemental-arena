@@ -27,7 +27,6 @@ local WEIGHTS: { [string]: Weight } = {
 	RimeWarden = { rate = 11, damping = 1, gain = 0.5 },
 	DawnTemplar = { rate = 9, damping = 0.72, gain = 0.95 },
 }
-Secondary.WEIGHTS = WEIGHTS
 
 Secondary.MOST = 11 -- degrees of torso, whatever happens to the body
 local LATE = 0.13 -- seconds the shoulders are late by

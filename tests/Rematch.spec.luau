@@ -167,7 +167,6 @@ suite["one asks, the other hears of it; both, and it begins at once, clean"] = f
 		local character = player.Character
 		TestKit.equal(character:GetAttribute("CombatHealth"), 100, "whole")
 		TestKit.equal(character:GetAttribute("CombatState"), "Idle")
-		TestKit.equal(character:GetAttribute("VictoryAt"), nil)
 	end
 	engine.advance(1.2)
 	TestKit.falsy(engine.client("Vfx/SlideFx").isOn(a.Character))

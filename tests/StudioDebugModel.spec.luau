@@ -16,7 +16,7 @@ local function parse(text: unknown)
 end
 
 suite["outside Studio every command is refused, valid or not"] = function()
-	for _, text in { "/lvl 250", "/cd", "/ult", "/domain", "/class volt", "/clearance 1", "hello" } do
+	for _, text in { "/lvl 250", "/cd", "/ult", "/domain", "/class volt", "/xp 5", "hello" } do
 		local result = StudioDebugModel.parse(text, false, Classes)
 		TestKit.falsy(result.ok, text)
 		TestKit.equal(result.command, nil, text)
@@ -69,15 +69,6 @@ suite["every real class resolves through the parser"] = function()
 	end
 end
 
-suite["clearance clamps to 0..1 and rejects junk"] = function()
-	TestKit.equal((parse("/clearance 0.5").command :: any).value, 0.5)
-	TestKit.equal((parse("/clearance 7").command :: any).value, 1)
-	TestKit.equal((parse("/clearance -2").command :: any).value, 0)
-	TestKit.falsy(parse("/clearance").ok)
-	TestKit.falsy(parse("/clearance x").ok)
-	TestKit.falsy(parse("/clearance inf").ok)
-end
-
 suite["non-commands, junk and oversized input never error"] = function()
 	for _, text in
 		{
@@ -106,27 +97,10 @@ suite["every hotkey maps to a valid command"] = function()
 		count += 1
 		TestKit.truthy(parse(text).ok, text)
 	end
-	TestKit.equal(count, 10, "five levels, ult, domain, cooldowns and the two emotes")
+	TestKit.equal(count, 8, "five levels, ult, domain and cooldowns")
 	for key, level in { One = 1, Two = 100, Three = 250, Four = 500, Zero = 1000 } do
 		TestKit.equal((parse(StudioDebugModel.HOTKEYS[key]).command :: any).level, level, key)
 	end
-end
-
-suite["/emote accepts ignite and roar in any case and rejects everything else"] = function()
-	local ignite = parse("/emote ignite")
-	TestKit.truthy(ignite.ok, "ignite")
-	TestKit.equal((ignite.command :: any).emoteId, "ignite")
-	TestKit.equal((parse("  /EMOTE   Roar ").command :: any).emoteId, "roar")
-	for _, bad in { "/emote", "/emote dance", "/emote 12", "/emote ignite;rm" } do
-		local result = parse(bad)
-		if bad == "/emote ignite;rm" then
-			TestKit.truthy(result.ok, "trailing junk after a valid id is ignored, never executed")
-		else
-			TestKit.falsy(result.ok, bad)
-		end
-	end
-	local outside = StudioDebugModel.parse("/emote roar", false, Classes)
-	TestKit.falsy(outside.ok, "refused outside Studio")
 end
 
 suite["/servertier resolves Novice, Sky and Domain and is refused outside Studio"] = function()

@@ -35,9 +35,8 @@ end
 local StyleCues = {}
 
 -- The event key for a CombatHappened event, or nil for nothing to play (including a malformed or an unknown
--- event). `_awakened` is accepted so callers pass the fighter's state the same way to every cue module; the
--- Awakened form is chosen by the lookups below, because it depends on what the profile defines.
-function StyleCues.key(event: unknown, _awakened: boolean): string?
+-- event). The Awakened form is chosen by the lookups below, because it depends on what the profile defines.
+function StyleCues.key(event: unknown): string?
 	if not Presentation.check(event) then
 		return nil
 	end
@@ -67,7 +66,7 @@ end
 
 -- The key and entry of `entries` for the event: the Awakened form first while Awakened, else the plain key.
 local function pick<T>(entries: { [string]: T }, event: unknown, awakened: boolean): (string?, T?)
-	local key = StyleCues.key(event, awakened)
+	local key = StyleCues.key(event)
 	if key == nil then
 		return nil, nil
 	end

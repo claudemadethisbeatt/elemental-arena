@@ -43,7 +43,6 @@ local TINTS: { [string]: Color3 } = {
 	Glacier = Color3.fromRGB(122, 168, 200),
 	Sandstone = Color3.fromRGB(176, 132, 90),
 }
-TerrainBuilder.TINTS = TINTS
 
 local function material(name: string): Enum.Material
 	return (Enum.Material :: any)[name]

@@ -139,20 +139,6 @@ function VfxBudget.counts(tracker: Tracker): (number, number)
 	return #tracker.active, tracker.activeLights
 end
 
-function VfxBudget.clampRange(range: unknown, defaultStuds: number): number
-	if not isFinite(range) then
-		return defaultStuds
-	end
-	return math.clamp(range :: number, 4, 120)
-end
-
-function VfxBudget.clampRadius(radius: unknown, defaultStuds: number): number
-	if not isFinite(radius) then
-		return defaultStuds
-	end
-	return math.clamp(radius :: number, 2, 30)
-end
-
 -- Clamps melee combo stage to an integer in [1, 4], defaulting to 1 on nil/NaN/non-number.
 function VfxBudget.clampComboStage(stage: unknown): number
 	if not isFinite(stage) then

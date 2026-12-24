@@ -79,10 +79,8 @@ suite["a climb: the clock starts at the leaving, a teleport ends it, the summit 
 		engine.advance(0.3)
 	end
 	at(course.from)
-	TestKit.equal(player:GetAttribute("RunCourse"), nil, "standing at the start is not running")
 	player.place(Vector3.new(0, 20, -210))
 	engine.advance(5)
-	TestKit.equal(player:GetAttribute("RunCourse"), course.name, "running")
 	at(course.to)
 	local state = engine.client("Profile").get()
 	local best = state.runs.SkybreakClimb

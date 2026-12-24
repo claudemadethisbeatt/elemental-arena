@@ -53,7 +53,6 @@ suite["the cues themselves stay empty: the pools bind the ids at run time, and a
 		TestKit.equal(SfxConfig.SOUNDS[cue].soundId, "", cue .. " keeps the empty default")
 		TestKit.equal(AssetManifest.SOUNDS[cue] or "", "", cue .. " manifest stays empty")
 	end
-	TestKit.equal(SfxConfig.PARRY_MEME_ENABLED, false, "the meme clang is off by default")
 end
 
 suite["pickFromPool plays the primary on a low roll and spreads over the alternates otherwise"] = function()

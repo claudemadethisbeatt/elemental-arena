@@ -7,7 +7,7 @@ must not be built ahead of the roadmap. Decision IDs (D-xxx) refer to [DECISIONS
 
 1. Server authoritative, clients send intent (D-010).
 2. Pure rules in `src/shared`, thin Roblox adapters in `src/server` and `src/client` (D-011).
-3. Data-driven elements and reactions (D-008, D-009); one network contract (D-012).
+3. Data-driven elements and classes (D-042); one network contract (D-012).
 4. One owner per concern: one combat system, one camera owner, one HUD.
 5. No framework, no speculative modules (D-011).
 
@@ -42,9 +42,7 @@ Rules:
 
 | Module | Side | Purpose | Tested |
 |---|---|---|---|
-| `Shared/Config/Elements` | shared | Fire and Water data (PROVISIONAL names and identity) | `Config.spec` |
-| `Shared/Config/Reactions` | shared | Steam definition and its safety cap | `Config.spec` |
-| `Shared/ReactionRules` | shared | `find(a, b)`: which reaction two elements make | `ReactionRules.spec` |
+| `Shared/Config/Elements` | shared | The four elements and their colours | `Config.spec` |
 | `Shared/CombatState` | shared | Action states and legal transitions | `CombatState.spec` |
 | `Shared/Fighter` | shared | One fighter: health, timed states, recovery, cooldowns, stun, death | `Fighter.spec` |
 | `Shared/Config/Combat` | shared | Max health (Temporary, D-019) | `Fighter.spec` |
@@ -63,22 +61,19 @@ Rules:
 | `Shared/Hit` | shared | Who a melee wedge reaches: range, angle, height, nearest first | `Hit.spec` |
 | `Server/HitDebug` | server | Studio-only drawing of hit wedges; never read by combat | Studio S9 |
 | `Shared/Published` | shared | Which of a fighter's replicated attributes changed since the last write, so only those are written (W0) | `Published.spec` |
-| `Shared/Status`, `Shared/Config/Statuses` | shared | Timed statuses on a fighter (Burning, Soaked): apply, refresh, expire, consume; data (Provisional) | `Status.spec`, `Config.spec` |
-| `Shared/SteamRules` | shared | Whether a Steam zone is ignored, refreshed, created or refused, and which of its owner's zones goes (limits are Config) | `SteamRules.spec` |
-| `Shared/ReactionRules` (`applyHit`) | shared | One landed hit: reaction before status, a lethal hit still reacts | `ReactionHit.spec` |
+| `Shared/Status`, `Shared/Config/Statuses` | shared | Timed marks on a fighter that hurt while they last (Burning, Shocked, Chilled, Dazzled): apply, refresh; data (Provisional) | `Status.spec`, `Config.spec` |
 | `Shared/Abilities`, `Shared/Config/Abilities` | shared | Ability data and its check; slot to ability; the Fighter action a cast costs (Provisional, M5) | `Abilities.spec` |
 | `Shared/AbilitySweep` | shared | Where an ability is and who it reaches: equal slices checked when their far end arrives; a Projectile stops at the nearest fighter, a Wave reaches each once | `AbilitySweep.spec` |
-| `Shared/Presentation` | shared | What clients are told: the attribute names and server-time values for ability ready-at and status ends, and the events (`Cast`, `Launch`, `Hit`, `Reaction`, `CloudStart`, `CloudRefresh`, `CloudEnd`) with their check | `Presentation.spec` |
-| `Shared/SteamField` | shared | The clouds that exist: appear, refresh, tick (ten ticks, the last on the end), end, leave with their owner, `inside` | `SteamField.spec` |
-| `Server/Elemental` | server | Per fighter: the cast, effects in flight, statuses, Burning ticks; it asks `Combat` (a `World`) for positions, walls and the damage path (W3) | Studio S12 |
+| `Shared/Presentation` | shared | What clients are told: the attribute names and server-time values for ability ready-at and status ends, and the events (`Cast`, `Launch`, `Hit`...) with their check | `Presentation.spec` |
+| `Server/Elemental` | server | Per fighter: the cast, effects in flight, statuses, Burning ticks; it asks `Combat` (a `World`) for positions, walls and the damage path (W3) | `Elemental.spec`, Studio S12 |
 | `Server/Actions` | server | `ActionRequest` handler: sequence gate, then the action's executor | Studio S8 |
 | `Client/Input`, `Client/Requests` | client | Read devices; number and send requests; `Input.start` returns `Controls` so on-screen buttons share the one intent path | Studio S8 |
 | `Shared/HeldActions` | shared | Which actions on-screen controls hold and who holds them: first press and last release send, a control that goes away lets go (N2) | `HeldActions.spec` |
-| `Client/Feedback/FeedbackController`, `Client/Feedback/CameraFeel`, `Shared/FeedbackLook` | client, shared | Draw what the server publishes (CombatHappened events, Combat* attributes): wind-up, swing and dash streaks, flying wave, hit flash and sparks, shove burst, Burning flame, steam burst and cloud, a small grey puff for a cancelled cast. Local parts and emitters only (no asset IDs, no sound), capped at 60, removed with the character. CameraFeel nudges only the local `Humanoid.CameraOffset` (about 0.35 studs at most, gone within 0.15 s, off when the player's `ReducedMotion` attribute is true) and never the camera's CFrame. The HUD (2D) is `Client/Hud`, Developer 2's | Studio S14, S16 |
+| `Client/Feedback/FeedbackController`, `Client/Feedback/CameraFeel`, `Shared/FeedbackLook` | client, shared | Draw what the server publishes (CombatHappened events, Combat* attributes): wind-up, swing and dash streaks, flying wave, hit flash and sparks, shove burst, Burning flame, a small grey puff for a cancelled cast. Local parts and emitters only (no asset IDs, no sound), capped at 60, removed with the character. CameraFeel nudges only the local `Humanoid.CameraOffset` (about 0.35 studs at most, gone within 0.15 s, off when the player's `ReducedMotion` attribute is true) and never the camera's CFrame. The HUD (2D) is `Client/Hud`, Developer 2's | Studio S14, S16 |
 | `Server` (init) / `Client` (init) | both | Entry points; set `ServerReady` / `ClientReady` | Studio S2-S3 |
 
 Planned module areas, added only when a task needs them: Movement, Elements (kit runtime),
-Reactions (runtime), Physics, Camera, Animation, Interface.
+Physics, Camera, Animation, Interface.
 
 ## 4. Authority boundaries
 
@@ -88,7 +83,6 @@ Reactions (runtime), Physics, Camera, Animation, Interface.
 | Combat state and transitions | Predict its own animation and movement start |
 | Ability availability, cooldowns, resources | Render HUD from replicated state |
 | Hit detection and validation | Camera presentation |
-| Elemental reactions: whether, where, who owns | Cosmetic VFX, audio, debris |
 | Knockback and dash distance limits | Cosmetic prediction, corrected by the server |
 | Match outcome, rewards, progression | — |
 
@@ -104,7 +98,7 @@ Replication is not atomic, so a client can see the folder before its children; c
 
 **Naming.** PascalCase. Client-to-server remotes are requests named `<Thing>Request`
 (`ActionRequest`). Server-to-client remotes are facts named `<Thing>Changed` or `<Thing>Happened`
-(`StateChanged`, `ReactionHappened`).
+(`StateChanged`).
 
 **Direction.** Client-to-server requests never get a direct reply. The server answers through state
 (attributes, replicated values) or a server-to-client event. RemoteFunctions are not used: a client
@@ -377,24 +371,11 @@ One combat system runs every kit. An ability definition will name shared buildin
 area, dash-strike, self-buff) with parameters; an element adds behavior only through its definitions
 and, if truly unique, one small module of its own. Adding an element must not change the combat core.
 
-Initial elements: Fire, Water (PROVISIONAL D-008). Earth, Lightning, Wind, Ice, Light, Shadow are
-future candidates and must not be implemented before Phase 9.
+The elements are Fire, Lightning, Ice and Light, one to a class (D-042).
 
-## 8. Reactions (built: data and lookup; design: runtime)
+## 8. Reactions (retired)
 
-A reaction (`Config/Reactions`): id, two elements, `maxActive` cap. Later fields: eligible sources and
-targets, environment compatibility, priority, duration, cooldown, effect limits, presentation event.
-
-- **The server decides** whether a reaction happens, where, and who owns it (the player whose ability
-  completed the pair; ties go to the later hit). Clients only present it.
-- **No chains.** A reaction's own effect cannot trigger another reaction.
-- **Caps.** At most `maxActive` instances of a reaction per server; per-player and per-area limits are
-  added with the runtime. A duplicate in the same spot refreshes, never stacks.
-- **Cleanup.** A reaction ends on its duration, its owner leaving or the round ending.
-- **Replication.** One server-to-client event per reaction start and end; clients drive visuals
-  locally.
-
-Phase 1 implements Steam only, after its gameplay effect is specified (TASKS T1.0).
+There are none: Steam and the Water kit were removed (D-042). The number stays, so that later sections keep theirs.
 
 ## 9. Controlled physics (design)
 
@@ -731,7 +712,6 @@ the Studio MicroProfiler and Developer Console (STUDIO_TEST_PLAN P1-P3):
 | Item | Starting limit |
 |---|---|
 | Active ability effects per player | 4 |
-| Active reactions per server | per-reaction `maxActive` (Steam: 8) |
 | Particle emitters alive per client | 60 |
 | Cosmetic debris parts per client | 100, 5 s lifetime |
 | Unanchored gameplay physics parts | 20 |

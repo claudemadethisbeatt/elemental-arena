@@ -197,7 +197,6 @@ suite["a whole duel: two rounds, the wins and the XP, a rematch, a ring out, and
 	)
 	down(engine, a, b)
 	engine.advance(2.6)
-	TestKit.truthy(a.Character:GetAttribute("VictoryAt"), "the winner's moment")
 	local state = engine.client("Profile").get()
 	TestKit.equal(state.stats.duelWins, 1)
 	TestKit.truthy(state.stats.fastestWinMs > 3000, "timed")

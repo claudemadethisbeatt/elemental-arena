@@ -203,7 +203,6 @@ function Sounds.onEvent(event: Presentation.Event)
 		local look = OwnerLook.of(character)
 		for _, cue in ClassVoice.CASTS do
 			SfxController.stopChannel(look.cue(cue), character)
-			SfxController.stopChannel(look.cue("Evolved" .. cue), character)
 		end
 	end
 	if isDead(character) then

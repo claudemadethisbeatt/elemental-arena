@@ -4,7 +4,7 @@ Status: **Provisional.** A lookup page for the numbers that decide combat in the
 nothing, and nobody has playtested any of it. Analysis and open questions: [COMBAT_DESIGN_REVIEW.md](COMBAT_DESIGN_REVIEW.md).
 
 **Source of truth: the config files in `src/shared/Config/`** (`Combat`, `LightCombo`, `Abilities`, `Dash`, `Block`,
-`Statuses`, `Reactions`). If this page and a file disagree, the file wins; whoever changes a number updates this page in
+`Statuses`). If this page and a file disagree, the file wins; whoever changes a number updates this page in
 the same pull request. Checked against the sprint branch `go/inferno-sprint` (config as of the Fist cancel and Roar 0.25 s commits).
 
 Three kinds of number, kept apart:
@@ -73,7 +73,6 @@ check reads positions when its far end arrives; a stun cancels a cast and refund
 | Parry and guard break (`Block`) | a guard raised at most 180 ms before the blow takes nothing, refunds 18 stamina and stuns a melee attacker for 750 ms; a guard out of stamina breaks for 1100 ms | not measured | not simulated |
 | Block (`Block`) | front arc ±80° (160°); damage ×0.25; stun and knockback ignored; Idle only; cooldown 0.6 s from press; the server drops it after 5 s even if the key is held | not measured | a permanent blocker lives about 3× longer (review, scenario 4) |
 | Burning (`Statuses`) | 1 damage per 0.5 s for 3 s (6); a new hit refreshes it, never stacks; ignores block; a blocked hit that does not kill still applies it | S15-1: 6 observed | about 2 damage/s whatever the number of sources |
-| Steam cloud (`Reactions`) | needs Soaked then a Fire hit; radius 8, 5 s, 2 damage per 0.5 s, 20% slower, ≤2 per owner, ≤8 per server; hurts everyone inside, its creator too; ignores block | not measured in play | unreachable with the Brawler kit (no Water ability) |
 
 ## Estimated by simulation (Sim; ±1 s, the search is a heuristic)
 

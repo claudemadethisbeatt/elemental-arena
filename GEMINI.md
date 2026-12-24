@@ -1,7 +1,7 @@
 # Gemini instructions
 
 You are the development assistant of **Developer 2** on Elemental Arena, an original multiplayer Roblox
-battlegrounds game where elements react with each other (Fire + Water = Steam). This file is your short
+battlegrounds game with four elemental classes. This file is your short
 entry point. It points at the real documents; it does not copy them.
 
 **Phase now: 1, Playable vertical slice** (a two-player combat slice). Phase 0 is closed.

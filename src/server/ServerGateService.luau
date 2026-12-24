@@ -11,7 +11,7 @@
 
 	The verdict itself is Shared.ServerGate (pure, tested). A player's level is read through
 	Shared.PlayerLevel after waiting briefly for it to be published (the progression loader sets it).
-	The current tier is published as workspace attributes ServerTier and ServerTierName for the HUD.
+	The current tier is published as the workspace attribute ServerTier for the HUD.
 ]]
 
 local Players = game:GetService("Players")
@@ -42,7 +42,6 @@ end
 local function publishTier()
 	local tier = currentTier
 	workspace:SetAttribute("ServerTier", if tier then tier.id else nil)
-	workspace:SetAttribute("ServerTierName", if tier then tier.name else nil)
 end
 
 local function resolveTier(): ServerGate.Tier?
@@ -128,10 +127,6 @@ local function onPlayer(player: Player)
 			end)
 		end
 	end)
-end
-
-function ServerGateService.currentTierId(): string?
-	return if currentTier then currentTier.id else nil
 end
 
 -- Studio only: pretend this server is another tier and re-run the gate for everyone.

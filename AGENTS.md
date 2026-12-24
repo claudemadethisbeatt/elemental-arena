@@ -7,8 +7,8 @@ something matters, it must be written in this repository.
 
 ## Project
 
-**Elemental Arena** is an original multiplayer Roblox battlegrounds game. Its signature mechanic is
-elemental interaction: abilities of different elements react with each other (Fire + Water = Steam).
+**Elemental Arena** is an original multiplayer Roblox battlegrounds game. Four classes fight with
+fire, lightning, ice and light, in a valley that answers them. (Fire + Water = Steam, the first plan, is retired: D-042.)
 
 - Repository: <https://github.com/claudemadethisbeatt/elemental-arena> (public). Default branch: `main`.
 - Current phase: **2, Combat identity, asset integration and gameplay refinement** (started by the project
@@ -62,9 +62,9 @@ listed for a human in the pull request, pointing at [docs/STUDIO_TEST_PLAN.md](d
 
 ```
 src/shared/  -> ReplicatedStorage.Shared          pure, used by both sides, testable in Lune
-  Config/                                         data only: elements, reactions, tunables
+  Config/                                         data only: elements, abilities, tunables
   Net/                                            network contract, payload checks, rate limiter
-  CombatState.luau, ReactionRules.luau            pure gameplay rules
+  CombatState.luau, Fighter.luau...               pure gameplay rules
 src/server/  -> ServerScriptService.Server        authoritative logic; never replicated to clients
 src/client/  -> StarterPlayer.StarterPlayerScripts.Client   input, camera, UI, presentation
 tests/       Lune unit tests (*.spec.luau) for src/shared
@@ -78,7 +78,7 @@ Everything else in the place (Workspace, Lighting, StarterGui, ServerStorage, So
 ## Architecture rules
 
 1. **Server authoritative.** The server decides health, damage, combat state, ability availability,
-   cooldowns, resources, hits, reactions, match outcomes, rewards and progression. Clients send
+   cooldowns, resources, hits, match outcomes, rewards and progression. Clients send
    *intent* only. Never trust a client-reported hit, damage, position claim or cooldown.
 2. **Every remote is declared in `src/shared/Net/Contract.luau`** (client-to-server ones with a
    validator and a rate limit) and **created only by `src/server/Network.luau`**. No other code
@@ -86,11 +86,12 @@ Everything else in the place (Workspace, Lighting, StarterGui, ServerStorage, So
 3. **Pure rules, thin adapters.** Gameplay rules are pure Luau in `src/shared` (no `game`,
    `workspace` or `Instance` at require time; `tests/SharedPurity.spec.luau` enforces it). Roblox-facing
    code in `src/server` and `src/client` wraps them.
-4. **Data over code.** Elements, abilities and reactions are data in `src/shared/Config`. Adding an
+4. **Data over code.** Elements, classes and abilities are data in `src/shared/Config`. Adding an
    element must not require rewriting the combat system.
 5. **One owner per concern.** One combat system, one camera owner, one HUD. No competing systems.
 6. **No frameworks.** Plain ModuleScripts and `require`. Add structure only when two real uses need it.
-7. **No speculative code.** No empty modules, no unused options, nothing "for later".
+7. **No speculative code.** No empty modules, no unused options, nothing "for later". What nobody uses is deleted
+   (`tests/DeadCode.spec.luau` finds most of it); git keeps the history.
 
 ## Coding standards
 

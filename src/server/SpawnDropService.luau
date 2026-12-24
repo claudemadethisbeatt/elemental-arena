@@ -8,7 +8,7 @@
 	  height   SpawnDropRules.dropHeight: an upward raycast (it ignores non-collidable and near-invisible
 	           parts such as cloud layers) finds a ceiling; under a roof the drop is
 	           shortened or skipped (the player just does the landing flourish, never stuck inside geometry)
-	  dive     attributes SpawnDropState = "Diving", SpawnDropSeq, SpawnDropHeight replicate to everyone, so
+	  dive     attributes SpawnDropState = "Diving", SpawnDropSeq replicate to everyone, so
 	           every client draws the aura, trails and dive pose. Invulnerable for the whole dive.
 	  landing  a downward raycast every 0.05 s; ground contact (or the 9 s timeout, which also snaps the
 	           player to the ground) flips the state to "Landed" and grants landing invulnerability.
@@ -227,11 +227,9 @@ local function drop(player: Player, character: Model, spawnPosition: Vector3)
 	seq += 1
 	local token = seq
 	character:SetAttribute("SpawnDropSeq", token)
-	character:SetAttribute("SpawnDropHeight", height or 0)
 	if not height then
 		-- no room to fall: a short landing flourish at the spawn point. Say why, so a ceiling or an
 		-- overhead model that blocks the dive is easy to find in the Output window.
-		character:SetAttribute("SpawnDropSkipReason", ("clear sky %.0f studs"):format(free))
 		warn(
 			("[SpawnDrop] no dive for %s: only %.0f studs of sky above the spawn, blocked by %s"):format(
 				player.Name,

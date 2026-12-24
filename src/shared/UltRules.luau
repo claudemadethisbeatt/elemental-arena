@@ -20,8 +20,6 @@ local DOMAIN_LEVEL = 250
 
 local UltRules = {}
 
-UltRules.MAX_LEVEL = MAX_LEVEL
-UltRules.SKY_LEVEL = SKY_LEVEL
 UltRules.DOMAIN_LEVEL = DOMAIN_LEVEL
 
 -- How long the Inferno Awakening transformation lasts, counted from the cast: the HUD timer, every

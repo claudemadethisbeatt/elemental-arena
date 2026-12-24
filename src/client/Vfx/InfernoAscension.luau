@@ -755,10 +755,6 @@ function InfernoAscension.activate(character: Model, seconds: number)
 	end)
 end
 
-function InfernoAscension.deactivate(character: Model)
-	remove(character)
-end
-
 -- Wing flare (dash, jump, MeleeHit4, roar); `strength` 0.5 small .. 1.5 huge
 function InfernoAscension.flare(character: Model, strength: number)
 	local state = states[character]

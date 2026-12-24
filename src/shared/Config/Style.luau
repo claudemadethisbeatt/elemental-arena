@@ -270,5 +270,4 @@ table.freeze(inferno)
 -- `profile` is the style every fighter has until a second one exists and fighters say which they use.
 return table.freeze({
 	profile = inferno,
-	profiles = table.freeze({ [inferno.id] = inferno }),
 })

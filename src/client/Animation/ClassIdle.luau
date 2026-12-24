@@ -68,7 +68,6 @@ local LIVES: { [string]: Life } = {
 		shift = 0.6,
 	},
 }
-ClassIdle.LIVES = LIVES
 
 local num = PoseBuilder.num
 
@@ -81,7 +80,6 @@ local function bump(t: number, period: number, from: number, length: number): nu
 	local s = math.sin(at / length * math.pi)
 	return s * s
 end
-ClassIdle.bump = bump
 
 -- What a settled fighter does over its own stance: absolute angles, reached as `c` goes to 1.
 local GESTURES: { [string]: (t: number, s: Spec, set: (string, number) -> ()) -> () } = {

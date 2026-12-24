@@ -47,10 +47,6 @@ function FirstPerson.isActive(): boolean
 	return shown and not CameraFeel.isPlaying()
 end
 
-function FirstPerson.isWanted(): boolean
-	return wanted
-end
-
 local function setParts(character: Model, hide: boolean)
 	for _, item in character:GetDescendants() do
 		if item:IsA("BasePart") then

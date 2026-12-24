@@ -74,8 +74,7 @@ local function gallery(
 	parent: Instance,
 	frame: CFrame,
 	width: number,
-	masonry: Architecture.Masonry,
-	arena: string
+	masonry: Architecture.Masonry
 )
 	local model = Kit.model(parent, "Gallery")
 	local top, near, deep = 9.6, 9.2, 7
@@ -182,7 +181,6 @@ local function gallery(
 		SKIN.stone,
 		{ shadow = false, transparency = 1 }
 	)
-	model:SetAttribute("Arena", arena)
 	model:SetAttribute("Frame", Kit.worldFrame(frame * CFrame.new(0, top + 3.1, middle + 0.6)))
 	model:SetAttribute("Width", width - 5)
 	Kit.tag(model, "ValleyRim")
@@ -278,7 +276,7 @@ local function skybridge(root: Instance, name: string, at: Vector3, sign: boolea
 		-- the stands float beside the bridge, across a gap nobody jumps
 		local side_ = base * CFrame.new(side * 38, 1, 0) * CFrame.Angles(0, side * math.pi / 2, 0)
 		stand(folder, side_, 40, CLIFF, sign and side > 0)
-		gallery(folder, side_, 34, CLIFF, name .. "Ring")
+		gallery(folder, side_, 34, CLIFF)
 		box(folder, "StandRock", side_, 0, -6, 4, 36, 8, 11, SKIN.rock)
 		box(folder, "StandRock", side_, 3, -12, 4, 22, 6, 8, SKIN.stoneDark)
 	end
@@ -393,7 +391,7 @@ local function caldera(root: Instance, name: string, at: Vector3)
 			* CFrame.new(0, 1, side * 47)
 			* CFrame.Angles(0, if side > 0 then 0 else math.pi, 0)
 		stand(folder, place, 36, FORGE, false)
-		gallery(folder, place, 30, FORGE, name .. "Ring")
+		gallery(folder, place, 30, FORGE)
 		box(folder, "StandRock", place, 0, -7, 4, 32, 10, 11, SKIN.basalt)
 	end
 	Kit.emitter(

@@ -250,7 +250,7 @@ function GuardFx.onEvent(event: Presentation.Event, characterOf: (id: number) ->
 			ProceduralAnimator.play("BlockHit") -- the guard itself is taken up again after it (CombatActions)
 		end
 		if event.guard == "Break" then
-			ProceduralAnimator.playShock("Slide")
+			ProceduralAnimator.play("ShockSlide")
 		elseif event.guard == nil and InfernoAscension.isAwakened(defender) then
 			InfernoMoves.absorbPulse(defender) -- "eat the fire"
 		end
@@ -258,7 +258,7 @@ function GuardFx.onEvent(event: Presentation.Event, characterOf: (id: number) ->
 		CameraFx.push(at.LookVector, look.shake * 0.7)
 		hitstop(look.hitstopMs)
 		if event.guard == "Parry" then
-			ProceduralAnimator.playShock("Slide")
+			ProceduralAnimator.play("ShockSlide")
 		end
 	end
 	-- everybody else's bodies answer too

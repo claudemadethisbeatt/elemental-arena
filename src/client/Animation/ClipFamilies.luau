@@ -3,17 +3,15 @@
 	Generated and extended procedural clip families, layered on top of ClipLibrary's core clips.
 
 	Families (each clip is registered with metadata in INFO):
-	  Combo      MeleeHit1..4 x 3 health tiers (High / Mid / Low) x 4 equipable styles
-	             (Classic / Tempest / Ironclad / Phantom). The unsuffixed name is Classic + High.
-	               "MeleeHit2"                 Classic, high health   crisp, upright, snappy
+	  Combo      MeleeHit1..4 at two lower health tiers; the unsuffixed name is full health
+	               "MeleeHit2"                 crisp, upright, snappy
 	               "MeleeHit2.Mid"             heavier, hunched, tighter guard
 	               "MeleeHit2.Low"             ragged, lunging, all-in haymaker, open guard
-	               "MeleeHit2@Tempest.Low"     style + tier compose
-	  Defense    BlockHit, GuardBreak, Parry
-	  Reaction   HitLight, HitHeavy, Stagger (loop), Kneel (loop), GetUp
-	  Shock      ShockBrace (loop), ShockSlide, ShockStagger, ShockWalkThrough (loop)
-	  Ult        UltChargeLight (loop), UltChargeHeavy (loop), UltCastLight, UltCastHeavy, UltRecover
-	  Class      <Class>Dodge, <Class>Finisher, <Class>Signature for every non-Inferno class
+	  Defense    BlockHit
+	  Reaction   HitLight, HitHeavy, Stagger (loop)
+	  Shock      ShockSlide, which hands over to ShockStagger
+	  Emote      EmoteIgnite, EmoteCheer, EmoteFlare, EmoteRoar; the others are ExpressionClips'
+	What a class does its own way is ClassClips', ClassMoves' and PlaceClips'.
 
 	Everything is built from Specs (see PoseBuilder), so the R15 joint set, foot planting, aim and head
 	lock are identical to the core clips. No clip uses vibration: weight comes from clean recoil.
@@ -35,7 +33,6 @@ type StrikeDef = ClipLibrary.StrikeDef
 export type ClipInfo = {
 	family: string,
 	tier: string?,
-	style: string?,
 	class: string?,
 }
 
@@ -86,14 +83,13 @@ local CORE_FAMILIES: { [string]: string } = {
 	Fire1EmberBurst = "Ability",
 	Fire2BrawlerRush = "Ability",
 	Fire3FlameUpper = "Ability",
-	Awakening = "Ult",
 }
 for name, family in CORE_FAMILIES do
 	INFO[name] = { family = family }
 end
 
 --------------------------------------------------------------------------------
--- Combo: health tiers x equipable styles
+-- Combo: health tiers
 --------------------------------------------------------------------------------
 
 local STRIKER: { [string]: string } =
@@ -194,58 +190,14 @@ local TIER_PATCHES: { [string]: Patch } = {
 	},
 }
 
-local STYLE_PATCHES: { [string]: Patch } = {
-	-- flowing, upright, fast
-	Tempest = {
-		duration = 0.9,
-		mul = { oz = 0.85, wy = 1.12 },
-		add = { wp = 5, drop = -0.05 },
-	},
-	-- rooted, wide and heavy
-	Ironclad = {
-		duration = 1.12,
-		ant = 0.25,
-		hold = 0.2,
-		mul = { oz = 0.8 },
-		add = { drop = 0.08, rp = -3, wp = -4, llz = -6, rlz = 6 },
-	},
-	-- long low lunges
-	Phantom = {
-		duration = 0.95,
-		mul = { oz = 1.4 },
-		add = { rp = -6, wp = -6, drop = 0.04 },
-	},
-}
-
-local STYLE_ORDER = { "Classic", "Tempest", "Ironclad", "Phantom" }
-local TIER_ORDER: { Tier } = { "High", "Mid", "Low" }
-
-local function variantKey(base: string, style: string, tier: string): string
-	return base
-		.. (if style ~= "Classic" then "@" .. style else "")
-		.. (if tier ~= "High" then "." .. tier else "")
-end
-
 local MELEE_DEFS: { [string]: StrikeDef } = ClipLibrary.MELEE_DEFS
 for hit, base in MELEE_DEFS do
-	local striker = STRIKER[hit]
-	for _, style in STYLE_ORDER do
-		for _, tier in TIER_ORDER do
-			if style ~= "Classic" or tier ~= "High" then
-				local def = base
-				if style ~= "Classic" then
-					def = patchDef(def, STYLE_PATCHES[style], striker)
-				end
-				if tier ~= "High" then
-					def = patchDef(def, TIER_PATCHES[tier], striker)
-				end
-				register(variantKey(hit, style, tier), strikeClip(def), {
-					family = "Combo",
-					tier = tier,
-					style = style,
-				})
-			end
-		end
+	for tier, patch in TIER_PATCHES do
+		register(
+			hit .. "." .. tier,
+			strikeClip(patchDef(base, patch, STRIKER[hit])),
+			{ family = "Combo", tier = tier }
+		)
 	end
 end
 
@@ -300,118 +252,6 @@ register(
 			"snap",
 		},
 		{ 0.13, withSpec(BRACE, { oz = 0.1, drop = 0.42 }), "hold" },
-	}),
-	{ family = "Defense" }
-)
-
-register(
-	"GuardBreak",
-	seq(0.8, {
-		{
-			0.07,
-			G({
-				drop = 0.34,
-				oz = 0.1,
-				rp = 8,
-				ry = -10,
-				wp = 10,
-				hp = 14,
-				lax = 20,
-				laz = -62,
-				le = 40,
-				rax = 20,
-				raz = 62,
-				re = 40,
-				llx = 26,
-				rlx = 10,
-			}),
-			"snap",
-		},
-		{
-			0.34,
-			G({
-				drop = 0.28,
-				oz = 0.35,
-				rp = 12,
-				ry = -6,
-				wp = 14,
-				hp = 18,
-				lax = 10,
-				laz = -74,
-				le = 28,
-				rax = 10,
-				raz = 74,
-				re = 28,
-				llx = 14,
-				rlx = 22,
-			}),
-			"hold",
-		},
-		{
-			0.58,
-			G({
-				drop = 0.36,
-				oz = 0.15,
-				rp = -2,
-				wp = 2,
-				hp = 4,
-				lax = 44,
-				laz = -30,
-				le = 60,
-				rax = 44,
-				raz = 30,
-				re = 60,
-			}),
-			"follow",
-		},
-	}),
-	{ family = "Defense" }
-)
-
--- Parry: sharp cross-body deflection with a hip turn, ready to counter
-register(
-	"Parry",
-	strikeClip({
-		duration = 0.4,
-		ant = 0.2,
-		hold = 0.17,
-		follow = 0.17,
-		coil = G({
-			drop = 0.32,
-			oz = 0.06,
-			rp = -4,
-			ry = -34,
-			wp = -12,
-			wy = -12,
-			lax = 70,
-			laz = 20,
-			le = 110,
-		}),
-		impact = G({
-			drop = 0.3,
-			oz = -0.12,
-			rp = -6,
-			ry = -8,
-			wp = -14,
-			wy = 22,
-			hp = -4,
-			lax = 74,
-			laz = -30,
-			le = 62,
-			rax = 62,
-			raz = 4,
-			re = 120,
-		}),
-		followPose = G({
-			drop = 0.27,
-			oz = -0.08,
-			ry = -16,
-			wp = -12,
-			wy = 10,
-			lax = 72,
-			laz = -14,
-			le = 90,
-		}),
 	}),
 	{ family = "Defense" }
 )
@@ -540,61 +380,6 @@ do
 	)
 end
 
-do
-	local kneel = {
-		air = true,
-		oy = -0.78,
-		rp = -16,
-		ry = -18,
-		wp = -26,
-		hp = -6,
-		lax = 38,
-		laz = -10,
-		le = 70,
-		rax = 22,
-		raz = 14,
-		re = 64,
-		llx = 78,
-		lk = 84,
-		rlx = 6,
-		rk = 118,
-	} :: Spec
-	register(
-		"Kneel",
-		loopSeq(1.8, 0.7, {
-			{ 0.28, withSpec(kneel, { oy = -0.6, wp = -16 }), "windup" },
-			{ 0.7, kneel, "settle" },
-			{ 1.25, withSpec(kneel, { wp = -30, hp = -9 }), "smooth" },
-			{ 1.8, kneel, "smooth" },
-		}),
-		{ family = "Reaction" }
-	)
-	register(
-		"GetUp",
-		seq(0.6, {
-			{ 0.0, kneel, "smooth" },
-			{
-				0.26,
-				G({
-					drop = 0.46,
-					rp = -12,
-					wp = -24,
-					hp = -4,
-					lax = 40,
-					le = 60,
-					rax = 30,
-					re = 70,
-					llx = 44,
-					rlx = 8,
-				}),
-				"windup",
-			},
-			{ 0.42, G({ drop = 0.3, wp = -14 }), "snap" },
-		}),
-		{ family = "Reaction" }
-	)
-end
-
 --------------------------------------------------------------------------------
 -- Knocked off balance: a parried attacker slides, a broken guard staggers (Feedback/GuardFx)
 --------------------------------------------------------------------------------
@@ -621,51 +406,7 @@ do
 		rlx = -16,
 		rlz = 36,
 	})
-	register(
-		"ShockBrace",
-		loopSeq(1.4, 0.2, {
-			{ 0.08, withSpec(brace, { drop = 0.7, wp = -22 }), "snap" },
-			{ 0.2, brace, "settle" },
-			{
-				0.8,
-				withSpec(brace, { drop = 0.88, wp = -38, rp = -18, lax = 104, rax = 104 }),
-				"smooth",
-			},
-			{ 1.4, brace, "smooth" },
-		}),
-		{ family = "Shock" }
-	)
-
-	-- High level: not pushed back, one fist guarding and the chest set into the wind, pressure on the legs
-	local resist = G({
-		drop = 0.62,
-		rp = -10,
-		ry = -14,
-		wp = -22,
-		hp = -6,
-		lax = 74,
-		laz = -10,
-		le = 104,
-		rax = 100,
-		raz = -22,
-		re = 124,
-		llx = 38,
-		llz = -30,
-		rlx = -12,
-		rlz = 30,
-	})
-	register(
-		"ShockResist",
-		loopSeq(1.6, 0.2, {
-			{ 0.1, withSpec(resist, { drop = 0.7, wp = -28 }), "snap" },
-			{ 0.2, resist, "settle" },
-			{ 0.9, withSpec(resist, { drop = 0.66, wp = -26, rp = -13 }), "smooth" },
-			{ 1.6, resist, "smooth" },
-		}),
-		{ family = "Shock" }
-	)
-
-	-- Low level: driven backwards, but leaning INTO the wave, heels dug in, forearms over the face
+	-- Driven backwards, but leaning INTO the wave, heels dug in, forearms over the face
 	register(
 		"ShockSlide",
 		seq(1.0, {
@@ -747,58 +488,10 @@ do
 		}),
 		{ family = "Shock" }
 	)
-
-	-- High level: walking straight into the wave. Four-beat loop: step, pass, step, pass.
-	local lean = {
-		rp = -12,
-		ry = -10,
-		wp = -20,
-		hp = -6,
-		lax = 70,
-		laz = 14,
-		le = 106,
-		rax = 64,
-		raz = -14,
-		re = 112,
-	}
-	local function stride(leftForward: boolean, passing: boolean): Spec
-		local fl, fr = if leftForward then 40 else -34, if leftForward then -34 else 40
-		return withSpec(
-			withSpec(GUARD_SPEC, lean),
-			if passing
-				then {
-					drop = nil,
-					llx = if leftForward then -6 else 72,
-					lk = if leftForward then 22 else 96,
-					rlx = if leftForward then 72 else -6,
-					rk = if leftForward then 96 else 22,
-					air = true,
-					oy = 0.0,
-				}
-				else {
-					air = true,
-					oy = -0.06,
-					llx = fl,
-					lk = if leftForward then 30 else 20,
-					rlx = fr,
-					rk = if leftForward then 20 else 30,
-				}
-		)
-	end
-	register(
-		"ShockWalkThrough",
-		loopSeq(1.2, 0.0, {
-			{ 0.0, stride(true, false), "smooth" },
-			{ 0.3, stride(true, true), "smooth" },
-			{ 0.6, stride(false, false), "smooth" },
-			{ 0.9, stride(false, true), "smooth" },
-			{ 1.2, stride(true, false), "smooth" },
-		}),
-		{ family = "Shock" }
-	)
 end
+
 --------------------------------------------------------------------------------
--- Inferno Awakening cutscene pose and the Studio emotes
+-- Inferno Awakening cutscene pose and four of the gestures
 --------------------------------------------------------------------------------
 
 do
@@ -1101,252 +794,7 @@ do
 end
 
 --------------------------------------------------------------------------------
--- Ult charge / cast / recovery
---------------------------------------------------------------------------------
-
-do
-	-- Light: upright focus, palms drawing energy up
-	local gatherL = G({
-		drop = 0.3,
-		rp = -4,
-		ry = -10,
-		wp = -8,
-		hp = 4,
-		lax = 30,
-		laz = -18,
-		le = 70,
-		rax = 30,
-		raz = 18,
-		re = 70,
-		llx = 22,
-		llz = -8,
-		rlx = 10,
-		rlz = 8,
-	})
-	local liftL = withSpec(
-		gatherL,
-		{ wp = -2, hp = 12, lax = 64, laz = -30, le = 40, rax = 64, raz = 30, re = 40 }
-	)
-	register(
-		"UltChargeLight",
-		loopSeq(1.4, 0.3, {
-			{ 0.3, gatherL, "windup" },
-			{ 0.85, liftL, "smooth" },
-			{ 1.4, gatherL, "smooth" },
-		}),
-		{ family = "Ult" }
-	)
-
-	-- Heavy: deep wide squat, fists at the hips, slow rising pressure with the body leaning in
-	local gatherH = G({
-		drop = 0.45,
-		rp = -8,
-		ry = 0,
-		wp = -26,
-		hp = -12,
-		lax = 10,
-		laz = 14,
-		le = 112,
-		rax = 10,
-		raz = -14,
-		re = 112,
-		llx = 36,
-		llz = -16,
-		rlx = 30,
-		rlz = 16,
-	})
-	local pressH = withSpec(gatherH, {
-		drop = 0.45,
-		wp = -32,
-		hp = -16,
-		lax = 26,
-		laz = -24,
-		le = 96,
-		rax = 26,
-		raz = 24,
-		re = 96,
-	})
-	register(
-		"UltChargeHeavy",
-		loopSeq(2.0, 0.5, {
-			{ 0.5, gatherH, "windup" },
-			{ 1.25, pressH, "smooth" },
-			{ 2.0, gatherH, "smooth" },
-		}),
-		{ family = "Ult" }
-	)
-
-	register(
-		"UltCastLight",
-		strikeClip({
-			duration = 0.85,
-			ant = 0.22,
-			hold = 0.18,
-			follow = 0.17,
-			press = 0.03,
-			coil = G({
-				drop = 0.4,
-				rp = -8,
-				ry = -6,
-				wp = -18,
-				hp = -4,
-				lax = 20,
-				laz = -10,
-				le = 100,
-				rax = 24,
-				raz = 8,
-				re = 100,
-				llx = 30,
-				rlx = 16,
-			}),
-			impact = G({
-				drop = 0.2,
-				rp = 3,
-				ry = 0,
-				wp = 12,
-				hp = 34,
-				lax = 172,
-				laz = -14,
-				le = 6,
-				rax = 36,
-				raz = 10,
-				re = 110,
-				llx = 20,
-				rlx = 2,
-			}),
-			followPose = G({
-				drop = 0.22,
-				rp = 2,
-				wp = 8,
-				hp = 26,
-				lax = 156,
-				laz = -22,
-				le = 14,
-				rax = 40,
-				re = 106,
-				llx = 18,
-				rlx = 4,
-			}),
-		}),
-		{ family = "Ult" }
-	)
-
-	register(
-		"UltCastHeavy",
-		strikeClip({
-			duration = 1.5,
-			ant = 0.25,
-			hold = 0.2,
-			follow = 0.17,
-			press = 0.05,
-			coil = G({
-				drop = 0.45,
-				rp = -10,
-				ry = 0,
-				wp = -30,
-				hp = -12,
-				lax = 8,
-				laz = 14,
-				le = 114,
-				rax = 8,
-				raz = -14,
-				re = 114,
-				llx = 36,
-				llz = -16,
-				rlx = 30,
-				rlz = 16,
-			}),
-			impact = G({
-				drop = 0.1,
-				rp = 5,
-				ry = 0,
-				wp = 24,
-				hp = 40,
-				lax = 168,
-				laz = -28,
-				le = 8,
-				rax = 168,
-				raz = 28,
-				re = 8,
-				llx = 12,
-				llz = -14,
-				rlx = 12,
-				rlz = 14,
-			}),
-			followPose = G({
-				drop = 0.16,
-				rp = 3,
-				wp = 18,
-				hp = 30,
-				lax = 150,
-				laz = -44,
-				le = 18,
-				rax = 150,
-				raz = 44,
-				re = 18,
-				llx = 14,
-				llz = -16,
-				rlx = 14,
-				rlz = 16,
-			}),
-		}),
-		{ family = "Ult" }
-	)
-
-	-- After a heavy ult: drained, hunched, hands on knees, slow recovery breath
-	register(
-		"UltRecover",
-		seq(1.1, {
-			{
-				0.22,
-				G({
-					drop = 0.38,
-					rp = -12,
-					ry = -6,
-					wp = -42,
-					hp = -18,
-					lax = 10,
-					laz = -4,
-					le = 18,
-					rax = 10,
-					raz = 4,
-					re = 18,
-					llx = 34,
-					llz = -10,
-					rlx = 30,
-					rlz = 10,
-				}),
-				"windup",
-			},
-			{
-				0.62,
-				G({
-					drop = 0.4,
-					rp = -14,
-					ry = -6,
-					wp = -46,
-					hp = -20,
-					lax = 12,
-					laz = -4,
-					le = 20,
-					rax = 12,
-					raz = 4,
-					re = 20,
-					llx = 34,
-					llz = -10,
-					rlx = 30,
-					rlz = 10,
-				}),
-				"smooth",
-			},
-			{ 0.86, G({ drop = 0.3, wp = -22, hp = -6 }), "settle" },
-		}),
-		{ family = "Ult" }
-	)
-end
-
---------------------------------------------------------------------------------
--- Classes: stance patches (idle + locomotion personality) and signature moves
+-- Classes: stance patches (idle + locomotion personality)
 --------------------------------------------------------------------------------
 
 local CLASS_STANCES: { [string]: Spec } = {
@@ -1395,37 +843,24 @@ local CLASS_STANCES: { [string]: Spec } = {
 -- Names, resolution, registry queries
 --------------------------------------------------------------------------------
 
-local CLIP_ALIASES: { [string]: string } = {
-	Dash = "DirectionalDash",
-	IgnitionFist = "Fire1EmberBurst",
-	CrimsonRush = "Fire2BrawlerRush",
-	InfernalRoar = "Fire3FlameUpper",
-}
-
 export type Context = {
 	tier: Tier,
-	style: string,
 	class: string,
 }
 
--- Resolve a requested name (alias, class move or combo hit) to a registered clip name.
+-- The clip a name stands for here: a class's own of that name, and of a strike the one for the fighter's health.
 function ClipFamilies.resolveName(name: string, ctx: Context?): string
-	local requested = CLIP_ALIASES[name] or name
-	-- a class's own clip of that name, and for its strikes the one for its health
 	if ctx then
-		local own = ctx.class .. "." .. requested
+		local own = ctx.class .. "." .. name
 		if CLIPS[own] then
 			local hurt = own .. "." .. ctx.tier
 			return if CLIPS[hurt] then hurt else own
 		end
 	end
-	if STRIKER[requested] and ctx then
-		local key = variantKey(requested, ctx.style, ctx.tier)
-		if CLIPS[key] then
-			return key
-		end
+	if ctx and ctx.tier ~= "High" and STRIKER[name] then
+		return name .. "." .. ctx.tier
 	end
-	return requested
+	return name
 end
 
 function ClipFamilies.resolve(name: string, ctx: Context?): (ClipDef?, string)
@@ -1434,14 +869,14 @@ function ClipFamilies.resolve(name: string, ctx: Context?): (ClipDef?, string)
 end
 
 function ClipFamilies.hasClip(name: string): boolean
-	return CLIPS[CLIP_ALIASES[name] or name] ~= nil
+	return CLIPS[name] ~= nil
 end
 
 function ClipFamilies.getInfo(name: string): ClipInfo?
-	return INFO[CLIP_ALIASES[name] or name]
+	return INFO[name]
 end
 
--- Sorted names of every registered clip (aliases and class-move shortcuts excluded)
+-- Sorted names of every registered clip
 function ClipFamilies.getClipNames(): { string }
 	local out: { string } = {}
 	for name in CLIPS do
@@ -1512,17 +947,11 @@ function ClipFamilies.haste(speed: number): number
 	return math.clamp((speed - STROLL) / (HASTE - STROLL), 0, 1)
 end
 
-function ClipFamilies.hasStyle(style: string): boolean
-	return style == "Classic" or STYLE_PATCHES[style] ~= nil
-end
-
 function ClipFamilies.hasClass(class: string): boolean
 	return CLASS_STANCES[class] ~= nil
 end
 
 ClipFamilies.CLIPS = CLIPS
-ClipFamilies.ALIASES = CLIP_ALIASES
-ClipFamilies.STYLES = STYLE_ORDER
 -- A finished clip may hand over to a follow-up instead of dropping to idle
 ClipFamilies.CHAINS = { ShockSlide = "ShockStagger" } :: { [string]: string }
 

@@ -447,7 +447,7 @@ local function play(player: Player?, character: Model, level: unknown, blastRadi
 	end
 	emberSpray(origin, radius, tint.glow, profile.sparks, profile.flash)
 	if profile.rings >= 2 then
-		InfernoVfx.playEmberBurst(CFrame.new(origin + Vector3.new(0, 1.5, 0)), radius, character)
+		InfernoVfx.playEmberBurst(CFrame.new(origin + Vector3.new(0, 1.5, 0)), character)
 	end
 
 	if not airborne then

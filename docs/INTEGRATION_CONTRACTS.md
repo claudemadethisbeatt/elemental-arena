@@ -53,10 +53,9 @@ carries `slot`; no other action carries either. It is rate limited to 20 per sec
 player (Temporary values). The server has a handler for every action (`src/server/init.server.luau`).
 Presentation code must not send it. Verified: validation and rate limit by unit tests and Studio S6.
 
-### Element data (`Shared/Config/Elements`, `Shared/Config/Reactions`)
+### Element data (`Shared/Config/Elements`)
 
-Element ids `Fire` and `Water`, with names, identity and palettes (all **Provisional**), and the reaction
-`Steam` with `maxActive = 8` (Temporary). Read-only data, deep-frozen. Verified by unit tests.
+Element ids `Fire`, `Lightning`, `Ice` and `Light`, with palettes (all **Provisional**). Read-only data, deep-frozen. Verified by unit tests.
 
 ### Boot flags
 
@@ -108,7 +107,7 @@ Attributes on the character Model (change only when the value changes):
 |---|---|---|
 | `CombatAbility1ReadyAt`, `CombatAbility2ReadyAt`, `CombatAbility3ReadyAt` | number | When that slot can be cast again. Absent until the first cast of that slot in this life |
 | `CombatDashReadyAt`, `CombatBlockReadyAt` | number | The same for the dash and the block. The block time is written when the block is raised, because its cooldown runs from the raise |
-| `CombatStatusBurningUntil`, `CombatStatusSoakedUntil` | number | When the status ends. Absent when none or used up by a reaction; a status that just ran out keeps its (past) time until it is applied again or used up |
+| `CombatStatus<kind>Until` (`Burning`, `Shocked`, `Chilled`, `Dazzled`) | number | When the status ends. Absent when none; a status that just ran out keeps its (past) time until it is applied again |
 
 Events on `ReplicatedStorage.Remotes.CombatHappened` (`RemoteEvent`, server to every client; one table per
 event with a `kind`; fields are flat numbers or strings; ids are `UserId`s; positions are studs):
@@ -121,10 +120,6 @@ event with a `kind`; fields are flat numbers or strings; ids are `UserId`s; posi
 | `Swing` | `who`, `stage` | a light attack began; `stage` is the combo stage, 1 to 4 (animation sync). Provisional |
 | `Dash` | `who`, `dx`, `dz` | a dash started; `dx`, `dz` is the unit direction on the ground plane. Provisional |
 | `Interrupted` | `who`, `ability` | a cast ended before it launched (the caster was stunned or died). Provisional |
-| `Reaction` | `reaction`, `who`, `by`, `x`, `y`, `z` | a hit made a reaction (`Steam`) on `who` |
-| `CloudStart` | `id`, `by`, `x`, `y`, `z`, `seconds` | a Steam cloud appeared |
-| `CloudRefresh` | `id`, `seconds` | the cloud lasts `seconds` more from now |
-| `CloudEnd` | `id` | the cloud is gone (ended, evicted or its owner left) |
 | `Awakened` | `who` | `who` became Awakened (Inferno Awakening; Provisional). The attributes `CombatAwakeningUntil` and `CombatAwakeningMeter` are on the character; the request is the `Awaken` action (no slot, no aim) |
 
 `Shared/Presentation.check(event)` says whether a table is well formed. Clients never send on this remote.

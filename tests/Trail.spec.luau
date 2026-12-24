@@ -9,6 +9,7 @@ local suite: TestKit.Suite = {}
 
 local Vector3 = Engine.roblox.Vector3
 local AHEAD = Vector3.new(1, 0, 0)
+local WOODS = Vector3.new(150, 3, 150) -- a land that is nothing to any class (World/Affinities)
 local MOST = 34 -- parts one dash may light at once: a fight has many
 
 -- Every pooled part that is lit now.
@@ -109,11 +110,15 @@ suite["each class leaves its own slide behind it, low on the ground, and only wh
 	local engine, me = g.engine, g.player.Character
 	engine.client("Vfx/IdleFx").clearAll()
 	engine.advance(2)
+	local parts = engine.client("Vfx/FxParts")
 	local fx = engine.client("Vfx/SlideFx")
 	local colours: { [string]: boolean } = {}
 	for _, class in { "InfernoBrawler", "VoltHerald", "RimeWarden", "DawnTemplar" } do
 		g.player:SetAttribute("ClassId", class)
+		Play.go(engine, g.player, WOODS)
 		engine.advance(1.5)
+		-- every part looked at below must be the slide's own
+		TestKit.equal(select(2, parts.counts()), 0, class .. ": nothing else is lit")
 		me:SetAttribute("CombatState", "Sliding")
 		fx.begin(me, AHEAD)
 		local seen = 0

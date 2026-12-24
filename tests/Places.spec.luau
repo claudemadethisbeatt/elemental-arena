@@ -517,6 +517,31 @@ suite["signs of a class are for peace: a fight has none, a Templar's glow goes o
 	end
 end
 
+suite["no sign is drawn into a move: a slide by the water has the ground to itself, and they come back after it"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, player = g.engine, g.player
+	player:SetAttribute("ClassId", "DawnTemplar")
+	engine.client("Vfx/IdleFx").clearAll()
+	local parts = engine.client("Vfx/FxParts")
+	local function watch(seconds: number): number
+		local busiest = 0
+		for _ = 1, seconds * 20 do
+			engine.advance(0.05)
+			busiest = math.max(busiest, (select(2, parts.counts())))
+		end
+		return busiest
+	end
+	TestKit.truthy(watch(4) > 0, "the light finds the water")
+	for _, state in { "Sliding", "Dashing", "Attacking" } do
+		player.Character:SetAttribute("CombatState", state)
+		watch(2) -- what was in the air already goes out
+		TestKit.equal(watch(3), 0, state)
+	end
+	player.Character:SetAttribute("CombatState", "Idle")
+	TestKit.truthy(watch(3) > 0, "and it finds it again")
+end
+
 --------------------------------------------------------------------------------
 
 local function seenAt(place: Discoveries.Place, change: { [string]: any }?): DiscoveryRules.Seen

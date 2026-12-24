@@ -503,3 +503,25 @@ fight, hitbox, timing, class, map or save format changes. Every number is **Prov
     it. For 3 s after coming back no frame counts against a preset.
   - Ground cover reaches further, and thins out over the outer 40 % of the way: 50, 72, 104 and 152 studs (42, 60, 84, 128 before), with the same
     number of parts.
+
+### D-037 Wave 3B: a slide, a landing strike, a guard with weight, and a duel that goes on (2026-12-24)
+
+Requested in writing by a human developer (the "FIX" specification, second of six waves), on `fix/wave-3b-combat-movement`. Every number is
+**Provisional**; nobody has played it or seen it in Studio. No level, rank or class changes a number.
+
+- **Requested.** A slide that is no second dash, with clean ways out of it; the orange movement trail better made, still orange; more to see in a
+  guard; a strike on a hard landing that no ordinary jump sets off and no fall from a ring; ring edges that read at a glance; a fall of its own over
+  the edge, as a defeat that is recorded; a rematch, the next opponent or home from one sheet; a lighter valley while a duel lasts.
+- **Agent choices, to confirm or change:**
+  - *C* slides. It costs 12 stamina and has its own cooldown. It may also be left for a dash or an ability, which the request did not list: a
+    press that did nothing would have felt broken. A charge has to wait until it is over.
+  - It never pays to slide instead of running: the cooldown sees to that.
+  - The landing strike needs a second jump on flat ground (or a drop of 10.5 studs), and the server allows for seeing the body a little late.
+    A parry of it stuns the one who struck, as with any blow of the body.
+  - Whoever goes over the edge is out from that moment: sheltered, and able to do nothing, until the next round.
+  - **The rings were not raised.** They already stand 640 studs over the valley, apart from it, and the world has 129 parts left. Their edges are lit
+    by the client while a duel is on, the broken places too, so nothing was built and nothing has to be baked.
+  - *Next opponent* waits without a pad, from anywhere, and can be stopped. *Return to hub* is what *Leave* was.
+  - While a duel lasts, what dresses the valley is drawn to 55 % of its distance, never nearer than 95 studs, over a second and a half.
+  - The white rings and flashes of the Brawler's dash gave way to the trail and are smaller.
+- **Left open.** The slide has no button on a touch screen: the on-screen controls are the open touch pull request's.

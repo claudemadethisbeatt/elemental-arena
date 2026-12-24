@@ -1,7 +1,6 @@
 --!strict
 --[[
-	The abilities, as data. Which of them a fighter has, in which slot, is Config/Styles. EVERY NUMBER IS PROVISIONAL (docs/T1_0_DECISION_SHEET.md, Developer
-	2's revision 2 on dev2/steam-design): nobody has played them and playtests set the real ones.
+	The abilities, as data. Which of them a fighter has, in which slot, is Config/Styles. EVERY NUMBER IS PROVISIONAL: nobody has played them and playtests set the real ones.
 	Adding an ability changes this file and nothing else; Shared/Abilities.check rejects a bad edit.
 
 	An ability is cast (castSeconds, the windup in which the Fighter is Attacking), then its effect is
@@ -35,7 +34,7 @@ export type AbilityDef = {
 	slices: number?, -- Projectile and Wave only: a whole number >= 1
 	damage: number,
 	stunSeconds: number,
-	status: string?, -- a key of Config/Statuses, applied unless the hit makes a reaction
+	status: string?, -- a key of Config/Statuses, that a hit leaves
 	-- The caster is driven this far ahead, along the aim, during the cast (stopping at walls and fighters like
 	-- a dash); the effect then leaves from where it ended. nil for none.
 	lungeStuds: number?,
@@ -120,96 +119,6 @@ local defs: { [string]: AbilityDef } = {
 		stunSeconds = 0.5,
 		status = "Burning",
 		knockbackStuds = 6, -- moderate: enough to separate, short enough to follow up
-	},
-	-- The Tidal Vanguard (docs/FIGHTING_STYLES.md section 4, PHASE3_PLAN A2, Proposed): a disciplined lancer who wins
-	-- the exchange from range. Working names; nobody has played these either.
-	-- A narrow, fast, long poke that Soaks: little damage, a short cooldown, and easy to sidestep once read.
-	TidalLance = {
-		id = "TidalLance",
-		displayName = "Tidal Lance",
-		element = "Water",
-		shape = "Projectile",
-		castSeconds = 0.2,
-		recoverySeconds = 0.2,
-		cooldownSeconds = 4.5,
-		rangeStuds = 36,
-		speedStudsPerSecond = 100,
-		widthStuds = 2, -- 1 radius: narrow
-		slices = 2,
-		damage = 6,
-		stunSeconds = 0,
-		status = "Soaked",
-	},
-	-- A short lunge that ends in a small hit: a reposition and an escape, not a second dash. The recovery is long
-	-- on purpose (the Brawler's punish), and a fighter in the lunge's path stops it.
-	CurrentShift = {
-		id = "CurrentShift",
-		displayName = "Current Shift",
-		element = "Water",
-		shape = "Wave",
-		castSeconds = 0.2,
-		recoverySeconds = 0.4,
-		cooldownSeconds = 9,
-		rangeStuds = 3,
-		speedStudsPerSecond = 50,
-		widthStuds = 4,
-		slices = 1,
-		damage = 4,
-		stunSeconds = 0.2,
-		status = "Soaked",
-		lungeStuds = 8,
-	},
-	-- A wide wave with a long, readable cast, little damage and a big shove: a reset on the Vanguard's terms. The
-	-- shove needs a stun above zero. It must not feel like Infernal Roar in blue (a quick follow-up with a heavy
-	-- stun): if play says it does, redesign this one.
-	CrushingWave = {
-		id = "CrushingWave",
-		displayName = "Crushing Wave",
-		element = "Water",
-		shape = "Wave",
-		castSeconds = 0.5,
-		recoverySeconds = 0.4,
-		cooldownSeconds = 12,
-		rangeStuds = 14,
-		speedStudsPerSecond = 45,
-		widthStuds = 10,
-		slices = 2,
-		damage = 4,
-		stunSeconds = 0.4,
-		status = "Soaked",
-		knockbackStuds = 8,
-	},
-	EmberBurst = {
-		id = "EmberBurst",
-		displayName = "Ember Burst",
-		element = "Fire",
-		shape = "Projectile",
-		castSeconds = 0.25,
-		recoverySeconds = 0.2,
-		cooldownSeconds = 6,
-		rangeStuds = 40,
-		speedStudsPerSecond = 80,
-		widthStuds = 3, -- 1.5 radius
-		slices = 2,
-		damage = 12,
-		stunSeconds = 0,
-		status = "Burning",
-	},
-	TidalPulse = {
-		id = "TidalPulse",
-		displayName = "Tidal Pulse",
-		element = "Water",
-		shape = "Wave",
-		castSeconds = 0.35,
-		recoverySeconds = 0.25,
-		cooldownSeconds = 7,
-		rangeStuds = 30,
-		speedStudsPerSecond = 60,
-		widthStuds = 6,
-		slices = 2,
-		damage = 10,
-		stunSeconds = 0.25,
-		status = "Soaked",
 	},
 }
 

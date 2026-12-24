@@ -4,8 +4,8 @@
 	attacks, player 2 is the target; both are anchored so nothing drifts under a measurement.
 
 	The numbers are the Temporary values of Shared/Config/LightCombo: stages 1 to 3 hit 0.10, 0.10 and 0.12 s
-	after they start, for 6, 6 and 7 damage; stage 4 hits 0.16 s after it starts, for 10 damage and a 0.5 s
-	stun; a request in the last 0.2 s of a swing is held, one earlier than that is refused.
+	after they start, for 6, 6 and 7 damage; stage 4 hits 0.16 s after it starts, for 10 damage, a 0.5 s
+	stun and Burning (1 damage every 0.5 s for 3 s, 6 in all); a request in the last 0.2 s of a swing is held, one earlier than that is refused.
 ]]
 
 local Fixture = require(script.Parent.Fixture)
@@ -96,7 +96,7 @@ local tests: { Fixture.Test } = {
 				sent[index] = os.clock()
 				answers[index] = ctx.invoke("light", a.Name)
 			end
-			task.wait(2.5)
+			task.wait(4) -- the finisher's burn is over
 
 			ctx.check(
 				"four_requests_accepted",
@@ -113,8 +113,8 @@ local tests: { Fixture.Test } = {
 				)
 			)
 			local healths = {}
-			for _, hit in hits do
-				table.insert(healths, hit.health)
+			for index = 1, math.min(#hits, 4) do -- what follows is the burn
+				table.insert(healths, hits[index].health)
 			end
 			ctx.check(
 				"damage_sequence",
@@ -131,8 +131,9 @@ local tests: { Fixture.Test } = {
 				drift = math.max(drift, math.abs(sent[index] - sent[1] - planned))
 			end
 			local worst = 0
-			for index, hit in hits do
-				worst = math.max(worst, math.abs(hit.at - sent[1] - HIT_TIMES[index]))
+			for index, planned in HIT_TIMES do
+				local at = if hits[index] then hits[index].at else math.huge
+				worst = math.max(worst, math.abs(at - sent[1] - planned))
 			end
 			local timing = string.format(
 				"the worst hit was %.2f s from the plan's time (limit %.1f s), the clicks %.2f s from their pace",
@@ -146,7 +147,7 @@ local tests: { Fixture.Test } = {
 					"the clicks were sent late, so the hit times say nothing: " .. timing
 				)
 			else
-				ctx.check("hit_times", #hits == 4 and worst <= HIT_TOLERANCE, timing)
+				ctx.check("hit_times", worst <= HIT_TOLERANCE, timing)
 			end
 
 			-- The attacker swings and recovers four times, each swing starting from the previous recovery (a
@@ -176,7 +177,7 @@ local tests: { Fixture.Test } = {
 					)
 			)
 			ctx.expect("target_ends_idle", target:GetAttribute("CombatState"), "Idle")
-			ctx.expect("target_ends_at_71", healthOf(target), 71)
+			ctx.expect("target_ends_at_65", healthOf(target), 65)
 		end,
 	},
 	{

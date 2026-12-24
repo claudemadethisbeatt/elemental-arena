@@ -59,8 +59,6 @@ suite["a hit is blocked, heavy or light, and only when someone caused damage"] =
 end
 
 suite["events with nothing to play, malformed events and unknown kinds have no key"] = function()
-	TestKit.equal(key(Presentation.reaction("Steam", ME, THEM, 0, 0, 0)), nil)
-	TestKit.equal(key(Presentation.cloudEnd(1)), nil)
 	TestKit.equal(key({ kind = "Swing", who = ME }), nil, "missing stage")
 	TestKit.equal(key({ kind = "Dash", who = ME, dx = 0 / 0, dz = 0 }), nil, "NaN")
 	TestKit.equal(key({ kind = "Nope", who = ME }), nil, "unknown kind")

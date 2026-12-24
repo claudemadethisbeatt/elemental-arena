@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Combat feedback in the world (docs/ARCHITECTURE.md, Client presentation): what a player SEES of a cast, a
-	flying ability, a hit, a swing, a dash, a burning fighter, a reaction and a cloud. It reads two things the
+	flying ability, a hit, a swing, a dash, a burning fighter. It reads two things the
 	server already publishes (Shared/Presentation): the CombatHappened events and the Combat* attributes on
 	characters. It never sends anything and never changes an outcome. 3D only: the 2D HUD is src/client/Hud
 	(Developer 2).
@@ -23,7 +23,6 @@ local Elements = require(ReplicatedStorage.Shared.Config.Elements)
 local FeedbackLook = require(ReplicatedStorage.Shared.FeedbackLook)
 local LightComboConfig = require(ReplicatedStorage.Shared.Config.LightCombo)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
-local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 local Styles = require(ReplicatedStorage.Shared.Styles)
 
@@ -53,23 +52,19 @@ local UltModeFx = require(script.Parent.Parent.Vfx.UltModeFx)
 local MAX_EFFECTS = 60 -- at once; past it new bursts are skipped, never queued
 local MELEE_COLOR = Color3.fromRGB(255, 205, 130)
 local BLOCK_COLOR = Color3.fromRGB(175, 215, 255)
-local STEAM_COLOR = Color3.fromRGB(235, 245, 250)
 local DASH_COLOR = Color3.fromRGB(230, 235, 245)
 local SMOKE_COLOR = Color3.fromRGB(150, 150, 155)
 -- The effects a character carries, by name, so stop() can remove exactly these.
-local FLASH, WIND, FLAME, AURA, SOAK =
-	"HitFlash", "CastWind", "BurnFlame", "AwakenedAura", "SoakDrops"
+local FLASH, WIND, FLAME, AURA = "HitFlash", "CastWind", "BurnFlame", "AwakenedAura"
 
 local FeedbackController = {}
 
 local folder: Folder? = nil
 local connections: { RBXScriptConnection } = {}
-local clouds: { [number]: BasePart } = {}
 local live = 0
 local session = 0 -- a late removal from an earlier start() must not change this start()'s count
 local burnWatchers: { [Model]: { RBXScriptConnection } } = {}
 local auraWatchers: { [Model]: { RBXScriptConnection } } = {}
-local soakWatchers: { [Model]: { RBXScriptConnection } } = {}
 
 local function remember(connection: RBXScriptConnection)
 	table.insert(connections, connection)
@@ -264,7 +259,6 @@ local function onSwing(event: Presentation.Event)
 	if character == nil or root == nil or way == nil or ClassFx.has(character) then
 		return -- a class with strokes of its own needs no plain streak under them
 	end
-	-- The fighter's own combo: the Vanguard's three strokes end on its finisher, not on the Brawler's fourth.
 	local combo = Styles.comboOf(character:GetAttribute(Presentation.styleAttribute()))
 	local stages = #combo.stages
 	local look = FeedbackLook.swing(event.stage :: number, stages)
@@ -395,51 +389,6 @@ local function onHit(event: Presentation.Event)
 	end
 end
 
-local function onReaction(event: Presentation.Event)
-	burst(
-		Vector3.new(event.x :: number, event.y :: number, event.z :: number),
-		STEAM_COLOR,
-		30,
-		14,
-		2
-	)
-end
-
-local function onCloudStart(event: Presentation.Event)
-	local id = event.id :: number
-	if clouds[id] then
-		return
-	end
-	local radius = Reactions.Steam.radiusStuds
-	local cloud = Instance.new("Part")
-	cloud.Shape = Enum.PartType.Ball
-	cloud.Anchored = true
-	cloud.CanCollide = false
-	cloud.CanQuery = false
-	cloud.CanTouch = false
-	cloud.Material = Enum.Material.SmoothPlastic
-	cloud.Color = STEAM_COLOR
-	cloud.Transparency = 0.75
-	cloud.Size = Vector3.one * radius * 2
-	cloud.Position = Vector3.new(event.x :: number, event.y :: number, event.z :: number)
-	cloud.Parent = effects()
-	clouds[id] = cloud
-	-- The server ends a cloud with CloudEnd (also when its owner leaves); stop() clears any left.
-	cloud.Destroying:Once(function()
-		clouds[id] = nil
-	end)
-end
-
-local function onCloudEnd(event: Presentation.Event)
-	local cloud: BasePart? = clouds[event.id :: number]
-	if cloud == nil then
-		return
-	end
-	clouds[event.id :: number] = nil
-	TweenService:Create(cloud, TweenInfo.new(0.4), { Transparency = 1 }):Play()
-	Debris:AddItem(cloud, 0.5)
-end
-
 -- The activation ring: a big one-off burst so every player in the arena sees it happen. The aura that stays is
 -- watchTimed's.
 local function onAwakened(event: Presentation.Event)
@@ -463,9 +412,6 @@ local handlers: { [string]: (Presentation.Event) -> () } = {
 	Dash = onDash,
 	Launch = onLaunch,
 	Hit = onHit,
-	Reaction = onReaction,
-	CloudStart = onCloudStart,
-	CloudEnd = onCloudEnd,
 	Awakened = onAwakened,
 }
 
@@ -545,15 +491,6 @@ local function buildFlame(): ParticleEmitter
 	return made
 end
 
--- Soaked is a different shape too: drops that fall from the body, not flames that rise.
-local function buildSoak(): ParticleEmitter
-	local made = emitter(colorOf("TidalLance"), 2, 0.3, 0.4)
-	made.Rate = 18
-	made.Lifetime = NumberRange.new(0.5, 0.9)
-	made.Acceleration = Vector3.new(0, -14, 0)
-	made.SpreadAngle = Vector2.new(35, 35)
-	return made
-end
 -- Awakened is a different SHAPE from Burning, not only a different colour: embers that rise, wider and
 -- brighter, so it still reads in a crowd and for a player who cannot tell the colours apart.
 local function buildAura(color: Color3): ParticleEmitter
@@ -568,7 +505,6 @@ end
 
 local function watchCharacter(character: Model)
 	watchTimed(character, Presentation.statusAttribute("Burning"), FLAME, buildFlame, burnWatchers)
-	watchTimed(character, Presentation.statusAttribute("Soaked"), SOAK, buildSoak, soakWatchers)
 	watchTimed(character, Presentation.awakeningUntilAttribute(), AURA, function()
 		return buildAura(FxTint.forCharacter(character).glow)
 	end, auraWatchers)
@@ -659,12 +595,6 @@ function FeedbackController.stop()
 		end
 	end
 	table.clear(auraWatchers)
-	for _, held in soakWatchers do
-		for _, watcher in held do
-			watcher:Disconnect()
-		end
-	end
-	table.clear(soakWatchers)
 	table.clear(castDefs)
 	session += 1
 	-- What a character carries is not under the folder: remove it by name.
@@ -678,12 +608,8 @@ function FeedbackController.stop()
 			for _, child in holder:GetChildren() do
 				local ours = (child.Name == FLASH and child:IsA("Highlight"))
 					or (
-						(
-							child.Name == WIND
-							or child.Name == FLAME
-							or child.Name == AURA
-							or child.Name == SOAK
-						) and child:IsA("ParticleEmitter")
+						(child.Name == WIND or child.Name == FLAME or child.Name == AURA)
+						and child:IsA("ParticleEmitter")
 					)
 				if ours then
 					child:Destroy()
@@ -691,7 +617,6 @@ function FeedbackController.stop()
 			end
 		end
 	end
-	table.clear(clouds)
 	if folder then
 		folder:Destroy()
 		folder = nil

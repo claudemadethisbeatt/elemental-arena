@@ -2,7 +2,7 @@
 --[[
 	The elemental half of combat on the server: casting an ability, the effect it sends out, the statuses it
 	leaves and the damage of Burning. One State per fighter, owned by its Combat entry and dropped with it, so
-	a new life starts with nothing. The rules are pure and tested (Shared/AbilitySweep, Status, ReactionRules);
+	a new life starts with nothing. The rules are pure and tested (Shared/AbilitySweep, Status);
 	this module only sequences them and asks the World, which Combat provides, for positions, walls and the
 	damage path (block, stun, death). It reads no Roblox state itself.
 
@@ -20,15 +20,12 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
 local AbilitySweep = require(ReplicatedStorage.Shared.AbilitySweep)
-local Elements = require(ReplicatedStorage.Shared.Config.Elements)
-local ReactionRules = require(ReplicatedStorage.Shared.ReactionRules)
-local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local Status = require(ReplicatedStorage.Shared.Status)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
 
 type Def = AbilitiesConfig.AbilityDef
--- What a landed hit carries: an ability's, or a melee stage's.
-export type Source = { element: Elements.ElementId, status: string? }
+-- What a landed hit carries: an ability's status, or a melee stage's.
+export type Source = { status: string? }
 
 export type Casting = { def: Def, launchAt: number, dx: number?, dz: number? }
 
@@ -66,8 +63,6 @@ export type World = {
 	-- Where an ability launched by `owner` starts, which way it goes (flat, unit) and how far it can go
 	-- before a wall, up to `range`. nil when the character is gone or broken.
 	launch: (owner: number, dx: number?, dz: number?, range: number) -> Launch?,
-	-- A hit made a reaction (the victim's id, where they are is Combat's to read). `owner` landed the hit.
-	reacted: (owner: number, victim: number, reaction: Reactions.Reaction, at: number) -> (),
 	-- No wall between `from` and fighter `id`: the sweep alone picks by distance from the aim line, so a corner
 	-- or a slab could otherwise be hit through.
 	reachable: (from: AbilitySweep.Vec, id: number) -> boolean,
@@ -120,8 +115,7 @@ function Elemental.cancelCast(state: State)
 	state.casting = nil
 end
 
--- The fighter died: no cast, no ticks. Statuses stay readable so a hit that lands at the same
--- moment still reacts (a lethal hit on a Soaked fighter still makes Steam); the entry is dropped with them.
+-- The fighter died: no cast, no ticks. The statuses are dropped with its entry.
 function Elemental.onDeath(state: State)
 	state.casting = nil
 	table.clear(state.tickNextAt)
@@ -152,63 +146,36 @@ end
 
 local tickStatuses: (State, number, World, number) -> ()
 
--- What a landed hit does to the victim's statuses, and the tick clock of the one it leaves.
-local function applyHit(
-	victim: State,
-	def: Source,
-	survives: boolean,
-	at: number
-): ReactionRules.Outcome
-	for kind in victim.tickNextAt do
-		if not Status.isActive(victim.statuses, kind, at) then
-			victim.tickNextAt[kind] = nil -- the last tick of an ended burn must not time the next one
-		end
-	end
-	local outcome =
-		ReactionRules.applyHit(victim.statuses, Statuses, def.element, def.status, survives, at)
-	if outcome.consumed then
-		victim.tickNextAt[outcome.consumed] = nil
-	end
-	local applied = outcome.applied
-	if applied and victim.tickNextAt[applied] == nil then
-		local tickSeconds = Statuses[applied].tickSeconds
-		if tickSeconds then
-			victim.tickNextAt[applied] = at + tickSeconds
-		end
-	end
-	return outcome
-end
-
 -- Ticks due before a hit belong to the old burn: settle them first, so a stale tick time never
 -- carries over into a burn the hit starts. Call before the hit's damage.
 function Elemental.settle(victim: State, id: number, world: World, at: number)
 	tickStatuses(victim, id, world, at)
 end
 
--- What a hit does after its damage: the victim's statuses, and the reaction if there is one. A hit that
--- removed nothing from someone already dead makes no reaction.
+-- What a hit does after its damage: it leaves its status and starts that status's tick clock. A hit
+-- the victim did not survive leaves nothing.
 function Elemental.landed(
 	victim: State,
-	id: number,
 	owner: number,
 	source: Source,
 	struck: Struck,
 	world: World,
 	at: number
 )
-	if struck.survives or struck.applied > 0 then
-		local outcome = applyHit(victim, source, struck.survives, at)
-		-- an Awakened hit leaves its mark for longer: any that hurts over time, whatever the element
-		local mark = outcome.applied
-		if mark and Statuses[mark].tickDamage then
-			local longer = world.burnScale(owner, at)
-			if longer ~= 1 then
-				Status.apply(victim.statuses, mark, at, Statuses[mark].seconds * longer)
-			end
+	for kind in victim.tickNextAt do
+		if not Status.isActive(victim.statuses, kind, at) then
+			victim.tickNextAt[kind] = nil -- the last tick of an ended burn must not time the next one
 		end
-		if outcome.reaction then
-			world.reacted(owner, id, outcome.reaction, at)
-		end
+	end
+	local mark = source.status
+	if mark == nil or not struck.survives then
+		return
+	end
+	local def = Statuses[mark]
+	-- an Awakened hit leaves its mark for longer, whatever the element
+	Status.apply(victim.statuses, mark, at, def.seconds * world.burnScale(owner, at))
+	if victim.tickNextAt[mark] == nil then
+		victim.tickNextAt[mark] = at + def.tickSeconds
 	end
 end
 
@@ -307,7 +274,7 @@ local function advanceEffect(effect: Effect, world: World, now: number): boolean
 				)
 				else nil
 			if victim and struck then
-				Elemental.landed(victim, id, effect.owner, def, struck, world, at)
+				Elemental.landed(victim, effect.owner, def, struck, world, at)
 				-- A block stops the push, and a dead fighter is not pushed.
 				if def.knockbackStuds ~= nil and struck.survives and not struck.blocked then
 					world.push(id, effect.origin, def)
@@ -379,19 +346,17 @@ function tickStatuses(state: State, id: number, world: World, now: number)
 			return
 		end
 		local def = Statuses[kind]
-		local tickSeconds, tickDamage = def.tickSeconds, def.tickDamage
-		assert(tickSeconds and tickDamage, kind .. " is damage over time")
 		local endsAt = Status.endsAt(state.statuses, kind)
 		if endsAt == nil or at > endsAt + TICK_SLACK_SECONDS then
-			state.tickNextAt[kind] = nil -- it ended, or was used up by a reaction
+			state.tickNextAt[kind] = nil -- it ended
 			continue
 		end
-		local result = world.strike(id, NOWHERE, tickDamage, 0, at, false, nil)
+		local result = world.strike(id, NOWHERE, def.tickDamage, 0, at, false, nil)
 		if result == nil or not result.survives then
 			table.clear(state.tickNextAt) -- the victim is gone, or this tick was the last it felt
 			return
 		end
-		state.tickNextAt[kind] = at + tickSeconds
+		state.tickNextAt[kind] = at + def.tickSeconds
 	end
 end
 

@@ -480,7 +480,6 @@ type Stage = {
 	ground: Vector3,
 	facing: CFrame,
 	ink: { core: Color3, glow: Color3, accent: Color3 },
-	heavy: boolean,
 	chargeSeconds: number,
 	hold: number,
 	fade: number,
@@ -494,7 +493,7 @@ end
 -- An Awakening gathers: the light in the fighter grows until it lets go, and everything near is drawn to it.
 function Layers.gather(stage: Stage, classId: string?)
 	local level = Quality.preset.layers
-	if level <= 0 or not stage.heavy then
+	if level <= 0 then
 		return
 	end
 	local craft, ink = craftOf(classId), whole(stage)
@@ -533,7 +532,7 @@ end
 -- It lets go: rings, ribbons on every side, light for as long as the show stands, and at the end what drifts away.
 function Layers.release(stage: Stage, classId: string?)
 	local level = Quality.preset.layers
-	if level <= 0 or not stage.heavy then
+	if level <= 0 then
 		return
 	end
 	local craft, ink = craftOf(classId), whole(stage)

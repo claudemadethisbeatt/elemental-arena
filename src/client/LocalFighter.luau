@@ -222,13 +222,7 @@ function LocalFighter.debugAwaken(): boolean
 	local classId = player:GetAttribute("ClassId")
 	local class = (if type(classId) == "string" then Classes[classId] else nil)
 		or Classes.InfernoBrawler
-	UltPresentation.castLocal(
-		character,
-		class.ult.weight,
-		class.id,
-		player:GetAttribute("UltPalette") :: string?,
-		PlayerLevel.get(player)
-	)
+	UltPresentation.castLocal(character, class.id, PlayerLevel.get(player))
 	return true
 end
 

@@ -50,7 +50,7 @@ suite["set writes both attributes with the clamped level"] = function()
 	TestKit.equal(PlayerLevel.set(h, "junk"), 1)
 end
 
-suite["level 250 plus a Heavy ult always plans the crimson Domain"] = function()
+suite["level 250 always plans the Domain"] = function()
 	for _, h in
 		{
 			holder({ Level = 250 }),
@@ -59,25 +59,21 @@ suite["level 250 plus a Heavy ult always plans the crimson Domain"] = function()
 			holder({ PlayerLevel = 9000 }),
 		}
 	do
-		local plan = UltRules.plan("Heavy", PlayerLevel.get(h))
+		local plan = UltRules.plan(PlayerLevel.get(h))
 		TestKit.equal(plan.tier, "Domain")
 		TestKit.equal(plan.radius, 300, "300-stud domain")
-		TestKit.equal(plan.strength, 1)
 		TestKit.truthy(plan.duration >= 16, "domain lasts at least 16 s")
-		TestKit.truthy(plan.shake > 1.3, "deep rumble")
 	end
 end
 
-suite["level 100-249 plans sky only, 1-99 local, light never domains"] = function()
+suite["level 100-249 plans sky only, 1-99 local"] = function()
 	for _, level in { 100, 101, 180, 249 } do
-		TestKit.equal(UltRules.plan("Heavy", level).tier, "Sky", "level " .. level)
+		TestKit.equal(UltRules.plan(level).tier, "Sky", "level " .. level)
 	end
 	for _, level in { 1, 2, 50, 99 } do
-		TestKit.equal(UltRules.plan("Heavy", level).tier, "Local", "level " .. level)
+		TestKit.equal(UltRules.plan(level).tier, "Local", "level " .. level)
 	end
-	TestKit.equal(UltRules.plan("Heavy", nil).tier, "Local", "no level is level 1")
-	TestKit.equal(UltRules.plan("Light", 250).tier, "Sky")
-	TestKit.truthy(UltRules.plan("Light", 250).strength < 0.5)
+	TestKit.equal(UltRules.plan(nil).tier, "Local", "no level is level 1")
 end
 
 return suite

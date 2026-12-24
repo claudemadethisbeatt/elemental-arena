@@ -7,7 +7,6 @@
 	Purely visual: the server stays the authority on damage, cooldowns and who is hit. Other players'
 	casts arrive as character attributes the server publishes when an ult fires (Server/UltBroadcast):
 	    UltCastSeq   number, incremented per cast (the change is the trigger)
-	    UltWeight    "Light" | "Heavy"
 	    CasterLevel  number (missing -> level 1)
 	    ClassId      string, key of Config/Classes (missing -> InfernoBrawler)
 	The local player's own cast calls castLocal() for zero-latency feedback; the matching attribute change
@@ -39,17 +38,11 @@ local UltShows = require("./UltShows")
 export type CastParams = {
 	caster: Model?,
 	origin: CFrame, -- ground position and facing of the caster
-	weight: UltRules.Weight,
 	level: number?,
 	classId: string?,
-	paletteId: string?,
 }
 
 local DEDUPE_SECONDS = 2.0
-local COLOR_PALETTES: { [string]: { core: string, glow: string, accent: string } } = {
-	Solar = { core = "FFF6D0", glow = "FFC933", accent = "FF7A00" },
-	Voidlight = { core = "F4E9FF", glow = "A66BFF", accent = "2A0F5E" },
-}
 
 local UltPresentation = {}
 
@@ -151,7 +144,7 @@ end
 
 local function palette(params: CastParams): (Color3, Color3, Color3)
 	local class = Classes[params.classId or "InfernoBrawler"] or Classes.InfernoBrawler
-	local colors = COLOR_PALETTES[params.paletteId or ""] or class.palette
+	local colors = class.palette
 	return Color3.fromHex(colors.core), Color3.fromHex(colors.glow), Color3.fromHex(colors.accent)
 end
 
@@ -173,12 +166,9 @@ local function localLevel(): number
 end
 
 function UltPresentation.cast(params: CastParams)
-	local weight: UltRules.Weight = params.weight
-	local plan = UltRules.plan(weight, params.level)
+	local plan = UltRules.plan(params.level)
 	local level = plan.level
-	local heavy = weight == "Heavy"
 	local tier: UltRules.Tier = plan.tier
-	local strength = plan.strength
 	local core, glow, accent = palette(params)
 	local origin = params.origin
 	local ground = Vector3.new(origin.Position.X, origin.Position.Y - 2.9, origin.Position.Z)
@@ -211,12 +201,12 @@ function UltPresentation.cast(params: CastParams)
 		end)
 	end
 
-	local chargeTime = UltRules.chargeSeconds(weight)
+	local chargeTime = UltRules.CHARGE_SECONDS
 	local domain = tier == "Domain"
-	-- A Heavy show stands until BEAM_STOP_SECONDS after the cast (one second after the cutscene ends), then
+	-- The show stands until BEAM_STOP_SECONDS after the cast (one second after the cutscene ends), then
 	-- shuts off over BEAM_FADE_SECONDS; it never runs for the whole Awakening.
-	local hold = UltRules.beamHoldSeconds(weight, tier)
-	local fade = if heavy then UltRules.BEAM_FADE_SECONDS else 0.9
+	local hold = UltRules.BEAM_HOLD_SECONDS
+	local fade = UltRules.BEAM_FADE_SECONDS
 	local radius = plan.radius
 
 	-- Environment first so the sky starts shifting while the charge gathers
@@ -228,7 +218,6 @@ function UltPresentation.cast(params: CastParams)
 		duration = plan.duration,
 		-- the Domain sky stands for the whole Awakening (plan.duration = AWAKENED_SECONDS), then fades
 		holdFull = domain,
-		strength = strength,
 		caster = params.caster,
 	}
 	cast.envId = DomainEnvironment.begin(env)
@@ -237,7 +226,6 @@ function UltPresentation.cast(params: CastParams)
 		ground = ground,
 		facing = facing,
 		ink = { core = core, glow = glow, accent = accent },
-		heavy = heavy,
 		domain = domain,
 		size = UltRules.levelFraction(level),
 		chargeSeconds = chargeTime,
@@ -305,12 +293,12 @@ function UltPresentation.cast(params: CastParams)
 	-- Stage 1: charge. The class gathers its power, a low shake builds.
 	show.charge(stage)
 	Layers.gather(stage, params.classId)
-	if heavy and caster then
+	if caster then
 		AwakeningVoice.on(caster)
 	end
 	local pos = referencePosition()
 	local distance = if pos then (pos - ground).Magnitude else 0
-	local shake = UltRules.shakeIntensity(weight, level, distance)
+	local shake = UltRules.shakeIntensity(level, distance)
 	if shake > 0.02 then
 		CameraFx.shake(shake * 0.35, chargeTime + 0.2)
 	end
@@ -322,7 +310,7 @@ function UltPresentation.cast(params: CastParams)
 		-- camera: heavy impact kick now, then a sustained low rumble for as long as the show stands
 		if shake > 0.02 then
 			CameraFx.impact(math.clamp(shake, 0.3, 1.8))
-			CameraFx.shake(shake, math.max(UltRules.shakeSeconds(weight), hold + 0.6))
+			CameraFx.shake(shake, math.max(UltRules.SHAKE_SECONDS, hold + 0.6))
 			for i = 1, math.floor(hold / 0.5) do
 				after(cast, i * 0.5, function()
 					CameraFx.shake(shake * 0.5, 0.7)
@@ -344,13 +332,7 @@ end
 -- Local player's own cast: plays at once, and the server's echo is ignored for DEDUPE_SECONDS.
 -- `level` lets the caller pass the level it already resolved (HUD progression); default reads
 -- PlayerLevel then Level from the local player.
-function UltPresentation.castLocal(
-	character: Model,
-	weight: UltRules.Weight,
-	classId: string?,
-	paletteId: string?,
-	level: number?
-)
+function UltPresentation.castLocal(character: Model, classId: string?, level: number?)
 	local root = character:FindFirstChild("HumanoidRootPart")
 	if not (root and root:IsA("BasePart")) then
 		return
@@ -359,10 +341,8 @@ function UltPresentation.castLocal(
 	UltPresentation.cast({
 		caster = character,
 		origin = root.CFrame,
-		weight = weight,
 		level = level or localLevel(),
 		classId = classId,
-		paletteId = paletteId,
 	})
 end
 
@@ -392,14 +372,11 @@ local function watchCharacter(player: Player, character: Model)
 		if not (root and root:IsA("BasePart")) then
 			return
 		end
-		local weightAttr = character:GetAttribute("UltWeight")
 		UltPresentation.cast({
 			caster = character,
 			origin = root.CFrame,
-			weight = if weightAttr == "Light" then "Light" else "Heavy",
 			level = character:GetAttribute("CasterLevel") :: number?,
 			classId = character:GetAttribute("ClassId") :: string?,
-			paletteId = player:GetAttribute("UltPalette") :: string?,
 		})
 	end)
 	watched[character] = {

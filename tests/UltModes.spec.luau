@@ -226,7 +226,7 @@ suite["Dawn rides off the ground, pushes back at every chime, and turns a shot r
 	-- something in the air
 	engine.advance(1)
 	b.place(FIELD + Vector3.new(0, 0, -30), nil, Vector3.new(0, 0, 1))
-	combat.useStyle("duo", b)
+	combat.useStyle("rime_warden", b)
 	engine.advance(0.5)
 	engine.sent = {}
 	engine.request(b, "ActionRequest", { action = "Ability", seq = 900, slot = 2, dx = 0, dz = 1 })

@@ -5,14 +5,12 @@ local Contract = require("../src/shared/Net/Contract")
 local DashConfig = require("../src/shared/Config/Dash")
 local DashRules = require("../src/shared/Dash")
 local Fighter = require("../src/shared/Fighter")
-local ReactionRules = require("../src/shared/ReactionRules")
 local Statuses = require("../src/shared/Config/Statuses")
 local Styles = require("../src/shared/Config/Styles")
 local TestKit = require("./TestKit")
 
 local suite: TestKit.Suite = {}
 local brawler = Styles.defs.inferno_brawler.loadout
-local duo = Styles.defs.duo.loadout
 
 local function shipped(): Abilities.Config
 	return {
@@ -44,7 +42,7 @@ suite["every definition's id matches its key and it fits a slot"] = function()
 	end
 end
 
-suite["the shipped slots are the Inferno Brawler's three; the self-test pair is Fire and Water"] = function()
+suite["the shipped slots are the Inferno Brawler's three"] = function()
 	local first, second, third =
 		Abilities.inSlot(1, brawler), Abilities.inSlot(2, brawler), Abilities.inSlot(3, brawler)
 	TestKit.equal(first and first.id, "IgnitionFist", "slot 1")
@@ -52,18 +50,13 @@ suite["the shipped slots are the Inferno Brawler's three; the self-test pair is 
 	TestKit.equal(third and third.id, "InfernalRoar", "slot 3")
 	TestKit.equal(Abilities.inSlot(4, brawler), nil, "no slot 4")
 	TestKit.equal(Abilities.inSlot(0, brawler), nil, "no slot 0")
-	local ember, tidal = Abilities.inSlot(1, duo), Abilities.inSlot(2, duo)
-	TestKit.equal(ember and ember.id, "EmberBurst", "duo slot 1")
-	TestKit.equal(tidal and tidal.id, "TidalPulse", "duo slot 2")
-	TestKit.equal(tidal and tidal.element, "Water", "duo slot 2 element")
-	TestKit.equal(Abilities.inSlot(3, duo), nil, "the pair has no slot 3")
 end
 
 suite["only the second slot of a kit lunges, never the Rime Warden's, and a lunge is a valid dash as long as its cast"] = function()
 	for id, def in AbilitiesConfig.defs do
 		TestKit.equal(
 			def.lungeStuds ~= nil,
-			table.find({ "CrimsonRush", "CurrentShift", "SkyboltStep", "SunCharge" }, id) ~= nil,
+			table.find({ "CrimsonRush", "SkyboltStep", "SunCharge" }, id) ~= nil,
 			id .. " lunge"
 		)
 	end
@@ -78,19 +71,13 @@ suite["only the second slot of a kit lunges, never the Rime Warden's, and a lung
 		"the dash's other numbers stay"
 	)
 	DashRules.check(lunge)
-	local shift = AbilitiesConfig.defs.CurrentShift
-	local shifted = Abilities.lunge(shift, DashConfig)
-	TestKit.equal(shifted.distanceStuds, 8, "the shift is shorter than the rush")
-	TestKit.equal(shifted.durationSeconds, shift.castSeconds, "the shift lasts its cast")
-	DashRules.check(shifted)
 end
 
-suite["only four third slots knock back, and a push is a valid dash as long as the knockback"] = function()
+suite["only three third slots knock back, and a push is a valid dash as long as the knockback"] = function()
 	for id, def in AbilitiesConfig.defs do
 		TestKit.equal(
 			def.knockbackStuds ~= nil,
-			table.find({ "InfernalRoar", "CrushingWave", "ThunderBell", "DaybreakPillar" }, id)
-				~= nil,
+			table.find({ "InfernalRoar", "ThunderBell", "DaybreakPillar" }, id) ~= nil,
 			id .. " knockback"
 		)
 		TestKit.truthy(
@@ -98,8 +85,6 @@ suite["only four third slots knock back, and a push is a valid dash as long as t
 			id .. ": a shove needs a stunned victim"
 		)
 	end
-	local wave = AbilitiesConfig.defs.CrushingWave
-	DashRules.check(Abilities.knockback(wave, DashConfig, AbilitiesConfig.knockbackSeconds))
 	local roar = AbilitiesConfig.defs.InfernalRoar
 	local push = Abilities.knockback(roar, DashConfig, AbilitiesConfig.knockbackSeconds)
 	TestKit.equal(push.distanceStuds, roar.knockbackStuds, "distance")
@@ -128,47 +113,45 @@ end
 
 suite["casting costs the Fighter the cast, then the recovery, with a cooldown per ability"] = function()
 	local fighter = Fighter.new(100)
-	local ember = AbilitiesConfig.defs.EmberBurst
-	local tidal = AbilitiesConfig.defs.TidalPulse
-	TestKit.truthy(Fighter.start(fighter, Abilities.spec(ember), 10), "starts")
+	local fist = AbilitiesConfig.defs.IgnitionFist
+	local roar = AbilitiesConfig.defs.InfernalRoar
+	TestKit.truthy(Fighter.start(fighter, Abilities.spec(fist), 10), "starts")
 	TestKit.equal(fighter.state, "Casting", "casting")
 	Fighter.update(fighter, 10.25)
 	TestKit.equal(fighter.state, "Recovering", "recovering after the cast")
 	Fighter.update(fighter, 10.45)
 	TestKit.equal(fighter.state, "Idle", "idle after the recovery")
-	local again, why = Fighter.canStart(fighter, Abilities.spec(ember), 11)
+	local again, why = Fighter.canStart(fighter, Abilities.spec(fist), 11)
 	TestKit.falsy(again, "the same ability is on cooldown")
 	TestKit.equal(why, "cooldown", "why")
-	TestKit.truthy(Fighter.start(fighter, Abilities.spec(tidal), 11), "the other one is not")
-	Fighter.update(fighter, 16)
-	TestKit.truthy(Fighter.canStart(fighter, Abilities.spec(ember), 16), "off cooldown at 6 s")
+	TestKit.truthy(Fighter.start(fighter, Abilities.spec(roar), 11), "the other one is not")
+	Fighter.update(fighter, 14)
+	TestKit.truthy(Fighter.canStart(fighter, Abilities.spec(fist), 14), "off cooldown at 4 s")
 end
 
-suite["each ability's status exists and matches its element, so it can react"] = function()
+suite["each ability's status exists and matches its element"] = function()
 	for _, def in AbilitiesConfig.defs do
 		TestKit.truthy(def.status ~= nil, def.id .. " has no status")
 		local status = Statuses[def.status :: string]
 		TestKit.truthy(status ~= nil, def.id .. " names an unknown status")
 		TestKit.equal(status.element, def.element, def.id .. " status element")
 	end
-	-- The pair must actually react, or Steam could never happen.
-	TestKit.truthy(ReactionRules.find("Fire", "Water") ~= nil, "Fire and Water make Steam")
 end
 
 suite["bad numbers are rejected"] = function()
 	local cases: { { any } } = {
-		{ "EmberBurst", "castSeconds", 0 },
-		{ "EmberBurst", "castSeconds", 0 / 0 },
-		{ "EmberBurst", "castSeconds", math.huge },
-		{ "EmberBurst", "recoverySeconds", -1 },
-		{ "EmberBurst", "cooldownSeconds", 0.4 }, -- shorter than cast 0.25 + recovery 0.2
-		{ "EmberBurst", "rangeStuds", 0 },
-		{ "EmberBurst", "speedStudsPerSecond", 0 },
-		{ "EmberBurst", "widthStuds", -3 },
-		{ "EmberBurst", "slices", 0 },
-		{ "EmberBurst", "slices", 1.5 },
-		{ "EmberBurst", "damage", -1 },
-		{ "EmberBurst", "damage", 0 / 0 },
+		{ "GlacialLance", "castSeconds", 0 },
+		{ "GlacialLance", "castSeconds", 0 / 0 },
+		{ "GlacialLance", "castSeconds", math.huge },
+		{ "GlacialLance", "recoverySeconds", -1 },
+		{ "GlacialLance", "cooldownSeconds", 0.3 }, -- shorter than the cast and the recovery
+		{ "GlacialLance", "rangeStuds", 0 },
+		{ "GlacialLance", "speedStudsPerSecond", 0 },
+		{ "GlacialLance", "widthStuds", -3 },
+		{ "GlacialLance", "slices", 0 },
+		{ "GlacialLance", "slices", 1.5 },
+		{ "GlacialLance", "damage", -1 },
+		{ "GlacialLance", "damage", 0 / 0 },
 		{ "CrimsonRush", "lungeStuds", 0 },
 		{ "CrimsonRush", "lungeStuds", -4 },
 		{ "CrimsonRush", "lungeStuds", 0 / 0 },
@@ -177,14 +160,14 @@ suite["bad numbers are rejected"] = function()
 		{ "InfernalRoar", "knockbackStuds", -2 },
 		{ "InfernalRoar", "knockbackStuds", 0 / 0 },
 		{ "InfernalRoar", "knockbackStuds", math.huge },
-		{ "TidalPulse", "stunSeconds", -0.1 },
-		{ "TidalPulse", "shape", "Cone" },
-		{ "TidalPulse", "element", "Earth" },
-		{ "TidalPulse", "id", "Other" },
-		{ "TidalPulse", "status", "Frozen" },
-		{ "TidalPulse", "status", "Burning" }, -- a Water ability cannot cause Burning
-		{ "TidalPulse", "speedStudsPerSecond", nil }, -- a Wave travels, so it needs a speed
-		{ "TidalPulse", "slices", nil },
+		{ "InfernalRoar", "stunSeconds", -0.1 },
+		{ "InfernalRoar", "shape", "Cone" },
+		{ "InfernalRoar", "element", "Earth" },
+		{ "InfernalRoar", "id", "Other" },
+		{ "InfernalRoar", "status", "Frozen" },
+		{ "InfernalRoar", "status", "Chilled" }, -- a Fire ability cannot chill
+		{ "InfernalRoar", "speedStudsPerSecond", nil }, -- a Wave travels, so it needs a speed
+		{ "InfernalRoar", "slices", nil },
 		{ "IgnitionFist", "speedStudsPerSecond", 70 }, -- a Strike lands at once: no speed, no slices
 		{ "IgnitionFist", "slices", 1 },
 		{ "IgnitionFist", "rangeStuds", 0 },
@@ -216,9 +199,9 @@ suite["Phase 2.6: the Fist and the Rush's impact are blows that land at once; th
 end
 
 suite["a cooldown exactly covering cast and recovery is allowed, an ability may have no status"] = function()
-	local exact = with("EmberBurst", "cooldownSeconds", 0.45)
+	local exact = with("IgnitionFist", "cooldownSeconds", 0.45)
 	Abilities.check(exact)
-	Abilities.check(with("EmberBurst", "status", nil))
+	Abilities.check(with("GlacialLance", "status", nil))
 end
 
 suite["a loadout must name known, distinct abilities that fit the slots"] = function()
@@ -228,26 +211,24 @@ suite["a loadout must name known, distinct abilities that fit the slots"] = func
 	end
 	TestKit.truthy(accepts({ "IgnitionFist", "CrimsonRush", "InfernalRoar" }), "a good loadout")
 	TestKit.falsy(accepts({}), "empty")
-	TestKit.falsy(accepts({ "EmberBurst", "Nope" }), "unknown")
-	TestKit.falsy(accepts({ [0] = "EmberBurst", [1] = "TidalPulse" }), "slot 0 is unreachable")
-	TestKit.falsy(accepts({ [1] = "EmberBurst", [3] = "TidalPulse" }), "a gap in the slots")
-	TestKit.falsy(accepts({ "EmberBurst", "EmberBurst" }), "twice")
+	TestKit.falsy(accepts({ "GlacialLance", "Nope" }), "unknown")
+	TestKit.falsy(accepts({ [0] = "GlacialLance", [1] = "InfernalRoar" }), "slot 0 is unreachable")
+	TestKit.falsy(accepts({ [1] = "GlacialLance", [3] = "InfernalRoar" }), "a gap in the slots")
+	TestKit.falsy(accepts({ "GlacialLance", "GlacialLance" }), "twice")
 	TestKit.falsy(
-		accepts({ "EmberBurst", "TidalPulse", "IgnitionFist", "CrimsonRush" }),
+		accepts({ "GlacialLance", "InfernalRoar", "IgnitionFist", "CrimsonRush" }),
 		"past the slots"
 	)
 end
-suite["status data: positive duration, damage over time as a pair"] = function()
+suite["status data: positive duration, and damage over time"] = function()
 	local function status(def: any): Abilities.Config
 		local config = shipped()
 		config.statuses = table.clone(Statuses)
 		config.statuses.Burning = def
 		return config
 	end
-	TestKit.falsy(
-		(pcall(Abilities.check, status({ element = "Fire", seconds = 0 }))),
-		"no duration"
-	)
+	local endless = { element = "Fire", seconds = 0, tickSeconds = 1, tickDamage = 2 }
+	TestKit.falsy((pcall(Abilities.check, status(endless))), "no duration")
 	TestKit.falsy(
 		(pcall(Abilities.check, status({ element = "Fire", seconds = 3, tickSeconds = 0.5 }))),
 		"a tick without damage"
@@ -261,11 +242,9 @@ suite["status data: positive duration, damage over time as a pair"] = function()
 		),
 		"a zero tick"
 	)
-	TestKit.falsy(
-		(pcall(Abilities.check, status({ element = "Mud", seconds = 3 }))),
-		"unknown element"
-	)
-	Abilities.check(status({ element = "Fire", seconds = 3 }))
+	local mud = { element = "Mud", seconds = 3, tickSeconds = 1, tickDamage = 2 }
+	TestKit.falsy((pcall(Abilities.check, status(mud))), "unknown element")
+	Abilities.check(status({ element = "Fire", seconds = 3, tickSeconds = 1, tickDamage = 2 }))
 end
 
 suite["every awakened ability replaces a loadout ability under the same id, so they share a cooldown"] = function()

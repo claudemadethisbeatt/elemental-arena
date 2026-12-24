@@ -33,7 +33,7 @@ local OwnerLook = require("./OwnerLook")
 -- puts the Inferno Ascension on a fighter from it, so nobody has to be told twice.
 local AWAKENED_UNTIL = Presentation.awakeningUntilAttribute()
 -- How long it is worn: from the moment the power lets go to the end of the Awakening. The attribute is there from the cast.
-local WORN_SECONDS = UltRules.AWAKENED_SECONDS - UltRules.chargeSeconds("Heavy")
+local WORN_SECONDS = UltRules.AWAKENED_SECONDS - UltRules.CHARGE_SECONDS
 
 local InfernoAscension = {}
 

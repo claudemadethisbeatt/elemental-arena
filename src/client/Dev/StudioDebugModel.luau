@@ -7,11 +7,9 @@
 	Commands (case-insensitive, any extra spaces):
 	  /lvl N, /level N      set PlayerLevel and Level (clamped 1..1000)
 	  /cd, /nocd            zero every cooldown, fill the ult charge
-	  /ult                  fire the heavy/light ult now (bypasses charge and cooldown)
+	  /ult                  fire the ult now (bypasses charge and cooldown)
 	  /domain               the level cap + reset cooldowns + fire the ult
-	  /class ID             an element's look, HUD accent and (when it has one) fighting style. Inferno Brawler and Tidal
-	                        Duelist really fight as themselves; Tempest Dancer, Stone Warden, Eclipse Sovereign, Volt
-	                        Herald, Rime Warden and Dawn Templar are preview looks
+	  /class ID             play as that class, as if chosen in the picker
 	  /xp N                 add progression XP on the server (1..1000000)
 	  /discover             discover every shrine, to try fast travel
 	  /reclaim              forget claimed XP treasures, to collect them again
@@ -69,7 +67,7 @@ local function normalize(text: string): string
 	return (string.gsub(string.lower(text), "[%s_%-]", ""))
 end
 
--- Exact id/name first ("inferno brawler", "InfernoBrawler"), then a unique prefix ("tidal")
+-- Exact id/name first ("inferno brawler", "InfernoBrawler"), then a unique prefix ("volt")
 function StudioDebugModel.resolveClass(query: string, classes: ClassList): string?
 	local wanted = normalize(query)
 	if wanted == "" then
@@ -139,9 +137,7 @@ function StudioDebugModel.parse(
 	elseif name == "class" then
 		local id = StudioDebugModel.resolveClass(args, classes)
 		if id == nil then
-			return fail(
-				"unknown class (try: Inferno, Tidal, Tempest, Stone, Eclipse, Volt, Rime, Dawn)"
-			)
+			return fail("unknown class (try: Inferno, Volt, Rime, Dawn)")
 		end
 		return { ok = true, command = { kind = "class", classId = id }, error = nil }
 	elseif name == "clearance" then

@@ -67,10 +67,6 @@ return table.freeze({
 			"Blaze",
 			0
 		),
-		-- The Tidal Vanguard (Config/Styles): a thrown lance, a surge of the body, a wave gathered at the chest.
-		TidalLance = cue({ "RightHand", "RightForearm" }, "Blaze", 0),
-		CurrentShift = cue({ "RightHand", "LeftHand", "Root" }, "Flare", 0),
-		CrushingWave = cue({ "Chest", "RightHand", "LeftHand" }, "Blaze", 0),
 		ArcLash = cue({ "RightHand", "RightForearm" }, "Blaze", 0),
 		SkyboltStep = cue({ "RightHand", "LeftHand", "Root" }, "Flare", 0),
 		ThunderBell = cue({ "Chest", "RightHand", "LeftHand" }, "Blaze", 0),
@@ -85,9 +81,6 @@ return table.freeze({
 		IgnitionFist = cue({ "RightHand" }, "Blaze", 0.3),
 		CrimsonRush = cue({ "RightHand" }, "Blaze", 0.3),
 		InfernalRoar = cue({ "Chest" }, "Blaze", 0.35),
-		TidalLance = cue({ "RightHand" }, "Blaze", 0.3),
-		CurrentShift = cue({ "RightHand" }, "Blaze", 0.3),
-		CrushingWave = cue({ "Chest" }, "Blaze", 0.35),
 		ArcLash = cue({ "RightHand" }, "Blaze", 0.25),
 		SkyboltStep = cue({ "RightHand" }, "Blaze", 0.25),
 		ThunderBell = cue({ "Chest" }, "Blaze", 0.35),

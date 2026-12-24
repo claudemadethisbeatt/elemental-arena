@@ -6,17 +6,13 @@ local suite: TestKit.Suite = {}
 
 suite["every builder makes an event that checks out, frozen"] = function()
 	local events = {
-		Presentation.cast(7, "EmberBurst"),
-		Presentation.interrupted(7, "EmberBurst"),
+		Presentation.cast(7, "IgnitionFist"),
+		Presentation.interrupted(7, "IgnitionFist"),
 		Presentation.swing(7, 4),
 		Presentation.dash(7, 0, -1),
-		Presentation.launch(7, "EmberBurst", 1, 2, 3, 0, -1, 40),
-		Presentation.hit(8, 7, "EmberBurst", 12, false),
+		Presentation.launch(7, "IgnitionFist", 1, 2, 3, 0, -1, 40),
+		Presentation.hit(8, 7, "IgnitionFist", 12, false),
 		Presentation.hit(8, nil, nil, 6, true),
-		Presentation.reaction("Steam", 8, 7, 1, 2, 3),
-		Presentation.cloudStart(1, 7, 1, 2, 3, 5),
-		Presentation.cloudRefresh(1, 5),
-		Presentation.cloudEnd(1),
 		Presentation.awakened(7),
 	}
 	for _, event in events do
@@ -64,17 +60,17 @@ suite["swing, dash and interrupted events have exactly their fields"] = function
 end
 
 suite["check refuses what is not an event"] = function()
-	local good = { kind = "CloudEnd", id = 1 }
+	local good = { kind = "Awakened", who = 1 }
 	TestKit.truthy(Presentation.check(good), "baseline")
 	TestKit.falsy(Presentation.check(nil), "nil")
-	TestKit.falsy(Presentation.check("CloudEnd"), "string")
+	TestKit.falsy(Presentation.check("Awakened"), "string")
 	TestKit.falsy(Presentation.check({}), "no kind")
 	TestKit.falsy(Presentation.check({ kind = "Nope", id = 1 }), "unknown kind")
-	TestKit.falsy(Presentation.check({ kind = "CloudEnd" }), "missing id")
-	TestKit.falsy(Presentation.check({ kind = "CloudEnd", id = 1, extra = 1 }), "unknown key")
-	TestKit.falsy(Presentation.check({ kind = "CloudEnd", id = "1" }), "wrong type")
-	TestKit.falsy(Presentation.check({ kind = "CloudEnd", id = 0 / 0 }), "NaN")
-	TestKit.falsy(Presentation.check({ kind = "CloudEnd", id = 1, [1] = 2 }), "array key")
+	TestKit.falsy(Presentation.check({ kind = "Awakened" }), "missing who")
+	TestKit.falsy(Presentation.check({ kind = "Awakened", who = 1, extra = 1 }), "unknown key")
+	TestKit.falsy(Presentation.check({ kind = "Awakened", who = "1" }), "wrong type")
+	TestKit.falsy(Presentation.check({ kind = "Awakened", who = 0 / 0 }), "NaN")
+	TestKit.falsy(Presentation.check({ kind = "Awakened", who = 1, [1] = 2 }), "array key")
 	TestKit.falsy(
 		Presentation.check({ kind = "Hit", who = 1, amount = 5, blocked = 1 }),
 		"blocked must be a boolean"

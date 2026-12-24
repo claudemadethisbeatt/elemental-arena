@@ -7,7 +7,6 @@
 	  Volt    two forked rods over the shoulders with a live arc between them, and three shards that orbit him, always late
 	  Rime    a crown of standing ice, plates on both shoulders, and four long panes behind like a coat that never folds
 	  Dawn    a ring of light behind the head and six blades fanned from the back; they open when he moves in anger
-	  Tidal   two ribbons of water turning about the body
 
 	Everything is welded to the fighter's own limbs, weightless and untouchable, and nothing covers the face. `animate` is
 	told how long it has been worn, how hard it flares (0 to 1.5) and whether its owner is running.
@@ -358,46 +357,10 @@ local function dawn(make: Maker): Animate?
 	end
 end
 
-local function tidal(make: Maker): Animate?
-	local torso = make.limb("UpperTorso")
-	if not torso then
-		return nil
-	end
-	local ink = make.ink
-	eyes(make, ink.glow, 0.07)
-	local beads: { Weld } = {}
-	for i = 1, 14 do
-		local _, weld = make.hang(
-			"Ribbon",
-			torso,
-			CFrame.identity,
-			Vector3.new(0.7, 0.34, 0.12),
-			if i % 2 == 0 then ink.glow else ink.accent,
-			GLASS,
-			0.25
-		)
-		beads[i] = weld
-	end
-	make.lamp(torso, ink.glow, 8, 0.8)
-	return function(t, flare)
-		for i, weld in beads do
-			local strand = i % 2
-			local angle = t * 2.2 + i * 0.28 + strand * math.pi
-			local wide = 2 + 0.6 * flare + 0.2 * math.sin(t * 3 + i)
-			weld.C0 = CFrame.new(
-				math.cos(angle) * wide,
-				-1.4 + (i / 14) * 3.2,
-				math.sin(angle) * wide
-			) * CFrame.Angles(0, -angle + math.pi / 2, 0.25)
-		end
-	end
-end
-
 AwakenedForms.OF = table.freeze({
 	VoltHerald = volt,
 	RimeWarden = rime,
 	DawnTemplar = dawn,
-	TidalDuelist = tidal,
 }) :: { [string]: Build }
 
 return table.freeze(AwakenedForms)

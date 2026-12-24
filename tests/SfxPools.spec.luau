@@ -357,14 +357,14 @@ suite["the Awakenings are full, not hollow: no copies, no slapback, no wash, no 
 	local rules = require("../src/shared/UltRules")
 	for _, cue in { "AwakeningActivate", "VoltAwaken", "RimeAwaken", "DawnAwaken" } do
 		TestKit.truthy(
-			AwakeningScore.length(AwakeningScore.OF[cue]) < rules.chargeSeconds("Heavy") * 1000,
+			AwakeningScore.length(AwakeningScore.OF[cue]) < rules.CHARGE_SECONDS * 1000,
 			cue
 		)
 	end
 	for _, cue in { "UltRumble", "VoltUlt", "RimeUlt", "DawnUlt" } do
 		TestKit.truthy(
 			AwakeningScore.length(AwakeningScore.OF[cue])
-				< (rules.CUTSCENE_SECONDS - rules.chargeSeconds("Heavy")) * 1000,
+				< (rules.CUTSCENE_SECONDS - rules.CHARGE_SECONDS) * 1000,
 			cue
 		)
 	end

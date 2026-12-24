@@ -652,7 +652,7 @@ suite["library holds 50+ unique clips across every family, and names never colli
 	end
 end
 
-suite["every combo style and class move referenced by shared config has clips"] = function()
+suite["every class and combo style is known, and what is played by name has a clip"] = function()
 	local h = createHarness()
 	for _, style in { "Classic", "Tempest", "Ironclad", "Phantom" } do
 		TestKit.truthy(h.animator.setStyle(style), "animator knows style " .. style)
@@ -660,18 +660,11 @@ suite["every combo style and class move referenced by shared config has clips"] 
 	h.animator.setStyle("Classic")
 	for id in Classes do
 		TestKit.truthy(h.animator.setClass(id), "animator knows class " .. id)
-		for _, move in { "Dodge", "Finisher", "Signature" } do
-			TestKit.truthy(h.animator.hasClip(move), move .. " resolves")
-		end
 	end
 	TestKit.falsy(h.animator.setStyle("Nope"), "unknown style rejected")
 	TestKit.falsy(h.animator.setClass("Nope"), "unknown class rejected")
 	for _, name in
 		{
-			"TidalDuelistFinisher",
-			"StoneWardenSignature",
-			"TempestDancerDodge",
-			"EclipseSovereignFinisher",
 			"UltCastHeavy",
 			"UltChargeLight",
 			"ShockWalkThrough",

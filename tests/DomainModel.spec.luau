@@ -52,10 +52,10 @@ local function everyLight(visit: (name: string, look: DomainModel.Look) -> ())
 end
 
 local function everySky(visit: (name: string, profile: DomainModel.Profile, strength: number) -> ())
-	for id, class in Classes do
+	for id in Classes do
 		for _, level in LEVELS do
-			local plan = UltRules.plan(class.ult.weight, level)
-			visit(id .. " at " .. level, DomainModel.profile(plan.tier, id), plan.strength)
+			local plan = UltRules.plan(level)
+			visit(id .. " at " .. level, DomainModel.profile(plan.tier, id), 1)
 		end
 	end
 end

@@ -40,13 +40,11 @@ local SUITES: { { Fixture.Test } } = {
 	require(script.DashChecks),
 	require(script.BlockChecks),
 	require(script.ElementalChecks),
-	require(script.SteamChecks),
 	require(script.PresentationChecks),
 	require(script.InfernoChecks),
 	require(script.AwakeningChecks),
 	require(script.DummyChecks),
 	require(script.EnergyChecks),
-	require(script.VanguardChecks),
 	require(script.FeelChecks),
 }
 
@@ -175,10 +173,7 @@ local function sortedPlayers(): { Player }
 end
 
 -- Non-destructive tests first, in the order they are declared, then the destructive ones. Each destructive
--- test kicks a player, so the ones that need the most players go first: four players are then enough for all
--- four (S9-4f and S13-3 need two, S10-4e and S11-4f one), where the declared order needed five. Among equals
--- the later declared goes first: S9-4f aims its swing by the measured kick latency, so another kick (S13-3)
--- runs before it to measure that, and it is not left with the default.
+-- test kicks a player, so the ones that need the most players go first; among equals the later declared does.
 local function queue(): { Fixture.Test }
 	local ordered: { Fixture.Test } = {}
 	local kicking: { Fixture.Test } = {}
@@ -469,12 +464,11 @@ function SelfTest.run(argument: any, invoke: Fixture.Invoke): string
 			end
 		end
 	)
-	invoke("style", "", "duo") -- S7 to S14 were written for Ember Burst and Tidal Pulse
+	invoke("style", "", "inferno_brawler") -- every check is written for the Brawler's kit
 	-- A training dummy is a fighter every hit and wave can reach: the checks written for players alone run without
 	-- one. The S18 checks make their own and remove them.
 	invoke("dummyclear", "")
 	local ok, result = pcall(execute, options, invoke, errors)
-	invoke("style", "", "inferno_brawler")
 	connection:Disconnect()
 	running = false
 	if not ok then

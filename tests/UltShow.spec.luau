@@ -35,10 +35,9 @@ suite["the clock is one: nine seconds for every class, let go at 3.4, camera bac
 	local families = engine.client("Animation/ClipFamilies")
 	local cutscene = engine.client("Vfx/AwakeningCutscene")
 	TestKit.equal(moves.TOTAL, UltRules.CUTSCENE_SECONDS)
-	TestKit.equal(moves.RELEASE, UltRules.chargeSeconds("Heavy"))
+	TestKit.equal(moves.RELEASE, UltRules.CHARGE_SECONDS)
 	TestKit.truthy(math.abs(moves.HOLD_UNTIL - cutscene.HOLD_UNTIL) < 1e-9, "the camera's own")
 	for _, class in FOUR do
-		TestKit.equal(Classes[class].ult.weight, "Heavy", class .. " has a cutscene")
 		local clip, name = families.resolve(
 			"AwakeningSlamLong",
 			{ class = class, tier = "High", style = "Classic" }
@@ -245,7 +244,7 @@ suite["four shows at every level: their own shapes, nothing solid, nothing over 
 			local ult = engine.client("Vfx/UltPresentation")
 			player:SetAttribute("PlayerLevel", level)
 			local before = #engine.workspace:GetDescendants()
-			ult.castLocal(player.Character, "Heavy", class, nil, level)
+			ult.castLocal(player.Character, class, level)
 			local names: { [string]: boolean } = {}
 			local most = 0
 			local where = class .. " at " .. level
@@ -309,7 +308,7 @@ suite["no wall of light: nothing large glows solid, no giant ball hangs there, a
 			player:SetAttribute("PlayerLevel", level)
 			local where = class .. " at " .. level
 			local ult = engine.client("Vfx/UltPresentation")
-			ult.castLocal(player.Character, "Heavy", class, nil, level)
+			ult.castLocal(player.Character, class, level)
 			local root = player.root
 			local ahead = root.CFrame.LookVector
 			-- the ordinary camera behind the fighter, and an opponent sixteen studs in front

@@ -104,16 +104,7 @@ local function execute(command: StudioDebugModel.Command)
 		ProceduralAnimator.setClass(command.classId)
 		tellServer({ classId = command.classId })
 		local class = Classes[command.classId]
-		say(
-			("class %s (%s, %s ult): %s"):format(
-				class.name,
-				class.element,
-				class.ult.weight,
-				if class.style
-					then "the server fights with this kit"
-					else "a preview look over the default kit"
-			)
-		)
+		say(("class %s (%s)"):format(class.name, class.element))
 	elseif command.kind == "clearance" then
 		local character = Players.LocalPlayer.Character
 		if character then

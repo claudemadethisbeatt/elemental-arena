@@ -67,14 +67,12 @@ local Ms = require(ReplicatedStorage.Shared.Ms)
 local Network = require(script.Parent.Network)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Published = require(ReplicatedStorage.Shared.Published)
-local Reactions = require(ReplicatedStorage.Shared.Config.Reactions)
 local SlideConfig = require(ReplicatedStorage.Shared.Config.Slide)
 local SlideRules = require(ReplicatedStorage.Shared.SlideRules)
 local Stamina = require(ReplicatedStorage.Shared.Stamina)
 local StaminaConfig = require(ReplicatedStorage.Shared.Config.Stamina)
 local Status = require(ReplicatedStorage.Shared.Status)
 local Statuses = require(ReplicatedStorage.Shared.Config.Statuses)
-local SteamField = require(ReplicatedStorage.Shared.SteamField)
 local Stride = require(ReplicatedStorage.Shared.Stride)
 local StyleRules = require(ReplicatedStorage.Shared.Styles)
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
@@ -100,7 +98,7 @@ type Entry = {
 	published: Published.Record,
 	-- The cast, the effects in flight and the statuses: one per life, dropped with the entry.
 	elemental: Elemental.State,
-	-- The character's WalkSpeed from before anything slowed it (Steam, a frost trail), while it is slowed, and by how much.
+	-- The character's WalkSpeed from before anything slowed it (a frost trail), while it is slowed, and by how much.
 	slowBase: number?,
 	slowShare: number,
 	-- A slow that lasts for a time and not for a place (Combat.slow).
@@ -142,8 +140,8 @@ type Entry = {
 
 local Combat = {}
 
--- The style a fighter has when it spawns: the shipped one, or what a Studio command set (the Fire and Water pair
--- that Steam needs, or the Tidal Vanguard); `chosen` holds a player's own, kept across lives.
+-- The style a fighter has when it spawns: the shipped one, or what a Studio command set; `chosen` holds a player's own, kept
+-- across lives.
 -- shortcut: a style is only set by a Studio command, until a fighter can choose (Q-03, PHASE3_PLAN A6).
 local defaultStyle: string = StylesConfig.default
 local chosen: { [number]: string } = {}
@@ -156,17 +154,6 @@ local entries: { [Instance]: Entry } = {}
 -- The style data of a fighter's style; Combat.start has checked every style, so this cannot miss.
 local function styleOf(entry: Entry): StylesConfig.StyleDef
 	return StylesConfig.defs[entry.style]
-end
--- Inferno Awakening replaces abilities of the Brawler's kit; a style with none of them has nothing to awaken, so its
--- fighters neither fill the meter nor activate it (PHASE3_PLAN A5 makes forms per style). The self-test's duo pair
--- is such a style, and no check used its Awakening.
-local function canAwaken(entry: Entry): boolean
-	for _, id in styleOf(entry).loadout do
-		if AbilitiesConfig.awakened[id] ~= nil then
-			return true
-		end
-	end
-	return false
 end
 -- A character whose Humanoid has not arrived yet: the listener that waits for it.
 local waiting: { [Player]: RBXScriptConnection } = {}
@@ -320,16 +307,12 @@ end
 
 local refresh: () -> ()
 
--- The Steam clouds of the whole server: one field, one tick for all of them (Shared/SteamField).
-local STEAM = Reactions.Steam
-local steam = SteamField.new()
-
 -- When the charge in progress has nothing left to give: the energy bar is full, and the Awakening meter too for a fighter
 -- who has one to fill. nil when not charging.
 local function chargeFullAt(entry: Entry): number?
 	local full = Energy.fullAt(entry.energy, EnergyConfig)
 	local state = awakening[entry.slot.id]
-	if full and state and canAwaken(entry) and not Awakening.isActive(state, os.clock()) then
+	if full and state and not Awakening.isActive(state, os.clock()) then
 		local meterAt = Energy.meterFullAt(
 			entry.energy,
 			EnergyConfig,
@@ -365,10 +348,6 @@ local function rearm()
 		if tired ~= nil and (soonest == nil or tired < soonest) then
 			soonest = tired
 		end
-	end
-	local steamDue = SteamField.nextEventAt(steam, STEAM)
-	if steamDue ~= nil and (soonest == nil or steamDue < soonest) then
-		soonest = steamDue
 	end
 	if soonest == nil then
 		return
@@ -534,7 +513,7 @@ local function settleCharge(entry: Entry, now: number)
 	entry.chargeEnd = nil
 	-- what the charge gave the Awakening meter, up to the moment it ended
 	local state = awakening[entry.slot.id]
-	if state and fighter.state ~= "Dead" and canAwaken(entry) then
+	if state and fighter.state ~= "Dead" then
 		Awakening.focus(state, Energy.meterEarned(energy, EnergyConfig), now, AwakeningConfig)
 	end
 	-- The charge's own recovery is a real punish window: a light attack may not cut it (D-021 lets one cut a dash's
@@ -602,8 +581,8 @@ local function rootOf(entry: Entry): BasePart?
 	return nil
 end
 
--- Whether an attack can reach this fighter. A protected one is not a target at all, so a hit leaves no status,
--- reaction or block reward on it. A Humanoid already at 0 is dead even if its Died event has not run yet.
+-- Whether an attack can reach this fighter. A protected one is not a target at all, so a hit leaves no status
+-- or block reward on it. A Humanoid already at 0 is dead even if its Died event has not run yet.
 local function targetable(entry: Entry): boolean
 	return entry.slot.fighter.state ~= "Dead"
 		and entry.humanoid.Health > 0
@@ -720,16 +699,16 @@ local function strike(
 			end
 		end
 	end
-	-- Hits fill the meter, damage over time and Steam do not (they have no cause). The victim of a lethal hit
+	-- Hits fill the meter, damage over time does not (it has no cause). The victim of a lethal hit
 	-- gains nothing: defeat has just capped their meter.
 	if cause then
-		local taken = if victim.slot.fighter.state ~= "Dead" and canAwaken(victim)
+		local taken = if victim.slot.fighter.state ~= "Dead"
 			then awakeningOf(victim.slot.id)
 			else nil
 		local half = applied * AwakeningConfig.gainPerHealth
 		-- A dead attacker (its wave or Burning outlived it) gains nothing: defeat capped its meter.
 		local by = if cause then entryById(cause.by) else nil
-		if attacker and by and by.slot.fighter.state ~= "Dead" and canAwaken(by) then
+		if attacker and by and by.slot.fighter.state ~= "Dead" then
 			Awakening.gain(attacker, half, at, AwakeningConfig)
 		end
 		if taken then
@@ -790,11 +769,9 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	local ids =
 		Hit.select(toVec(origin), toVec(look), targets, stage, combo.maxTargets, attacker.slot.id)
 	HitDebug.draw(origin, look, stage.range, stage.halfAngleDegrees)
-	-- A stage with a status carries its element, so the hit leaves the status and can start a reaction.
+	-- The hit of a stage that has a status leaves it.
 	local status = stage.status
-	local source: Elemental.Source? = if status
-		then { element = Statuses[status].element, status = status }
-		else nil
+	local source: Elemental.Source? = if status then { status = status } else nil
 	local connected = false
 	for _, id in ids do
 		local victim = byId[id]
@@ -815,7 +792,6 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 			if source then
 				Elemental.landed(
 					victim.elemental,
-					id,
 					attacker.slot.id,
 					source,
 					{ applied = applied, survives = survives, blocked = blocked },
@@ -843,33 +819,15 @@ local function resolveHit(attacker: Entry, event: LightCombo.Event)
 	end
 end
 
-local NOWHERE: Hit.Vec = { x = 0, y = 0, z = 0 }
-
--- A fighter is slowed while it stands in any cloud, by the cloud's slowFraction, never stacking across clouds, and for as
--- long as a chill lasts; the stronger of the two counts. Checked when a cloud appears, ticks or goes and when a chill
--- begins or ends, so the slow follows a fighter within one tick (0.5 s).
+-- A fighter is slowed for as long as a chill lasts. Checked when one begins or ends.
 local function updateSlow()
 	for _, entry in entries do
-		local root = rootOf(entry)
-		local alive = entry.slot.fighter.state ~= "Dead" and entry.humanoid.Health > 0
-		local inside = alive
-			and root ~= nil
-			and SteamField.anyInside(
-				steam,
-				root.Position.X,
-				root.Position.Y,
-				root.Position.Z,
-				STEAM,
-				AbilitiesConfig.heightStuds
-			)
 		-- A charging or planted fighter stands still: its slow applies to the speed it gets back.
 		local hold = Invulnerable.holding(entry.humanoid)
 		local walk = entry.chargeWalk or (if hold then hold.walk else entry.humanoid.WalkSpeed)
 		local chill = entry.chill
-		local share = if inside then STEAM.slowFraction else 0
-		if chill and alive and chill.untilTime > os.clock() then
-			share = math.max(share, chill.share)
-		end
+		local alive = entry.slot.fighter.state ~= "Dead" and entry.humanoid.Health > 0
+		local share = if chill and alive and chill.untilTime > os.clock() then chill.share else 0
 		if share ~= entry.slowShare then
 			local value, base = HoldRules.slow(entry.slowBase or walk, nil, share > 0, share)
 			entry.slowBase, entry.slowShare = base, share
@@ -881,32 +839,6 @@ local function updateSlow()
 				entry.humanoid.WalkSpeed = value
 			end
 		end
-	end
-end
-
--- One tick of one cloud: everyone alive inside it is hurt, its creator too (row 7). Not blockable.
-local function tickCloud(zone: SteamField.Zone, at: number)
-	local hit: { Entry } = {}
-	for _, entry in entries do
-		local root = rootOf(entry)
-		if
-			root
-			and entry.slot.fighter.state ~= "Dead"
-			and entry.humanoid.Health > 0
-			and SteamField.inside(
-				zone,
-				root.Position.X,
-				root.Position.Y,
-				root.Position.Z,
-				STEAM,
-				AbilitiesConfig.heightStuds
-			)
-		then
-			table.insert(hit, entry)
-		end
-	end
-	for _, entry in hit do
-		strike(entry, NOWHERE, STEAM.tickDamage, 0, at, false, nil)
 	end
 end
 
@@ -978,28 +910,6 @@ world = {
 		params.FilterDescendantsInstances = characters
 		local origin = Vector3.new(from.x, from.y, from.z)
 		return workspace:Raycast(origin, root.Position - origin, params) == nil
-	end,
-	reacted = function(owner, victim, reaction, at)
-		local entry = entryById(victim)
-		local root = if entry then rootOf(entry) else nil
-		if not root or not isFiniteVector(root.Position) then
-			return
-		end
-		local p = root.Position
-		emit(Presentation.reaction(reaction.id, victim, owner, p.X, p.Y, p.Z))
-		if reaction.id == STEAM.id then
-			local newId = steam.nextId
-			local decision = SteamField.admit(steam, owner, p.X, p.Y, p.Z, at, STEAM)
-			if decision.kind == "create" then
-				if decision.evictId then
-					emit(Presentation.cloudEnd(decision.evictId))
-				end
-				emit(Presentation.cloudStart(newId, owner, p.X, p.Y, p.Z, STEAM.durationSeconds))
-			elseif decision.kind == "refresh" and decision.zoneId then
-				emit(Presentation.cloudRefresh(decision.zoneId, STEAM.durationSeconds))
-			end
-			updateSlow()
-		end
 	end,
 	launched = function(owner, ability, origin, direction, range)
 		emit(
@@ -1074,7 +984,7 @@ world = {
 	awakened = function(owner, at)
 		-- A style switched during the activation cast (Studio only) must not start a state it cannot have.
 		local by = entryById(owner)
-		local state = if by and canAwaken(by) then awakeningOf(owner) else nil
+		local state = if by then awakeningOf(owner) else nil
 		if by and state and Awakening.activate(state, at, AwakeningConfig) then
 			emit(Presentation.awakened(owner))
 			-- The cutscene starts only now, so a stun during the cast still stops it and keeps the meter.
@@ -1083,7 +993,7 @@ world = {
 			Invulnerable.holdStill(by.humanoid, AWAKEN_HOLD_SECONDS)
 			local player = Players:GetPlayerByUserId(owner)
 			if player then
-				UltBroadcast.publish(player, "Heavy") -- clients play the level's halo and environment
+				UltBroadcast.publish(player) -- clients play the level's halo and environment
 			end
 		end
 	end,
@@ -1123,7 +1033,6 @@ local function sync(now: number)
 	while true do
 		local next: Entry? = nil
 		local nextAt = math.huge
-		local steamAt = SteamField.nextEventAt(steam, STEAM)
 		for _, entry in entries do
 			local at = Elemental.nextEventAt(entry.elemental)
 			if
@@ -1134,16 +1043,10 @@ local function sync(now: number)
 				next, nextAt = entry, at
 			end
 		end
-		if steamAt ~= nil and steamAt <= now and steamAt < nextAt then
-			SteamField.advance(steam, STEAM, steamAt, tickCloud, function(zone)
-				emit(Presentation.cloudEnd(zone.id))
-			end)
-			updateSlow()
-		elseif next ~= nil then
-			Elemental.advance(next.elemental, next.slot.id, world, nextAt)
-		else
+		if next == nil then
 			break
 		end
+		Elemental.advance(next.elemental, next.slot.id, world, nextAt)
 	end
 	-- Charges the Fighter has left by now (its time limit, a stun) end before any request is judged.
 	for _, entry in entries do
@@ -1284,11 +1187,6 @@ local function onPlayerRemoving(player: Player)
 	remove(player)
 	awakening[player.UserId] = nil
 	chosen[player.UserId] = nil
-	-- The owner left: their clouds go at once (a cloud outlives its owner's death, not their leaving).
-	for _, id in SteamField.removeOwner(steam, player.UserId) do
-		emit(Presentation.cloudEnd(id))
-	end
-	updateSlow()
 	rearm()
 	local connections = playerConnections[player]
 	if connections then
@@ -1374,11 +1272,6 @@ local function clearDummies(): number
 	table.clear(dummies)
 	TrainingDummy.removeFolder()
 	return count
-end
-
--- Studio-only reading of the Steam clouds, for the self-test.
-function Combat.steamZones(): { SteamField.Zone }
-	return table.clone(steam.zones)
 end
 
 -- Remove health from a player's fighter. Returns the health actually removed: 0 for the dead and
@@ -1747,7 +1640,7 @@ end
 function Combat.awaken(player: Player): boolean
 	local entry = entries[player]
 	local state = awakeningOf(player.UserId)
-	if not entry or not state or not canAwaken(entry) then
+	if not entry or not state then
 		return false
 	end
 	local now = os.clock()
@@ -1797,11 +1690,10 @@ local function setEntryStyle(entry: Entry, id: string)
 		end
 	end
 end
--- Studio only: with a player, that player's style, now and in every later life; without one, the style every
--- fighter has now and every new one will have, and every player's own choice is dropped ("duo" is the Fire and Water
--- pair of the self-test). Switch at rest: a combo or a cast in progress was started under the old style (a hit whose
--- stage the new combo lacks is dropped by resolveHit). An unknown id is an error (the caller is the self-test or a
--- human at the Command Bar).
+-- With a player, that player's style (Server/ClassService), now and in every later life; without one (Studio), the style every
+-- fighter has now and every new one will have, and every player's own choice is dropped. Switch at rest: a combo or a
+-- cast in progress was started under the old style. An unknown id is an error (the caller is the self-test or a human at
+-- the Command Bar).
 function Combat.useStyle(id: string, player: Player?)
 	assert(StylesConfig.defs[id] ~= nil, "unknown style " .. tostring(id))
 	sync(os.clock()) -- what is due under the old style lands first
@@ -1977,7 +1869,6 @@ function Combat.chargeStart(player: Player): boolean
 	local room = Energy.get(entry.energy, EnergyConfig, now) < EnergyConfig.max
 		or (
 			state ~= nil
-			and canAwaken(entry)
 			and not Awakening.isActive(state, now)
 			and state.meter < AwakeningConfig.meterMax
 		)
@@ -2252,9 +2143,6 @@ function Combat.start()
 				-- The self-test needs no target player and is loaded only here, on a human's explicit call
 				-- (docs/STUDIO_TEST_PLAN.md SA). `playerName` is ignored; `argument` holds its options.
 				return require(script.Parent.SelfTest).run(argument, command)
-			end
-			if name == "zones" then
-				return Combat.steamZones()
 			end
 			if name == "style" then
 				-- argument: a key of Config/Styles. With a `playerName`, only that player's (their later lives

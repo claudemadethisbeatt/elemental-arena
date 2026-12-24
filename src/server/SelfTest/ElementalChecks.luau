@@ -1,21 +1,19 @@
 --!strict
 --[[
-	Studio self-test checks of the Fire and Water abilities (docs/STUDIO_TEST_PLAN.md S12). They run through the
-	CombatDebug command `ability` ({ slot = 1 or 2, dx?, dz? }), which calls the same entry point as a player's
-	Ability request. The numbers are the Provisional values of Shared/Config/Abilities, Statuses and Reactions
-	(decisions M1 to M7, docs/ELEMENTAL_SLICE_PLAN.md): Ember Burst (slot 1) 12 damage and Burning (1 damage every
-	0.5 s for 3 s, 6 in all); Tidal Pulse (slot 2) 10 damage, a 0.25 s stun and Soaked; a block cuts a hit to a
-	quarter and does not cut Burning; Fire on a Soaked fighter makes Steam and leaves no Burning.
+	Studio self-test checks of casting (docs/STUDIO_TEST_PLAN.md S12), with the Brawler's abilities through the CombatDebug
+	command `ability` ({ slot = 1 to 3, dx?, dz? }), which calls the same entry point as a player's Ability request:
+	states, cooldowns, walls, blocks, a stunned cast, a caster who dies, Burning and death. The numbers are the
+	Provisional values of Shared/Config/Abilities and Statuses: Ignition Fist (slot 1) 9 damage and Burning (1 damage
+	every 0.5 s for 3 s, 6 in all), Infernal Roar (slot 3) 14 and Burning; a block cuts a hit to a quarter and does not
+	cut Burning.
 
 	Both fighters are anchored in a duel, 4 studs apart, so nothing here depends on physics. Health is judged
-	by what it ends at, a few seconds after the last effect, so a check never sits on a timing edge. Whether
-	the Steam zone itself appears is a later work package (W4) and is not checked here.
+	by what it ends at, a few seconds after the last effect, so a check never sits on a timing edge.
 ]]
 
 local Fixture = require(script.Parent.Fixture)
 
--- Seconds for Ember Burst to land (cast 0.25 s, then the first slice 0.25 s later) and for the whole of
--- Burning (3 s after that) to be over, with a margin.
+-- Seconds for the Fist to land (its cast, 0.25 s) and for the whole of Burning (3 s after that) to be over, with a margin.
 local BURN_OVER = 5
 
 local function healthOf(character: Model): number
@@ -51,108 +49,39 @@ local tests: { Fixture.Test } = {
 				)
 			end
 
-			step("slot 3 does not exist", ctx.invoke("ability", name, { slot = 3 }), false)
+			step("slot 4 does not exist", ctx.invoke("ability", name, { slot = 4 }), false)
 			step("no slot", ctx.invoke("ability", name, {}), false)
 			-- Before any cast, so only the stun can be the reason.
 			ctx.invoke("stun", name, 0.5)
 			task.wait(0.05)
 			step("a cast while stunned", ctx.invoke("ability", name, { slot = 1 }), false)
 			task.wait(0.7)
-			step("Ember Burst starts", ctx.invoke("ability", name, { slot = 1 }), true)
+			step("Ignition Fist starts", ctx.invoke("ability", name, { slot = 1 }), true)
 			task.wait(0.1)
 			step("state during the cast", stateOf(character), "Casting")
-			step("a second cast while casting", ctx.invoke("ability", name, { slot = 2 }), false)
+			step("a second cast while casting", ctx.invoke("ability", name, { slot = 3 }), false)
 			task.wait(0.25)
 			step("state after the cast", stateOf(character), "Recovering")
 			task.wait(0.3)
 			step("state after the recovery", stateOf(character), "Idle")
-			step("Ember Burst on cooldown", ctx.invoke("ability", name, { slot = 1 }), false)
+			step("Ignition Fist on cooldown", ctx.invoke("ability", name, { slot = 1 }), false)
 			step(
-				"Tidal Pulse has its own cooldown",
-				ctx.invoke("ability", name, { slot = 2 }),
+				"Infernal Roar has its own cooldown",
+				ctx.invoke("ability", name, { slot = 3 }),
 				true
 			)
-			task.wait(5.7)
-			-- 6.4 s after Ember Burst began: its 6 s cooldown is over, Tidal Pulse's 7 s is not.
-			step("Tidal Pulse still on cooldown", ctx.invoke("ability", name, { slot = 2 }), false)
-			step("Ember Burst ready again", ctx.invoke("ability", name, { slot = 1 }), true)
+			task.wait(4)
+			-- 4.7 s after the Fist began: its 4 s cooldown is over, the Roar's 11 s is not.
+			step(
+				"Infernal Roar still on cooldown",
+				ctx.invoke("ability", name, { slot = 3 }),
+				false
+			)
+			step("Ignition Fist ready again", ctx.invoke("ability", name, { slot = 1 }), true)
 			task.wait(0.8)
 			ctx.invoke("damage", name, 500)
 			task.wait(0.2)
 			step("a cast when dead", ctx.invoke("ability", name, { slot = 2 }), false)
-		end,
-	},
-	{
-		id = "S12-2",
-		title = "Ember Burst: damage and Burning to the end; Tidal Pulse: damage, stun (two players)",
-		players = 2,
-		run = function(ctx: Fixture.Context)
-			local a, b = ctx.players[1], ctx.players[2]
-			local ca, cb = ctx.duel()
-			local accepted = ctx.invoke("ability", a.Name, { slot = 1 })
-			task.wait(BURN_OVER)
-			local detail = string.format(
-				"Ember Burst accepted %s; target health %s (expected 82 = 100 - 12 - 6 burn ticks), caster %s",
-				tostring(accepted),
-				tostring(healthOf(cb)),
-				tostring(healthOf(ca))
-			)
-			if accepted ~= true then
-				ctx.inconclusive("ember", detail)
-			else
-				ctx.check("ember", healthOf(cb) == 82 and healthOf(ca) == 100, detail)
-			end
-
-			ca, cb = ctx.duel()
-			accepted = ctx.invoke("ability", a.Name, { slot = 2 })
-			-- Lands 0.6 s after the request (cast 0.35 s, then the first slice 0.25 s later); stunned until 0.85 s.
-			task.wait(0.72)
-			local stunned = stateOf(cb)
-			task.wait(1)
-			detail = string.format(
-				"Tidal Pulse accepted %s; target health %s (expected 90), state 0.72 s after the cast began %s (expected Stunned)",
-				tostring(accepted),
-				tostring(healthOf(cb)),
-				tostring(stunned)
-			)
-			if accepted ~= true then
-				ctx.inconclusive("tidal", detail)
-			else
-				ctx.check("tidal", healthOf(cb) == 90 and stunned == "Stunned", detail)
-			end
-			local _ = b
-		end,
-	},
-	{
-		id = "S12-3",
-		title = "Fire on a Soaked fighter reacts and leaves no Burning (two players)",
-		players = 2,
-		run = function(ctx: Fixture.Context)
-			local a = ctx.players[1]
-			local _, cb = ctx.duel()
-			local water = ctx.invoke("ability", a.Name, { slot = 2 })
-			task.wait(1)
-			local fire = ctx.invoke("ability", a.Name, { slot = 1 })
-			task.wait(BURN_OVER)
-			-- The reaction leaves a Steam cloud (5 s, 2 damage per 0.5 s, W4) on the target. Wait for it to end,
-			-- or the count of ticks taken depends on when this check looks. Burning would add up to 6 more.
-			for _ = 1, 20 do
-				if #(ctx.invoke("zones", "") :: { any }) == 0 then
-					break
-				end
-				task.wait(0.25)
-			end
-			local detail = string.format(
-				"Tidal Pulse accepted %s, Ember Burst accepted %s; target health %s (expected 58 = 100 - 10 - 12 - 20 from the whole Steam cloud, no burn ticks)",
-				tostring(water),
-				tostring(fire),
-				tostring(healthOf(cb))
-			)
-			if water ~= true or fire ~= true then
-				ctx.inconclusive("reaction", detail)
-			else
-				ctx.check("reaction", healthOf(cb) == 58, detail)
-			end
 		end,
 	},
 	{
@@ -180,7 +109,7 @@ local tests: { Fixture.Test } = {
 			ca, cb = ctx.duel()
 			accepted = ctx.invoke("ability", a.Name, { slot = 1 })
 			task.wait(0.1)
-			-- Out of the lane before the effect arrives (it is checked 0.5 s after the request).
+			-- Out of the lane before the effect arrives (it is checked 0.25 s after the request).
 			cb:PivotTo(cb:GetPivot() * CFrame.new(12, 0, 0))
 			task.wait(BURN_OVER)
 			detail = string.format(
@@ -225,7 +154,7 @@ local tests: { Fixture.Test } = {
 			local fired = ctx.invoke("ability", a.Name, { slot = 1 })
 			task.wait(BURN_OVER)
 			local detail = string.format(
-				"block raised %s, Ember Burst accepted %s; target health %s (expected 91 = 100 - 3 - 6 burn ticks)",
+				"block raised %s, Ignition Fist accepted %s; target health %s (expected 91.75 = 100 - 2.25 - 6 burn ticks)",
 				tostring(raised),
 				tostring(fired),
 				tostring(healthOf(cb))
@@ -233,7 +162,7 @@ local tests: { Fixture.Test } = {
 			if raised ~= true or fired ~= true then
 				ctx.inconclusive("block", detail)
 			else
-				ctx.check("block", healthOf(cb) == 91, detail)
+				ctx.check("block", healthOf(cb) == 91.75, detail)
 			end
 		end,
 	},
@@ -260,20 +189,20 @@ local tests: { Fixture.Test } = {
 			end
 
 			_, cb = ctx.duel()
-			accepted = ctx.invoke("ability", a.Name, { slot = 1 })
-			task.wait(0.35)
-			-- Launched at 0.25 s, arrives at 0.5 s: the caster dies in between.
+			accepted = ctx.invoke("ability", a.Name, { slot = 3 })
+			task.wait(0.3)
+			-- The Roar leaves at 0.25 s and arrives at 0.4 s: the caster dies in between.
 			ctx.invoke("damage", a.Name, 500)
 			task.wait(BURN_OVER)
 			detail = string.format(
-				"accepted %s; the caster died in flight, target health %s (expected 82)",
+				"accepted %s; the caster died in flight, target health %s (expected 80 = 100 - 14 - 6 burn ticks)",
 				tostring(accepted),
 				tostring(healthOf(cb))
 			)
 			if accepted ~= true then
 				ctx.inconclusive("flight", detail)
 			else
-				ctx.check("flight", healthOf(cb) == 82, detail)
+				ctx.check("flight", healthOf(cb) == 80, detail)
 			end
 		end,
 	},

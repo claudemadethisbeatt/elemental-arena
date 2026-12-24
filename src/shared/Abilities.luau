@@ -158,19 +158,13 @@ function Abilities.check(config: Config)
 		assert(Elements[status.element] ~= nil, key .. ": unknown element")
 		assert(finite(status.seconds) and status.seconds > 0, key .. ": seconds must be > 0")
 		assert(
-			(status.tickSeconds == nil) == (status.tickDamage == nil),
-			key .. ": tickSeconds and tickDamage go together"
+			finite(status.tickSeconds) and status.tickSeconds > 0,
+			key .. ": tickSeconds must be > 0"
 		)
-		if status.tickSeconds ~= nil and status.tickDamage ~= nil then
-			assert(
-				finite(status.tickSeconds) and status.tickSeconds > 0,
-				key .. ": tickSeconds must be > 0"
-			)
-			assert(
-				finite(status.tickDamage) and status.tickDamage > 0,
-				key .. ": tickDamage must be > 0"
-			)
-		end
+		assert(
+			finite(status.tickDamage) and status.tickDamage > 0,
+			key .. ": tickDamage must be > 0"
+		)
 	end
 end
 

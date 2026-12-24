@@ -112,7 +112,7 @@ Written by `lune run audio` from the source; `tests/AudioAudit.spec.luau` fails 
 | UltChime | client/Duel/EmoteActs.luau:166, client/Duel/EmoteActs.luau:365, client/Duel/EmoteActs.luau:471 +1 | Silent Fallback | borrows a reported sound; upload its own |
 | UltDive | client/Vfx/UltModeFx.luau:376 | Silent Fallback | borrows a reported sound; upload its own |
 | UltFlight | client/Vfx/UltModeFx.luau:55 | Silent Fallback | borrows a reported sound; upload its own |
-| UltRumble | client/Vfx/UltPresentation.luau:332 | Verified | none |
+| UltRumble | client/Vfx/UltPresentation.luau:320 | Verified | none |
 | UltSignal | client/Vfx/UltModeFx.luau:55 | Silent Fallback | borrows a reported sound; upload its own |
 | UltSkate | client/Vfx/UltModeFx.luau:55 | Silent Fallback | borrows a reported sound; upload its own |
 | VoltAwaken | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |

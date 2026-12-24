@@ -140,7 +140,7 @@ local inferno: StyleProfile = {
 	id = "InfernoBrawler",
 	element = "Fire",
 	-- Config/Movement: an ordinary walk (20) already reads as a jog and a sprint (29) as a run at speed; walking is a
-	-- raised guard (9), a slowed fighter (Steam) or a thumbstick held part way.
+	-- raised guard (9), a slowed fighter or a thumbstick held part way.
 	locomotion = table.freeze({
 		moveAbove = 0.5,
 		runAbove = 11,

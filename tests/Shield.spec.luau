@@ -75,7 +75,7 @@ suite["somebody else's guard is seen on every preset, however long, and however 
 	end
 	foe:SetAttribute("ClassId", "DawnTemplar")
 	engine.advance(0.1)
-	TestKit.equal(seen(engine, foe), 10, "the class changed under it: its own ring")
+	TestKit.equal(seen(engine, foe), 13, "the class changed under it: its own ring")
 	foe.Character:SetAttribute("CombatState", "Idle")
 	engine.advance(0.3)
 	TestKit.equal(shield.counts(), 0, "down with the server's word")
@@ -114,6 +114,71 @@ suite["stunned, defeated, respawned or gone: no shield is left, on anybody"] = f
 	engine.advance(0.1)
 	TestKit.equal(shield.counts(), 0, "gone with them")
 	TestKit.equal(seen(engine, player), 0)
+end
+
+-- How the plates of a guard are now: how far before the chest on average, how wide, how solid, and their first colour.
+local function shape(engine: any, player: any): (number, number, number, any)
+	local before, wide, solid, n = 0, 0, 0, 0
+	local color = nil
+	for _, part in engine.workspace:FindFirstChild("GuardShields"):GetChildren() do
+		if part.Transparency < 0.95 then
+			local off = player.root.CFrame:PointToObjectSpace(part.CFrame.Position)
+			before -= off.Z
+			wide = math.max(wide, math.abs(off.X), off.Y)
+			solid += 1 - part.Transparency
+			color = color or part.Color
+			n += 1
+		end
+	end
+	return before / n, wide, solid / n, color
+end
+
+suite["a blow drives it back and lights it, once, with the arms behind it; then it stands as before"] = function()
+	local engine, player, foe = pair()
+	local combat = engine.server("Combat")
+	local animator = engine.client("Animation/ProceduralAnimator")
+	local held = Play.press(engine, "F")
+	engine.advance(1)
+	local before, _, solid = shape(engine, player)
+	combat.areaHit(foe, player.UserId, foe.root.Position, 20, 0, true)
+	engine.advance(1 / 60)
+	local back, _, lit = shape(engine, player)
+	TestKit.truthy(back < before - 0.15, "driven at the body: " .. before .. " to " .. back)
+	TestKit.truthy(lit > solid, "and lit")
+	TestKit.truthy(animator.isPlaying("BlockHit"), "the arms give as well")
+	TestKit.equal(player.Character:GetAttribute("CombatState"), "Blocking")
+	engine.advance(0.7)
+	local after = shape(engine, player)
+	TestKit.truthy(math.abs(after - before) < 0.02, "out again")
+	TestKit.truthy(
+		animator.isPlaying("Block") and not animator.isPlaying("BlockHit"),
+		"and up again"
+	)
+	Play.release(engine, held)
+end
+
+suite["what a guard has left is to be seen in it: whole while fresh, apart and another colour when nearly broken"] = function()
+	local engine, player, foe, shield = pair()
+	TestKit.equal(shield.strain(100), 0)
+	TestKit.equal(shield.strain(60), 0, "nothing to see before it matters")
+	TestKit.truthy(shield.strain(30) > 0.4 and shield.strain(30) < 0.6)
+	TestKit.equal(shield.strain(0), 1)
+	local combat = engine.server("Combat")
+	local held = Play.press(engine, "F")
+	engine.advance(1)
+	local _, fresh, _, first = shape(engine, player)
+	local guard = 0
+	while player.Character:GetAttribute("CombatStamina") > 30 and guard < 20 do
+		combat.areaHit(foe, player.UserId, foe.root.Position, 10, 0, true)
+		engine.advance(0.1)
+		guard += 1
+	end
+	engine.advance(0.3)
+	TestKit.equal(player.Character:GetAttribute("CombatState"), "Blocking", "worn, not broken")
+	local _, worn, _, last = shape(engine, player)
+	TestKit.truthy(worn > fresh * 1.04, "wider: " .. fresh .. " to " .. worn)
+	TestKit.truthy(last ~= first, "another colour")
+	Play.release(engine, held)
 end
 
 suite["a press the server refuses shows for a moment only"] = function()

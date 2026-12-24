@@ -241,6 +241,104 @@ suite["ground cover: inside its number, under the shin, on bare ground only, the
 	TestKit.equal(cells + left, 0, "Low has none at all")
 end
 
+local function loadFading(): any
+	return Engine.new().client("World/Fading")
+end
+
+suite["the edge of what is drawn: it only ever thins with distance, whole near by and nothing at the reach"] = function()
+	local fading = loadFading()
+	for _, reach in { 50, 72, 104, 152 } do
+		local last = 1
+		TestKit.equal(fading.band(0, reach), 1)
+		TestKit.equal(fading.band(reach * 0.59, reach), 1, "whole where one looks")
+		for far = 0, reach + 20, 0.5 do
+			local now = fading.band(far, reach)
+			TestKit.truthy(now <= last and now >= 0, "it never grows with distance")
+			TestKit.truthy(last - now < 0.06, "and has no step: " .. last - now .. " at " .. far)
+			last = now
+		end
+		TestKit.equal(fading.band(reach, reach), 0, "nothing at the edge")
+	end
+	TestKit.equal(fading.band(10, 0), 0, "a preset that draws none")
+end
+
+suite["walking, turning and changing the preset: no piece of ground cover appears or goes at a stroke, and none is lost"] = function()
+	local engine, player = started(SHOWCASE)
+	local cover = engine.client("World/GroundCover")
+	local graphics = engine.client("World/Graphics")
+	local effects = engine.workspace.Valley.ClientEffects
+	local camera = engine.workspace.CurrentCamera
+	engine.raycast = function(from: any)
+		return {
+			Position = Vector3.new(from.X, WorldShape.height(from.X, from.Z), from.Z),
+			Normal = Vector3.yAxis,
+			Material = Engine.roblox.Enum.Material.LeafyGrass,
+			Instance = engine.workspace.Terrain,
+		}
+	end
+	local before: { [any]: { any } } = {}
+	local worst, looks = 0, 0
+	local function look()
+		local now: { [any]: { any } } = {}
+		for _, part in effects:GetChildren() do
+			if part.Name == "Cover" then
+				local at = part.CFrame.Position
+				local shown = if at.Y > -900 then 1 - part.Transparency else 0
+				now[part] = { shown, at }
+				local was = before[part]
+				local then_ = if was then was[1] else 0
+				if was and (was[2] - at).Magnitude > 2 then
+					-- taken up and put down elsewhere within the frame: it has to have gone and to come
+					worst = math.max(worst, shown, then_)
+				else
+					worst = math.max(worst, math.abs(shown - then_))
+				end
+				looks += 1
+			end
+		end
+		for part, was in before do
+			if now[part] == nil then
+				worst = math.max(worst, was[1])
+			end
+		end
+		before = now
+	end
+	local x = 170
+	local function go(speed: number, seconds: number)
+		for _ = 1, seconds * 60 do
+			x -= speed / 60
+			local at = Vector3.new(x, WorldShape.height(x, 170) + 8, 170)
+			player.place(at)
+			camera.CFrame = CFrame.new(at)
+			engine.advance(1 / 60)
+			look()
+		end
+	end
+	go(0, 1)
+	worst = 0 -- what lay there before the first look is no change
+	go(30, 3) -- a sprint, and back
+	go(-30, 1.5)
+	graphics.setPreset("High")
+	go(20, 2)
+	TestKit.truthy(looks > 100000, "pieces looked at: " .. looks)
+	TestKit.truthy(worst < 0.25, "the largest change in one frame: " .. worst)
+	local _, made = cover.count()
+	local most = QualityPresets.get("High").coverParts
+	TestKit.truthy(made <= most, "back inside its number: " .. made)
+	local there = 0
+	for _, part in effects:GetChildren() do
+		there += if part.Name == "Cover" then 1 else 0
+	end
+	TestKit.equal(there, made, "every part is known")
+	graphics.setPreset("Low")
+	go(0, 1.5)
+	TestKit.equal(select(2, cover.count()), 0, "Low has none")
+	TestKit.equal(cover.changing(), 0, "and none on its way")
+	for _, part in effects:GetChildren() do
+		TestKit.truthy(part.Name ~= "Cover", "one was left behind")
+	end
+end
+
 suite["single leaves: they lie on their crown and go with it, never more than there may be, and none is left"] = function()
 	local engine, player = started(SHOWCASE)
 	local leaves = engine.client("World/LeafDressing")

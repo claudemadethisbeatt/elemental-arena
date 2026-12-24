@@ -7,6 +7,10 @@
 
 	The showcase preset (QualityPresets.SHOWCASE) is a desktop's: anywhere else a saved choice of it is drawn as the default
 	one, and stays saved. The guard leaves it alone; `onTrouble` says when it stalls, or froze from the start.
+
+	A window in the background is slow by design and proves nothing: from the moment the focus goes until a little after it is
+	back, no frame is held against any preset, by the guard or by the showcase's two watches. Meanwhile the scenery moves
+	Quality.AWAY_RATE times a second. (How often the engine itself draws is not a script's to say.)
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -43,6 +47,8 @@ local fps = 60
 local frames, elapsed = 0, 0
 local started = false
 local focused = true
+local SETTLE_SECONDS = 3 -- after the focus is back: the engine catches up, and that is nobody's fault
+local settling = 0
 
 -- A new guard starts with everything drawn.
 local function renew()
@@ -84,7 +90,7 @@ function Graphics.setPreset(name: string)
 	activate(wanted)
 end
 
--- One look at the showcase, once a second, while somebody looks at the window: a game in the background is slow by design.
+-- One look at the showcase, once a second.
 local function watch(drawn: number, seconds: number)
 	if trialSeconds < QualityPresets.TRIAL_SECONDS then
 		trialFrames += drawn
@@ -127,13 +133,21 @@ function Graphics.start()
 	end
 	started = true
 	UserInputService.WindowFocusReleased:Connect(function()
-		focused = false
+		focused, Quality.away = false, true
+		frames, elapsed = 0, 0
+		-- bad seconds count in a row, and the row ends here
+		stall.bad, guard.low, guard.high = 0, 0, 0
 	end)
 	UserInputService.WindowFocused:Connect(function()
-		focused = true
-		frames, elapsed = 0, 0 -- what was not drawn meanwhile is nobody's fault
+		focused, Quality.away = true, false
+		settling = SETTLE_SECONDS
 	end)
 	RunService.RenderStepped:Connect(function(dt)
+		if focused and settling > 0 then
+			settling -= dt
+			frames, elapsed = 0, 0
+			return
+		end
 		frames += 1
 		elapsed += dt
 		if elapsed < 1 then
@@ -144,7 +158,7 @@ function Graphics.start()
 			watch(frames, elapsed)
 		end
 		frames, elapsed = 0, 0
-		if guarding then
+		if guarding and focused then
 			local wanted = QualityPresets.guardStep(guard, fps, chosen)
 			Quality.relief = guard.relief
 			if wanted ~= active then

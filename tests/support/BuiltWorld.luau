@@ -102,4 +102,71 @@ function BuiltWorld.support(x: number, y: number, z: number, skip: any?): (numbe
 	return best, bestPart
 end
 
+-- The solid part a body-wide box round (x, z), from `low` to `high`, meets; nil: it is free.
+function BuiltWorld.meets(x: number, low: number, high: number, z: number, half: number): any
+	local Vector3 = Engine.roblox.Vector3
+	for _, item in BuiltWorld.get().solids do
+		if
+			math.abs(x - item.at.X) < item.x + half
+			and math.abs(z - item.at.Z) < item.z + half
+			and item.at.Y - item.y < high
+			and item.at.Y + item.y > low
+		then
+			local size = item.part.Size / 2
+			for _, dx in { -half, 0, half } do
+				for _, dz in { -half, 0, half } do
+					for k = 0, 8 do
+						local own = item.part.CFrame:PointToObjectSpace(
+							Vector3.new(x + dx, low + (high - low) * k / 8, z + dz)
+						)
+						if
+							math.abs(own.X) < size.X
+							and math.abs(own.Y) < size.Y
+							and math.abs(own.Z) < size.Z
+						then
+							return item.part
+						end
+					end
+				end
+			end
+		end
+	end
+	return nil
+end
+
+-- What Shared/World/Footing asks of a world, answered by the built one (Server/Teleport and client World/CrowdFx cast rays).
+function BuiltWorld.probe(): any
+	local shape = BuiltWorld.get().shape
+	return {
+		ground = function(x: number, y: number, z: number): number?
+			local ground = BuiltWorld.support(x, y + 4, z)
+			local level = shape.waterLevel(x, z)
+			return if y - ground > 6 or (level and level > ground + 0.2) then nil else ground
+		end,
+		free = function(x: number, ground: number, z: number): boolean
+			return BuiltWorld.meets(x, ground + 1, ground + 5.2, z, 1) == nil
+		end,
+		open = function(
+			x: number,
+			ground: number,
+			z: number,
+			dx: number,
+			dz: number,
+			far: number
+		): number
+			for step = 1, far * 2 do
+				local d = step / 2
+				if
+					BuiltWorld.meets(x + dx * d, ground + 2.5, ground + 4.5, z + dz * d, 0.2)
+					or shape.height(x + dx * d, z + dz * d) > ground + 3
+						and not shape.inCave(x, ground, z)
+				then
+					return d - 0.5
+				end
+			end
+			return far
+		end,
+	}
+end
+
 return BuiltWorld

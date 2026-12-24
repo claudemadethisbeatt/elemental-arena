@@ -109,7 +109,7 @@ end
 
 function Dressing.start()
 	if not stepping then
-		stepping = RunService.Heartbeat:Connect(step)
+		stepping = RunService.Heartbeat:Connect(Quality.paced(step))
 	end
 end
 

@@ -164,10 +164,8 @@ function ClassPicker.open(playerGui: Instance, options: Options)
 		local window =
 			HudKit.frame(card, "Window", UDim2.fromOffset(0, 40), UDim2.new(1, 0, 0, 300))
 		local figure = Mannequin.build(window, classId, Cosmetics.default("look", classId))
-		if figure then
-			figure.silhouette(true)
-			table.insert(figures, figure)
-		end
+		figure.silhouette(true)
+		table.insert(figures, figure)
 		Icons.crest(card, classId, UDim2.fromOffset(16, 16), 34)
 		if state and state.chosen and slot then
 			HudKit.label(
@@ -238,9 +236,7 @@ function ClassPicker.open(playerGui: Instance, options: Options)
 		)
 		button.TextColor3 = accent.core
 		local function lit(on: boolean)
-			if figure then
-				figure.silhouette(not on)
-			end
+			figure.silhouette(not on)
 			HudKit.tween(rule, Ms.seconds(Timings.panelOpenMs), {
 				Size = UDim2.fromOffset(if on then CARD.X - 32 else 40, 2),
 			})

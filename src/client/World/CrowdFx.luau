@@ -1,8 +1,11 @@
 --!strict
 --[[
 	The people of the game: spectators on the stands of the arena in front of the player, louder and livelier the better the
-	fight (Shared/HypeModel), and a few who walk their round at the shrine and take notice when somebody shows off. How many
-	depends on the graphics preset; none are drawn where nobody is looking.
+	fight (Shared/HypeModel), and a few who stroll at the shrine and take notice when somebody shows off. How many depends on
+	the graphics preset; none are drawn where nobody is looking.
+
+	A stroll goes only where there is ground under every step (Shared/World/Footing, asked once when the world is there): from
+	one end of a walk to the other, a while of standing about, and back. Nobody crosses a railing, a drop or water.
 
 	One spectator, always the same one, holds up a small sign. It is put away under reduced motion and on Low.
 ]]
@@ -15,6 +18,7 @@ local ConserveMotion = require("../Settings/ConserveMotion")
 local DuelState = require("../Duel/DuelState")
 local EmoteFx = require("../Duel/EmoteFx")
 local Figures = require("./Figures")
+local Footing = require(ReplicatedStorage.Shared.World.Footing)
 local HypeModel = require(ReplicatedStorage.Shared.HypeModel)
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
@@ -25,8 +29,17 @@ local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 
 type Seat = { frame: CFrame, sign: string?, order: number }
 type Seated = { seat: Seat, figure: Figures.Figure, beat: number }
-type Walker =
-	{ figure: Figures.Figure, at: number, speed: number, reactUntil: number, react: string }
+type Walker = {
+	figure: Figures.Figure,
+	walk: { Footing.Spot },
+	at: number, -- steps along the walk, and which way
+	speed: number,
+	facing: number, -- radians, turned toward where they go
+	stride: number, -- 0 standing, 1 at full step: a stop and a start are eased
+	restUntil: number,
+	reactUntil: number,
+	react: string,
+}
 
 local CrowdFx = {}
 
@@ -36,12 +49,15 @@ local WALK_NEAR = 75
 local SEATS: { [string]: number } =
 	{ Low = 10, Medium = 22, High = 40, Ultra = 54, [QualityPresets.SHOWCASE] = 54 }
 local WALKERS: { [string]: number } =
-	{ Low = 2, Medium = 4, High = 7, Ultra = 9, [QualityPresets.SHOWCASE] = 12 }
+	{ Low = 2, Medium = 3, High = 4, Ultra = 6, [QualityPresets.SHOWCASE] = 8 }
+local PACE = 2.9 -- studs a second
+local TURN = 5 -- how quickly they turn: the share of the way still to go, a second
+local EASE = 1 / 0.45 -- of a stop or a start, a second
 local REVIEW_MS = 400
 local CHEER_AT = 0.62
 
 local seats: { Seat } = {}
-local path: { Vector3 } = {}
+local walks: { { Footing.Spot } } = {}
 local seated: { Seated } = {}
 local walkers: { Walker } = {}
 local signs: { [Seated]: BasePart? } = {}
@@ -149,7 +165,9 @@ local function review()
 		end
 	end
 
-	local near = #path >= 3 and (path[1] - eye).Magnitude < WALK_FAR + 80
+	local begin = if walks[1] then walks[1][1] else nil
+	local near = begin ~= nil
+		and (Vector3.new(begin.x, begin.y, begin.z) - eye).Magnitude < WALK_FAR + 80
 	local many = if near
 		then math.ceil((WALKERS[Quality.preset.name] or 4) * Quality.extra())
 		else 0
@@ -157,21 +175,32 @@ local function review()
 		Figures.give((table.remove(walkers) :: Walker).figure)
 	end
 	while #walkers < many do
+		local n = #walkers
+		local walk = walks[n % #walks + 1]
 		table.insert(walkers, {
 			figure = Figures.take(),
-			at = #walkers / math.max(1, many) * #path,
-			speed = (if #walkers % 2 == 0 then 1 else -1) * (0.13 + (#walkers % 4) * 0.02),
+			walk = walk,
+			at = 1 + (0.2 + n * 0.37 % 0.6) * (#walk - 1),
+			speed = (if n % 2 == 0 then 1 else -1) * (PACE + n % 4 * 0.35),
+			facing = 0,
+			stride = 0,
+			restUntil = 0,
 			reactUntil = 0,
 			react = "",
 		})
 	end
 end
 
-local function place(at: number): (Vector3, Vector3)
-	local n = #path
-	local i = math.floor(at) % n
-	local a, b = path[i + 1], path[(i + 1) % n + 1]
-	return a:Lerp(b, at % 1), b - a
+-- Where this far along a walk is, and which way it goes on.
+local function place(walk: { Footing.Spot }, at: number): (Vector3, Vector3)
+	local i = math.clamp(math.floor(at), 1, #walk - 1)
+	local a, b = walk[i], walk[i + 1]
+	local from, to = Vector3.new(a.x, a.y, a.z), Vector3.new(b.x, b.y, b.z)
+	return from:Lerp(to, math.clamp(at - i, 0, 1)), to - from
+end
+
+local function yawOf(way: Vector3): number
+	return math.atan2(-way.X, -way.Z)
 end
 
 local function moveWalkers(dt: number, still: boolean)
@@ -179,25 +208,41 @@ local function moveWalkers(dt: number, still: boolean)
 	local eye = if camera then camera.CFrame.Position else Vector3.zero
 	for i, walker in walkers do
 		local reacting = clock < walker.reactUntil
-		if not reacting then
-			walker.at = (walker.at + walker.speed * dt) % #path
+		local going = not reacting and clock >= walker.restUntil
+		walker.stride = math.clamp(walker.stride + (if going then EASE else -EASE) * dt, 0, 1)
+		-- slower toward the end of the walk, so that the stop there is no jolt
+		local left = if walker.speed > 0 then #walker.walk - walker.at else walker.at - 1
+		walker.stride = math.min(walker.stride, 0.15 + math.max(0, left) * 0.5)
+		walker.at += walker.speed * walker.stride * dt
+		if
+			walker.speed < 0 and walker.at <= 1
+			or walker.speed > 0 and walker.at >= #walker.walk
+		then
+			-- the end of the walk: look about for a while, then turn round
+			walker.at = math.clamp(walker.at, 1, #walker.walk)
+			walker.speed = -walker.speed
+			walker.restUntil = clock + 2 + i % 4
+			walker.stride = 0
 		end
-		local spot, along = place(walker.at)
+		local spot, along = place(walker.walk, walker.at)
 		-- somebody far away is drawn a quarter as often: nobody can tell
 		if (spot - eye).Magnitude > WALK_NEAR and (frame // 2 + i) % 4 ~= 0 then
 			continue
 		end
-		if walker.speed < 0 then
-			along = -along
-		end
-		local ground = CFrame.lookAt(spot, spot + along)
-		local arms, hop, lean = 0.06 * math.sin(clock * 5 + walker.at), 0, 0
+		local toward = yawOf(if walker.speed < 0 then -along else along)
 		if reacting then
 			local mine = Players.LocalPlayer.Character
 			if mine then
-				local at = mine:GetPivot().Position
-				ground = CFrame.lookAt(spot, Vector3.new(at.X, spot.Y, at.Z))
+				toward = yawOf(mine:GetPivot().Position - spot)
 			end
+		end
+		if reacting or going then
+			local round = (toward - walker.facing + math.pi) % (math.pi * 2) - math.pi
+			walker.facing += round * math.min(1, TURN * dt)
+		end
+		local ground = CFrame.new(spot) * CFrame.Angles(0, walker.facing, 0)
+		local arms, hop, lean = 0.06 * math.sin(clock * 5 + i) * walker.stride, 0, 0
+		if reacting then
 			if walker.react == "clap" then
 				arms = 0.45 + (if still then 0 else 0.05 * math.sin(clock * 22))
 			elseif walker.react == "flinch" then
@@ -207,7 +252,7 @@ local function moveWalkers(dt: number, still: boolean)
 				lean = 0.1
 			end
 		elseif not still then
-			hop = math.abs(math.sin(clock * 5 + walker.at)) * 0.08
+			hop = math.abs(math.sin(clock * 5 + i)) * 0.08 * walker.stride
 		end
 		Figures.pose(walker.figure, ground, arms, hop, lean)
 	end
@@ -301,6 +346,32 @@ function CrowdFx.clash()
 	end
 end
 
+-- What the built world is like underfoot (Shared/World/Footing).
+local function probe(world: Instance): Footing.Probe
+	local solid = RaycastParams.new()
+	solid.FilterType = Enum.RaycastFilterType.Include
+	solid.FilterDescendantsInstances = { world, workspace.Terrain }
+	solid.RespectCanCollide = true
+	solid.IgnoreWater = false -- water is no ground: they stop before it
+	local room = OverlapParams.new()
+	room.FilterType = Enum.RaycastFilterType.Include
+	room.FilterDescendantsInstances = { world }
+	room.RespectCanCollide = true
+	return {
+		ground = function(x, y, z)
+			local hit = workspace:Raycast(Vector3.new(x, y + 4, z), Vector3.new(0, -9, 0), solid)
+			return if hit and hit.Material ~= Enum.Material.Water then hit.Position.Y else nil
+		end,
+		free = function(x, ground, z)
+			local middle = CFrame.new(x, ground + 3.1, z)
+			return #workspace:GetPartBoundsInBox(middle, Vector3.new(2, 4.2, 2), room) == 0
+		end,
+		open = function(_, _, _, _, _, far)
+			return far -- nobody arrives here
+		end,
+	}
+end
+
 function CrowdFx.start(world: Instance)
 	for i, part in CollectionService:GetTagged(WorldConfig.TAGS.seat) do
 		if part:IsA("BasePart") and part:IsDescendantOf(world) then
@@ -312,23 +383,26 @@ function CrowdFx.start(world: Instance)
 			})
 		end
 	end
-	local points: { { index: number, at: Vector3 } } = {}
+	local points: { { index: number, at: Footing.Spot } } = {}
 	for _, part in CollectionService:GetTagged(WorldConfig.TAGS.path) do
 		local index = part:GetAttribute("Index")
 		if part:IsA("BasePart") and part:IsDescendantOf(world) and type(index) == "number" then
-			table.insert(points, { index = index, at = part.CFrame.Position })
+			local at = part.CFrame.Position
+			table.insert(points, { index = index, at = { x = at.X, y = at.Y, z = at.Z } })
 		end
 	end
 	table.sort(points, function(a, b)
 		return a.index < b.index
 	end)
+	local round = {}
 	for _, point in points do
-		table.insert(path, point.at)
+		table.insert(round, point.at)
 	end
+	walks = if #round >= 3 then Footing.walks(round, probe(world)) else {}
 	EmoteFx.onEmote(function(character, id)
 		local at = character:GetPivot().Position
 		for i, walker in walkers do
-			local spot = place(walker.at)
+			local spot = place(walker.walk, walker.at)
 			if (spot - at).Magnitude < 34 then
 				walker.reactUntil = clock + 1.8 + i % 3 * 0.3
 				walker.react = if id == "roar"
@@ -339,6 +413,15 @@ function CrowdFx.start(world: Instance)
 		end
 	end)
 	ready = true
+end
+
+-- Where the strollers are now, on their feet.
+function CrowdFx.strollers(): { Vector3 }
+	local out = {}
+	for _, walker in walkers do
+		table.insert(out, (place(walker.walk, walker.at)))
+	end
+	return out
 end
 
 function CrowdFx.counts(): (number, number)
@@ -352,7 +435,7 @@ function CrowdFx.clearAll()
 	table.clear(seated)
 	table.clear(walkers)
 	table.clear(seats)
-	table.clear(path)
+	walks = {}
 	Figures.clearAll()
 	hype = HypeModel.new()
 	ready = false

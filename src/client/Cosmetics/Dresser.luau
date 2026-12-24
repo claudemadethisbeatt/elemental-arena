@@ -12,6 +12,8 @@ local Config = require(ReplicatedStorage.Shared.Config.Cosmetics)
 
 export type Dress = {
 	spin: (now: number) -> (),
+	-- in a window, where nothing is welded: every piece back on its limb, after the limbs were moved
+	follow: () -> (),
 	clear: () -> (),
 	-- is every piece still on the limb it was put on? A limb the game replaced leaves its armour behind
 	whole: () -> boolean,
@@ -20,6 +22,7 @@ export type Dress = {
 	parts: number,
 }
 
+type Laid = { part: Part, limb: BasePart, at: CFrame }
 type Turning = { set: (CFrame) -> (), at: CFrame, turns: number }
 
 local Dresser = {}
@@ -118,6 +121,7 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 	local worn: { Part } = {}
 	local limbs: { [BasePart]: boolean } = {}
 	local turning: { Turning } = {}
+	local laid: { Laid } = {}
 	for _, block in look.set.blocks do
 		local limb = body:FindFirstChild(block.limb)
 		if not (limb and limb:IsA("BasePart")) then
@@ -138,6 +142,7 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 		part.CFrame = limb.CFrame * place
 		local set: (CFrame) -> ()
 		if still then
+			table.insert(laid, { part = part, limb = limb, at = place })
 			set = function(frame)
 				part.CFrame = limb.CFrame * frame
 			end
@@ -186,6 +191,11 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 			end
 			return true
 		end,
+		follow = function()
+			for _, piece in laid do
+				piece.part.CFrame = piece.limb.CFrame * piece.at
+			end
+		end,
 		spin = function(now)
 			for _, piece in turning do
 				piece.set(piece.at * CFrame.Angles(0, 0, now * piece.turns / 60 * math.pi * 2))
@@ -201,6 +211,7 @@ function Dresser.dress(body: Model, lookId: string, still: boolean?): Dress?
 			end
 			table.clear(worn)
 			table.clear(turning)
+			table.clear(laid)
 			table.clear(limbs)
 		end,
 	}

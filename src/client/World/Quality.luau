@@ -1,5 +1,5 @@
 --!strict
--- The active graphics budget, one table every client module reads. QualityPresetController is its only writer.
+-- The active graphics budget, one table every client module reads. World/Graphics is its only writer.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -12,12 +12,35 @@ Quality.resonance = 0 -- 0..1, how strongly an Awakening nearby stirs the air (R
 
 Quality.relief = 0 -- 0..2, how far the frame-rate guard has thinned what is only decoration (Graphics writes it)
 
+Quality.away = false -- the window is in the background: nobody is looking (Graphics writes it)
+Quality.AWAY_RATE = 25 -- how often a second what is only there to be looked at moves then
+
 local EXTRA = { [0] = 1, [1] = 0.6, [2] = 0.3 }
 
 -- The share of decoration to draw: crowds, prints, ghosts, ribbons, far weather. Never asked by anything a fighter has
 -- to see: hits, guards, wind-ups, ring edges and the HUD do not thin.
 function Quality.extra(): number
 	return EXTRA[Quality.relief] or 1
+end
+
+-- `step`, for a loop of something that is only to be looked at: every frame while somebody looks, AWAY_RATE times a second
+-- while the window is in the background. Nothing is lost on the way: a call is given all the time since the last. Never for
+-- what fights, moves a fighter, listens to a key or talks to the server.
+function Quality.paced(step: (dt: number) -> ()): (dt: number) -> ()
+	local owed, credit = 0, 0
+	return function(dt: number)
+		owed += dt
+		if Quality.away then
+			credit += dt * Quality.AWAY_RATE
+			if credit < 1 then
+				return
+			end
+			credit = math.min(credit - 1, 1)
+		end
+		local whole = owed
+		owed = 0
+		step(whole)
+	end
 end
 
 -- How many particles to emit for a wanted number; never less than one, so an effect is thinner, not missing.

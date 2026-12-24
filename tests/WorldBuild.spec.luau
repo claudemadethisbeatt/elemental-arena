@@ -8,6 +8,7 @@ local serde = require("@lune/serde")
 
 local BuiltWorld = require("./support/BuiltWorld")
 local Engine = require("./support/Engine")
+local Footing = require("../src/shared/World/Footing")
 local TestKit = require("./TestKit")
 local suite: TestKit.Suite = {}
 
@@ -363,6 +364,90 @@ suite["every shrine stands where Config/Shrines says, on something, with room to
 	end
 	for _, shrine in shrines.LIST do
 		TestKit.truthy(seen[shrine.id], shrine.id .. " is built")
+	end
+end
+
+suite["whoever travels, begins or duels stands on solid ground, in nothing, and looks into the open"] = function()
+	local probe = BuiltWorld.probe()
+	local arrivals = 0
+	for _, model in tagged("ValleyBeacon") do
+		local id = model:GetAttribute("BeaconId")
+		-- as Server/World/ShrineService.arrival gives it
+		local front = model:GetAttribute("Place") * CFrame.new(0, 0, -7)
+		local at, look = front.Position, front.LookVector
+		local spot = Footing.arrival({ x = at.X, y = at.Y, z = at.Z }, look.X, look.Z, probe)
+		assert(spot, id .. ": nowhere to arrive")
+		arrivals += 1
+		TestKit.truthy(
+			math.abs(BuiltWorld.support(spot.x, spot.y + 2, spot.z) - spot.y) < 0.01,
+			id .. ": feet on the ground"
+		)
+		TestKit.equal(BuiltWorld.meets(spot.x, spot.y + 1, spot.y + 5, spot.z, 1), nil, id)
+		TestKit.truthy(
+			(spot.x - at.X) ^ 2 + (spot.z - at.Z) ^ 2 <= 5 * 5,
+			id .. ": still at its shrine"
+		)
+		TestKit.truthy(
+			probe.open(spot.x, spot.y, spot.z, spot.dx, spot.dz, Footing.OPEN) >= 8,
+			id .. ": a wall before its eyes"
+		)
+	end
+	TestKit.truthy(arrivals >= 29, "every shrine: " .. arrivals)
+	-- the spawn, over the whole of its plate (Server/World), and the marks of every arena
+	for dx = -7, 7, 3.5 do
+		for dz = -7, 7, 3.5 do
+			local ground = probe.ground(dx, 1, 26 + dz)
+			TestKit.truthy(ground and math.abs(ground) < 0.3, "level floor at the spawn")
+			TestKit.truthy(probe.free(dx, ground, 26 + dz), "and nothing on it")
+		end
+	end
+	TestKit.truthy(probe.open(0, 0, 26, 0, -1, Footing.OPEN) >= Footing.OPEN, "a view from it")
+	local arenas = tagged("ValleyDuelArena")
+	TestKit.truthy(#arenas >= 2, "rings to duel in: " .. #arenas)
+	for _, model in arenas do
+		for _, name in { "MarkA", "MarkB" } do
+			local mark = model:GetAttribute(name)
+			local at, look = mark.Position, mark.LookVector
+			local ground = probe.ground(at.X, at.Y, at.Z)
+			assert(ground, "a floor under " .. name)
+			TestKit.truthy(math.abs(at.Y - ground - 3.2) < 0.3, "it is where the floor is")
+			TestKit.truthy(probe.free(at.X, ground, at.Z), "and free")
+			TestKit.truthy(probe.open(at.X, ground, at.Z, look.X, look.Z, 12) >= 12, "eye to eye")
+		end
+	end
+end
+
+suite["the people of the shrine have clean ground under every step of their walks"] = function()
+	local probe = BuiltWorld.probe()
+	local points = {}
+	for _, part in tagged("ValleyPath") do
+		local at = part.CFrame.Position
+		table.insert(points, {
+			index = part:GetAttribute("Index"),
+			at = { x = at.X, y = at.Y, z = at.Z },
+		})
+	end
+	table.sort(points, function(a, b)
+		return a.index < b.index
+	end)
+	local round = {}
+	for _, point in points do
+		table.insert(round, point.at)
+	end
+	local walks = Footing.walks(round, probe)
+	TestKit.truthy(#walks >= 4, "a walk in every quarter: " .. #walks)
+	for _, walk in walks do
+		TestKit.truthy(#walk >= 60, "long enough to stroll: " .. #walk)
+		for i = 1, #walk - 1 do
+			local a, b = walk[i], walk[i + 1]
+			for _, t in { 0, 0.5 } do -- and between two spots as well
+				local x, z = a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t
+				local y = a.y + (b.y - a.y) * t
+				local under = BuiltWorld.support(x, y + 2, z)
+				TestKit.truthy(math.abs(under - y) < 0.6, "feet on it at " .. x .. ", " .. z)
+				TestKit.equal(BuiltWorld.meets(x, y + 1, y + 5, z, 0.8), nil, "through something")
+			end
+		end
 	end
 end
 

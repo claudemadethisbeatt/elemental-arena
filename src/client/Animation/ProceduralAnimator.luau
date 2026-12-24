@@ -43,6 +43,13 @@ local RUN_IN_SECONDS = 0.16
 local RUN_OUT_SECONDS = 0.17
 local EMPOWER_BLEND_SECONDS = 0.3
 local DIAGNOSTIC_DELAY_SECONDS = 2.0
+-- A looping pose goes on for as long as the server says this is what the fighter is doing. Every other loop is a fall.
+local HELD_BY: { [string]: string } =
+	table.freeze({ Block = "Blocking", EnergyCharge = "Charging" })
+-- A pose is up before the server has answered, so it may wait this long for its reason, and no longer.
+local UNHELD_SECONDS = 0.6
+-- In the air, yet not moving at all for this long (a jump's top lasts a hundredth of it): the body stands on something.
+local STILL_IN_AIR_SECONDS = 0.4
 
 --------------------------------------------------------------------------------
 -- Runtime
@@ -61,6 +68,11 @@ local boundCharacter: Model? = nil
 local joints: { [JointKey]: BoundJoint } = {}
 local activeClipName: string? = nil
 local activeClip: ClipDef? = nil
+local activeRequest: string? = nil -- the name it was asked for by: what stops it, whatever that name means by then
+local combatState: string? = nil -- what the server says the fighter is doing (setCombatState)
+local diving = false
+local unheld = 0 -- seconds a looping pose has gone on with nothing to hold it
+local stillInAir = 0
 local elapsed = 0
 local idleTime = 0
 local runPhase = 0
@@ -216,7 +228,7 @@ local function suppressDefaultAnimation(character: Model): boolean
 		return false
 	end
 	local animate = character:FindFirstChild("Animate")
-	if animate ~= nil and animate:IsA("LocalScript") then
+	if animateScript == nil and animate ~= nil and animate:IsA("LocalScript") then
 		animateScript = animate
 		animateWasEnabled = animate.Enabled
 		animate.Enabled = false
@@ -231,7 +243,9 @@ local function suppressDefaultAnimation(character: Model): boolean
 			stopDefaultTrack(track)
 		end
 		-- Anything the Animate script (or a respawn race) starts later is stopped on the spot
-		animatorPlayedConn = animator.AnimationPlayed:Connect(stopDefaultTrack)
+		if animatorPlayedConn == nil then
+			animatorPlayedConn = animator.AnimationPlayed:Connect(stopDefaultTrack)
+		end
 	end
 	return animateScript ~= nil or stoppedDefaultTracks > 0
 end
@@ -308,6 +322,12 @@ local function getBaseLocomotionPose(dt: number): Pose
 	if root and root.Parent then
 		local vel = root.AssemblyLinearVelocity
 		local horizSpeed = math.sqrt(vel.X * vel.X + vel.Z * vel.Z)
+		-- held in place in mid-air, or the word of the landing never came: no reason to go on falling
+		local resting = airborne and horizSpeed < 1 and math.abs(vel.Y) < 1
+		stillInAir = if resting then stillInAir + dt else 0
+		if stillInAir > STILL_IN_AIR_SECONDS then
+			airborne = false
+		end
 		if horizSpeed > 1.5 then
 			targetRun = math.clamp((horizSpeed - 1.5) / 14, 0, 1)
 			runPhase += dt * FootstepModel.turning(horizSpeed)
@@ -375,7 +395,21 @@ end
 local function clearClip()
 	activeClipName = nil
 	activeClip = nil
+	activeRequest = nil
 	elapsed = 0
+	unheld = 0
+end
+
+-- Has a looping pose lost what it was for? Whoever raised it takes it down; this is for when that did not happen, so that
+-- no fighter is ever left in a pose until they press something.
+local function hasOverstayed(clip: ClipDef, frameSeconds: number): boolean
+	if not clip.looped or combatState == nil then
+		return false
+	end
+	local state = if activeRequest then HELD_BY[activeRequest] else nil
+	local held = if state then combatState == state else diving or airborne
+	unheld = if held then 0 else unheld + frameSeconds
+	return unheld > UNHELD_SECONDS
 end
 
 -- Hitstop: the whole pose holds still until then. The body itself keeps moving; nothing about it is written.
@@ -390,6 +424,10 @@ local function update(frameSeconds: number)
 
 	local pose: Pose
 	local clip = activeClip
+	if clip ~= nil and hasOverstayed(clip, frameSeconds) then
+		ProceduralAnimator.stopClip(nil)
+		clip = nil
+	end
 	if clip ~= nil then
 		elapsed += dt
 		stillFor, calm = 0, 0
@@ -556,6 +594,8 @@ function ProceduralAnimator.unbind()
 	end
 	airborne = false
 	airWeight = 0
+	stillInAir = 0
+	combatState, diving = nil, false
 	empoweredWeight = 0
 	clearClip()
 	table.clear(currentPose)
@@ -572,6 +612,32 @@ function ProceduralAnimator.unbind()
 	identityRest = false
 	halted = false
 	boundCharacter = nil
+end
+
+local function watchHumanoid(humanoid: Humanoid)
+	local stateSignal: RBXScriptSignal? = humanoid.StateChanged
+	if stateSignal ~= nil then
+		-- Airborne pose while falling; a short absorbing squat on landing unless a move is playing
+		stateConn = stateSignal:Connect(
+			function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
+				airborne = new == Enum.HumanoidStateType.Freefall
+					or new == Enum.HumanoidStateType.Jumping
+				if new == Enum.HumanoidStateType.Landed then
+					Secondary.kick(sway, -90, 0, 0)
+				end
+				if
+					new == Enum.HumanoidStateType.Landed
+					and mode == nil
+					and (activeClip == nil or activeClipName == "Jump")
+				then
+					ProceduralAnimator.play("Land")
+				end
+			end
+		)
+	end
+	diedConn = humanoid.Died:Connect(function()
+		ProceduralAnimator.collapse()
+	end)
 end
 
 function ProceduralAnimator.bindCharacter(character: Model)
@@ -596,6 +662,13 @@ function ProceduralAnimator.bindCharacter(character: Model)
 			if boundRoot == nil and inst.Name == "HumanoidRootPart" and inst:IsA("BasePart") then
 				boundRoot = inst
 			end
+			-- a body can arrive in pieces: the Humanoid, its Animator and Roblox's own script after CharacterAdded
+			if diedConn == nil and inst:IsA("Humanoid") then
+				watchHumanoid(inst)
+			end
+			if inst.Name == "Animate" or inst:IsA("Animator") then
+				identityRest = suppressDefaultAnimation(character) or identityRest
+			end
 		end
 	end)
 
@@ -609,30 +682,8 @@ function ProceduralAnimator.bindCharacter(character: Model)
 	end)
 
 	local hum = character:FindFirstChildOfClass("Humanoid")
-	local stateSignal: RBXScriptSignal? = if hum then hum.StateChanged else nil
-	if stateSignal ~= nil then
-		-- Airborne pose while falling; a short absorbing squat on landing unless a move is playing
-		stateConn = stateSignal:Connect(
-			function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
-				airborne = new == Enum.HumanoidStateType.Freefall
-					or new == Enum.HumanoidStateType.Jumping
-				if new == Enum.HumanoidStateType.Landed then
-					Secondary.kick(sway, -90, 0, 0)
-				end
-				if
-					new == Enum.HumanoidStateType.Landed
-					and mode == nil
-					and (activeClip == nil or activeClipName == "Jump")
-				then
-					ProceduralAnimator.play("Land")
-				end
-			end
-		)
-	end
 	if hum then
-		diedConn = hum.Died:Connect(function()
-			ProceduralAnimator.collapse()
-		end)
+		watchHumanoid(hum)
 	end
 end
 
@@ -671,6 +722,12 @@ end
 -- The Awakened way of moving the body rides (Shared/Config/UltModes), or nil on its own feet.
 function ProceduralAnimator.setMode(id: string?)
 	mode = if id and UltStances.HAS[id] then id else nil
+end
+
+-- What the server says the fighter is doing (its CombatState), and whether it dives in from the sky: a pose that loops goes
+-- on only as long as one of them holds it. nil: nobody has said, and nothing is taken down.
+function ProceduralAnimator.setCombatState(state: string?, inDive: boolean)
+	combatState, diving = state, inDive
 end
 
 -- Nobody is fighting this fighter: standing still, it may settle into its own idle (Animation/ClassIdle).
@@ -806,14 +863,21 @@ function ProceduralAnimator.play(clipName: string): boolean
 	beginBlend(BLEND_IN_SECONDS)
 	activeClipName = resolved
 	activeClip = clip
+	activeRequest = clipName
 	elapsed = 0
+	unheld = 0
 	struck = false
 	return true
 end
 
 function ProceduralAnimator.stopClip(clipName: string?)
+	-- by the name it was asked for: the class may have changed since, and with it the clip this name stands for now
 	local requested = if clipName then ClipFamilies.resolve(clipName, context()) else nil
-	if clipName == nil or (requested ~= nil and requested == activeClip) then
+	if
+		clipName == nil
+		or clipName == activeRequest
+		or (requested ~= nil and requested == activeClip)
+	then
 		if activeClip == nil then
 			return
 		end

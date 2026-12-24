@@ -1,7 +1,7 @@
 --!strict
 --[[
 	"LVL UP" at the right edge: it slides in, says the level and what it opened, and goes. It covers nothing in the middle of
-	the screen and takes no input. At 50, 100, 250 and 500 it is larger and stays longer. Several at once become one, for the
+	the screen and takes no input. A white sheet, like everything that has to be read (Palette.PAPER). At 50, 100, 250 and 500 it is larger and stays longer. Several at once become one, for the
 	last level reached.
 ]]
 
@@ -18,6 +18,7 @@ local LevelToast = {}
 
 LevelToast.MILESTONES = table.freeze({ 50, 100, 250, 500 })
 local MOST_NAMED = 3
+local PAPER = Palette.PAPER
 
 -- The highest milestone passed on the way from one level to another, or nil.
 function LevelToast.milestone(from: number, to: number): number?
@@ -38,20 +39,16 @@ function LevelToast.build(
 	group.AnchorPoint = Vector2.new(1, 0.5)
 	group.Position = UDim2.fromScale(1, 0.4)
 	group.Size = UDim2.fromOffset(300, 92)
-	group.BackgroundColor3 = Color3.new(1, 1, 1)
-	group.BackgroundTransparency = 0.12
-	group.BorderSizePixel = 0
 	group.GroupTransparency = 1
 	group.Parent = parent
-	HudKit.corner(group, 4)
-	HudKit.gradient(group, Palette.COAL, Palette.INK, 0)
-	local edge = HudKit.frame(group, "Edge", UDim2.new(), UDim2.new(0, 3, 1, 0), Palette.GOLD, 0)
+	HudKit.paper(group)
+	local edge = HudKit.frame(group, "Edge", UDim2.new(), UDim2.new(0, 3, 1, 0), PAPER.GOLD, 0)
 	local heading = HudKit.label(
 		group,
 		"Heading",
 		"",
 		28,
-		Palette.TEXT,
+		PAPER.TEXT,
 		UDim2.fromOffset(18, 8),
 		UDim2.new(1, -28, 0, 34),
 		nil,
@@ -62,7 +59,7 @@ function LevelToast.build(
 		"Opened",
 		"",
 		12,
-		Palette.MUTED,
+		PAPER.MUTED,
 		UDim2.fromOffset(18, 44),
 		UDim2.new(1, -28, 0, 42)
 	)
@@ -75,8 +72,8 @@ function LevelToast.build(
 		local mine = turn
 		local milestone = LevelToast.milestone(level - gained, level)
 		heading.Text = "LVL UP -> " .. level
-		heading.TextColor3 = if milestone then Palette.GOLD else Palette.TEXT
-		edge.BackgroundColor3 = if milestone then Palette.GOLD else Palette.EMBER
+		heading.TextColor3 = if milestone then PAPER.GOLD else PAPER.TEXT
+		edge.BackgroundColor3 = if milestone then PAPER.GOLD else PAPER.EMBER
 		local named: { string } = {}
 		for i = 1, math.min(#opened, MOST_NAMED) do
 			table.insert(named, opened[i])

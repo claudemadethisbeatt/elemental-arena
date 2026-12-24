@@ -561,11 +561,8 @@ function CombatActions.press(action: string)
 	local done = perform(action)
 	if done == true and chargeHeld then
 		-- out of the charge and into this: the key has to come up and go down again
-		chargeHeld, chargeShown = false, false
-		local character = Players.LocalPlayer.Character
-		if character then
-			ChargeFx.finish(character, false)
-		end
+		chargeHeld = false
+		hideCharge() -- its pose as well: not everything that ends a charge brings a pose of its own
 		release("ChargeEnd", "Charging") -- should the server refuse the move, the charge still ends
 	end
 	if done == true then
@@ -678,6 +675,9 @@ local function step()
 		return
 	end
 	if guardHeld then
+		if guardShown and me.state == "Blocking" and not ProceduralAnimator.isPlaying("") then
+			ProceduralAnimator.play("Block") -- something else was drawn over it, and the guard is still up
+		end
 		if me.state == "Idle" then
 			-- refused or broken before: up again as soon as it may, for as long as the key is down
 			if os.clock() - guardAskedAt > Ms.seconds(GUARD_RETRY_MS) then

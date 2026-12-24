@@ -1,6 +1,7 @@
 --!strict
 --[[
-	The valley's client half. One Heartbeat connection drives every module here; none of them has a loop of its own.
+	The valley's client half. One Heartbeat drives every module here; none of them has a loop of its own. What is only to be
+	looked at slows down while the window is in the background (Quality.paced); what is played does not.
 	Everything it creates lives in one client-only folder inside the world, so it goes when the world goes.
 ]]
 
@@ -25,6 +26,7 @@ local HubLife = require(script.HubLife)
 local InteractFx = require(script.InteractFx)
 local LeafDressing = require(script.LeafDressing)
 local MicroWeather = require(script.MicroWeather)
+local Quality = require(script.Quality)
 local ReactiveEnvironmentClient = require(script.ReactiveEnvironmentClient)
 local Resonance = require(script.Resonance)
 local RingFx = require(script.Parent.Duel.RingFx)
@@ -99,10 +101,13 @@ local function begin(world: Instance)
 		task.defer(World.stop)
 	end))
 	lifetime.add(RunService.Heartbeat:Connect(function(dt)
-		CrowdFx.step(dt)
-		HubLife.step(dt)
 		RingFx.step(dt)
 		ClashFx.step(dt)
+		DoubleJumpController.step()
+	end))
+	lifetime.add(RunService.Heartbeat:Connect(Quality.paced(function(dt)
+		CrowdFx.step(dt)
+		HubLife.step(dt)
 		BiomeController.step(dt)
 		ZoneStinger.step()
 		HorizonFx.step(dt)
@@ -115,7 +120,6 @@ local function begin(world: Instance)
 		Glow.step(dt)
 		Resonance.step(dt)
 		ReactiveEnvironmentClient.step(dt)
-		DoubleJumpController.step()
 		LeafDressing.step(dt) -- before the crowns are moved, so that new leaves move with them
 		FoliageSway.step(dt)
 		GroundCover.step(dt)
@@ -127,7 +131,7 @@ local function begin(world: Instance)
 		GroundScars.step(dt)
 		DebrisPool.step(dt)
 		FxPool.step(dt)
-	end))
+	end)))
 end
 
 -- End the loop and everything it kept. Runs by itself when the world is destroyed.

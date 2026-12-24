@@ -1,7 +1,7 @@
 --!strict
 --[[
 	What a guard looks, sounds and feels like, from the server's Hit events (Feedback/FeedbackController is the router):
-	  raised   a brief ripple in front of the forearms
+	  raised   a brief ripple in front of the forearms; the shield that stands there after it is Feedback/GuardShield's
 	  blocked  sparks thrown back along the blow, a flash of the guard where it was struck, a brace and a nudge
 	  parried  a white ring, hitstop, the attacker reeling; the sharpest moment in the game, and the shortest
 	  broken   the guard bursts outward and the defender staggers
@@ -16,6 +16,7 @@ local CameraFx = require("../Vfx/CameraFx")
 local Cinema = require("../Vfx/Cinema")
 local Clarity = require("../Settings/Clarity")
 local FxTint = require("../Vfx/FxTint")
+local GuardShield = require("./GuardShield")
 local InfernoAscension = require("../Vfx/InfernoAscension")
 local InfernoMoves = require("../Vfx/InfernoMoves")
 local Ms = require(ReplicatedStorage.Shared.Ms)
@@ -39,7 +40,6 @@ local BREAK: Look = { ripple = 7, lifeMs = 420, sparks = 40, hitstopMs = 90, sha
 
 local MAX_RIPPLES = 10
 local STAGGER_MS = 700 -- how long another fighter's reeling is held
-local HOLD_MS = 6000 -- longer than any guard can stay up (Config/Block)
 local PLATES = 6 -- a ripple is a ring of thin plates, standing square to the blow
 
 type Ripple = {
@@ -204,30 +204,9 @@ function GuardFx.raise(character: Model)
 	local root = rootOf(character)
 	if root then
 		show(facing(root, nil), RAISE, FxTint.forCharacter(character).glow, 1)
+		GuardShield.press(character)
 		SfxController.at(character, nil, "GuardRaise")
 	end
-end
-
--- Everyone else's guard is seen going up and coming down: their body holds the guard for as long as the server says
--- Blocking. The connection is on the body and goes with it.
-function GuardFx.watch(character: Model)
-	local posed = false
-	local function follow()
-		-- a player's guard is Animation/RemoteAnimator's; a dummy has nobody else
-		if Players:GetPlayerFromCharacter(character) then
-			return
-		end
-		local up = character:GetAttribute("CombatState") == "Blocking"
-		if up and not posed then
-			posed = true
-			RemotePoser.play(character, "Block", Ms.seconds(HOLD_MS))
-		elseif not up and posed then
-			posed = false
-			RemotePoser.stop(character)
-		end
-	end
-	character:GetAttributeChangedSignal("CombatState"):Connect(follow)
-	follow()
 end
 
 function GuardFx.onEvent(event: Presentation.Event, characterOf: (id: number) -> Model?)
@@ -284,6 +263,7 @@ function GuardFx.onEvent(event: Presentation.Event, characterOf: (id: number) ->
 end
 
 function GuardFx.clearAll()
+	GuardShield.clearAll()
 	if stepping then
 		stepping:Disconnect()
 		stepping = nil

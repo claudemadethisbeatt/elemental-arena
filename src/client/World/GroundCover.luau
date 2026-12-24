@@ -10,10 +10,14 @@
 	it. They come from its own seed, one after the other: the same clover stands in the same place every time. Every piece is
 	put where a ray from above meets bare ground: never on paving, in a building, in water or on ice. Nothing is higher
 	than a fighter's shin, and nothing collides, casts a shadow or is found by a ray.
+
+	Nothing pops: the outer part of the circle thins out to nothing (Fading.band), a new piece comes up over a moment, and
+	one that is taken up where it could be seen goes the same way.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Fading = require("./Fading")
 local FoliageSway = require("./FoliageSway")
 local FxPool = require("./FxPool")
 local Quality = require("./Quality")
@@ -30,6 +34,7 @@ type Cell = {
 	wanted: number, -- pieces to be tried, as near as it is now
 	waits: boolean, -- in the queue
 	leaf: Color3?, -- of the tree that stands over it
+	solid: number, -- how much of it is to be seen, 0 to 1, by how far away it is
 }
 -- Puts one piece on the ground: `at` is where, `up` the ground's normal, `ground` its colour.
 type Piece = (cell: Cell, at: Vector3, up: Vector3, ground: Color3) -> ()
@@ -45,6 +50,8 @@ local CLOSE, CLOSE_SHARE = 0.34, 0.7 -- of the reach, and of the parts that lie 
 local GIVEN = 30 -- cells that give their parts up at once when there are none left
 local SWAY_NEAR = 46
 local AWAY = CFrame.new(0, -980, 0)
+local COME_SECONDS = 0.6
+local TELL = 0.04 -- a smaller change of how solid a cell is nobody sees
 local SHADE = 13 -- studs from a trunk that its leaves fall
 
 local folder: Instance? = nil
@@ -53,11 +60,13 @@ local params: RaycastParams
 local cells: { [string]: Cell } = {}
 local queue: { Cell } = {}
 local spare: { BasePart } = {}
+local every: { [BasePart]: true } = {} -- on the ground, on its way there or back, or spare
 local made = 0
 local looked = 0
 local laidFor = "" -- the preset and relief the cells were laid for
 local turn = 0
 local clock = 0
+local fading = Fading.new(COME_SECONDS)
 local starved = false -- every part there may be is on the ground, and a nearer cell waits for some
 
 local CREAM, GOLD, WHITE =
@@ -92,6 +101,7 @@ local function put(
 		end
 		made += 1
 		local new = FxPool.plain("Cover")
+		every[new] = true
 		new.Parent = folder
 		part = new
 	end
@@ -106,6 +116,7 @@ local function put(
 	)
 	piece.Size = size
 	piece.CFrame = frame
+	fading.rise(piece, 1 - cell.solid)
 	table.insert(cell.parts, piece)
 	if foot then
 		table.insert(cell.bends, { part = piece, rest = frame, foot = foot })
@@ -307,10 +318,19 @@ function GroundCover.pick(realm: string, material: string, roll: number): string
 	return if name ~= "none" then name else nil
 end
 
+local function keep(part: BasePart)
+	part.CFrame = AWAY
+	table.insert(spare, part)
+end
+
 local function release(cell: Cell)
 	for _, part in cell.parts do
-		part.CFrame = AWAY
-		table.insert(spare, part)
+		if cell.solid > TELL then
+			fading.sink(part, keep)
+		else
+			fading.drop(part)
+			keep(part)
+		end
 	end
 	table.clear(cell.parts)
 	table.clear(cell.bends)
@@ -327,6 +347,17 @@ local function releaseAll()
 	end
 	table.clear(cells)
 	table.clear(queue)
+end
+
+-- How much of a cell is to be seen from here now.
+local function thin(cell: Cell, solid: number)
+	local whole = solid == 0 or solid == 1
+	if math.abs(solid - cell.solid) > (if whole then 0 else TELL) then
+		cell.solid = solid
+		for _, part in cell.parts do
+			fading.aim(part, 1 - solid)
+		end
+	end
 end
 
 -- How many pieces are tried in a cell `far` from the camera, so that the whole circle uses what the preset allows.
@@ -347,11 +378,8 @@ local function look(eye: Vector3)
 	if key ~= laidFor then
 		laidFor = key
 		releaseAll()
-		while made > preset.coverParts and #spare > 0 do
-			(table.remove(spare) :: BasePart):Destroy()
-			made -= 1
-		end
 	end
+
 	local own = eye - origin
 	local above = own.Y - WorldShape.height(own.X, own.Z)
 	if reach <= 0 or math.abs(above) > reach then
@@ -363,7 +391,7 @@ local function look(eye: Vector3)
 	local function far(x: number, z: number): number
 		return math.sqrt(((x + 0.5) * CELL - own.X) ^ 2 + ((z + 0.5) * CELL - own.Z) ^ 2)
 	end
-	if starved then
+	if starved and fading.leaving() == 0 then
 		-- the furthest give way: bare ground out there is not missed, at one's feet it is
 		starved = false
 		local laid: { Cell } = {}
@@ -390,6 +418,7 @@ local function look(eye: Vector3)
 	end
 	for name, cell in cells do
 		local gone = far(cell.x, cell.z)
+		thin(cell, Fading.band(gone, reach))
 		if gone > reach + CELL then
 			release(cell)
 			cells[name] = nil
@@ -419,6 +448,7 @@ local function look(eye: Vector3)
 					wanted = 0,
 					waits = false,
 					leaf = nil,
+					solid = Fading.band(far(x, z), reach),
 				}
 				local middle = origin + Vector3.new((x + 0.5) * CELL, 0, (z + 0.5) * CELL)
 				crowns = crowns or FoliageSway.crowns(eye, reach + 40)
@@ -507,6 +537,14 @@ function GroundCover.step(dt: number)
 		looked = 0
 		look(eye)
 	end
+	fading.step(dt)
+	-- a preset with fewer: what comes back goes, before anything is laid with it again
+	while made > Quality.preset.coverParts and #spare > 0 do
+		local part = table.remove(spare) :: BasePart
+		every[part] = nil
+		part:Destroy()
+		made -= 1
+	end
 	local left = TRIED
 	while left > 0 and #queue > 0 do
 		if #spare == 0 and made >= Quality.preset.coverParts then
@@ -525,6 +563,11 @@ function GroundCover.step(dt: number)
 	sway(eye)
 end
 
+-- Pieces that are coming or going at this moment.
+function GroundCover.changing(): number
+	return fading.count()
+end
+
 -- How many cells are laid or being laid, and how many parts were made for them.
 function GroundCover.count(): (number, number)
 	local n = 0
@@ -535,14 +578,11 @@ function GroundCover.count(): (number, number)
 end
 
 function GroundCover.clearAll()
-	for _, cell in cells do
-		for _, part in cell.parts do
-			part:Destroy()
-		end
-	end
-	for _, part in spare do
+	fading.clear()
+	for part in every do
 		part:Destroy()
 	end
+	table.clear(every)
 	table.clear(cells)
 	table.clear(queue)
 	table.clear(spare)

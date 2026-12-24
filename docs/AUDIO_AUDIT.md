@@ -15,15 +15,15 @@ Written by `lune run audio` from the source; `tests/AudioAudit.spec.luau` fails 
 | AmbienceTornado | client/Audio/Beds.luau:105 | Silent Fallback | borrows a reported sound; upload its own |
 | AmbienceWind | client/Audio/Beds.luau:97 | Silent Fallback | borrows a reported sound; upload its own |
 | AwakeningActivate | client/Audio/AwakeningVoice.luau:92, client/Settings/SettingsPanel.luau:49, client/Vfx/VfxConfig.luau:190 +1 | Verified | none |
-| AwakeningExpire | client/LocalFighter.luau:156, shared/Config/Style.luau:185 | Silent Fallback | borrows a reported sound; upload its own |
-| BlockClang | client/Feedback/GuardFx.luau:249, client/Vfx/InfernoVfx.luau:535, client/Vfx/VfxConfig.luau:99 | Silent Fallback | borrows a reported sound; upload its own |
-| BlockParry | client/Feedback/GuardFx.luau:251 | Verified | none |
+| AwakeningExpire | client/LocalFighter.luau:160, shared/Config/Style.luau:185 | Silent Fallback | borrows a reported sound; upload its own |
+| BlockClang | client/Feedback/GuardFx.luau:228, client/Vfx/InfernoVfx.luau:535, client/Vfx/VfxConfig.luau:99 | Silent Fallback | borrows a reported sound; upload its own |
+| BlockParry | client/Feedback/GuardFx.luau:230 | Verified | none |
 | ChargeHum | shared/Config/Style.luau:187 | Silent Fallback | borrows a reported sound; upload its own |
 | ClashBreak | client/Feedback/ClashFx.luau:210 | Silent Fallback | borrows a reported sound; upload its own |
 | ClashLock | client/Feedback/ClashFx.luau:259 | Silent Fallback | borrows a reported sound; upload its own |
 | ClashSpark | client/Feedback/ClashFx.luau:70 | Silent Fallback | borrows a reported sound; upload its own |
-| CrowdCheer | client/Duel/EmoteFx.luau:108, client/World/CrowdFx.luau:263 | Silent Fallback | borrows a reported sound; upload its own |
-| CrowdRoar | client/Duel/DuelFx.luau:51, client/World/CrowdFx.luau:293, client/World/CrowdFx.luau:300 | Silent Fallback | borrows a reported sound; upload its own |
+| CrowdCheer | client/Duel/EmoteFx.luau:108, client/World/CrowdFx.luau:308 | Silent Fallback | borrows a reported sound; upload its own |
+| CrowdRoar | client/Duel/DuelFx.luau:51, client/World/CrowdFx.luau:338, client/World/CrowdFx.luau:345 | Silent Fallback | borrows a reported sound; upload its own |
 | DashBurst | client/Animation/AnimationConfig.luau:69, client/Settings/SettingsPanel.luau:49, client/Vfx/ClassFx.luau:667 +5 | Silent Fallback | borrows a reported sound; upload its own |
 | DawnAwaken | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | DawnCast | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
@@ -50,8 +50,8 @@ Written by `lune run audio` from the source; `tests/AudioAudit.spec.luau` fails 
 | FireCast | client/Animation/AnimationConfig.luau:70, client/Audio/ClassVoice.luau:58, client/Vfx/VfxConfig.luau:157 +5 | Silent Fallback | borrows a reported sound; upload its own |
 | FireImpact | client/Vfx/VfxConfig.luau:158, client/Vfx/VfxConfig.luau:180, shared/Config/Style.luau:169 | Silent Fallback | borrows a reported sound; upload its own |
 | Footstep | client/Audio/Footsteps.luau:83 | Verified | none |
-| GuardBreak | client/Animation/ClipFamilies.luau:301, client/Feedback/GuardFx.luau:257 | Silent Fallback | borrows a reported sound; upload its own |
-| GuardRaise | client/Feedback/GuardFx.luau:207 | Silent Fallback | borrows a reported sound; upload its own |
+| GuardBreak | client/Animation/ClipFamilies.luau:301, client/Feedback/GuardFx.luau:236 | Silent Fallback | borrows a reported sound; upload its own |
+| GuardRaise | client/Feedback/GuardFx.luau:208 | Silent Fallback | borrows a reported sound; upload its own |
 | HaloHum | client/Vfx/UltModeFx.luau:54 | Verified | none |
 | HitConfirm | client/Animation/AnimationConfig.luau:81, client/Animation/AnimationConfig.luau:82, client/Settings/SettingsPanel.luau:49 +5 | Silent Fallback | borrows a reported sound; upload its own |
 | HitConfirmHeavy | client/Vfx/ClassFx.luau:731, client/Vfx/VfxConfig.luau:88, shared/Config/Style.luau:175 | Silent Fallback | borrows a reported sound; upload its own |
@@ -65,7 +65,7 @@ Written by `lune run audio` from the source; `tests/AudioAudit.spec.luau` fails 
 | KoImpact | client/Feedback/KoFx.luau:52 | Silent Fallback | borrows a reported sound; upload its own |
 | LandingRush | client/Audio/PathAudio.luau:104 | Silent Fallback | borrows a reported sound; upload its own |
 | LanternClang | client/World/FoliageSway.luau:290 | Silent Fallback | borrows a reported sound; upload its own |
-| LevelUp | client/Hud/LevelToast.luau:91, client/Vfx/LevelFx.luau:45 | Silent Fallback | borrows a reported sound; upload its own |
+| LevelUp | client/Hud/LevelToast.luau:88, client/Vfx/LevelFx.luau:45 | Silent Fallback | borrows a reported sound; upload its own |
 | LowHealthCue | client/Audio/MusicDirector.luau:58, client/Audio/MusicDirector.luau:60 | Silent Fallback | borrows a reported sound; upload its own |
 | MeleeWhoosh1 | client/Animation/AnimationConfig.luau:64, client/Vfx/VfxConfig.luau:57, shared/Config/Style.luau:158 | Silent Fallback | borrows a reported sound; upload its own |
 | MeleeWhoosh2 | client/Animation/AnimationConfig.luau:65, client/Vfx/VfxConfig.luau:67, shared/Config/Style.luau:159 | Silent Fallback | borrows a reported sound; upload its own |
@@ -92,7 +92,7 @@ Written by `lune run audio` from the source; `tests/AudioAudit.spec.luau` fails 
 | RingOutWind | client/World/RingOutFx.luau:64 | Silent Fallback | borrows a reported sound; upload its own |
 | RoarCast | client/Animation/AnimationConfig.luau:80, client/Audio/ClassVoice.luau:58, shared/Config/Style.luau:165 | Silent Fallback | borrows a reported sound; upload its own |
 | RushCast | client/Animation/AnimationConfig.luau:78, client/Audio/ClassVoice.luau:58, client/Vfx/SwapFx.luau:324 +1 | Silent Fallback | borrows a reported sound; upload its own |
-| ShockBrace | client/Animation/ClipFamilies.luau:618, client/Animation/ProceduralAnimator.luau:758, client/Animation/ProceduralAnimator.luau:777 +1 | Verified | none |
+| ShockBrace | client/Animation/ClipFamilies.luau:618, client/Animation/ProceduralAnimator.luau:815, client/Animation/ProceduralAnimator.luau:834 +1 | Verified | none |
 | SkyDropImpact | client/Vfx/DropBlastFx.luau:432, client/Vfx/SkyDropFx.luau:475, client/Vfx/UltModeFx.luau:398 | Verified | none |
 | SprintStep | client/Audio/Footsteps.luau:83 | Verified | none |
 | StaggerHeavy | client/Vfx/VfxConfig.luau:145 | Silent Fallback | borrows a reported sound; upload its own |
@@ -101,9 +101,9 @@ Written by `lune run audio` from the source; `tests/AudioAudit.spec.luau` fails 
 | TideChime | client/World/WayFx.luau:199 | Silent Fallback | borrows a reported sound; upload its own |
 | UiClick | client/Hud/HubHud.luau:137, client/Hud/LayoutEditor.luau:103, client/Hud/WardrobePanel.luau:287 +15 | Silent Fallback | borrows a reported sound; upload its own |
 | UiConfirm | client/Hud/DuelHud.luau:358, client/Hud/HubHud.luau:104, client/Hud/Hud.luau:167 +10 | Silent Fallback | borrows a reported sound; upload its own |
-| UiDenied | client/CombatActions.luau:555, client/CombatActions.luau:578, client/Hud/Hud.luau:192 +8 | Silent Fallback | borrows a reported sound; upload its own |
+| UiDenied | client/CombatActions.luau:555, client/CombatActions.luau:575, client/Hud/Hud.luau:192 +8 | Silent Fallback | borrows a reported sound; upload its own |
 | UiDiscover | client/Hud/HubHud.luau:224, client/Hud/Hud.luau:148, client/Hud/Hud.luau:175 | Silent Fallback | borrows a reported sound; upload its own |
-| UiHover | client/Menu/ClassPicker.luau:255, client/Menu/StartMenuController.luau:521, client/Menu/StartMenuController.luau:633 | Silent Fallback | borrows a reported sound; upload its own |
+| UiHover | client/Menu/ClassPicker.luau:251, client/Menu/StartMenuController.luau:521, client/Menu/StartMenuController.luau:633 | Silent Fallback | borrows a reported sound; upload its own |
 | UiToggle | client/Hud/Hud.luau:528, client/Hud/Panel.luau:127, client/Hud/PhotoMode.luau:232 +2 | Silent Fallback | borrows a reported sound; upload its own |
 | UltBeat | client/Vfx/UltModeFx.luau:322 | Silent Fallback | borrows a reported sound; upload its own |
 | UltChime | client/Vfx/UltModeFx.luau:330 | Silent Fallback | borrows a reported sound; upload its own |

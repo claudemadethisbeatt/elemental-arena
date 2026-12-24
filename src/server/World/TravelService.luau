@@ -57,8 +57,7 @@ function TravelService.request(player: Player, payload: { shrine: string })
 	)
 	task.wait(Ms.seconds(Timings.warpFadeMs))
 	if free(player) == character then
-		local at = Teleport.standing(arrival.Position, character)
-		Teleport.to(player, arrival.Rotation + at + Vector3.new(0, 3.2, 0))
+		Teleport.arrive(player, arrival)
 	end
 end
 

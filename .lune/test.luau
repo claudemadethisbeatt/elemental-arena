@@ -3,16 +3,66 @@
 	Unit test runner. Usage (from the repo root): lune run test
 	Runs every tests/*.spec.luau. Each spec returns { [testName]: () -> () }; a test fails by erroring.
 	Name specs to run only those, or put ! before a name to leave it out: lune run test World, lune run test !World
+	Several specs run side by side, each in a process of its own (--spec=<file>), one per processor: the
+	ones that start whole games would otherwise outlast CI's time limit on a single core.
 	Only pure modules (nothing that touches game, workspace or Instance when required) can run here.
 ]]
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
+local task = require("@lune/task")
 
 local SPEC_SUFFIX = ".spec.luau"
+local ONE_SPEC = "--spec="
+-- shortcut: only Windows names its processor count in the environment; elsewhere 4, what CI's machine has.
+local WORKERS = tonumber(process.env.NUMBER_OF_PROCESSORS) or 4
 
-local files = fs.readDir("tests")
-table.sort(files)
+local passed, failed = 0, 0
+
+local function runSpec(file: string)
+	local specName = string.sub(file, 1, -#".luau" - 1)
+	local loaded, suiteOrErr = pcall(require, "../tests/" .. specName)
+	if not loaded then
+		failed += 1
+		print(string.format("FAIL  %s (could not load)\n      %s", file, tostring(suiteOrErr)))
+		return
+	end
+	local names = {}
+	for name in suiteOrErr do
+		table.insert(names, name)
+	end
+	table.sort(names)
+	for _, name in names do
+		local ok, err = pcall(suiteOrErr[name])
+		if ok then
+			passed += 1
+			print(string.format("ok    %s > %s", specName, name))
+		else
+			failed += 1
+			print(string.format("FAIL  %s > %s\n      %s", specName, name, tostring(err)))
+		end
+	end
+end
+
+-- A process that dies, or ends without its totals, is a failure of its own: silence never passes.
+local function runApart(file: string)
+	local started, result = pcall(process.exec, "lune", { "run", "test", ONE_SPEC .. file })
+	if not started then
+		failed += 1
+		print(string.format("FAIL  %s (could not start)\n      %s", file, tostring(result)))
+		return
+	end
+	local body, good, bad = string.match(result.stdout, "^(.-)%s*(%d+) passed, (%d+) failed%s*$")
+	print(body or result.stdout)
+	passed += tonumber(good) or 0
+	failed += tonumber(bad) or 0
+	if not body or (not result.ok and bad == "0") then
+		failed += 1
+		print(
+			string.format("FAIL  %s (stopped, exit %d)\n      %s", file, result.code, result.stderr)
+		)
+	end
+end
 
 -- Whether the arguments ask for this spec: named by one (when any names are given) and excluded by none.
 local function wanted(file: string): boolean
@@ -30,32 +80,34 @@ local function wanted(file: string): boolean
 	return matched or not named
 end
 
-local passed, failed = 0, 0
-for _, file in files do
-	if string.sub(file, -#SPEC_SUFFIX) ~= SPEC_SUFFIX or not wanted(file) then
-		continue
-	end
-	local specName = string.sub(file, 1, -#".luau" - 1)
-	local loaded, suiteOrErr = pcall(require, "../tests/" .. specName)
-	if not loaded then
-		failed += 1
-		print(string.format("FAIL  %s (could not load)\n      %s", file, tostring(suiteOrErr)))
-		continue
-	end
-	local names = {}
-	for name in suiteOrErr do
-		table.insert(names, name)
-	end
-	table.sort(names)
-	for _, name in names do
-		local ok, err = pcall(suiteOrErr[name])
-		if ok then
-			passed += 1
-			print(string.format("ok    %s > %s", specName, name))
-		else
-			failed += 1
-			print(string.format("FAIL  %s > %s\n      %s", specName, name, tostring(err)))
+local files = {}
+local first = process.args[1]
+if first and string.sub(first, 1, #ONE_SPEC) == ONE_SPEC then
+	files = { string.sub(first, #ONE_SPEC + 1) }
+else
+	for _, file in fs.readDir("tests") do
+		if string.sub(file, -#SPEC_SUFFIX) == SPEC_SUFFIX and wanted(file) then
+			table.insert(files, file)
 		end
+	end
+	table.sort(files)
+end
+
+if #files == 1 then
+	runSpec(files[1])
+else
+	local taken, finished = 0, 0
+	for _ = 1, math.min(WORKERS, #files) do
+		task.spawn(function()
+			while taken < #files do
+				taken += 1
+				runApart(files[taken])
+				finished += 1
+			end
+		end)
+	end
+	while finished < #files do
+		task.wait(0.05)
 	end
 end
 

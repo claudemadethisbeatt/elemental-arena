@@ -16,6 +16,7 @@
 	see (tests/UltShow.spec counts the parts and the room round the caster).
 ]]
 
+local FloorFx = require("./FloorFx")
 local FxParts = require("./FxParts")
 
 export type Ink = { core: Color3, glow: Color3, accent: Color3 }
@@ -157,7 +158,7 @@ local inferno: Show = {
 				local angle = i * 2.4
 				local mouth = ground + round(angle, 9 + (i % 3) * 4)
 				FxParts.pillar(mouth, 13, 1.1, ink.glow, 420, 0.35)
-				FxParts.ring(mouth, 3.4, ink.accent, 520, 0.4)
+				FloorFx.flame(mouth, 3.4, ink.accent, 520, 0.4)
 				for k = -1, 1 do
 					local way = round(angle + k * 0.7, 1)
 					FxParts.show({
@@ -291,7 +292,7 @@ local volt: Show = {
 				local foot = ground + round(angle, out)
 				local from = ground + round(angle + 0.5, CLOUD_OUT) + UP * (CLOUD_HIGH - 6)
 				stage.bolt(from, foot, 0.7, 9, 4, 0.2)
-				FxParts.ring(foot + UP * 0.15, 3.2, ink.glow, 300, 0.45)
+				FloorFx.fork(foot + UP * 0.15, 3.2, ink.glow, 300, 0.45)
 				for k = 1, 3 do
 					local way = round(angle + k * 2.1, 3 + k)
 					FxParts.bar(foot + UP * 0.2, foot + way + UP * 0.2, 0.12, ink.core, 260, 0.1)
@@ -554,7 +555,7 @@ local dawn: Show = {
 			stage.after(0.4 + (i - 1) * each, function()
 				local foot = ground + round(start + i / HOURS * math.pi * 2, radius)
 				local high = 120
-				FxParts.ring(foot + UP * 0.15, 4.4, ink.accent, 300, 0.5)
+				FloorFx.rosette(foot + UP * 0.15, 4.4, ink.accent, 300, 0.5)
 				local pillar = stage.part(
 					"Hour",
 					"Cylinder",

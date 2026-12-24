@@ -99,7 +99,7 @@ suite["a hundred blows make no more numbers, cracks or ghosts than one ring hold
 		engine.advance(0.02)
 	end
 	TestKit.equal(count("DamageNumber"), numbers.MOST)
-	TestKit.equal(count("Scorch"), 8)
+	TestKit.equal(count("Scorch"), 8 * 3)
 	TestKit.truthy(count("Crack") <= 8 * 14)
 	TestKit.truthy(count("Fx") <= engine.client("Vfx/FxParts").MOST, count("Fx") .. " effect parts")
 	TestKit.equal(count("Ghost"), 0, "ghosts are of the shared ring")

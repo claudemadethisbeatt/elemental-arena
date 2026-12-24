@@ -2,7 +2,7 @@
 --[[
 	Dresses every fighter on this screen in what the server says it wears (the Player's Look attribute), takes it off when
 	the body goes, and leaves far bodies bare. One loop: twice a second it looks at who is near, at once when a look or a
-	body changes, and each frame it turns the halos of those who are. A body that is not all there yet is dressed as soon
+	body changes, and each frame it turns the halos of those who are, and lets their faces and clothes live. A body that is not all there yet is dressed as soon
 	as it is; one whose limbs were replaced is dressed again.
 ]]
 
@@ -13,14 +13,25 @@ local RunService = game:GetService("RunService")
 local ConserveMotion = require("../Settings/ConserveMotion")
 local Dresser = require("./Dresser")
 local Ms = require(ReplicatedStorage.Shared.Ms)
+local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Quality = require("../World/Quality")
 
-type Worn = { look: string, dress: Dresser.Dress }
+type Worn = { look: string, fine: boolean, dress: Dresser.Dress }
 
 local Dressing = {}
 
 local LOOK_EVERY_MS = 500
 local UNREADY_MS = 100 -- how soon to look again at a body that still lacks a limb
+local FINE, COARSE = 70, 86 -- studs from the camera: the small pieces of a face come at one and go at the other
+-- What a fighter's face says of what it is doing (the server's CombatState).
+local FIERCE: { [string]: boolean } = {
+	Attacking = true,
+	Casting = true,
+	Dashing = true,
+	Sliding = true,
+	Charging = true,
+	Blocking = true,
+}
 local worn: { [Model]: Worn } = {}
 local stepping: RBXScriptConnection? = nil
 local waited = math.huge
@@ -36,6 +47,21 @@ end
 
 local function soon()
 	waited = math.huge
+end
+
+local function moodOf(character: Model): Dresser.Mood
+	local state = character:GetAttribute("CombatState")
+	if state == "Stunned" or state == "Dead" then
+		return "hurt"
+	end
+	local awake = character:GetAttribute(Presentation.awakeningUntilAttribute())
+	if
+		type(state) == "string" and FIERCE[state]
+		or type(awake) == "number" and awake > workspace:GetServerTimeNow()
+	then
+		return "fierce"
+	end
+	return "calm"
 end
 
 local function review()
@@ -64,15 +90,19 @@ local function review()
 		end
 		seen[character] = true
 		local held = worn[character]
-		if held == nil or held.look ~= look or not held.dress.whole() then
+		local away = (root.Position - eye).Magnitude
+		local fine = player == Players.LocalPlayer
+			or Quality.preset.ambientParticles
+				and away < (if held and held.fine then COARSE else FINE)
+		if held == nil or held.look ~= look or held.fine ~= fine or not held.dress.whole() then
 			if not Dresser.ready(character, look) then
 				waited = Ms.seconds(LOOK_EVERY_MS - UNREADY_MS)
 				continue
 			end
 			undress(character)
-			local dress = Dresser.dress(character, look)
+			local dress = Dresser.dress(character, look, false, fine)
 			if dress then
-				worn[character] = { look = look, dress = dress }
+				worn[character] = { look = look, fine = fine, dress = dress }
 			end
 		else
 			held.dress.tint()
@@ -101,8 +131,15 @@ local function step(dt: number)
 	end
 	if not ConserveMotion.isOn() then
 		local now = os.clock()
-		for _, held in worn do
+		for character, held in worn do
 			held.dress.spin(now)
+			local root = if character.Parent
+				then character:FindFirstChild("HumanoidRootPart")
+				else nil
+			if root and root:IsA("BasePart") then
+				local speed = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
+				held.dress.live(now, moodOf(character), speed)
+			end
 		end
 	end
 end

@@ -1,10 +1,11 @@
 --!strict
 --[[
 	Craters and scorch marks. Each scar is a pooled set of thin pieces laid on the surface that was hit, along its
-	normal: a scorched core, crooked radial cracks, heaved rubble and a glow that cools. Whose power it was shows in how the
-	same pieces are laid (LAYOUTS): Inferno's crater is cracked volcanic glass, Volt's fork like lightning in wood, Rime's
-	are a six-armed crystal with every angle exact, Dawn's a ring of the sun let into the stone. The preset caps how many
-	exist and how long they last; a new one over the cap replaces the oldest. Slots sit at slightly different heights, so overlapping
+	normal: an uneven patch, crooked radial cracks, heaved rubble and a glow that cools. Whose power it was shows in how the
+	same pieces are laid (LAYOUTS): Inferno's is burnt ground that licks outward, volcanic glass where there was stone;
+	Volt's forks like lightning in wood and is soon gone; Rime's is a sheet of frost broken off jagged, which melts from
+	its edge; Dawn's is a figure of the sun let into the stone. No patch is a disc, and no two of one class are alike but
+	Dawn's. The preset caps how many exist and how long they last; a new one over the cap replaces the oldest. Slots sit at slightly different heights, so overlapping
 	scars never share a plane.
 ]]
 
@@ -17,6 +18,7 @@ local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 
 local CRACKS = 9
 local RUBBLE = 7
+local PATCHES = 6
 local LIFE = Ms.seconds(Timings.scarMs)
 local FADE = Ms.seconds(Timings.scarFadeMs)
 local GLOW = Ms.seconds(3200) -- how long the cracks take to cool
@@ -25,9 +27,15 @@ local GLOW = Ms.seconds(3200) -- how long the cracks take to cool
 export type Look = { class: string?, core: Color3, glow: Color3 }
 -- How one class's pieces lie: for crack `i` of a scar of `radius`, its frame on the ground, its length and its width.
 type Arm = (i: number, radius: number) -> (CFrame, number, number)
+-- And for piece `i` of the patch in its middle: its frame, its size (the first number is how thick) and its shape; nil for
+-- one that is not needed.
+type Patch = (i: number, radius: number) -> (CFrame?, Vector3, Enum.PartType)
 type Layout = {
 	arm: Arm,
-	core: number, -- the core's share of the radius
+	patch: Patch,
+	burns: boolean, -- it takes the colour of what grew there, charred
+	melts: boolean, -- it draws in as it goes
+	lasts: number, -- of the time a mark stays
 	coreSkin: Enum.Material,
 	coreColor: Color3,
 	crackSkin: Enum.Material,
@@ -37,7 +45,11 @@ type Layout = {
 }
 
 type Slot = {
-	core: Part,
+	at: Vector3,
+	patch: { Part },
+	sizes: { Vector3 },
+	lasts: number,
+	melts: boolean,
 	cracks: { Part },
 	glows: { Part },
 	rubble: { Part },
@@ -67,7 +79,31 @@ local function turned(angle: number): CFrame
 	return CFrame.Angles(0, angle, 0)
 end
 
+local FLAT = CFrame.Angles(0, 0, math.pi / 2) -- a piece on its side: its X is up
+local BLOCK, WEDGE = Enum.PartType.Block, Enum.PartType.Wedge
+local THICK = 0.06
+
+-- Slabs thrown over one another any way, and two licks that run out past them.
+local function burnt(i: number, radius: number): (CFrame?, Vector3, Enum.PartType)
+	local angle = math.random() * math.pi * 2
+	if i <= 4 then
+		local far = if i == 1 then 0 else radius * (0.28 + math.random() * 0.22)
+		local long = radius * (if i == 1 then 1.05 else 0.5 + math.random() * 0.4)
+		return turned(i * 1.7 + angle * 0.2) * CFrame.new(0, 0.004 * i, -far) * turned(angle) * FLAT,
+			Vector3.new(THICK, long * (0.6 + math.random() * 0.35), long),
+			BLOCK
+	end
+	local long = radius * (0.7 + math.random() * 0.4)
+	return turned(angle) * CFrame.new(0, 0.02, -radius * 0.3 - long / 2) * FLAT,
+		Vector3.new(THICK, radius * (0.3 + math.random() * 0.25), long),
+		WEDGE
+end
+
 local BROKEN: Layout = {
+	patch = burnt,
+	burns = false,
+	melts = false,
+	lasts = 1,
 	arm = function(i, radius)
 		local long = radius * (0.55 + math.random() * 0.5)
 		return turned((i + math.random() * 0.5) / CRACKS * math.pi * 2) * CFrame.new(
@@ -78,7 +114,6 @@ local BROKEN: Layout = {
 			long,
 			radius * (0.05 + math.random() * 0.05)
 	end,
-	core = 0.85,
 	coreSkin = Enum.Material.Slate,
 	coreColor = Color3.fromRGB(34, 28, 30),
 	crackSkin = Enum.Material.Slate,
@@ -87,10 +122,15 @@ local BROKEN: Layout = {
 	glowWidth = 0.018,
 }
 
+local strokeTurn = 0
+
 local LAYOUTS: { [string]: Layout } = {
 	InfernoBrawler = {
 		arm = BROKEN.arm,
-		core = 0.95,
+		patch = burnt,
+		burns = true,
+		melts = false,
+		lasts = 1,
 		coreSkin = Enum.Material.Glass, -- the ground itself, melted and set
 		coreColor = Color3.fromRGB(26, 16, 18),
 		crackSkin = Enum.Material.CrackedLava,
@@ -103,7 +143,10 @@ local LAYOUTS: { [string]: Layout } = {
 		arm = function(i, radius)
 			local stroke = math.floor((i - 1) / 3)
 			local part = (i - 1) % 3
-			local trunk = turned(stroke * math.pi * 2 / 3 + math.random() * 0.7)
+			if part == 0 then
+				strokeTurn = stroke * math.pi * 2 / 3 + math.random() * 0.7
+			end
+			local trunk = turned(strokeTurn) -- its branches come right after a stroke, and grow out of it
 			if part == 0 then
 				local long = radius * 1.1
 				return trunk * CFrame.new(0, 0, -long / 2), long, radius * 0.045
@@ -119,7 +162,21 @@ local LAYOUTS: { [string]: Layout } = {
 				long,
 				radius * 0.03
 		end,
-		core = 0.3,
+		-- hardly a patch at all: where it went in
+		patch = function(i, radius)
+			if i > 3 then
+				return nil, Vector3.one, BLOCK
+			end
+			local long = radius * (0.12 + 0.1 * i)
+			return turned(i * 2.1 + math.random())
+				* CFrame.new(0, 0.004 * i, -radius * 0.08 * i)
+				* FLAT,
+				Vector3.new(THICK, long * 0.55, long),
+				BLOCK
+		end,
+		burns = false,
+		melts = false,
+		lasts = 0.2,
 		coreSkin = Enum.Material.Slate,
 		coreColor = Color3.fromRGB(24, 26, 40),
 		crackSkin = Enum.Material.Slate,
@@ -128,12 +185,12 @@ local LAYOUTS: { [string]: Layout } = {
 		glowWidth = 0.024,
 	},
 	RimeWarden = {
-		-- six arms and a bar across every other one
+		-- six arms, no two as long, and a bar across every other one
 		arm = function(i, radius)
 			if i <= 6 then
-				return turned(i * math.pi / 3) * CFrame.new(0, i % 2 * 0.012, -radius * 0.5),
-					radius,
-					radius * 0.07
+				local long = radius * (0.72 + math.random() * 0.4)
+				local turn = i * math.pi / 3 + (math.random() - 0.5) * 0.3
+				return turned(turn) * CFrame.new(0, i % 2 * 0.012, -long / 2), long, radius * 0.07
 			end
 			return turned((i - 6) * math.pi * 2 / 3)
 				* CFrame.new(0, 0.024, -radius * 0.62)
@@ -141,7 +198,17 @@ local LAYOUTS: { [string]: Layout } = {
 				radius * 0.56,
 				radius * 0.05
 		end,
-		core = 0.7,
+		-- splinters of a sheet, their points outward
+		patch = function(i, radius)
+			local long = radius * (0.6 + math.random() * 0.55)
+			local angle = (i + (math.random() - 0.5) * 0.7) / PATCHES * math.pi * 2
+			return turned(angle) * CFrame.new(0, 0.004 * i, -long / 2) * FLAT,
+				Vector3.new(THICK, radius * (0.4 + math.random() * 0.35), long),
+				WEDGE
+		end,
+		burns = false,
+		melts = true,
+		lasts = 0.85,
 		coreSkin = Enum.Material.Ice,
 		coreColor = Color3.fromRGB(196, 226, 240),
 		crackSkin = Enum.Material.Glacier,
@@ -159,7 +226,19 @@ local LAYOUTS: { [string]: Layout } = {
 				side * 1.02,
 				radius * 0.09
 		end,
-		core = 0.42,
+		-- two squares, one turned in the other
+		patch = function(i, radius)
+			if i > 2 then
+				return nil, Vector3.one, BLOCK
+			end
+			local side = radius * 0.86
+			return turned(i * math.pi / 4) * CFrame.new(0, 0.004 * i, 0) * FLAT,
+				Vector3.new(THICK, side, side),
+				BLOCK
+		end,
+		burns = false,
+		melts = false,
+		lasts = 0.9,
 		coreSkin = Enum.Material.Marble,
 		coreColor = Color3.fromRGB(214, 188, 128),
 		crackSkin = Enum.Material.Marble,
@@ -180,10 +259,12 @@ local function piece(name: string, material: Enum.Material, color: Color3): Part
 end
 
 local function newSlot(index: number): Slot
-	local core = piece("ScarCore", Enum.Material.Slate, Color3.fromRGB(34, 28, 30))
-	core.Shape = Enum.PartType.Cylinder
 	local slot: Slot = {
-		core = core,
+		at = Vector3.zero,
+		patch = {},
+		sizes = {},
+		lasts = 1,
+		melts = false,
 		cracks = {},
 		glows = {},
 		rubble = {},
@@ -193,6 +274,12 @@ local function newSlot(index: number): Slot
 		heat = 0,
 		lift = 0.05 + (index % 8) * 0.024,
 	}
+	for _ = 1, PATCHES do
+		table.insert(
+			slot.patch,
+			piece("ScarPatch", Enum.Material.Slate, Color3.fromRGB(34, 28, 30))
+		)
+	end
 	for _ = 1, CRACKS do
 		table.insert(
 			slot.cracks,
@@ -212,11 +299,17 @@ local function newSlot(index: number): Slot
 	return slot
 end
 
+-- Ground that something grows on, or that takes a colour.
+local GROWS: { [string]: boolean } =
+	{ Grass = true, LeafyGrass = true, Ground = true, Mud = true, Sand = true }
+local ASH = Color3.fromRGB(26, 20, 18)
+local PATCH_CLEAR = 0.22
+
 -- Places where scars stay for as long as somebody keeps them (a duel's floor).
 local keeping: { [{}]: { at: Vector3, radius: number, since: number } } = {}
 
 local function kept(slot: Slot): boolean
-	local at = slot.core.CFrame.Position
+	local at = slot.at
 	for _, place in keeping do
 		if slot.bornAt >= place.since and (at - place.at).Magnitude < place.radius then
 			return true
@@ -286,10 +379,25 @@ function GroundScars.stamp(
 
 	local layout = (if look and look.class then LAYOUTS[look.class] else nil) or BROKEN
 	local lightColor = if look then look.glow else Color3.fromRGB(255, 120, 44)
-	slot.core.Material, slot.core.Color = layout.coreSkin, layout.coreColor
-	slot.core.Size = Vector3.new(0.06, radius * layout.core, radius * layout.core)
-	slot.core.CFrame = frame * CFrame.new(0, -0.02, 0) * CFrame.Angles(0, 0, math.pi / 2)
-	slot.core.Transparency = 0.35
+	local stone = hit.Material
+	local tint = if hit.Instance:IsA("Terrain")
+		then workspace.Terrain:GetMaterialColor(stone)
+		else (hit.Instance :: BasePart).Color
+	local charred = layout.burns and GROWS[stone.Name] == true
+	slot.at, slot.lasts, slot.melts = hit.Position, layout.lasts, layout.melts
+	for i, part in slot.patch do
+		local place, size, shape = layout.patch(i, radius)
+		slot.sizes[i] = size
+		part.Shape = shape
+		part.Size = size
+		-- what grew here is ash now; on stone the ground itself has melted and set
+		part.Material = if charred then Enum.Material.Sand else layout.coreSkin
+		part.Color = if charred
+			then tint:Lerp(ASH, 0.8 + 0.12 * math.random())
+			else layout.coreColor
+		part.CFrame = if place then frame * CFrame.new(0, -0.02, 0) * place else frame
+		part.Transparency = if place then PATCH_CLEAR else 1
+	end
 	for i = 1, CRACKS do
 		local place, long, wide = layout.arm(i, radius)
 		local arm = frame * place
@@ -303,10 +411,6 @@ function GroundScars.stamp(
 		glow.CFrame = arm * CFrame.new(0, 0.012, long * 0.1)
 		glow.Transparency = if heat > 0 then 0.1 else 1
 	end
-	local stone = hit.Material
-	local tint = if hit.Instance:IsA("Terrain")
-		then workspace.Terrain:GetMaterialColor(stone)
-		else (hit.Instance :: BasePart).Color
 	for i, rock in slot.rubble do
 		local turn = (i + math.random() * 0.6) / RUBBLE * math.pi * 2
 		local big = radius * (0.09 + math.random() * 0.1)
@@ -329,13 +433,12 @@ function GroundScars.step(dt: number)
 	local passed = sinceFade
 	sinceFade = 0
 	local longer = Quality.preset.scarTime
-	local life, fade, glowing = LIFE * longer, FADE * longer, GLOW * longer
+	local whole, fading, glowing = LIFE * longer, FADE * longer, GLOW * longer
 	-- a lower preset has no use for the last ones: they go once they are done
 	local last = slots[#slots]
 	if #slots > Quality.preset.maxScars and not last.live then
 		table.remove(slots)
-		last.core:Destroy()
-		for _, list in { last.cracks, last.glows, last.rubble } do
+		for _, list in { last.patch, last.cracks, last.glows, last.rubble } do
 			for _, part in list do
 				part:Destroy()
 			end
@@ -344,6 +447,7 @@ function GroundScars.step(dt: number)
 	for _, slot in slots do
 		if slot.live then
 			slot.age += passed
+			local life, fade = whole * slot.lasts, fading * slot.lasts
 			if next(keeping) and slot.age > life - fade and kept(slot) then
 				slot.age = life - fade -- cooled, but not going
 			end
@@ -355,7 +459,15 @@ function GroundScars.step(dt: number)
 				end
 			end
 			if gone > 0 then
-				slot.core.Transparency = 0.35 + 0.65 * gone
+				for i, part in slot.patch do
+					part.Transparency =
+						math.max(part.Transparency, PATCH_CLEAR + (1 - PATCH_CLEAR) * gone)
+					if slot.melts then
+						local size = slot.sizes[i]
+						local left = 1 - 0.55 * gone
+						part.Size = Vector3.new(size.X, size.Y * left, size.Z * left)
+					end
+				end
 				for _, crack in slot.cracks do
 					crack.Transparency = 0.05 + 0.95 * gone
 				end

@@ -425,7 +425,7 @@ suite["minutes of fighting on the client: no script error, and every pool stays 
 		amounts[item.Name] = (amounts[item.Name] or 0) + 1
 	end
 	local preset = engine.shared("World/QualityPresets").get("High")
-	for name, cap in { Chunk = preset.maxDebris, ScarCore = preset.maxScars, RingArc = 180 } do
+	for name, cap in { Chunk = preset.maxDebris, ScarPatch = preset.maxScars * 6, RingArc = 180 } do
 		local amount = amounts[name] or 0
 		TestKit.truthy(
 			amount > 0 and amount <= cap,

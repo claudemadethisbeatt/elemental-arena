@@ -20,7 +20,7 @@ local CAPS: { [string]: number } = {
 	["Part Fx"] = 220, -- Vfx/FxParts
 	["Part GroundMark"] = 64, -- World/Synergy
 	["Part Crack"] = 112, -- Vfx/GroundFx
-	["Part Scorch"] = 8,
+	["Part Scorch"] = 24,
 	["Part RingArc"] = 180, -- World/FxPool, ten rings
 	["Part Fracture"] = 60, -- World/InteractFx: twelve lines on each cracked prop, until it heals
 }

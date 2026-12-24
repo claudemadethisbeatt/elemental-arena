@@ -117,7 +117,10 @@ local SIGNS: { [string]: Sign } = {
 	end,
 	DawnTemplar = function(_, root, ink, beat)
 		local feet = root.Position - Vector3.new(0, 2.85, 0)
-		FxParts.ring(feet, 2.6, ink.glow, 1500, 0.8)
+		-- one side of the figure at a time, round and round
+		local out = CFrame.Angles(0, beat * math.pi / 3, 0).LookVector
+		local across = out:Cross(Vector3.yAxis) * 2.2
+		FxParts.bar(feet + out * 1.3 - across, feet + out * 1.3 + across, 0.1, ink.glow, 1500, 0.7)
 		if beat % 2 == 0 then
 			local angle = beat * 2.4
 			local at = feet + Vector3.new(math.cos(angle) * 1.6, 0.2, math.sin(angle) * 1.6)

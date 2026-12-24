@@ -457,6 +457,18 @@ suite["transitions crossfade from the live pose instead of popping"] = function(
 	)
 end
 
+suite["the reeling of a stun is held by the stun alone, for as long as it lasts"] = function()
+	local h = createHarness()
+	h.animator.bindCharacter((makeFullRig("Reeling")))
+	h.animator.setCombatState("Stunned", false)
+	TestKit.truthy(h.animator.play("Stagger"))
+	stepFor(h, 1.4)
+	TestKit.truthy(h.animator.isPlaying("Stagger"), "still stunned, still reeling")
+	h.animator.setCombatState("Idle", false)
+	stepFor(h, 0.8)
+	TestKit.falsy(h.animator.isPlaying("Stagger"), "and over by itself")
+end
+
 suite["CombatIdle blends into RunBlend with speed and back within 0.2 s"] = function()
 	local h = createHarness()
 	local rig, motors, root = makeFullRig("Runner")
@@ -469,6 +481,10 @@ suite["CombatIdle blends into RunBlend with speed and back within 0.2 s"] = func
 	)
 
 	root.AssemblyLinearVelocity = { X = 0, Y = 0, Z = -16 }
+	stepFor(h, 0.5)
+	local walkLean = motors.Root.Transform.rx + motors.Waist.Transform.rx
+	TestKit.truthy(walkLean > -18 * DEG, "an ordinary pace is a walk, nearly upright")
+	root.AssemblyLinearVelocity = { X = 0, Y = 0, Z = -29 }
 	stepFor(h, 0.5)
 	local runLean = motors.Root.Transform.rx + motors.Waist.Transform.rx
 	TestKit.truthy(runLean <= -20 * DEG, "sprint leans the body 20+ degrees forward")

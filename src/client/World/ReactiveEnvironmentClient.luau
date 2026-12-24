@@ -21,6 +21,7 @@ local GroundScars = require("./GroundScars")
 local ImpactRules = require(ReplicatedStorage.Shared.World.ImpactRules)
 local Layers = require("../Vfx/Layers")
 local OwnerLook = require("../Vfx/OwnerLook")
+local Quality = require("./Quality")
 local SfxController = require("../Audio/SfxController")
 local Synergy = require("./Synergy")
 local WaterFx = require("./WaterFx")
@@ -64,6 +65,65 @@ function ReactiveEnvironmentClient.blow(character: Model, at: Vector3, radius: n
 		if hit then
 			Layers.residue(OwnerLook.classOf(character), hit.Position, scar)
 		end
+	end
+end
+
+-- What an ability's power leaves where it went, from `from` along `way` for `range` studs: burnt patches, frost, forked
+-- marks or figures of light, uneven and never in a row. How many is the preset's; so many from one fighter, and so many
+-- in all, whatever is thrown.
+local SWEEP = { [0] = 1, [1] = 2, [2] = 3, [3] = 5 }
+local SWEEP_EVERY, SWEEP_MOST = 0.35, 12 -- seconds between two of one fighter's; marks a second in all
+local SWEEP_SPEED = 90 -- studs a second
+local VAPOUR: { [string]: string } = {
+	InfernoBrawler = "Cinders",
+	VoltHerald = "Static",
+	RimeWarden = "Mist",
+	DawnTemplar = "Shimmer",
+}
+local swept: { [Model]: number } = {}
+local spentAt, spent = 0, 0
+function ReactiveEnvironmentClient.sweep(
+	character: Model,
+	from: Vector3,
+	way: Vector3,
+	range: number
+)
+	local now = os.clock()
+	if now - (swept[character] or -math.huge) < SWEEP_EVERY then
+		return
+	end
+	if now - spentAt >= 1 then
+		spentAt, spent = now, 0
+		for body in swept do
+			if body.Parent == nil then
+				swept[body] = nil
+			end
+		end
+	end
+	swept[character] = now
+	local class = OwnerLook.classOf(character)
+	local count = math.min(SWEEP[Quality.preset.layers] or 1, math.ceil(range / 5))
+	local side = way:Cross(Vector3.yAxis)
+	for i = 1, count do
+		if spent >= SWEEP_MOST then
+			return
+		end
+		spent += 1
+		local far = range * (i - 0.35 + math.random() * 0.3) / count
+		local at = from + way * far + side * (math.random() - 0.5) * 2.4
+		task.delay(far / SWEEP_SPEED, function()
+			local size = 1.5 + math.random() * 1.3
+			local hit = GroundScars.stamp(
+				at,
+				size,
+				if class == "RimeWarden" then 0 else 1,
+				characters(),
+				ReactiveEnvironmentClient.look(character)
+			)
+			if hit then
+				FxPool.burst(VAPOUR[class or ""] or "Cinders", hit.Position, 2)
+			end
+		end)
 	end
 end
 

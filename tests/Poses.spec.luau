@@ -152,6 +152,22 @@ suite["a pose that loops lets go by itself when nothing holds it, and never whil
 	Play.release(engine, held)
 end
 
+suite["a stun longer than its blow keeps the body reeling, and is over the moment the stun is"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, me = g.engine, g.player
+	local animator = engine.client("Animation/ProceduralAnimator")
+	engine.advance(2)
+	TestKit.truthy(engine.server("Combat").stun(me, 1.1))
+	engine.advance(0.3)
+	for _ = 1, 42 do
+		engine.advance(1 / 60)
+		TestKit.truthy(animator.isPlaying("Stagger"), "reeling without a break to the end")
+	end
+	engine.advance(0.2)
+	TestKit.falsy(animator.isPlaying("Stagger"), "and no longer")
+end
+
 suite["held still in mid-air it stands; falling, it falls"] = function()
 	local engine, player = ready()
 	local shoulder = player.Character:FindFirstChild("LeftShoulder", true)

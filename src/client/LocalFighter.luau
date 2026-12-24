@@ -144,6 +144,12 @@ local function step()
 		goingOver = false
 		ProceduralAnimator.stopClip("RingOutFall")
 	end
+	-- a stun that outlasts the blow that brought it
+	if state == "Stunned" and not over and not ProceduralAnimator.isPlaying("") then
+		ProceduralAnimator.play("Stagger")
+	elseif state ~= "Stunned" then
+		ProceduralAnimator.stopClip("Stagger")
+	end
 	ProceduralAnimator.setAtEase(
 		state == "Idle" and CombatLock.isPeaceful(character, workspace:GetServerTimeNow())
 	)

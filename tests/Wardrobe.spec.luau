@@ -204,7 +204,8 @@ suite["a body is dressed whole or not yet, and one whose limbs were replaced is 
 	hand.Parent = early
 	TestKit.truthy(dresser.ready(early, look.id))
 	local dress = dresser.dress(early, look.id)
-	TestKit.equal(dress.parts, #look.set.blocks, "every block of it")
+	TestKit.equal(dress.parts, dresser.count(look.id), "every block of it, and who wears it")
+	TestKit.truthy(dress.parts > #look.set.blocks)
 	TestKit.truthy(dress.whole())
 	-- the body's own colours arrive after the look did
 	local cloth = early.UpperTorso.Color
@@ -240,18 +241,19 @@ suite["what is put on shows at once, on a new body too, and comes back when limb
 	limbs()
 	engine.advance(0.6)
 	local one = Config.BY_ID[player:GetAttribute("Look")]
-	TestKit.equal(worn(), #one.set.blocks, "dressed")
+	local count = engine.client("Cosmetics/Dresser").count
+	TestKit.equal(worn(), count(one.id), "dressed")
 	engine.server("ProfileService").previewLevel(player, 500)
 	local grand = Config.LOOKS[28]
-	TestKit.truthy(#grand.set.blocks ~= #one.set.blocks, "one that can be told apart")
+	TestKit.truthy(count(grand.id) ~= count(one.id), "one that can be told apart")
 	engine.request(player, "WearRequest", { kind = "look", id = grand.id })
 	engine.advance(0.1)
 	TestKit.equal(player:GetAttribute("Look"), grand.id, "allowed at the previewed level")
-	TestKit.equal(worn(), #grand.set.blocks, "on the body within a tenth of a second")
+	TestKit.equal(worn(), count(grand.id), "on the body within a tenth of a second")
 	player.Character:FindFirstChild(grand.set.blocks[1].limb):Destroy()
 	limbs()
 	engine.advance(0.7)
-	TestKit.equal(worn(), #grand.set.blocks, "and again on the new limb")
+	TestKit.equal(worn(), count(grand.id), "and again on the new limb")
 	TestKit.equal(
 		player.Character.Look:FindFirstChildOfClass("Part").CanCollide,
 		false,

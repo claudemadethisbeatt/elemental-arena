@@ -3938,3 +3938,29 @@ The valley has not changed: no new bake. `Lighting` > `Technology` = Future stay
 | Five rematches in a row; watch the instance count and listen | Both the same after the fifth as after the second. |
 | *FPS and ping* on: a duel, and the moment it ends | No worse than in the valley; what is far below comes back over a second or two, not at a stroke. |
 | The ability bar, at 1280x720, on a wide screen and on a phone (emulator) | *Dash* and *Slide* side by side, nothing cut off or covered. |
+
+## S52. Persons, marks on the ground and the valley (D-038, not yet run)
+
+The baked valley has not changed: no new bake. `Lighting` > `Technology` = Future stays a setting made by hand, and the light rows below mean
+nothing without it. Alone unless a row says otherwise.
+
+| Do | Expect |
+|---|---|
+| **Each class**, in the wardrobe and in the valley, from the front, the side and close up | Its own hair, eyes, brows and clothes. The eyes sit on the face, not in it or before it, and blink now and then. No second face or hair of Roblox's own. |
+| The same with three avatars that differ: a classic head, a modern one, one with a large hat | The same person each time. Note every head on which the eyes or the hair sit wrong. |
+| Put on each look of the wardrobe, for each class | The armour lies over the clothes; nothing flickers or pokes through. |
+| Stand, walk, run, stop, jump; watch hair, scarf, coat and cape | They hang, trail behind and settle. None goes through the back or stands off the body. |
+| Take a light blow, a heavy one, a guarded one; be stunned for its whole length; Awaken; lose a duel | The body answers, each class in its own way. The face is hurt in a stun and a defeat, fierce in an attack and while Awakened (it has none for a victory). The reeling lasts as long as the stun and no longer. |
+| First person, all the way in | No hair, lashes or brows before the camera. |
+| Walk slowly, then run, **each class** | Two movements, and no jerk or sliding feet between them. |
+| **Each class**, every ability, on High and on Low, on grass, on stone, on a slope | Flames that curl outward; lightning that forks; a broken star of ice; a drawn figure of light. No plain opening disc. It ends where the reach does. |
+| Look at the ground after each | Charred, uneven patches; frost that melts from its edge; a fork that is gone in about three seconds; a sun. None is round (but for the sun), none floats or flickers. All gone after a while. |
+| **Two clients or more:** abilities without a pause for a minute, on Low and on High | Never a carpet of marks. Watch the instance count: it stops rising. |
+| Walk off the paths through each land on High and "100% computer" | Flowers in patches, ferns and mushrooms in the shade, now and then something somebody left. No grid, nothing in the air, in water or on a path. |
+| Look for the scenes: benches, standing stones, lanterns, blades, a boat, bones | Each stands level on open ground, in nobody's way. It fades in and out softly. |
+| Look up into the trees on High and "100% computer"; change the preset under them | Uneven crowns with sprigs, warm above and cool below. Never a bare tree after the change. |
+| Look at the horizon from the shrine, the cliffs and the moor, then from another land | Ranges behind each other, paler with distance, in the colour of the air. No gap below them, no edge of the world, no wall. Note if the haze hides them all. |
+| **Two clients:** one Awakens far away | The beam still stands out before the mountains. |
+| Cross from land to land with Future on | The light changes softly. Shade has colour and is never black; nothing is washed out. |
+| Stand at Mirrormere for a minute | Foam at the shore, long low crests going with the wind, a few glints. No line of them moves in step, none over dry land. |
+| *FPS and ping* on, each preset, at the shrine and in Hollowroot, before and after this change | Note both numbers. *Low* should not have changed much. |

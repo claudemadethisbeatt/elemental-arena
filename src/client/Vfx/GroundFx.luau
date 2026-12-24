@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Ground scorch and cracks: a dark burn disc with glowing fissures radiating from an impact. Used for
+	Ground scorch and cracks: a few dark slabs thrown over one another, with glowing fissures radiating from an impact. Used for
 	heavy hits, MeleeHit4, the ult detonation and the sky-drop slam. Parts only, no textures (no asset
 	ids). The graphics preset's number of sets (`cracks`) is made once and used in turn, the oldest first (Vfx/Ring); each
 	fades by itself.
@@ -14,9 +14,10 @@ local Ring = require("./Ring")
 
 local LIFETIME = 5
 local MOST_CRACKS = 14
+local SLABS = 3
 local AWAY = CFrame.new(0, -940, 0)
 
-type Set = { scorch: Part, cracks: { Part }, turn: number }
+type Set = { scorch: { Part }, cracks: { Part }, turn: number }
 
 local GroundFx = {}
 
@@ -46,7 +47,9 @@ local function piece(name: string, material: Enum.Material): Part
 end
 
 local function rest(set: Set)
-	set.scorch.CFrame, set.scorch.Transparency = AWAY, 1
+	for _, slab in set.scorch do
+		slab.CFrame, slab.Transparency = AWAY, 1
+	end
 	for _, crack in set.cracks do
 		crack.CFrame, crack.Transparency = AWAY, 1
 	end
@@ -55,13 +58,17 @@ end
 local sets = Ring.new(function()
 	return Quality.preset.cracks
 end, function(): Set
-	local scorch = piece("Scorch", Enum.Material.Slate)
-	scorch.Shape = Enum.PartType.Cylinder
-	scorch.Color = Color3.fromRGB(22, 16, 14)
+	local scorch: { Part } = {}
+	for i = 1, SLABS do
+		scorch[i] = piece("Scorch", Enum.Material.Slate)
+		scorch[i].Color = Color3.fromRGB(22, 16, 14)
+	end
 	return { scorch = scorch, cracks = {}, turn = 0 }
 end, function(set: Set)
 	set.turn += 1
-	set.scorch:Destroy()
+	for _, slab in set.scorch do
+		slab:Destroy()
+	end
 	for _, crack in set.cracks do
 		crack:Destroy()
 	end
@@ -102,11 +109,17 @@ function GroundFx.crack(position: Vector3, scale: number, color: Color3?)
 	local mine = set.turn
 	rest(set)
 
-	local scorch = set.scorch
-	scorch.Transparency = 0.25
-	scorch.Size = Vector3.new(0.08, 5 * s, 5 * s)
-	scorch.CFrame = CFrame.new(ground + Vector3.new(0, 0.06, 0)) * CFrame.Angles(0, 0, math.rad(90))
-	fade(scorch, LIFETIME)
+	for i, slab in set.scorch do
+		local long = s * (if i == 1 then 4.4 else 2 + math.random() * 1.6)
+		local off = if i == 1 then 0 else s * (1.2 + math.random() * 0.8)
+		slab.Transparency = 0.25
+		slab.Size = Vector3.new(long * (0.6 + math.random() * 0.3), 0.06, long)
+		slab.CFrame = CFrame.new(ground + Vector3.new(0, 0.05 + 0.008 * i, 0))
+			* CFrame.Angles(0, math.random() * 6.28, 0)
+			* CFrame.new(0, 0, -off)
+			* CFrame.Angles(0, math.random() * 6.28, 0)
+		fade(slab, LIFETIME)
+	end
 
 	local glow = color or Color3.fromRGB(255, 120, 30)
 	local count = math.min(MOST_CRACKS, math.floor(5 + 3 * s))

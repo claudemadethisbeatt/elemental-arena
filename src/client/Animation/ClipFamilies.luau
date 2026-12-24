@@ -2218,6 +2218,17 @@ function ClipFamilies.getGait(class: string): ClassClips.Gait?
 	return ClassClips.GAITS[class]
 end
 
+function ClipFamilies.getWalk(class: string): ClassClips.Gait?
+	return ClassClips.WALKS[class]
+end
+
+local STROLL, HASTE = 21, 27 -- studs a second: up to one a fighter walks, from the other it runs
+
+-- How much of a run the pace is, 0 to 1.
+function ClipFamilies.haste(speed: number): number
+	return math.clamp((speed - STROLL) / (HASTE - STROLL), 0, 1)
+end
+
 function ClipFamilies.hasStyle(style: string): boolean
 	return style == "Classic" or STYLE_PATCHES[style] ~= nil
 end

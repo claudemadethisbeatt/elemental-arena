@@ -532,7 +532,7 @@ which draw. `AdminRequest` carries the command; `Server/AdminService` decides by
 | Moving effect parts, ghosts too | 77, 132, 220, 260, 560 by preset | `Vfx/FxParts` |
 | Ribbons; lights thrown by effects | 0 to 90; 0 to 14, by preset | `Vfx/BeamFx`; `Vfx/FxLights` |
 | Marks that still smoke | 0, 0, 0, 6, 16 by preset | `Vfx/Layers` |
-| Ground cover; single leaves; lines on water | 0 to 5200; 0 to 4200; 0 to 36, by preset | `World/GroundCover`; `World/LeafDressing`; `World/WaterLife` |
+| Ground cover; single leaves; lines on water | 0 to 6500; 0 to 4800; 0 to 46, by preset | `World/GroundCover`; `World/LeafDressing`; `World/WaterLife` |
 | Damage numbers | 24 | `Vfx/DamageNumbers` |
 | Crack sets | 8 (10 on Ultra, 20 on 100% computer), of up to 14 cracks | `Vfx/GroundFx` |
 | Ground marks and footprints | 64 | `World/Synergy` |
@@ -612,7 +612,7 @@ anything left over.
   the common stream as often as before (`Kit.aside`), so nothing else in the valley moved.
 - **Round the camera.** `World/GroundCover` lays cells of clover, ferns, moss, flowers, fallen leaves, twigs and pebbles where a
   ray meets bare Terrain; `World/LeafDressing` hangs single leaves on the nearest crowns, which `FoliageSway.hang` moves with
-  them; `World/WaterLife` draws foam and glints. All client-only, all seeded by place, all in the pools of 12f.
+  them; `World/WaterLife` draws foam, low swells and glints. All client-only, all seeded by place, all in the pools of 12f.
 - **Effects.** `Vfx/Layers` lays the seven beats of an effect round what a class draws already: `cast` (1 to 5), `hit` (6, 7),
   `residue` over a fresh scar, `gather` and `release` for an Awakening. It reads times and reach from the ability's config and decides
   nothing.
@@ -651,6 +651,21 @@ anything left over.
   save reads as false.
 - **While a duel lasts** `World/Graphics` raises `Quality.duel`, and what only dresses the valley is asked how far it reaches with
   `Quality.reach`. `Duel/EdgeFx` finds the edge of the floor from the arena's own parts; nothing of it is baked.
+
+### 12l. Persons, marks and the wider valley (built, never run in Studio; D-038)
+
+- **Persons.** `Config/Personas` is data: per class a palette, a face, hair and clothes in the block notation of the looks. `Cosmetics/Dresser`
+  puts them on under whatever look is worn; a piece that armour covers is left out (`under`). `Dressing` tells it the mood (from the combat
+  state) and the speed, and drops what is only seen from near (`fine`) with distance and preset. The server knows none of it.
+- **Movement.** `ClassClips.WALKS` stands beside `GAITS`; `ClipFamilies.haste(speed)` says how much of a run it is. Only `Animation/` writes
+  joints, as before. `Stagger` is held by the state *Stunned*, on the player's own body and on everybody else's.
+- **On the floor.** `Vfx/FloorFx` has one figure per class, all with the same call, so an effect asks for `FloorFx.of(class)`. A figure ends where
+  the reach does. What stays behind is `World/GroundScars`' (slots, fixed cap, oldest gives way); `ReactiveEnvironmentClient.sweep` marks the
+  ground under an ability, at most once in 0.35 s for a fighter and 12 marks a second for all.
+- **What grows.** `GroundCover` sows from a slow noise (`clump`): flowers together, ferns and mushrooms in hollows. Every piece is measured
+  against `WorldShape.height` before it is laid, so none hangs over a terrace's edge. `World/Nooks` finds a place for each scene from the land
+  itself, off every path, and makes its parts only near the camera.
+- **What is far.** `World/Ridges` stands outside the valley's rim, takes its colour from `BiomeController`'s air and is no part of the bake.
 
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 

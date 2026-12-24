@@ -18,6 +18,7 @@ local Afterimage = require("./Afterimage")
 local BeamFx = require("./BeamFx")
 local ClassVoice = require("../Audio/ClassVoice")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
+local FloorFx = require("./FloorFx")
 local FxParts = require("./FxParts")
 local FxTint = require("./FxTint")
 local OwnerLook = require("./OwnerLook")
@@ -151,7 +152,7 @@ KITS.VoltHerald = {
 		if stage == 4 then
 			local at = (root * CFrame.new(0, 0, -4.5)).Position
 			bolt(at + UP * 14, at + FEET, ink, 0.5, 7, 180, 60)
-			FxParts.ring(at + FEET, 5, ink.glow, 260, 0.4, 60)
+			FloorFx.fork(at + FEET, 5, ink.glow, 260, 0.4, 60)
 		end
 	end,
 	dash = function(root, way, ink)
@@ -188,13 +189,13 @@ KITS.VoltHerald = {
 				bolt(root.Position + jitter(1.2), to + jitter(1.2), ink, 0.3, 9, 240, i * 30)
 			end
 			bolt(to + UP * 26, to + FEET, ink, 0.7, 9, 220, def.castSeconds * 1000)
-			FxParts.ring(to + FEET, 6, ink.accent, 320, 0.3, def.castSeconds * 1000)
+			FloorFx.fork(to + FEET, 6, ink.accent, 320, 0.3, def.castSeconds * 1000)
 		end,
 		function(root, ink, def) -- Thunder Bell: one toll
 			local wait_ = def.castSeconds * 1000
 			local at = (root * CFrame.new(0, 0, -def.rangeStuds * 0.5)).Position
 			for i = 1, 3 do
-				FxParts.ring(
+				FloorFx.fork(
 					at + FEET + UP * (i * 0.6),
 					def.widthStuds * 0.35 * i,
 					ink.glow,
@@ -236,7 +237,7 @@ KITS.VoltHerald = {
 			local rim = at + Vector3.new(math.cos(angle), 0, math.sin(angle)) * 7
 			bolt(rim, at + UP * 3, ink, 0.22, 5, 240, i * 60)
 		end
-		FxParts.ring(at, 9, ink.accent, 420, 0.5)
+		FloorFx.fork(at, 9, ink.accent, 420, 0.5)
 	end,
 	hit = function(at, ink, stage, way)
 		-- it goes in at the front and comes out of the back
@@ -328,7 +329,7 @@ KITS.RimeWarden = {
 					def.castSeconds * 1000 + i * 35
 				)
 			end
-			FxParts.ring(
+			FloorFx.frost(
 				(root * CFrame.new(0, -2.8, -4)).Position,
 				4,
 				ink.core,
@@ -371,13 +372,13 @@ KITS.RimeWarden = {
 					wait_ + i % 3 * 30
 				)
 			end
-			FxParts.ring(feet, def.rangeStuds, ink.glow, 420, 0.3, wait_)
-			FxParts.ring(feet + UP * 0.4, def.rangeStuds * 0.7, ink.core, 520, 0.5, wait_ + 60)
+			FloorFx.frost(feet, def.rangeStuds, ink.glow, 420, 0.3, wait_)
+			FloorFx.frost(feet + UP * 0.4, def.rangeStuds * 0.7, ink.core, 520, 0.5, wait_ + 60)
 		end,
 	},
 	landing = function(at, ink) -- both feet, a rim of frost, and a breath of cold
-		FxParts.ring(at, 13, ink.glow, 620, 0.35)
-		FxParts.ring(at + UP * 0.1, 8, ink.core, 460, 0.5, 60)
+		FloorFx.frost(at, 13, ink.glow, 620, 0.35)
+		FloorFx.frost(at + UP * 0.1, 8, ink.core, 460, 0.5, 60)
 		for i = 1, 8 do
 			local angle = i / 8 * math.pi * 2
 			local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
@@ -399,8 +400,8 @@ KITS.RimeWarden = {
 		end
 	end,
 	awaken = function(at, ink) -- frost on the floor and nothing else: the ice comes later (Vfx/UltShows)
-		FxParts.ring(at, 6, ink.core, 1200, 0.5)
-		FxParts.ring(at + UP * 0.05, 11, ink.glow, 1800, 0.65, 160)
+		FloorFx.frost(at, 6, ink.core, 1200, 0.5)
+		FloorFx.frost(at + UP * 0.05, 11, ink.glow, 1800, 0.65, 160)
 	end,
 	hit = function(at, ink, stage, way)
 		-- a pane breaks: splinters fall, they do not fly
@@ -468,7 +469,7 @@ KITS.DawnTemplar = {
 			)
 		end
 		if stage == 4 then
-			FxParts.ring((root * CFrame.new(0, -2.8, -4)).Position, 6, ink.glow, 320, 0.4, 60)
+			FloorFx.rosette((root * CFrame.new(0, -2.8, -4)).Position, 6, ink.glow, 320, 0.4, 60)
 		end
 	end,
 	dash = function(root, way, ink)
@@ -517,22 +518,22 @@ KITS.DawnTemplar = {
 				alpha = 0.25 + ink.alpha,
 				ms = def.castSeconds * 1000 + 120,
 			})
-			FxParts.ring(to.Position + FEET, 7, ink.core, 360, 0.3, def.castSeconds * 1000)
+			FloorFx.rosette(to.Position + FEET, 7, ink.core, 360, 0.3, def.castSeconds * 1000)
 			crescent(to, 4, 1.4, -1.4, 0, ink, 0.7, 260)
 		end,
 		function(root, ink, def) -- Daybreak Pillar: where it falls, first a mark, then the light
 			local wait_ = def.castSeconds * 1000
 			local at = (root * CFrame.new(0, -2.8, -def.rangeStuds * 0.6)).Position
-			FxParts.ring(at, def.widthStuds * 0.6, ink.accent, wait_, 0.6)
+			FloorFx.rosette(at, def.widthStuds * 0.6, ink.accent, wait_, 0.6)
 			FxParts.pillar(at, 46, def.widthStuds, ink.glow, 520, 0.35, wait_)
 			FxParts.pillar(at, 46, def.widthStuds * 0.45, ink.core, 420, 0.05, wait_)
-			FxParts.ring(at, def.widthStuds * 1.4, ink.core, 460, 0.3, wait_)
+			FloorFx.rosette(at, def.widthStuds * 1.4, ink.core, 460, 0.3, wait_)
 		end,
 	},
 	landing = function(at, ink) -- a warm ring, and a halo that rings once above
 		FxParts.pillar(at, 70, 5, ink.glow, 620, 0.45)
-		FxParts.ring(at, 15, ink.glow, 700, 0.3)
-		FxParts.ring(at + UP * 0.1, 9, ink.core, 520, 0.25, 70)
+		FloorFx.rosette(at, 15, ink.glow, 700, 0.3)
+		FloorFx.rosette(at + UP * 0.1, 9, ink.core, 520, 0.25, 70)
 		FxParts.show({
 			shape = "Cylinder",
 			color = ink.core,
@@ -546,7 +547,7 @@ KITS.DawnTemplar = {
 	end,
 	awaken = function(at, ink) -- a circle drawn round the vigil (the sun is Vfx/UltShows')
 		for i = 1, 3 do
-			FxParts.ring(
+			FloorFx.rosette(
 				at + UP * 0.1,
 				3 + i * 2.4,
 				if i == 2 then ink.core else ink.glow,
@@ -766,7 +767,7 @@ local BURSTS: { [string]: (at: Vector3, ink: Ink) -> () } = {
 	Sunfall = function(at, ink)
 		FxParts.pillar(at, 70, 8, ink.glow, 700, 0.4)
 		for i = 1, 3 do
-			FxParts.ring(at + UP * (i * 0.2), 4 + i * 3.5, ink.core, 520, 0.35, i * 70)
+			FloorFx.rosette(at + UP * (i * 0.2), 4 + i * 3.5, ink.core, 520, 0.35, i * 70)
 		end
 	end,
 }

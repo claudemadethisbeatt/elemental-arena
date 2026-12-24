@@ -16,6 +16,7 @@
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 
+local FloorFx = require("./FloorFx")
 local FxParts = require("./FxParts")
 local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
@@ -245,8 +246,9 @@ function ChargeFx.finish(character: Model, full: boolean)
 		return
 	end
 	local ink = inkOf(character)
-	FxParts.ring(charge.ground + Vector3.yAxis * 0.2, 7, ink.glow, 420, 0.45 + ink.alpha * 0.4)
-	FxParts.ring(charge.ground + Vector3.yAxis * 0.3, 4, ink.core, 320, 0.4 + ink.alpha * 0.4, 60)
+	local figure = FloorFx.of(OwnerLook.classOf(character))
+	figure(charge.ground + Vector3.yAxis * 0.2, 7, ink.glow, 420, 0.45 + ink.alpha * 0.4)
+	figure(charge.ground + Vector3.yAxis * 0.3, 4, ink.core, 320, 0.4 + ink.alpha * 0.4, 60)
 	for i = 1, 8 do
 		local from = around(charge, i / 8 * math.pi * 2, 1.4)
 		mote(from, from + Vector3.yAxis * 5, 0.3, ink.core, 480, i * 12, "out", ink.alpha, "Ball")

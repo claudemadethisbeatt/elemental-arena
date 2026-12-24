@@ -1288,46 +1288,9 @@ function ClassClips.registerAll(
 		llx = 62,
 		rlx = -38,
 	})
-	-- and a blow on the guard: each gives from the guard it holds, and comes back to it
-	local function give(class: string, brace: Spec, struck: Spec)
-		own(
-			class,
-			"BlockHit",
-			seq(0.3, {
-				{ 0, G(brace), "smooth" },
-				{ 0.05, withSpec(G(brace), struck), "snap" },
-				{ 0.13, G(brace), "hold" },
-			})
-		)
-	end
-	give(
-		"VoltHerald",
-		{ drop = 0.3, ry = -40, wp = -10, lax = 92, laz = 20, le = 128, rax = 50, re = 128 },
-		{ ox = -0.24, rr = 10, ry = -22, drop = 0.42, lax = 78, wp = 2 }
-	)
-	give(
-		"RimeWarden",
-		{ drop = 0.2, ry = -20, wp = -4, lAimP = 8, le = 30, rax = 40, raz = -20, re = 110 },
-		{ oz = 0.3, ry = -8, wp = 6, lAimP = 20, le = 62, hp = -6 }
-	)
-	give("DawnTemplar", {
-		drop = 0.52,
-		ry = 22,
-		wy = 20,
-		wp = -8,
-		lax = 88,
-		laz = 26,
-		le = 92,
-		rax = 52,
-		raz = 34,
-		re = 64,
-	}, { oz = 0.12, drop = 0.66, ry = 34, wp = -18, lax = 98, le = 112 })
-
-	-- Guards
-	own(
-		"VoltHerald",
-		"Block",
-		guardLoop(G({
+	-- What each holds up as a guard: the loop and the blow that lands on it start from the same pose
+	local BRACES: { [string]: Spec } = {
+		VoltHerald = {
 			drop = 0.3,
 			ry = -40,
 			wp = -10,
@@ -1339,12 +1302,8 @@ function ClassClips.registerAll(
 			re = 128,
 			llx = 34,
 			rlx = -20,
-		}))
-	)
-	own(
-		"RimeWarden",
-		"Block",
-		guardLoop(G({
+		},
+		RimeWarden = {
 			drop = 0.2,
 			ry = -20,
 			wp = -4,
@@ -1355,12 +1314,8 @@ function ClassClips.registerAll(
 			re = 110,
 			llx = 30,
 			rlx = -16,
-		}))
-	)
-	own(
-		"DawnTemplar",
-		"Block",
-		guardLoop(G({
+		},
+		DawnTemplar = {
 			drop = 0.52,
 			ry = 22,
 			wy = 20,
@@ -1376,8 +1331,29 @@ function ClassClips.registerAll(
 			llz = -10,
 			rlx = -26,
 			rlz = 14,
-		}))
-	)
+		},
+	}
+	-- and a blow on the guard: each gives from the guard it holds, and comes back to it
+	local function give(class: string, struck: Spec)
+		local brace = G(BRACES[class])
+		own(
+			class,
+			"BlockHit",
+			seq(0.3, {
+				{ 0, brace, "smooth" },
+				{ 0.05, withSpec(brace, struck), "snap" },
+				{ 0.13, brace, "hold" },
+			})
+		)
+	end
+	give("VoltHerald", { ox = -0.24, rr = 10, ry = -22, drop = 0.42, lax = 78, wp = 2 })
+	give("RimeWarden", { oz = 0.3, ry = -8, wp = 6, lAimP = 20, le = 62, hp = -6 })
+	give("DawnTemplar", { oz = 0.12, drop = 0.66, ry = 34, wp = -18, lax = 98, le = 112 })
+
+	-- Guards
+	own("VoltHerald", "Block", guardLoop(G(BRACES.VoltHerald)))
+	own("RimeWarden", "Block", guardLoop(G(BRACES.RimeWarden)))
+	own("DawnTemplar", "Block", guardLoop(G(BRACES.DawnTemplar)))
 
 	-- Slides
 	own(

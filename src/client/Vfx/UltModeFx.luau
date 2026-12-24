@@ -17,6 +17,7 @@ local RunService = game:GetService("RunService")
 local Afterimage = require("./Afterimage")
 local AmbientCulling = require("../World/AmbientCulling")
 local CameraFx = require("./CameraFx")
+local FloorFx = require("./FloorFx")
 local FoliageSway = require("../World/FoliageSway")
 local FxParts = require("./FxParts")
 local FxTint = require("./FxTint")
@@ -322,14 +323,14 @@ local function beat(rider: Rider, count: number)
 			"UltBeat",
 			{ pitch = if count % 4 == 0 then 0.75 else 1 }
 		)
-		FxParts.ring(ground, 16, ink.glow, 420, 0.6 + ink.alpha * 0.3)
+		FloorFx.fork(ground, 16, ink.glow, 420, 0.6 + ink.alpha * 0.3)
 		AmbientCulling.falter(at, HIJACK, if count % 4 == 0 then 0.5 else 0.22)
 		Afterimage.glitch(rider.character, ink.glow, ink.core)
 	elseif rider.mode.id == "Vigil" then
 		local radius = UltModeConfig.aura.radius
 		SfxController.at(rider.character, "Chest", "UltChime", { pitch = 1 + (count % 3) * 0.12 })
-		FxParts.ring(ground, radius, ink.glow, 520, 0.5 + ink.alpha * 0.4)
-		FxParts.ring(ground, radius * 0.75, ink.core, 420, 0.55 + ink.alpha * 0.4, 70)
+		FloorFx.rosette(ground, radius, ink.glow, 520, 0.5 + ink.alpha * 0.4)
+		FloorFx.rosette(ground, radius * 0.75, ink.core, 420, 0.55 + ink.alpha * 0.4, 70)
 		for i = 1, 6 do
 			local from = around(at, i / 6 * math.pi * 2, 2)
 			FxParts.bar(
@@ -377,8 +378,8 @@ local MOVES: { [string]: (character: Model, ink: Ink, at: Vector3, to: Vector3, 
 		Slam = function(character, ink, at)
 			local up = Vector3.new(0, 0.2, 0)
 			ReactiveEnvironmentClient.blow(character, at, 24, 9)
-			FxParts.ring(at + up, UltModeConfig.dive.radius * 1.1, ink.glow, 460, 0.45)
-			FxParts.ring(at + up, UltModeConfig.dive.radius * 0.7, ink.core, 340, 0.4, 60)
+			FloorFx.flame(at + up, UltModeConfig.dive.radius * 1.1, ink.glow, 460, 0.45)
+			FloorFx.flame(at + up, UltModeConfig.dive.radius * 0.7, ink.core, 340, 0.4, 60)
 			for i = 1, 12 do
 				local angle = i / 12 * math.pi * 2
 				FxParts.show({
@@ -399,7 +400,7 @@ local MOVES: { [string]: (character: Model, ink: Ink, at: Vector3, to: Vector3, 
 			SfxController.playAtPosition("ImpactBass", at, { owner = character })
 		end,
 		Boost = function(character, ink, at)
-			FxParts.ring(at, 4, ink.core, 260, 0.4 + ink.alpha * 0.4)
+			FloorFx.flame(at, 4, ink.core, 260, 0.4 + ink.alpha * 0.4)
 			Afterimage.trail(character, ink.glow, 0.4, 0.07)
 			SfxController.at(character, "Root", "DashBurst")
 			if mine(character) then
@@ -418,7 +419,7 @@ local MOVES: { [string]: (character: Model, ink: Ink, at: Vector3, to: Vector3, 
 		end,
 		Arc = function(character, ink, at, to)
 			bolt(at, to, ink, 0.32, 200)
-			FxParts.ring(to - Vector3.new(0, 2.6, 0), 3.4, ink.glow, 260, 0.5)
+			FloorFx.fork(to - Vector3.new(0, 2.6, 0), 3.4, ink.glow, 260, 0.5)
 			SfxController.playAtPosition("VoltHit", to, { owner = character })
 		end,
 		Shatter = function(character, ink, at)
@@ -452,7 +453,7 @@ local MOVES: { [string]: (character: Model, ink: Ink, at: Vector3, to: Vector3, 
 			local radius = UltModeConfig.aura.vesperRadius
 			FxParts.pillar(ground, 16, 5, ink.core, 460, 0.45 + ink.alpha * 0.4)
 			for i = 1, 3 do
-				FxParts.ring(
+				FloorFx.rosette(
 					ground,
 					radius * i / 3,
 					if i == 2 then ink.core else ink.glow,

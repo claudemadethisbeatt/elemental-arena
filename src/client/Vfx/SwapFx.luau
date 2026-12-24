@@ -15,6 +15,7 @@ local RunService = game:GetService("RunService")
 
 local Afterimage = require("./Afterimage")
 local CharacterWatch = require("./CharacterWatch")
+local FloorFx = require("./FloorFx")
 local FxParts = require("./FxParts")
 local FxTint = require("./FxTint")
 local GroundFx = require("./GroundFx")
@@ -94,7 +95,7 @@ end
 local SCENES: { [string]: Scene } = {
 	InfernoBrawler = {
 		exit = function(body, root, ground, ink)
-			FxParts.ring(ground, 7, ink.glow, 420, 0.4)
+			FloorFx.flame(ground, 7, ink.glow, 420, 0.4)
 			carry(body, root, root + UP * 70, ink, 430, 90, "in", Vector3.new(0.6, 1.6, 0.6))
 			for i = 1, 18 do
 				local at = round(ground, i * 1.7, 1 + i % 3 * 0.7)
@@ -113,8 +114,8 @@ local SCENES: { [string]: Scene } = {
 		enter = function(body, root, ground, ink)
 			local fall = Timings.swapEnterMs * 0.45
 			carry(body, root + UP * 80, root, ink, fall, 0, "in")
-			FxParts.ring(ground, 11, ink.glow, 460, 0.35, fall)
-			FxParts.ring(ground, 6, ink.core, 340, 0.35, fall + 40)
+			FloorFx.flame(ground, 11, ink.glow, 460, 0.35, fall)
+			FloorFx.flame(ground, 6, ink.core, 340, 0.35, fall + 40)
 			for i = 1, 10 do
 				local angle = i / 10 * math.pi * 2
 				FxParts.show({
@@ -171,7 +172,7 @@ local SCENES: { [string]: Scene } = {
 				FxParts.bar(from, to, 0.35, ink.core, 320, 0, 60)
 				from = to
 			end
-			FxParts.ring(ground, 8, ink.core, 300, 0.4, 70)
+			FloorFx.fork(ground, 8, ink.core, 300, 0.4, 70)
 			for i, off in { -1.6, 1.1, -0.5 } do
 				carry(body, root + root.RightVector * off, root, ink, 110, 90 + i * 70, "line")
 			end
@@ -199,7 +200,7 @@ local SCENES: { [string]: Scene } = {
 					})
 				end
 			end
-			FxParts.ring(ground, 5, ink.glow, 600, 0.6)
+			FloorFx.frost(ground, 5, ink.glow, 600, 0.6)
 		end,
 		enter = function(body, root, ground, ink)
 			-- a bend of ice from behind and above, and one long glide down it
@@ -241,7 +242,7 @@ local SCENES: { [string]: Scene } = {
 				end
 				carry(half, from, to, ink, seconds / pieces * 1.5, begins, "line")
 			end
-			FxParts.ring(ground, 5, ink.core, 500, 0.5, seconds)
+			FloorFx.frost(ground, 5, ink.core, 500, 0.5, seconds)
 		end,
 	},
 	DawnTemplar = {
@@ -249,7 +250,7 @@ local SCENES: { [string]: Scene } = {
 			FxParts.pillar(ground, 40, 6, ink.glow, 900, 0.6)
 			carry(body, root, root + UP * 16, ink, 650, 60, "in", Vector3.new(0.5, 1.2, 0.5))
 			for i = 1, 3 do
-				FxParts.ring(ground + UP * i * 1.2, 4, ink.core, 600, 0.6, i * 90)
+				FloorFx.rosette(ground + UP * i * 1.2, 4, ink.core, 600, 0.6, i * 90)
 			end
 		end,
 		enter = function(body, root, ground, ink)
@@ -269,7 +270,7 @@ local SCENES: { [string]: Scene } = {
 					waitMs = i * 50,
 				})
 			end
-			FxParts.ring(ground, 6, ink.core, 520, 0.5, down)
+			FloorFx.rosette(ground, 6, ink.core, 520, 0.5, down)
 		end,
 	},
 }

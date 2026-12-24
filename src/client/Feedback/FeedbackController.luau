@@ -597,6 +597,18 @@ function FeedbackController.start(remote: RemoteEvent)
 		MoveFeedback.onEvent(event :: Presentation.Event, characterOf)
 		ShockwaveFx.onEvent(event :: Presentation.Event, characterOf)
 		DummyFaces.onEvent(event :: Presentation.Event, characterOf)
+		if (event :: Presentation.Event).kind == "Launch" then
+			local caster = characterOf((event :: Presentation.Event).who :: number)
+			local e = event :: any
+			if caster then
+				ReactiveEnvironmentClient.sweep(
+					caster,
+					Vector3.new(e.x, e.y, e.z),
+					Vector3.new(e.dx, 0, e.dz),
+					e.range
+				)
+			end
+		end
 		if (event :: Presentation.Event).kind == "Swing" then
 			local swinger = characterOf((event :: Presentation.Event).who :: number)
 			if swinger then

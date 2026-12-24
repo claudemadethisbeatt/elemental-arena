@@ -393,16 +393,25 @@ function ProfileService.wear(player: Player, kind: any, id: string): boolean
 end
 
 -- A title earned by doing something, once for good. Returns whether it was new.
-function ProfileService.grantTitle(player: Player, id: string): boolean
+local function grant(player: Player, kind: "title" | "aura", id: string): boolean
 	local session = sessions[player]
-	local item = Cosmetics.item("title", id)
+	local item = Cosmetics.item(kind, id)
 	if not session or not session.loaded or not item or slotOf(session).titles[id] then
 		return false
 	end
 	slotOf(session).titles[id] = true
 	touch(session)
-	publish(player, { kind = "title", id = id, title = item.name })
+	publish(player, { kind = kind, id = id, title = item.name })
 	return true
+end
+
+function ProfileService.grantTitle(player: Player, id: string): boolean
+	return grant(player, "title", id)
+end
+
+-- The same for a drop colour that no level opens. What was earned is kept in one list, titles and colours alike.
+function ProfileService.grantAura(player: Player, id: string): boolean
+	return grant(player, "aura", id)
 end
 
 -- The titles this class has earned by deeds.

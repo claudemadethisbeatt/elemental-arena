@@ -3964,3 +3964,30 @@ nothing without it. Alone unless a row says otherwise.
 | Cross from land to land with Future on | The light changes softly. Shade has colour and is never black; nothing is washed out. |
 | Stand at Mirrormere for a minute | Foam at the shore, long low crests going with the wind, a few glints. No line of them moves in step, none over dry land. |
 | *FPS and ping* on, each preset, at the shrine and in Hollowroot, before and after this change | Note both numbers. *Low* should not have changed much. |
+
+## S53. Introductions, the ice, and what answers (D-039, not yet run)
+
+The baked valley has not changed: no new bake. `Lighting` > `Technology` = Future stays a setting made by hand. Alone unless a row says otherwise.
+
+| Do | Expect |
+|---|---|
+| Walk into the Caldera, the moor and Mirrormere and stop | After about a second the camera comes round to your face, the fighter does something of their own, and you have the camera back within some three seconds. |
+| Run through a land without stopping; stop in the next | Nothing while you run. Then once, and never again there with that class. |
+| During one: press *W*, strike, jump, open the wardrobe | It ends at once and what you pressed happens. The camera eases back and is never stuck. |
+| Stop beside a wall, under a roof, in the cavern, on a cliff's edge, on a steep slope | The camera goes through nothing, is never near the ground and never jumps. In a tight place it stays yours. |
+| In first person; with reduced motion on | Only the gesture. |
+| **Two clients:** stop in a new land with the other near; have the other hit you during one | None while they are near. The blow ends it at once. |
+| As the Rime Warden walk from the shore onto Mirrormere, run, jump, jump twice, slide, stand | You stay on top, at the usual speed. Plates of ice under each step that crackle and melt; no splash and no wading sound. No step or jerk at the shore. |
+| The same as any other class; as the Rime Warden from under water | You wade. Nobody is thrown up through the surface. |
+| **Two clients, one with 150 ms of simulated lag:** the Rime Warden walks on the lake, the other watches, then hits them | The other sees them on the ice, with the plates. With the blow both see them drop into the water, and they fight there. |
+| On the ice: be knocked out; change class; Awaken | The body sinks; you drop; you drop. Nothing is left on the lake. |
+| **Each class** stands for half a minute in a land that suits it and in one that does not | The signs and the gesture of each, small and now and then. Volt: a spark to the nearest lantern, which flares. Dawn: a soft light in the dark. |
+| Any of that in a fight | None of it. |
+| Hit a straw dummy lightly, with a dash, with a landing from high up, Awakened | Four faces, and it is thrown further each time. |
+| Hit a dummy of the training floor the same ways, and with the landing strike | The same faces. |
+| Bow to a straw dummy, facing it | It bows back, and a title is announced, once. |
+| Stand still in the middle of the standing stones on the moor for five seconds | Lights gather, a figure opens on the ground, *Stone Listener* is announced. It is in the wardrobe, and still there after rejoining. |
+| Do the same with a second class; find four with one class | Each class finds its own. After the fourth the colour *Wanderlight* is announced and can be worn. |
+| Look at the people at the shrine from near, walking and standing | Four kinds of people with legs that walk and faces. They look about and do small things. |
+| Cast beside them; cast at their feet; **two clients:** one Awakens far away | They turn to see; they shy; they point at the light over the hills. |
+| *FPS and ping* on, at the shrine with eight players or test clients | No worse than before. |

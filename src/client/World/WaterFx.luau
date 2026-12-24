@@ -3,6 +3,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local FrostRules = require(ReplicatedStorage.Shared.World.FrostRules)
 local FxPool = require("./FxPool")
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local SfxController = require("../Audio/SfxController")
@@ -44,7 +45,10 @@ function WaterFx.step(player: Player, body: Vector3, velocity: Vector3, now: num
 		wade = { rippleAt = 0, inside = false }
 		wading[player] = wade
 	end
-	local surface = WaterFx.surface(body)
+	local character = player.Character
+	-- one who walks on their own ice (World/FrostPads) is not in the water
+	local dry = character ~= nil and character:GetAttribute(FrostRules.ATTRIBUTE) == true
+	local surface = if dry then nil else WaterFx.surface(body)
 	if surface and not wade.inside then
 		local plunge = math.clamp(-velocity.Y / 60, 0, 1.4)
 		if plunge > 0.35 then
@@ -62,7 +66,6 @@ function WaterFx.step(player: Player, body: Vector3, velocity: Vector3, now: num
 		local back = Vector3.new(-velocity.X, speed * 1.2, -velocity.Z)
 		FxPool.burst("Splash", surface, 4 + 16 * fast, FOAM, back)
 		-- a stroke of a swimmer. A foot that wades is a footstep, and Audio/Footsteps sounds those
-		local character = player.Character
 		local humanoid = character and character:FindFirstChildOfClass("Humanoid")
 		if humanoid and humanoid:GetState() == Enum.HumanoidStateType.Swimming then
 			SfxController.playAtPosition(

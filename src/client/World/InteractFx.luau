@@ -16,9 +16,17 @@ local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 type Moving = { parts: { BasePart }, rest: { CFrame } }
 type Shake = Moving & { age: number, power: number }
 type Fade = { parts: { BasePart }, age: number }
-type Dummy =
-	Moving
-	& { pivot: Vector3, x: number, z: number, vx: number, vz: number, moving: boolean }
+type Dummy = Moving & {
+	pivot: Vector3,
+	x: number,
+	z: number,
+	vx: number,
+	vz: number,
+	moving: boolean,
+	bow: number, -- seconds left of one
+	bx: number, -- and which way it leans
+	bz: number,
+}
 type Shard = { part: BasePart, at: CFrame, velocity: Vector3, spin: Vector3, base: number }
 type Pillar = { outer: Part, inner: Part, base: Vector3, age: number }
 
@@ -27,6 +35,11 @@ local SHAKE_MS = 240
 local REFORM_MS = 700
 local SHARDS_MS = 1800
 local PILLAR_MS = 2600
+
+-- How far a straw figure is thrown over by what struck it (HitKind, the server's word).
+local SWAY: { [string]: number } =
+	{ Strike = 3.2, Dash = 5, Cast = 5.5, Slam = 7, SkyLanding = 8.5, Ultimate = 9, Awaken = 9 }
+local BOW_SECONDS, BOW_LEAN = 1.3, 0.46
 
 local InteractFx = {}
 
@@ -282,28 +295,45 @@ local function watchDummy(model: Instance)
 		vx = 0,
 		vz = 0,
 		moving = false,
+		bow = 0,
+		bx = 0,
+		bz = 0,
 	}
 	dummies[model] = dummy
 	listen(model, "HitSeq", function()
 		local lean = push(model)
-		dummy.vx += lean.X * 5
-		dummy.vz += lean.Z * 5
+		local force = SWAY[tostring(model:GetAttribute("HitKind"))] or 5
+		dummy.vx += lean.X * force
+		dummy.vz += lean.Z * force
+		dummy.bow = 0
 		dummy.moving = true
 		local chest = dummy.pivot + Vector3.new(0, 3.4, 0) - lean
 		FxPool.burst("Sparks", chest, 14)
 		FxPool.burst("Leaves", chest, 6, Color3.fromRGB(206, 178, 120))
 		SfxController.playAtPosition("WorldKnock", chest)
 	end)
+	listen(model, "BowSeq", function()
+		local toward = push(model)
+		dummy.bow, dummy.moving = BOW_SECONDS, true
+		dummy.bx, dummy.bz = toward.X * BOW_LEAN, toward.Z * BOW_LEAN
+		FxPool.burst("Leaves", dummy.pivot + Vector3.new(0, 6, 0), 8, Color3.fromRGB(206, 178, 120))
+	end)
 end
 
 local function stepDummies(dt: number)
 	for _, dummy in dummies do
 		if dummy.moving then
-			dummy.vx += (-120 * dummy.x - 4.2 * dummy.vx) * dt
-			dummy.vz += (-120 * dummy.z - 4.2 * dummy.vz) * dt
+			-- struck it rocks about its foot; bowing it goes down slowly and comes up again
+			dummy.bow = math.max(0, dummy.bow - dt)
+			local bowing = dummy.bow > 0
+			local stiff, loss = if bowing then 40 else 120, if bowing then 12 else 4.2
+			local tx, tz = if bowing then dummy.bx else 0, if bowing then dummy.bz else 0
+			dummy.vx += (stiff * (tx - dummy.x) - loss * dummy.vx) * dt
+			dummy.vz += (stiff * (tz - dummy.z) - loss * dummy.vz) * dt
 			dummy.x = math.clamp(dummy.x + dummy.vx * dt, -0.7, 0.7)
 			dummy.z = math.clamp(dummy.z + dummy.vz * dt, -0.7, 0.7)
-			local still = math.abs(dummy.x) + math.abs(dummy.z) < 0.004
+			local still = not bowing
+				and math.abs(dummy.x) + math.abs(dummy.z) < 0.004
 				and math.abs(dummy.vx) + math.abs(dummy.vz) < 0.05
 			local turn = CFrame.new(dummy.pivot)
 				* CFrame.Angles(dummy.z, 0, -dummy.x)

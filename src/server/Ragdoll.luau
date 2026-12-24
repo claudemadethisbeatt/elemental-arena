@@ -12,6 +12,7 @@ local PhysicsService = game:GetService("PhysicsService")
 local Ragdoll = {}
 
 local GROUP = "Fallen"
+Ragdoll.GROUP = GROUP
 -- How far each joint may bend, degrees. The Root joint stays: it only ties the unseen root part to the hips.
 local LIMITS: { [string]: number } = {
 	Waist = 35,

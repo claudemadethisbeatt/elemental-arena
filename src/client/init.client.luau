@@ -13,6 +13,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
+local Arrivals = require(script.World.Arrivals)
 local Beds = require(script.Audio.Beds)
 local Clarity = require(script.Settings.Clarity)
 local ClashFx = require(script.Feedback.ClashFx)
@@ -165,6 +166,9 @@ end
 
 -- The one place an intent becomes a move or a menu: keys, mouse and on-screen buttons all end here.
 local function onIntent(action: string, phase: "press" | "release")
+	if phase == "press" then
+		Arrivals.skip() -- whatever it is, it comes before a pretty picture
+	end
 	if map.isUi(action) then
 		if phase == "press" then
 			Hud.menu(action)

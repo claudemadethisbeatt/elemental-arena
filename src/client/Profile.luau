@@ -9,7 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ProfileSchema = require(ReplicatedStorage.Shared.ProfileSchema)
 
 export type Event = {
-	kind: "xp" | "treasure" | "shrine" | "class" | "worn" | "title" | "run",
+	kind: "xp" | "treasure" | "shrine" | "class" | "worn" | "title" | "aura" | "run",
 	id: string?,
 	title: string?,
 	amount: number?, -- XP; the time in ms of a run

@@ -221,6 +221,7 @@ suite["a class fights with its own kit and shapes, seen and heard"] = function()
 	local g = Play.boot({ raw = true, studio = true })
 	Play.start(g)
 	local engine, player = g.engine, g.player
+	Play.go(engine, player, Engine.roblox.Vector3.new(150, 3, 150)) -- in the woods, which are nothing to any class
 	local combat = engine.server("Combat")
 	for _, class in { "VoltHerald", "RimeWarden", "DawnTemplar" } do
 		player:SetAttribute("ClassId", class)

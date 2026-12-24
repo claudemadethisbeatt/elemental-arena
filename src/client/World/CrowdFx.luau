@@ -5,7 +5,8 @@
 	the graphics preset; none are drawn where nobody is looking.
 
 	A stroll goes only where there is ground under every step (Shared/World/Footing, asked once when the world is there): from
-	one end of a walk to the other, a while of standing about, and back. Nobody crosses a railing, a drop or water.
+	one end of a walk to the other, a while of standing about, and back. Nobody crosses a railing, a drop or water. They watch
+	who casts near them, shy from what comes close, and point at an Awakening on the far side of the valley.
 
 	One spectator, always the same one, holds up a small sign. It is put away under reduced motion and on Low.
 ]]
@@ -39,6 +40,7 @@ type Walker = {
 	restUntil: number,
 	reactUntil: number,
 	react: string,
+	toward: Vector3?, -- what they look at meanwhile; nil: this player
 }
 
 local CrowdFx = {}
@@ -55,6 +57,7 @@ local TURN = 5 -- how quickly they turn: the share of the way still to go, a sec
 local EASE = 1 / 0.45 -- of a stop or a start, a second
 local REVIEW_MS = 400
 local CHEER_AT = 0.62
+local SEEN_FROM, WATCHED_FROM, SHIED_FROM = 1400, 60, 16 -- studs
 
 local seats: { Seat } = {}
 local walks: { { Footing.Spot } } = {}
@@ -178,7 +181,7 @@ local function review()
 		local n = #walkers
 		local walk = walks[n % #walks + 1]
 		table.insert(walkers, {
-			figure = Figures.take(),
+			figure = Figures.take(true),
 			walk = walk,
 			at = 1 + (0.2 + n * 0.37 % 0.6) * (#walk - 1),
 			speed = (if n % 2 == 0 then 1 else -1) * (PACE + n % 4 * 0.35),
@@ -187,6 +190,7 @@ local function review()
 			restUntil = 0,
 			reactUntil = 0,
 			react = "",
+			toward = nil,
 		})
 	end
 end
@@ -201,6 +205,36 @@ end
 
 local function yawOf(way: Vector3): number
 	return math.atan2(-way.X, -way.Z)
+end
+
+-- Somebody who stands about: looks to one side and the other, and does what their trade does, each in their own time.
+local function atRest(life: Figures.Life, walker: Walker, i: number, now: number)
+	local quiet = 1 - walker.stride
+	if quiet <= 0 then
+		return
+	end
+	local own = now * 0.7 + i * 1.9
+	life.yaw = math.sin(own) * math.max(0, math.sin(own * 0.43)) * 0.8 * quiet
+	life.nod = math.sin(own * 0.61) * 0.1 * quiet
+	-- a hand to the brow, the pack hitched up, the lantern held out: for a second and a half in every seven
+	local busy = (now + i * 2.3) % 7
+	if busy < 1.5 then
+		local up = math.sin(busy / 1.5 * math.pi) * quiet
+		life.right = (if walker.figure.trade == 1 then 0.72 else 0.34) * up
+	end
+end
+
+-- Everybody near enough turns to see. `kind` is how they take it; a cast near by takes nobody's eyes off anything.
+local function notice(at: Vector3, reach: number, kind: string, seconds: number)
+	for i, walker in walkers do
+		local spot = place(walker.walk, walker.at)
+		local busy = clock < walker.reactUntil
+		if (spot - at).Magnitude < reach and not (busy and kind == "watch") then
+			walker.react = kind
+			walker.reactUntil = clock + seconds + i % 3 * 0.35
+			walker.toward = at
+		end
+	end
 end
 
 local function moveWalkers(dt: number, still: boolean)
@@ -232,8 +266,9 @@ local function moveWalkers(dt: number, still: boolean)
 		local toward = yawOf(if walker.speed < 0 then -along else along)
 		if reacting then
 			local mine = Players.LocalPlayer.Character
-			if mine then
-				toward = yawOf(mine:GetPivot().Position - spot)
+			local at = walker.toward or (if mine then mine:GetPivot().Position else nil)
+			if at then
+				toward = yawOf(at - spot)
 			end
 		end
 		if reacting or going then
@@ -241,9 +276,15 @@ local function moveWalkers(dt: number, still: boolean)
 			walker.facing += round * math.min(1, TURN * dt)
 		end
 		local ground = CFrame.new(spot) * CFrame.Angles(0, walker.facing, 0)
-		local arms, hop, lean = 0.06 * math.sin(clock * 5 + i) * walker.stride, 0, 0
+		local arms, hop, lean = 0, 0, 0
+		local life: Figures.Life = {}
 		if reacting then
-			if walker.react == "clap" then
+			if walker.react == "point" then
+				-- one arm up toward the light over the hills, and the head back
+				arms, life.right, life.nod = 0, 0.62, 0.3
+			elseif walker.react == "watch" then
+				arms, life.nod, lean = 0.12, 0.06, 0.05
+			elseif walker.react == "clap" then
 				arms = 0.45 + (if still then 0 else 0.05 * math.sin(clock * 22))
 			elseif walker.react == "flinch" then
 				arms, lean = 0.55, -0.28
@@ -253,8 +294,10 @@ local function moveWalkers(dt: number, still: boolean)
 			end
 		elseif not still then
 			hop = math.abs(math.sin(clock * 5 + i)) * 0.08 * walker.stride
+			life.swing = math.sin(clock * 5 + i) * 0.55 * walker.stride
+			atRest(life, walker, i, clock)
 		end
-		Figures.pose(walker.figure, ground, arms, hop, lean)
+		Figures.pose(walker.figure, ground, arms, hop, lean, life)
 	end
 end
 
@@ -312,10 +355,35 @@ function CrowdFx.step(dt: number)
 	end
 end
 
+-- What somebody does out in the valley, as those who stroll there see it: a cast near by is watched and one at their feet
+-- shied from, a wave through the ground makes them duck, and an Awakening is pointed at from the other side of the hills.
+local function passers(event: Presentation.Event, characterOf: (id: number) -> Model?)
+	if
+		#walkers == 0
+		or not (event.kind == "Cast" or event.kind == "Shockwave" or event.kind == "Awakened")
+	then
+		return
+	end
+	local body = characterOf(event.who :: number)
+	if not body then
+		return
+	end
+	local at = body:GetPivot().Position
+	if event.kind == "Awakened" then
+		notice(at, SEEN_FROM, "point", 3.2)
+	elseif event.kind == "Cast" then
+		notice(at, WATCHED_FROM, "watch", 1.6)
+	end
+	notice(at, SHIED_FROM, "flinch", 1.1)
+end
+
 -- The fight in front of this crowd.
 function CrowdFx.onEvent(event: Presentation.Event, characterOf: (id: number) -> Model?)
 	local who = event.who
-	if who == nil or DuelState.of(who) == nil then
+	if who == nil then
+		return
+	elseif DuelState.of(who) == nil then
+		passers(event, characterOf)
 		return
 	end
 	if event.kind == "Hit" and event.by then
@@ -405,6 +473,7 @@ function CrowdFx.start(world: Instance)
 			local spot = place(walker.walk, walker.at)
 			if (spot - at).Magnitude < 34 then
 				walker.reactUntil = clock + 1.8 + i % 3 * 0.3
+				walker.toward = at
 				walker.react = if id == "roar"
 					then "flinch"
 					elseif id == "ignite" and i % 2 == 0 then "stance"
@@ -420,6 +489,15 @@ function CrowdFx.strollers(): { Vector3 }
 	local out = {}
 	for _, walker in walkers do
 		table.insert(out, (place(walker.walk, walker.at)))
+	end
+	return out
+end
+
+-- How the strollers take what they see now: "" for one who minds their own business.
+function CrowdFx.reactions(): { string }
+	local out = {}
+	for _, walker in walkers do
+		table.insert(out, if clock < walker.reactUntil then walker.react else "")
 	end
 	return out
 end

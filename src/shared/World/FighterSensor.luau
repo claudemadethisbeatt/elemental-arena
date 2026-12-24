@@ -44,6 +44,7 @@ function FighterSensor.sense(character: Model): ImpactRules.Snapshot?
 	end
 	local look = rays()
 	look.FilterDescendantsInstances = { character }
+	look.CollisionGroup = root.CollisionGroup -- what holds this body, and not everybody, is ground too
 	local reach = humanoid.HipHeight + root.Size.Y / 2 + 1.4
 	local ground = workspace:Raycast(root.Position, Vector3.new(0, -reach, 0), look)
 	local at, velocity, facing = root.Position, root.AssemblyLinearVelocity, root.CFrame.LookVector

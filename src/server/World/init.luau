@@ -22,8 +22,11 @@ local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
 local Builder = require(script.Builder.Main)
 local CourseService = require(script.CourseService)
+local DiscoveryService = require(script.DiscoveryService)
+local FrostStepService = require(script.FrostStepService)
 local GateService = require(script.GateService)
 local PropService = require(script.PropService)
+local Ragdoll = require(script.Parent.Ragdoll)
 local ShrineService = require(script.ShrineService)
 local Teleport = require(script.Parent.Teleport)
 local TornadoService = require(script.TornadoService)
@@ -32,7 +35,12 @@ local TreasureService = require(script.TreasureService)
 local WeatherService = require(script.WeatherService)
 local WindService = require(script.WindService)
 
-type Watch = { root: BasePart, memory: ImpactRules.Memory, rescuedAt: number }
+type Watch = {
+	character: Model,
+	root: BasePart,
+	memory: ImpactRules.Memory,
+	rescuedAt: number,
+}
 
 local World = {}
 
@@ -211,12 +219,14 @@ local function run()
 		if watch then
 			WindService.forget(watch.root)
 			TornadoService.forget(watch.root)
+			FrostStepService.release(watch.character)
 			watched[player] = nil
 		end
 	end
 	Players.PlayerRemoving:Connect(function(player)
 		forget(player)
 		CourseService.forget(player)
+		DiscoveryService.forget(player)
 	end)
 
 	local step = Ms.seconds(Timings.worldStepMs)
@@ -244,7 +254,12 @@ local function run()
 			local known = watched[player]
 			if known == nil or known.root ~= root then
 				forget(player)
-				known = { root = root, memory = ImpactRules.newMemory(), rescuedAt = 0 }
+				known = {
+					character = character,
+					root = root,
+					memory = ImpactRules.newMemory(),
+					rescuedAt = 0,
+				}
 				watched[player] = known
 			end
 			local body = root.Position
@@ -258,7 +273,8 @@ local function run()
 						impact.damage,
 						impact.dx,
 						impact.dz,
-						now
+						now,
+						impact.kind
 					)
 				end
 			end
@@ -267,10 +283,12 @@ local function run()
 				and character:GetAttribute("RagdollSeq") == nil
 			WindService.step(root, free, now)
 			TornadoService.step(player, root, humanoid, free)
+			FrostStepService.step(player, character, humanoid, root)
 			if not diving then
 				ShrineService.visit(player, body)
 				TreasureService.visit(player, body)
 				CourseService.visit(player, body, now)
+				DiscoveryService.step(player, character, humanoid, root, now)
 				if isLost(body) and now - known.rescuedAt > Ms.seconds(Timings.recoveryGraceMs) then
 					known.rescuedAt = now
 					task.spawn(rescue, player, body)
@@ -304,6 +322,8 @@ function World.start()
 			ShrineService.start(world)
 			TreasureService.start(world)
 			WindService.start(world)
+			DiscoveryService.start(world)
+			FrostStepService.start(world, { Ragdoll.GROUP })
 			WeatherService.start()
 			standing = world
 			for _, listener in readyListeners do

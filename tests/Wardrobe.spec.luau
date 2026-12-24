@@ -280,7 +280,7 @@ suite["at a previewed level every class's looks are open, as the server says whe
 	TestKit.equal(locked("VoltHerald"), 0, "and the class that is not being played")
 	TestKit.equal(
 		#panel.rows("title", "InfernoBrawler", engine.client("Profile").get(), "", "Locked"),
-		6,
+		15,
 		"a deed is not a level"
 	)
 end

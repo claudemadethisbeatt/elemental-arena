@@ -122,6 +122,37 @@ local icons: { [string]: { Stroke } } = {
 		dot(20.5, 4, 1, true),
 		dot(12, 3, 1, true),
 	}),
+	-- what a blow does to that face for a moment: a light one, a heavy one, a wave through the ground, an Awakening
+	FaceWince = join(
+		poly({ 5, 8, 9, 10.5, 5, 13 }, false),
+		poly({ 19, 8, 15, 10.5, 19, 13 }, false),
+		{ line(9.5, 17, 14.5, 17, true) }
+	),
+	FaceShock = join({
+		ring(7, 9.5, 2.8),
+		dot(7, 9.5, 0.9),
+		ring(17, 9.5, 2.8),
+		dot(17, 9.5, 0.9),
+		ring(12, 17.5, 2.6, true),
+	}),
+	FaceBlown = join({
+		line(4.5, 7.5, 9, 12.5),
+		line(9, 7.5, 4.5, 12.5),
+		line(15, 7.5, 19.5, 12.5),
+		line(19.5, 7.5, 15, 12.5),
+	}, poly({ 6.5, 18, 8.5, 16, 10.5, 18, 12.5, 16, 14.5, 18, 16.5, 16 }, false, true)),
+	FaceAwe = join(
+		poly({ 7, 6, 8.1, 9, 11, 10, 8.1, 11, 7, 14, 5.9, 11, 3, 10, 5.9, 9 }, true, true),
+		poly({ 17, 6, 18.1, 9, 21, 10, 18.1, 11, 17, 14, 15.9, 11, 13, 10, 15.9, 9 }, true, true),
+		poly({ 8.5, 16, 15.5, 16, 14, 19.5, 10, 19.5 }, true)
+	),
+	-- and for whoever is polite to it
+	FaceGlad = join(
+		poly({ 4.5, 11, 6.5, 8, 8.5, 11 }, false),
+		poly({ 15.5, 11, 17.5, 8, 19.5, 11 }, false),
+		poly({ 7, 14.5, 9, 18, 12, 19, 15, 18, 17, 14.5 }, false, true),
+		{ dot(4, 14, 1, true), dot(20, 14, 1, true) }
+	),
 	View = join( -- an eye
 		poly({ 2, 12, 7, 7, 12, 5.5, 17, 7, 22, 12, 17, 17, 12, 18.5, 7, 17 }, true),
 		{ ring(12, 12, 3, true) }

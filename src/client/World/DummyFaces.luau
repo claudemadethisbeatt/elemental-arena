@@ -1,7 +1,7 @@
 --!strict
 --[[
 	A chalked board in front of every training dummy's head, and on it how the dummy feels (World/MoodModel): at peace,
-	cross, or seeing stars. Both kinds have one: the straw figures of the world, whose blows arrive as the attribute HitSeq,
+	cross, or seeing stars, and for a moment what it made of the last blow: a wince, a shock, crossed eyes, or awe. Both kinds have one: the straw figures of the world, whose blows arrive as the attribute HitSeq,
 	and the fighters of the training floor (Server/TrainingDummy), whose blows arrive as Hit events. Everybody hears the
 	same blows, so everybody sees the same face.
 
@@ -27,7 +27,7 @@ type Face = {
 	head: BasePart,
 	offset: CFrame, -- of the board, from the head
 	mood: MoodModel.State,
-	shown: MoodModel.Mood?,
+	shown: MoodModel.Look?,
 	-- made when somebody first comes near, and kept
 	board: Part?,
 	gui: SurfaceGui?,
@@ -45,8 +45,12 @@ local NEAR = 85 -- studs from the camera
 local BOARD = Vector3.new(1.15, 1.15, 0.08)
 local PIXELS = 240
 local STAR_EVERY = 0.28
+local WAVE = 0.25 -- seconds after a shockwave in which its blows arrive
+local LOOKS: { MoodModel.Look } =
+	{ "Calm", "Annoyed", "Dizzy", "Wince", "Shock", "Blown", "Awe", "Glad" }
 
 local faces: { [Model]: Face } = {}
+local waves: { [number]: number } = {} -- by whom, when: only the last of each, and only while the world stands
 local parent: Instance? = nil
 local lasting: { RBXScriptConnection } = {}
 local folderWatch: RBXScriptConnection? = nil
@@ -90,6 +94,18 @@ local function add(model: Instance, head: Instance?, offset: CFrame): Face?
 	return face
 end
 
+-- What the server says struck a straw figure (Shared/World/ImpactRules), as the figure sees it.
+local KINDS: { [string]: MoodModel.Kind } = {
+	Strike = "Light",
+	Dash = "Heavy",
+	Cast = "Heavy",
+	Slam = "Shockwave",
+	SkyLanding = "Shockwave",
+	Ultimate = "Awakened",
+	Awaken = "Awakened",
+}
+DummyFaces.KINDS = KINDS
+
 local function addStraw(model: Instance)
 	-- its head is a ball of rope; the front of a figure is its own forward
 	local head = model:FindFirstChild("DummyHead")
@@ -108,7 +124,17 @@ local function addStraw(model: Instance)
 		table.insert(
 			face.connections,
 			model:GetAttributeChangedSignal("HitSeq"):Connect(function()
-				MoodModel.hit(face.mood, MoodModel.STRAW, false, os.clock())
+				local kind: MoodModel.Kind = KINDS[tostring(model:GetAttribute("HitKind"))]
+					or "Light"
+				local now = os.clock()
+				MoodModel.hit(face.mood, MoodModel.STRAW, kind == "Awakened", now)
+				MoodModel.react(face.mood, kind, now)
+			end)
+		)
+		table.insert(
+			face.connections,
+			model:GetAttributeChangedSignal("BowSeq"):Connect(function()
+				MoodModel.react(face.mood, "Bow", os.clock())
 			end)
 		)
 	end
@@ -133,8 +159,7 @@ local function draw(face: Face): Part
 	gui.Parent = board
 	local sheet = HudKit.frame(gui, "Sheet", UDim2.fromScale(0.5, 0.5), UDim2.fromScale(1, 1))
 	sheet.AnchorPoint = Vector2.new(0.5, 0.5)
-	local moods: { MoodModel.Mood } = { "Calm", "Annoyed", "Dizzy" }
-	for _, mood in moods do
+	for _, mood in LOOKS do
 		local icon = Icons.draw(
 			sheet,
 			"Face" .. mood,
@@ -151,7 +176,7 @@ local function draw(face: Face): Part
 end
 
 local function show(face: Face, now: number)
-	local mood: MoodModel.Mood = face.mood.mood
+	local mood: MoodModel.Look = MoodModel.look(face.mood, now)
 	if mood ~= face.shown then
 		face.shown = mood
 		for name, drawing in face.drawings do
@@ -166,7 +191,7 @@ local function show(face: Face, now: number)
 	if not ConserveMotion.isOn() then
 		if mood == "Dizzy" then
 			turn, x = math.sin(now * 3.4) * 14, math.sin(now * 1.7) * 0.05
-		elseif mood == "Annoyed" then
+		elseif mood ~= "Calm" and mood ~= "Glad" then
 			-- a shudder just after each blow
 			local since = now - face.mood.hitAt
 			turn = math.sin(now * 40) * 4 * math.max(0, 1 - since * 2.5)
@@ -218,7 +243,10 @@ end
 
 -- The router's events: a blow on one of the fighters.
 function DummyFaces.onEvent(event: Presentation.Event, characterOf: (id: number) -> Model?)
-	if event.kind ~= "Hit" and event.kind ~= "Defeat" then
+	if event.kind == "Shockwave" and event.who then
+		waves[event.who] = os.clock()
+		return
+	elseif event.kind ~= "Hit" and event.kind ~= "Defeat" then
 		return
 	end
 	local target = characterOf(event.who :: number)
@@ -232,12 +260,13 @@ function DummyFaces.onEvent(event: Presentation.Event, characterOf: (id: number)
 	end
 	local by = if event.by then characterOf(event.by) else nil
 	local untilTime = by and by:GetAttribute(Presentation.awakeningUntilAttribute())
-	MoodModel.hit(
-		face.mood,
-		event.amount or 0,
-		type(untilTime) == "number" and untilTime > workspace:GetServerTimeNow(),
-		os.clock()
-	)
+	local awakened = type(untilTime) == "number" and untilTime > workspace:GetServerTimeNow()
+	local now = os.clock()
+	local wave = event.by ~= nil and now - (waves[event.by] or -math.huge) < WAVE
+	MoodModel.hit(face.mood, event.amount or 0, awakened, now)
+	if by then -- a burn that goes on is no blow
+		MoodModel.react(face.mood, MoodModel.kindOf(event.amount or 0, awakened, wave), now)
+	end
 end
 
 function DummyFaces.start(effects: Instance)
@@ -289,6 +318,12 @@ function DummyFaces.step(dt: number)
 	end
 end
 
+-- What is on this dummy's face now, or nil for one without.
+function DummyFaces.lookOf(model: Model): MoodModel.Look?
+	local face = faces[model]
+	return if face then MoodModel.look(face.mood, os.clock()) else nil
+end
+
 -- How this dummy feels now, or nil for one without a face.
 function DummyFaces.moodOf(model: Model): MoodModel.Mood?
 	local face = faces[model]
@@ -311,6 +346,7 @@ function DummyFaces.clearAll()
 		connection:Disconnect()
 	end
 	table.clear(lasting)
+	table.clear(waves)
 	if folderWatch then
 		folderWatch:Disconnect()
 		folderWatch = nil

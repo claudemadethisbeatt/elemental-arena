@@ -342,8 +342,27 @@ local function implement()
 	method("Workspace", "Blockcast", function()
 		return current.wall
 	end)
-	method("Workspace", "GetPartBoundsInBox", function(self)
-		return baseParts(self)
+	method("Workspace", "GetPartBoundsInBox", function(self, frame, size, params)
+		local at, half = frame.Position, size / 2
+		local listed = (if params then params.FilterDescendantsInstances else nil) or {}
+		local found = {}
+		for _, part in baseParts(self) do
+			local gap, own = part.CFrame.Position - at, part.Size / 2
+			local among = false
+			for _, root in listed do
+				among = among or part == root or part:IsDescendantOf(root)
+			end
+			if
+				math.abs(gap.X) < half.X + own.X
+				and math.abs(gap.Y) < half.Y + own.Y
+				and math.abs(gap.Z) < half.Z + own.Z
+				and (among == (params ~= nil and params.FilterType == roblox.Enum.RaycastFilterType.Include))
+				and not (params and params.RespectCanCollide and not part.CanCollide)
+			then
+				table.insert(found, part)
+			end
+		end
+		return found
 	end)
 	-- Terrain records what is written and checks the shape of the arrays; it holds no voxels.
 	method("Terrain", "WriteVoxelChannels", function(_, region, resolution, channels)

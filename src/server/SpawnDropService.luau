@@ -263,7 +263,9 @@ local function drop(player: Player, character: Model, spawnPosition: Vector3)
 		drive.LineVelocity = SpawnDropRules.fallCap(above)
 		if os.clock() >= deadline then
 			if groundPoint then
-				character:PivotTo(CFrame.new(groundPoint + Vector3.new(0, 3.2, 0)))
+				character:PivotTo(
+					CFrame.new(groundPoint + Vector3.new(0, Teleport.feet(character), 0))
+				)
 			else
 				character:PivotTo(CFrame.new(spawnPosition)) -- no ground found: back to the spawn point
 			end

@@ -180,7 +180,7 @@ local function place(match: Match, id: number, side: number)
 		return
 	end
 	mark(player, true)
-	Teleport.to(player, match.arena.marks[side])
+	Teleport.to(player, Teleport.grounded(match.arena.marks[side], character))
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local left = match.rules.endsAt - os.clock()
 	if humanoid and match.rules.phase == "Intro" and left > 0 then

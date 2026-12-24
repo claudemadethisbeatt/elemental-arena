@@ -93,7 +93,14 @@ local function spawnPoint(world: Instance)
 	made.CanCollide = false
 	made.CanQuery = false
 	made.CanTouch = false
-	made.CFrame = CFrame.new(ORIGIN + SPAWN)
+	-- its top is the floor itself: nobody begins in the air or in the paving
+	local params = RaycastParams.new()
+	params.RespectCanCollide = true
+	params.IgnoreWater = true
+	local from = ORIGIN + SPAWN + Vector3.new(0, 4, 0)
+	local floor = workspace:Raycast(from, Vector3.new(0, -12, 0), params)
+	local top = if floor then floor.Position else ORIGIN + SPAWN
+	made.CFrame = CFrame.new(top - Vector3.new(0, made.Size.Y / 2, 0))
 	made.Parent = world
 end
 
@@ -194,8 +201,7 @@ local function rescue(player: Player, at: Vector3)
 		end
 	end
 	local frame = ShrineService.nearest(at) or CFrame.new(ORIGIN + SPAWN)
-	local stand = Teleport.standing(frame.Position, player.Character)
-	Teleport.to(player, frame.Rotation + stand + Vector3.new(0, 3.2, 0))
+	Teleport.arrive(player, frame)
 end
 
 local function run()

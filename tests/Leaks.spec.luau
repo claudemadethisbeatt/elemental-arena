@@ -1,54 +1,13 @@
 --!strict
 -- A long evening in a few seconds: people come and go, fight, duel, dive, call storms. Afterwards nothing may be left over:
 -- no connection, no part, no table entry held for somebody who is gone.
+local Census = require("./support/Census")
 local Engine = require("./support/Engine")
 local Play = require("./support/Play")
 local TestKit = require("./TestKit")
 local suite: TestKit.Suite = {}
 
 local Vector3 = Engine.roblox.Vector3
-
--- Rings fill up to their number over an evening; past it they may not go.
-local CAPS: { [string]: number } = {
-	["Part Chunk"] = 48, -- World/DebrisPool on High
-	["Part DamageNumber"] = 24, -- Vfx/DamageNumbers, and the look each one carries
-	["BillboardGui BillboardGui"] = 24,
-	["TextLabel TextLabel"] = 24,
-	["UIGradient UIGradient"] = 24,
-	["UIScale UIScale"] = 24,
-	["UIStroke UIStroke"] = 24,
-	["Part Fx"] = 220, -- Vfx/FxParts
-	["Part GroundMark"] = 64, -- World/Synergy
-	["Part Crack"] = 112, -- Vfx/GroundFx
-	["Part Scorch"] = 24,
-	["Part RingArc"] = 180, -- World/FxPool, ten rings
-	["Part Fracture"] = 60, -- World/InteractFx: twelve lines on each cracked prop, until it heals
-}
-
-local function census(engine: any): { [string]: number }
-	local out = {}
-	for _, item in engine.workspace:GetDescendants() do
-		local key = item.ClassName .. " " .. item.Name
-		out[key] = (out[key] or 0) + 1
-	end
-	return out
-end
-
-local function grown(
-	before: { [string]: number },
-	after: { [string]: number },
-	spare: number
-): string
-	local list = {}
-	for key, count in after do
-		local most = CAPS[key] or (before[key] or 0) + spare
-		if count > most then
-			table.insert(list, string.format("%s: %d, then %d", key, before[key] or 0, count))
-		end
-	end
-	table.sort(list)
-	return table.concat(list, "\n      ")
-end
 
 suite["an evening of guests, blows, duels and storms leaves nothing behind"] = function()
 	local g = Play.boot()
@@ -111,12 +70,12 @@ suite["an evening of guests, blows, duels and storms leaves nothing behind"] = f
 			bursts.burst(kind, me.root.Position, 1)
 		end
 	end
-	local connections, things = Engine.connectionSources(), census(engine)
+	local connections, things = Engine.connectionSources(), Census.take(engine)
 	evening()
 	evening()
 	evening()
-	TestKit.equal(grown(connections, Engine.connectionSources(), 1), "", "connections")
-	TestKit.equal(grown(things, census(engine), 2), "", "instances")
+	TestKit.equal(Census.grown(connections, Engine.connectionSources(), 1), "", "connections")
+	TestKit.equal(Census.grown(things, Census.take(engine), 2), "", "instances")
 end
 
 return suite

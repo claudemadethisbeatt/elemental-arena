@@ -1,7 +1,7 @@
 --!strict
 --[[
-	The settings sheet, drawn from Config/Settings: a page per group, one for the key bindings and one for the HUD's
-	arrangement. Every change takes effect at once and saves itself (Settings/SettingsStore). "Reset to defaults" asks
+	The settings sheet, drawn from Config/Settings: a page per group, one for the key bindings, one for the HUD's
+	arrangement and one for the lessons (Config/Lessons), all of them or any one, as often as wanted. Every change takes effect at once and saves itself (Settings/SettingsStore). "Reset to defaults" asks
 	for a second press, because it takes the bindings and the layout with it. The arrows of a choice pass over an option that
 	is behind a gate: the highest graphics preset has a row of its own and three sheets to answer (Settings/GateSheet).
 ]]
@@ -17,6 +17,7 @@ local Graphics = require("../World/Graphics")
 local HudKit = require("../Hud/HudKit")
 local Input = require("../Input")
 local InputConfig = require(ReplicatedStorage.Shared.Config.Input)
+local Lessons = require(ReplicatedStorage.Shared.Config.Lessons)
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Palette = require("../Hud/Palette")
 local Panel = require("../Hud/Panel")
@@ -37,6 +38,8 @@ export type Options = {
 	editLayout: () -> (),
 	resetLayout: () -> (),
 	touch: boolean,
+	-- begin the lessons (client Tutorial/Tutorial): all of them from this one on, or it alone
+	learn: (from: number, only: boolean) -> (),
 }
 
 local PAPER = Palette.PAPER
@@ -357,6 +360,7 @@ function SettingsPanel.build(
 		table.insert(names, "Controls")
 	end
 	table.insert(names, "Layout")
+	table.insert(names, "Learn")
 
 	local function show(name: string)
 		Input.capture(nil)
@@ -475,6 +479,30 @@ function SettingsPanel.build(
 		end,
 		"plain"
 	)
+
+	-- lessons
+	local function teach(line: Frame, name: string, text: string, from: number, only: boolean)
+		HudKit.button(
+			line,
+			name,
+			text,
+			UDim2.new(1, -98, 0.5, -13),
+			UDim2.fromOffset(88, 26),
+			function()
+				SfxController.play("UiConfirm")
+				panel.close()
+				options.learn(from, only)
+			end,
+			if only then "plain" else "primary"
+		)
+	end
+	local whole =
+		row(pages.Learn, 0, "All ten, one after another", "Pass one over or leave at any time")
+	teach(whole, "LearnAll", "START", 1, false)
+	for i, lesson in Lessons do
+		local line = row(pages.Learn, i, i .. "   " .. lesson.title, nil)
+		teach(line, "Learn" .. lesson.id, "PRACTISE", i, true)
+	end
 
 	-- the foot: whether it is saved, and the way back to how it shipped
 	local note = HudKit.label(

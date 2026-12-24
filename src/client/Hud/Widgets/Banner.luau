@@ -1,7 +1,7 @@
 --!strict
 --[[
-	Announcements, one at a time, under the compass: a biome entered, a shrine found, a chest opened, a level gained. Each
-	slides in fast, holds, and goes; a second one waits its turn, and the same one within Timings.discoveryDebounceMs is
+	Announcements, one at a time, under the compass: a biome entered, a shrine found, a chest opened, a level gained. Each is a
+	small white sheet (Palette.PAPER), as wide as what it says, so that it reads over snow and in a cave alike. It slides in fast, holds, and goes; a second one waits its turn, and the same one within Timings.discoveryDebounceMs is
 	dropped, so a border walked back and forth does not repeat itself.
 ]]
 
@@ -20,29 +20,42 @@ export type Banner = { show: (Notice) -> (), clear: () -> () }
 local Banner = {}
 
 local MOST_WAITING = 4
+local PAPER = Palette.PAPER
+local TITLE, LINE = 26, 13 -- the size of the words
+local NARROW, WIDE, SIDES = 200, 460, 56 -- pixels: the least and the most of a sheet, and what is left beside the words
+local ALONE, BOTH = 46, 64 -- how tall it is with only a title, and with a line under it
+
+-- How wide a sheet these words need: a little more than they take, by the letters' usual width.
+function Banner.width(title: string, line: string): number
+	local longest = math.max(utf8.len(title) or #title, 1) * TITLE * 0.52
+	local under = (utf8.len(line) or #line) * LINE * 0.54
+	return math.clamp(math.ceil(math.max(longest, under)) + SIDES, NARROW, WIDE)
+end
 
 function Banner.build(frame: Frame): Banner
 	local group = Instance.new("CanvasGroup")
 	group.Name = "Banner"
-	group.Size = UDim2.fromScale(1, 1)
-	group.BackgroundTransparency = 1
+	group.AnchorPoint = Vector2.new(0.5, 0)
+	group.Position = UDim2.fromScale(0.5, 0)
+	group.Size = UDim2.fromOffset(NARROW, ALONE)
 	group.GroupTransparency = 1
 	group.Parent = frame
+	HudKit.paper(group)
 	local title = HudKit.label(
 		group,
 		"Title",
 		"",
-		30,
-		Palette.TEXT,
-		UDim2.new(),
-		UDim2.new(1, 0, 0, 36),
+		TITLE,
+		PAPER.TEXT,
+		UDim2.fromOffset(0, 4),
+		UDim2.new(1, 0, 0, 32),
 		Enum.TextXAlignment.Center,
 		HudKit.DISPLAY
 	)
 	local rule = HudKit.frame(
 		group,
 		"Rule",
-		UDim2.new(0.5, 0, 0, 38),
+		UDim2.new(0.5, 0, 1, -3),
 		UDim2.fromOffset(0, 2),
 		Palette.EMBER,
 		0
@@ -52,9 +65,9 @@ function Banner.build(frame: Frame): Banner
 		group,
 		"Line",
 		"",
-		14,
-		Palette.MUTED,
-		UDim2.fromOffset(0, 44),
+		LINE,
+		PAPER.MUTED,
+		UDim2.fromOffset(0, 37),
 		UDim2.new(1, 0, 0, 18),
 		Enum.TextXAlignment.Center
 	)
@@ -70,12 +83,15 @@ function Banner.build(frame: Frame): Banner
 			local notice = table.remove(waiting, 1) :: Notice
 			title.Text = notice.title
 			line.Text = notice.line or ""
+			local wide = Banner.width(title.Text, line.Text)
+			group.Size = UDim2.fromOffset(wide, if line.Text ~= "" then BOTH else ALONE)
 			rule.BackgroundColor3 = notice.color or Palette.EMBER
 			rule.Size = UDim2.fromOffset(0, 2)
-			group.Position = UDim2.fromOffset(0, 10)
+			group.Position = UDim2.new(0.5, 0, 0, 10)
 			local fade = Ms.seconds(Timings.discoveryFadeMs)
-			HudKit.tween(group, fade * 0.6, { GroupTransparency = 0, Position = UDim2.new() })
-			HudKit.tween(rule, fade, { Size = UDim2.fromOffset(180, 2) })
+			local rest = UDim2.fromScale(0.5, 0)
+			HudKit.tween(group, fade * 0.6, { GroupTransparency = 0, Position = rest })
+			HudKit.tween(rule, fade, { Size = UDim2.new(1, 0, 0, 3) })
 			if notice.cue then
 				SfxController.play(notice.cue)
 			end

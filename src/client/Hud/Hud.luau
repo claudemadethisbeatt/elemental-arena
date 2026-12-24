@@ -64,6 +64,7 @@ local Telemetry = require("./Widgets/Telemetry")
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 local TouchControls = require("./TouchControls")
 local TravelPanel = require("./TravelPanel")
+local Tutorial = require("../Tutorial/Tutorial")
 local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
 local Vitals = require("./Widgets/Vitals")
 local WardrobePanel = require("./WardrobePanel")
@@ -95,6 +96,7 @@ local menuScreen: ScreenGui? = nil
 local levelToast: LevelToast.Show? = nil
 local opens: { [string]: () -> () } = {} -- what each menu action opens, beside the older ones below
 local touchControls = false
+local lessons: Tutorial.Tutorial? = nil
 local quiet = 0 -- how far the combat plates have stepped back (Hud/PeaceModel)
 
 local function viewport(): Vector2
@@ -300,6 +302,16 @@ function Hud.holdsInput(): boolean
 	return LayoutEditor.isOpen() or PhotoMode.isOpen() or ClassPicker.isOpen()
 end
 
+-- The lessons from the start menu: `asked` for by its button, or by nobody, and then only somebody who chose their first
+-- class a moment ago (`new`) is asked, once they have landed.
+function Hud.teach(asked: boolean, new: boolean)
+	if lessons and asked then
+		lessons.start(1, false, new)
+	elseif lessons and new then
+		lessons.offer()
+	end
+end
+
 -- Read bindings again, after one changed.
 function Hud.refreshKeys()
 	local names = keyOf
@@ -431,6 +443,11 @@ function Hud.start(options: Options): boolean
 		keyOf = options.keyOf,
 		touch = options.touch,
 		resetLayout = resetLayout,
+		learn = function(from, only)
+			if lessons then
+				lessons.start(from, only)
+			end
+		end,
 		editLayout = function()
 			CombatActions.releaseAll()
 			LayoutEditor.open({
@@ -588,6 +605,25 @@ function Hud.start(options: Options): boolean
 			notices.show({ title = "Nobody is fighting", color = Palette.EMBER, holdMs = 900 })
 		end
 	end
+	local shrines = travel
+	local taught = Tutorial.build(screen, {
+		keyOf = options.keyOf,
+		touch = options.touch,
+		open = {
+			Fighters = ClassPicker.isOpen,
+			Travel = function()
+				return shrines ~= nil and shrines.panel.isOpen()
+			end,
+			Wardrobe = wardrobe.panel.isOpen,
+			Profile = profile.isOpen,
+		},
+	})
+	lessons = taught
+	table.insert(steps, function(dt)
+		taught.step(dt)
+		-- the announcements begin below the sheet where both want the same place
+		bannerFrame.Position = UDim2.new(0.5, 0, 0, math.max(74, taught.bottom() + 10))
+	end)
 	local eyes = HudKit.screen(playerGui, "ElementalEyes", 3, false)
 	local overlay = EyeOverlay.build(eyes)
 	table.insert(steps, overlay.step)
@@ -605,6 +641,7 @@ function Hud.start(options: Options): boolean
 		CrowdFx.onEvent(event, Fighters.characterOf)
 		HubLife.onEvent(event, Fighters.characterOf)
 		hub.onEvent(event)
+		taught.onEvent(event)
 	end)
 	opens.Audio = function()
 		turnTo("Audio")
@@ -654,6 +691,7 @@ function Hud.start(options: Options): boolean
 		wardrobe.panel.fit(now)
 		profile.fit(now)
 		leaders.panel.fit(now)
+		taught.fit(now)
 		rail.fit()
 	end
 	if camera then

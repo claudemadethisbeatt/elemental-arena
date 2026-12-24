@@ -227,6 +227,48 @@ suite["a level gained is told on a white sheet as well"] = function()
 	TestKit.truthy(readable(toast, "the level toast") >= 1)
 end
 
+suite["an announcement is a sheet as wide as what it says, readable, and inside every screen"] = function()
+	for _, screen in SCREENS do
+		local engine, player = started(screen[2], screen[3])
+		local place = Play.find(player.screen, "BannerPlace")
+		local sheet = Play.find(place, "Banner")
+		local profiles = engine.server("ProfileService")
+		profiles.discoverShrine(player, "Moon", "Shrine of the Pale Moon", 120)
+		for _ = 1, 40 do
+			if Play.find(sheet, "Title").Text == "Shrine of the Pale Moon" then
+				break
+			end
+			engine.advance(0.2)
+		end
+		engine.advance(0.4)
+		TestKit.equal(Play.find(sheet, "Title").Text, "Shrine of the Pale Moon")
+		TestKit.truthy(sheet.GroupTransparency < 0.05, "it is there")
+		TestKit.equal(readable(sheet, "an announcement on " .. screen[1]), 2)
+		local wide = sheet.Size.X.Offset
+		TestKit.truthy(wide <= place.Size.X.Offset and wide >= 200, "wide " .. wide)
+		TestKit.truthy(sheet.Size.Y.Offset <= place.Size.Y.Offset, "tall")
+	end
+	local width = Engine.new().client("Hud/Widgets/Banner").width
+	TestKit.truthy(width("MOOR", "") < width("SHRINE OF THE PALE MOON", ""), "by the title")
+	TestKit.truthy(width("X", string.rep("word ", 12)) > width("X", "word"), "or by the line")
+end
+
+suite["the line of keys after the start menu is a sheet with room for all of its words, inside every desk's screen"] = function()
+	for _, wide in { 1024, 1500, 1920 } do
+		local engine, player = started(wide, 760)
+		local strip = Play.find(player.screen, "ControlsHintStrip")
+		local bar = strip:FindFirstChildWhichIsA("CanvasGroup")
+		engine.advance(0.1)
+		TestKit.equal(readable(bar, "the keys at " .. wide), 2)
+		local label = bar:FindFirstChildWhichIsA("TextLabel")
+		local room = bar.Size.X.Offset + label.Size.X.Offset
+		TestKit.truthy(#label.Text > 60 and room >= #label.Text * 12 * 0.5, "room " .. room)
+		local scale = bar:FindFirstChildWhichIsA("UIScale").Scale
+		TestKit.truthy(bar.Size.X.Offset * scale <= wide, "inside " .. wide)
+		TestKit.truthy(scale >= 0.8, "and not tiny")
+	end
+end
+
 suite["the end of a duel: the call, the ribbon and the offer, for the winner and the loser"] = function()
 	for i, screen in SCREENS do
 		local engine, player = started(screen[2], screen[3])
@@ -285,7 +327,9 @@ suite["wardrobe, leaderboard, audio, settings and shrines are white sheets too, 
 				nothingCut(sheet, where)
 				continue
 			end
-			for _, tab in { "Audio", "Graphics", "Clarity", "Interface", "Controls", "Layout" } do
+			local tabs =
+				{ "Audio", "Graphics", "Clarity", "Interface", "Controls", "Layout", "Learn" }
+			for _, tab in tabs do
 				Play.click(Play.find(sheet, tab .. "Tab"))
 				engine.advance(0.1)
 				TestKit.truthy(Play.find(sheet, tab).Visible, tab .. " is shown")

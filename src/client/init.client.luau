@@ -186,8 +186,10 @@ local controls = Input.start(function(device, code)
 	return map.resolve(device, code)
 end, onIntent)
 
-local function play(touch: boolean)
+local newcomer = false -- they chose their first class between PLAY and the drop
+local function play(touch: boolean, learn: boolean)
 	Hud.start({ touch = touch, controls = controls, keyOf = keyOf, listen = listen })
+	Hud.teach(learn, newcomer)
 end
 
 -- Studio test hook (docs/STUDIO_TEST_PLAN.md S3).
@@ -230,13 +232,14 @@ if Features.startMenu then
 		ClassPicker.open(playerGui, {
 			first = true,
 			done = function()
+				newcomer = true
 				go()
 			end,
 		})
 	end)
 	task.spawn(LoadingScreen.run)
 else
-	play((DeviceClass.current()) ~= "Desktop")
+	play((DeviceClass.current()) ~= "Desktop", false)
 end
 
 -- Studio-only chat commands and hotkeys (no-op on live servers; see Dev/StudioDebug.luau)

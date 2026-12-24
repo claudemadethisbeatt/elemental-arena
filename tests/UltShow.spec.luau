@@ -291,6 +291,100 @@ suite["four shows at every level: their own shapes, nothing solid, nothing over 
 	end
 end
 
+-- Is this place inside the part?
+local function within(part: any, at: any): boolean
+	local own = part.CFrame:PointToObjectSpace(at)
+	local half = part.Size / 2
+	if part.Shape.Name == "Ball" then
+		return own.Magnitude < half.X
+	end
+	return math.abs(own.X) < half.X and math.abs(own.Y) < half.Y and math.abs(own.Z) < half.Z
+end
+
+suite["no wall of light: nothing large glows solid, no giant ball hangs there, and who one faces is always seen"] = function()
+	for _, class in FOUR do
+		for _, level in { 1, 1000 } do
+			local engine, player = game()
+			wearClass(engine, player, class)
+			player:SetAttribute("PlayerLevel", level)
+			local where = class .. " at " .. level
+			local ult = engine.client("Vfx/UltPresentation")
+			ult.castLocal(player.Character, "Heavy", class, nil, level)
+			local root = player.root
+			local ahead = root.CFrame.LookVector
+			-- the ordinary camera behind the fighter, and an opponent sixteen studs in front
+			local eye = root.Position - ahead * 14 + Vector3.new(0, 6, 0)
+			local foe = root.Position + ahead * 16
+			local hidden, frames = 0, 0
+			for _ = 1, 260 do
+				engine.advance(0.1)
+				frames += 1
+				local covered = false
+				for _, name in { "ElementalUltFx", "ElementalFxParts" } do
+					local folder = engine.workspace:FindFirstChild(name)
+					for _, part in if folder then folder:GetDescendants() else {} do
+						if not part:IsA("BasePart") or part.Transparency > 0.95 then
+							continue
+						end
+						local size = { part.Size.X, part.Size.Y, part.Size.Z }
+						table.sort(size)
+						if part.Transparency < 0.6 then
+							local ball = part.Shape.Name == "Ball"
+							TestKit.falsy(
+								size[2] > 16 and (part.Material.Name == "Neon" or ball),
+								string.format(
+									"%s: %s is %.0f across, %.2f clear",
+									where,
+									part.Name,
+									size[2],
+									part.Transparency
+								)
+							)
+							for k = 1, 30 do
+								covered = covered or within(part, eye:Lerp(foe, k / 31))
+							end
+						end
+					end
+				end
+				hidden += if covered then 1 else 0
+			end
+			TestKit.truthy(
+				hidden <= frames * 0.08,
+				string.format("%s: the other is covered %d of %d", where, hidden, frames)
+			)
+		end
+	end
+end
+
+suite["somebody else's Awakening: seen where they stand, from the first moment to the last, and one's own camera stays one's own"] = function()
+	local engine, player = game()
+	local foe = Play.join(engine, "B", Vector3.new(0, 3, 4))
+	for _, class in FOUR do
+		engine.server("ProfileService").setClass(foe, class)
+		Play.go(engine, foe, player.root.Position + Vector3.new(20, 0, 0))
+		engine.advance(1)
+		engine.server("Combat").debugRefill(foe)
+		TestKit.truthy(engine.server("Combat").awaken(foe), class .. " awakens")
+		engine.advance(1.2)
+		local cutscene = engine.client("Vfx/AwakeningCutscene")
+		TestKit.falsy(cutscene.isPlaying(), class .. ": not our cutscene")
+		engine.advance(3.3)
+		local folder = engine.workspace:FindFirstChild("ElementalUltFx")
+		local near = 0
+		for _, part in folder:GetDescendants() do
+			if part:IsA("BasePart") and part.Transparency < 0.95 then
+				local off = (part.Position - foe.root.Position) * Vector3.new(1, 0, 1)
+				near += if off.Magnitude < 70 then 1 else 0
+			end
+		end
+		TestKit.truthy(near >= 3, class .. " shows " .. near)
+		TestKit.truthy(foe.Character:FindFirstChild("InfernoAscension"), class .. " is changed")
+		TestKit.falsy(player.Character:FindFirstChild("InfernoAscension"), "and we are not")
+		engine.advance(32)
+		TestKit.falsy(foe.Character:FindFirstChild("InfernoAscension"), class .. " is over")
+	end
+end
+
 suite["G awakens every class: its cutscene plays, its camera comes back, its own body stands there"] = function()
 	local bodies: { [string]: string } = {}
 	for _, class in FOUR do

@@ -593,3 +593,26 @@ Requested in writing by a human developer (the "FIX" specification, fifth of six
   - The name over a head is a white card now, like every other sheet, and shows the card its player chose.
   - A landing's effect stops growing at level 500, where it was finished before.
 - **Left open.** Whether the pace is right can only be told by people who play. Trails show on a slide and a dash, not on a run.
+
+
+### D-041 Wave 3F: lessons, Awakenings one can see through, and a last sweep (2026-12-24)
+
+Requested in writing by a human developer (the "FIX" specification, last of six waves), on `fix/wave-3f-tutorial-polish`. Every number is
+**Provisional**; nobody has seen it in Studio. No blow, cost, level or speed changes, and the baked valley is as it was.
+
+- **Requested.** An optional tutorial of ten steps, learned by doing, never forced on anybody and always there again; an audit of the four
+  Awakenings for what they hide; a last sweep of the interface, the presets, memory and play between several people.
+- **Agent choices, to confirm or change:**
+  - Only somebody who chose their first class a moment ago is asked, once, when they have landed. The start menu has a second button, *PLAY WITH
+    LESSONS*, and the settings a page, *Learn*, with all ten and each alone.
+  - A lesson blocks no key, locks nothing and gives nothing: no XP, no title. The sheet goes away for a duel and comes back.
+  - Guard, parry and the press kept through a stun are practised against the training dummy, which plays back what the player recorded on it.
+  - Whether somebody has done the lessons is not saved.
+  - **Awakenings.** The shock wave was a filled disc of light up to 159 studs across: it is a running rim now. The sun behind a Dawn Templar was
+    a disc of up to 44 studs: it is drawn in lines, with the sky between them. A Volt Herald's clouds were balls of 25 studs: each is a bank of
+    three smaller ones. The white heart of the Inferno Brawler's column rises over his head after half a second, where it had hidden him, and
+    whoever he faces, for six.
+  - Announcements and the strip with the keys are white sheets, like everything else.
+- **Found and repaired.** Each Awakening left a listener on the fighter until that body was gone.
+- **Left open.** Whether the lessons are clear to somebody who has never played, and how the four Awakenings look with real light
+  (STUDIO_TEST_PLAN S55).

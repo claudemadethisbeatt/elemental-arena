@@ -18,6 +18,7 @@ local ConserveMotion = require("../Settings/ConserveMotion")
 local FirstPerson = require("../Feedback/FirstPerson")
 local HudKit = require("../Hud/HudKit")
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
+local Quality = require("../World/Quality")
 local RankMark = require("../Hud/RankMark")
 
 type Crest = {
@@ -199,7 +200,7 @@ end
 
 function RankCrest.start()
 	if stepping == nil then
-		stepping = RunService.Heartbeat:Connect(step)
+		stepping = RunService.Heartbeat:Connect(Quality.paced(step))
 	end
 end
 

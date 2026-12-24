@@ -47,9 +47,10 @@ end
 
 local function signal(owner: any?): any
 	local made = { handlers = {} :: { any }, waiting = {} :: { thread }, owner = owner }
-	function made.Connect(_, handler)
+	-- `written`: what the caller wrote, where that is not the handler itself
+	function made.Connect(_, handler, written)
 		local connection = { Connected = true }
-		local entry = { handler = handler }
+		local entry = { handler = handler, written = written or handler }
 		table.insert(made.handlers, entry)
 		function connection.Disconnect()
 			connection.Connected = false
@@ -65,7 +66,7 @@ local function signal(owner: any?): any
 		connection = made:Connect(function(...)
 			connection.Disconnect()
 			handler(...)
-		end)
+		end, handler)
 		return connection
 	end
 	function made.Wait(_)
@@ -112,7 +113,7 @@ function Engine.connectionSources(): { [string]: number }
 			return
 		end
 		for _, entry in made.handlers do
-			local source, line = debug.info(entry.handler, "sl")
+			local source, line = debug.info(entry.written, "sl")
 			local key = tostring(source) .. ":" .. tostring(line)
 			out[key] = (out[key] or 0) + 1
 		end

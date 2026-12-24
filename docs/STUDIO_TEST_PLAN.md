@@ -4018,3 +4018,25 @@ first three rows set the attribute `StudioPreviewLevel` of Workspace to `false` 
 | Practise at the training floor until each thing on the list is done; rejoin; change class | *Learned +150 XP* once each. Still ticked after rejoining, and not for another class. |
 | Another player joins and respawns several times | Their name is over their head every time. |
 | *FPS and ping* on, at the shrine with eight players or test clients at level 1,000 | No worse than before; better near them, without the rings. |
+
+
+## S55. Lessons, Awakenings and the last sweep (D-041, not yet run)
+
+The baked valley has not changed: no new bake. `Lighting` > `Technology` = Future stays a setting made by hand.
+
+| Do | Expect |
+|---|---|
+| Join with a save that has never chosen a class; choose one; land | *NEW HERE?* once, after the landing. NOT NOW sends it away for good. Somebody with a save is not asked. |
+| *PLAY WITH LESSONS* in the start menu; do all ten | Each drill is ticked when it is really done, never before. The tag leads to the training floor. The keys named are your own. |
+| Lesson 5 and 6: record strikes on the dummy, then guard, parry and strike at the end of the stun | It can be done by somebody new within a few tries. If not, say which drill and why. |
+| Pass one over; end them; settings > *Learn* > PRACTISE one, then START | Gone at once each time, and there again. A single lesson ends with itself. |
+| Begin a duel in the middle of a lesson; fall off the edge | The sheet is away for the duel and the fall, and back afterwards where it was. |
+| The same on a phone held both ways and on a tablet | The sheet covers no button and no fighter. It names the buttons on the screen. |
+| Awaken as each class at level 1 and 1,000, in the open, on the stairs, against a wall and under a roof | Four different entrances. The body and an opponent 16 studs in front can always be seen. No sheet of light, no fog in front, the camera never in the ground. |
+| Dawn Templar: look back at the sun. Volt Herald: look up | A drawn sun with sky between its lines; a bank of cloud, not balls. |
+| **Two clients:** one Awakens, the other watches from 20, 150 and 400 studs | Seen where it happens, for all four classes, and its beam from far off. The watcher keeps their camera and their controls. The music is clean from beginning to end. |
+| **Two clients:** a duel ended by a throw out of the ring; rejoin; then ten rematches quickly | The defeat is in *Recent duels* of both and still there after rejoining. No rematch hangs. |
+| Enter a new land, find a shrine | The announcement is a small white sheet as wide as its words, readable over snow and in a cave, and below the lessons where both want the place. |
+| Each preset: *Low*, *Medium*, *High*, *Ultra*, *100% computer* | Fights stay readable on every one. *100% computer* asks its questions first. |
+| Click into another window for a minute, then back | About 25 frames a second meanwhile. The preset is not lowered for it. |
+| Ten minutes of play with the Developer Console open (Memory) | *Instances* and *LuaHeap* level off after the first minutes. Scars, frost and marks on the ground are gone when you come back. |

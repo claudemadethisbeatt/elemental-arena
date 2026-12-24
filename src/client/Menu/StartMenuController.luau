@@ -10,9 +10,11 @@ local Features = require(ReplicatedStorage.Shared.Config.Features)
 
 local DropBlastController = require(script.Parent.Parent.Hud.DropBlastController)
 local DropBlastFx = require(script.Parent.Parent.Vfx.DropBlastFx)
+local HudKit = require(script.Parent.Parent.Hud.HudKit)
 local HudTheme = require(script.Parent.Parent.Hud.HudTheme)
 local IdleAura = require(script.Parent.Parent.Vfx.IdleAura)
 local InfernoAscension = require(script.Parent.Parent.Vfx.InfernoAscension)
+local Palette = require(script.Parent.Parent.Hud.Palette)
 local Requests = require(script.Parent.Parent.Requests)
 local SfxController = require(script.Parent.Parent.Audio.SfxController)
 local SkyDropFx = require(script.Parent.Parent.Vfx.SkyDropFx)
@@ -27,11 +29,6 @@ local CRIMSON = HudTheme.CRIMSON
 local INK = HudTheme.INK
 local TEXT = HudTheme.TEXT
 local MUTED = HudTheme.MUTED
-local BG_PANEL = Color3.fromRGB(25, 27, 32)
-local BG_ELEV = Color3.fromRGB(34, 37, 44)
-local BORDER_SUBTLE = Color3.fromRGB(48, 52, 62)
-local TEXT_PRIMARY = Color3.fromRGB(236, 238, 242)
-local TEXT_MUTED = Color3.fromRGB(154, 160, 172)
 
 local started = false
 local activeGui: ScreenGui? = nil
@@ -44,23 +41,6 @@ local function isTouchDevice(player: Player): boolean
 		return true
 	end
 	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-end
-
-local function styleFrame(frame: GuiObject, bg: Color3, border: Color3?, radius: number?)
-	frame.BackgroundColor3 = bg
-	frame.BorderSizePixel = 0
-	if radius and radius > 0 then
-		local corner = Instance.new("UICorner")
-		corner.CornerRadius = UDim.new(0, radius)
-		corner.Parent = frame
-	end
-	if border then
-		local stroke = Instance.new("UIStroke")
-		stroke.Color = border
-		stroke.Thickness = 1
-		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-		stroke.Parent = frame
-	end
 end
 
 local function getCameraAnchor(player: Player): Vector3
@@ -116,10 +96,13 @@ local function showDesktopControlsStrip(playerGui: PlayerGui, hint: string)
 	local bar = Instance.new("CanvasGroup")
 	bar.AnchorPoint = Vector2.new(0.5, 1)
 	bar.Position = UDim2.new(0.5, 0, 1, -92) -- above the Awakening line
-	bar.Size = UDim2.fromOffset(760, 32)
+	-- as wide as the line of keys needs, by the letters' usual width: a cut-off key helps nobody
+	local wide = math.ceil((utf8.len(hint) or #hint) * 12 * 0.52) + 104
+	bar.Size = UDim2.fromOffset(wide, 32)
 	bar.GroupTransparency = 0
-	styleFrame(bar, BG_PANEL, BORDER_SUBTLE, 4)
+	HudKit.paper(bar)
 	bar.Parent = gui
+	HudKit.fitted(bar, Vector2.new(wide, 32), Vector2.new(24, 24))()
 
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
@@ -127,29 +110,26 @@ local function showDesktopControlsStrip(playerGui: PlayerGui, hint: string)
 	label.Size = UDim2.new(1, -92, 1, 0)
 	label.Font = Enum.Font.GothamMedium
 	label.TextSize = 12
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.TextColor3 = TEXT_PRIMARY
+	label.TextColor3 = Palette.PAPER.TEXT
 	label.Text = hint
 	label.Parent = bar
 
-	local dismiss = Instance.new("TextButton")
-	dismiss.AnchorPoint = Vector2.new(1, 0.5)
-	dismiss.Position = UDim2.new(1, -8, 0.5, 0)
-	dismiss.Size = UDim2.fromOffset(68, 22)
-	dismiss.Font = Enum.Font.GothamBold
-	dismiss.TextSize = 10
-	dismiss.TextColor3 = TEXT_MUTED
-	dismiss.Text = "HIDE"
-	styleFrame(dismiss, BG_ELEV, BORDER_SUBTLE, 3)
-	dismiss.Parent = bar
-
-	dismiss.MouseButton1Click:Connect(function()
-		SfxController.play("UiToggle")
-		if controlsGui then
-			controlsGui:Destroy()
-			controlsGui = nil
-		end
-	end)
+	HudKit.button(
+		bar,
+		"Hide",
+		"HIDE",
+		UDim2.new(1, -76, 0.5, -11),
+		UDim2.fromOffset(68, 22),
+		function()
+			SfxController.play("UiToggle")
+			if controlsGui then
+				controlsGui:Destroy()
+				controlsGui = nil
+			end
+		end,
+		"plain"
+	).TextSize =
+		10
 
 	task.delay(14, function()
 		if controlsGui == gui and gui.Parent then
@@ -645,11 +625,12 @@ local function buildPlayButton(parent: Instance, position: UDim2): TextButton
 	return play
 end
 
--- `onPlay` is called once, when PLAY is pressed and the menu is gone, with whether the player chose touch controls.
+-- `onPlay` is called once, when PLAY is pressed and the menu is gone, with whether the player chose touch controls and whether
+-- they asked for the lessons along with it (client Tutorial/Tutorial).
 -- `hint` gives the line of keys shown for a while on a desk, from the player's own bindings.
 -- `before` runs after the menu is gone and before the drop, and calls `go` when the drop may begin (the class picker).
 function StartMenuController.start(
-	onPlay: (touch: boolean) -> (),
+	onPlay: (touch: boolean, learn: boolean) -> (),
 	hint: () -> string,
 	before: ((go: () -> ()) -> ())?
 ): boolean
@@ -787,12 +768,13 @@ function StartMenuController.start(
 		UDim2.fromOffset(520, 18)
 	)
 
-	track(playBtn.MouseButton1Click:Connect(function()
+	local learnBtn: TextButton
+	local function launchNow(learn: boolean)
 		-- the first press launches; a double click or tap-and-click cannot launch twice
 		if not StartMenuModel.claim(launch) then
 			return
 		end
-		playBtn.Active = false
+		playBtn.Active, learnBtn.Active = false, false
 		SfxController.play("UiToggle")
 		local mode = selectedPlatform
 		teardownMenu() -- disconnects every connection and tween, destroys the whole menu
@@ -805,7 +787,7 @@ function StartMenuController.start(
 				warn("[StartMenu] SkyDropRequest remote not found; no sky-drop will start")
 			end
 			local touch = mode ~= "Desktop" or touchOnly
-			onPlay(touch)
+			onPlay(touch, learn)
 			if Features.skyDrop then
 				DropBlastController.start()
 			end
@@ -818,7 +800,21 @@ function StartMenuController.start(
 		else
 			drop()
 		end
+	end
+	track(playBtn.MouseButton1Click:Connect(function()
+		launchNow(false)
 	end))
+	learnBtn = HudKit.button(
+		content,
+		"LearnButton",
+		"PLAY WITH LESSONS",
+		UDim2.fromOffset(150, 386),
+		UDim2.fromOffset(220, 32),
+		function()
+			launchNow(true)
+		end,
+		"plain"
+	)
 
 	return true
 end

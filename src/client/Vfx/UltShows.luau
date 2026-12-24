@@ -8,7 +8,7 @@
 	  Volt     no column at all: the clouds close in a ring overhead and strike the ground again and again
 	  Rime     no light at all: three crowns of ice stand up out of the floor, one behind the other, and at the end every
 	           spire breaks at once. A slow curtain of colour hangs in the sky over them
-	  Dawn     a sun comes up behind him, and pillars of light go round the field like the hours
+	  Dawn     a sun, drawn in lines, comes up behind him, and pillars of light go round the field like the hours
 	  Tidal    a ring of water stands up, leans in and falls (a Light ult: small and short)
 
 	A show is made of the parts `Stage` hands out, so the caller can end all of it at once. Nothing here is solid, nothing
@@ -56,8 +56,6 @@ export type Stage = {
 }
 export type Show = { charge: (Stage) -> (), release: (Stage) -> () }
 
-type Layer = { color: Color3, share: number, alpha: number }
-
 local UltShows = {}
 
 local UP = Vector3.yAxis
@@ -68,27 +66,39 @@ local function round(angle: number, radius: number): Vector3
 	return Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
 end
 
--- A thin disc that opens on the ground and is gone.
+type Layer = { color: Color3, share: number, alpha: number }
+
+-- A rim that runs outward over the ground and is gone: a line, never a sheet of light under everybody's feet. It lasts a
+-- second at most, so its pieces come from the shared pool.
+local WAVE = 16 -- pieces of it
 local function wave(stage: Stage, color: Color3, diameter: number, seconds: number, alpha: number)
-	local disc = stage.part(
-		"Wave",
-		"Cylinder",
-		Vector3.new(0.3, 4, 4),
-		CFrame.new(stage.ground + UP * 0.2) * FLAT,
-		color,
-		alpha
-	)
-	stage.tween(
-		disc,
-		seconds,
-		{ Size = Vector3.new(0.1, diameter, diameter), Transparency = 1 },
-		Enum.EasingStyle.Exponential
-	)
+	local function piece(angle: number, radius: number): (CFrame, number)
+		local out = round(angle, 1)
+		local at = stage.ground + out * radius + UP * 0.2
+		return CFrame.lookAt(at, at + out), 2 * radius * math.tan(math.pi / WAVE)
+	end
+	for i = 1, WAVE do
+		local angle = i / WAVE * math.pi * 2
+		local from, short = piece(angle, 2)
+		local to, long = piece(angle, diameter / 2)
+		FxParts.show({
+			shape = "Block",
+			color = color,
+			from = from,
+			to = to,
+			size = Vector3.new(short, 0.3, 0.9),
+			grow = Vector3.new(long, 0.1, 0.4),
+			alpha = alpha * 0.5,
+			ms = seconds * 1000,
+		})
+	end
 end
 
 --------------------------------------------------------------------------------
 -- Inferno Brawler: the column
 --------------------------------------------------------------------------------
+
+local BURST, OVERHEAD = 0.5, 12 -- seconds, studs
 
 local inferno: Show = {
 	charge = function(stage)
@@ -144,6 +154,16 @@ local inferno: Show = {
 			)
 			table.insert(column, beam)
 		end
+		-- the burst goes through him; then its heart, which nobody can see through, burns on from over his head: he is on his
+		-- feet again long before it is out, and has to be seen, and to see
+		stage.after(BURST, function()
+			stage.tween(
+				column[1],
+				0.35,
+				{ CFrame = CFrame.new(ground + UP * (OVERHEAD + height / 2)) * FLAT },
+				Enum.EasingStyle.Quad
+			)
+		end)
 		stage.crack(ground, if stage.heavy then 2.6 else 1.4)
 		wave(stage, ink.glow, 60 + 110 * stage.size, 0.8, 0.45)
 		if stage.heavy then
@@ -216,6 +236,8 @@ local inferno: Show = {
 --------------------------------------------------------------------------------
 
 local CLOUDS, CLOUD_HIGH, CLOUD_OUT = 9, 58, 27
+-- Each is a bank of three: how far to a side and up from its middle, and how large.
+local PUFFS = { { 0, 0, 13 }, { 7.5, -1.5, 9 }, { -7, -1, 10 } }
 
 local volt: Show = {
 	charge = function(stage)
@@ -235,37 +257,44 @@ local volt: Show = {
 		local reach = 14 + 14 * stage.size
 		local dark = ink.accent:Lerp(Color3.fromRGB(34, 38, 52), 0.75)
 		-- the clouds: a ring that turns a third of the way round while it stands
-		local clouds: { Part } = {}
+		local clouds: { Part } = {} -- the middle of each, which the arcs jump between
+		local puffs: { Part } = {}
 		if stage.heavy then
 			for i = 1, CLOUDS do
-				local angle = i / CLOUDS * math.pi * 2
-				local function at(turn: number, high: number): CFrame
-					local place = ground + round(angle + turn, CLOUD_OUT) + UP * high
-					return CFrame.lookAt(place, Vector3.new(ground.X, place.Y, ground.Z))
-				end
-				local cloud = stage.part(
-					"Cloud",
-					"Ball",
-					Vector3.new(8, 8, 8),
-					at(-0.6, CLOUD_HIGH + 26),
-					dark,
-					1,
-					SMOOTH
-				)
-				stage.tween(cloud, 0.5, {
-					CFrame = at(0, CLOUD_HIGH),
-					Size = Vector3.new(17 + i % 3 * 4, 17 + i % 3 * 4, 17 + i % 3 * 4),
-					Transparency = 0.35,
-				}, Enum.EasingStyle.Quad)
-				stage.after(0.5, function()
-					stage.tween(
-						cloud,
-						stage.hold - 0.5,
-						{ CFrame = at(2.1, CLOUD_HIGH - 5) },
-						Enum.EasingStyle.Linear
+				for k, puff in PUFFS do
+					local angle = i / CLOUDS * math.pi * 2
+					local function at(turn: number, high: number): CFrame
+						local place = ground + round(angle + turn, CLOUD_OUT) + UP * high
+						return CFrame.lookAt(place, Vector3.new(ground.X, place.Y, ground.Z))
+							* CFrame.new(puff[1], puff[2], 0)
+					end
+					local cloud = stage.part(
+						"Cloud",
+						"Ball",
+						Vector3.one * 5,
+						at(-0.6, CLOUD_HIGH + 26),
+						dark,
+						1,
+						SMOOTH
 					)
-				end)
-				table.insert(clouds, cloud)
+					stage.tween(cloud, 0.5, {
+						CFrame = at(0, CLOUD_HIGH),
+						Size = Vector3.one * (puff[3] + i % 3),
+						Transparency = 0.42,
+					}, Enum.EasingStyle.Quad)
+					stage.after(0.5, function()
+						stage.tween(
+							cloud,
+							stage.hold - 0.5,
+							{ CFrame = at(2.1, CLOUD_HIGH - 5) },
+							Enum.EasingStyle.Linear
+						)
+					end)
+					table.insert(puffs, cloud)
+					if k == 1 then
+						table.insert(clouds, cloud)
+					end
+				end
 			end
 		end
 		-- the verdict: three strokes on the same spot
@@ -311,7 +340,7 @@ local volt: Show = {
 			end
 		end
 		stage.after(stage.hold, function()
-			for i, cloud in clouds do
+			for i, cloud in puffs do
 				local out = (cloud.Position - ground) * Vector3.new(1, 0, 1)
 				stage.tween(cloud, stage.fade, {
 					Transparency = 1,
@@ -480,6 +509,7 @@ local rime: Show = {
 --------------------------------------------------------------------------------
 
 local HOURS = 8
+local RIM, RAYS = 18, 12 -- of the sun
 
 local dawn: Show = {
 	charge = function(stage)
@@ -515,36 +545,58 @@ local dawn: Show = {
 	release = function(stage)
 		local ink, ground = stage.ink, stage.ground
 		local radius = 13 + 6 * stage.size
-		-- the sun, behind him, coming up over his shoulders: a disc and two thin rims
+		-- the sun, behind him, coming up over his shoulders. It is drawn and not filled: a small heart, a rim round it and
+		-- rays outside that, with the sky in between, so that nobody has a wall of light behind them
 		local behind = ground - stage.facing.LookVector * 46
 		local wide = if stage.domain then 44 elseif stage.heavy then 32 else 14
-		local function rise(high: number): CFrame
+		-- `turn` is about the middle of the sun, which is `high` over the ground
+		local function rise(high: number, turn: number): CFrame
 			local at = behind + UP * high
-			return CFrame.lookAt(at, at + stage.facing.LookVector)
-				* CFrame.Angles(0, math.rad(90), 0)
+			return CFrame.lookAt(at, at + stage.facing.LookVector) * CFrame.Angles(0, 0, turn)
 		end
 		local sun: { Part } = {}
-		local layers: { Layer } = {
-			{ color = ink.core, share = 1, alpha = 0.3 },
-			{ color = ink.glow, share = 1.28, alpha = 0.72 },
-			{ color = ink.glow, share = 1.7, alpha = 0.88 },
-		}
-		for i, layer in layers do
-			local size = wide * layer.share
-			local disc = stage.part(
-				"Sun" .. i,
-				"Cylinder",
-				Vector3.new(0.4 / i, size * 0.7, size * 0.7),
-				rise(-wide * 0.4),
-				layer.color,
-				1
+		local function light(
+			name: string,
+			size: Vector3,
+			turn: number,
+			out: number,
+			color: Color3,
+			alpha: number
+		)
+			local off = CFrame.new(0, out, 0)
+			local part = stage.part(name, "Block", size, rise(-wide * 0.4, turn) * off, color, 1)
+			stage.tween(
+				part,
+				1.7,
+				{ CFrame = rise(wide * 0.62, turn) * off, Transparency = alpha },
+				Enum.EasingStyle.Quad
 			)
-			stage.tween(disc, 1.6 + i * 0.2, {
-				CFrame = rise(wide * 0.62),
-				Size = Vector3.new(0.4 / i, size, size),
-				Transparency = layer.alpha,
-			}, Enum.EasingStyle.Quad)
-			table.insert(sun, disc)
+			stage.after(1.7, function()
+				-- round by one ray while it stands
+				stage.tween(
+					part,
+					math.max(0.1, stage.hold - 1.7),
+					{ CFrame = rise(wide * 0.62, turn + math.pi / 6) * off },
+					Enum.EasingStyle.Linear
+				)
+			end)
+			table.insert(sun, part)
+		end
+		for i = 1, 3 do
+			-- three squares over one another make a heart of twelve corners
+			local side = wide * 0.24
+			light("SunHeart", Vector3.new(side, side, 0.3), i * math.pi / 6, 0, ink.core, 0.45)
+		end
+		for i = 1, RIM do
+			local long = wide * math.tan(math.pi / RIM) + 0.3
+			local turn = i / RIM * math.pi * 2
+			light("SunRim", Vector3.new(long, 0.8, 0.3), turn, wide / 2, ink.glow, 0.35)
+		end
+		for i = 1, RAYS do
+			local long = wide * (if i % 2 == 0 then 0.3 else 0.18)
+			local turn = i / RAYS * math.pi * 2
+			local out = wide * 0.56 + long / 2
+			light("SunRay", Vector3.new(0.7, long, 0.3), turn, out, ink.glow, 0.5)
 		end
 		wave(stage, ink.glow, 60 + 90 * stage.size, 1.1, 0.6)
 		-- the hours: one pillar after another, right round the field, each gone before the next but one
@@ -600,13 +652,8 @@ local dawn: Show = {
 			spread = 20,
 		})
 		stage.after(stage.hold, function()
-			for _, disc in sun do
-				stage.tween(
-					disc,
-					stage.fade,
-					{ Transparency = 1, Size = disc.Size * Vector3.new(1, 1.25, 1.25) },
-					Enum.EasingStyle.Quad
-				)
+			for _, part in sun do
+				stage.tween(part, stage.fade, { Transparency = 1 }, Enum.EasingStyle.Quad)
 			end
 		end)
 	end,

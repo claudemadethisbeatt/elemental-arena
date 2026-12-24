@@ -705,6 +705,18 @@ anything left over.
   list of the training floor, judged by `Server/StatsService`, and the quiet places (`Config/Discoveries.XP`).
 - **The figure** in the wardrobe (`Cosmetics/Mannequin`) blends from pose to pose, plays a gesture through and takes hair and an extra.
 
+### 12o. Lessons (built, never run in Studio; D-041)
+
+- **Data and rules.** `Config/Lessons` has the ten, each made of drills: a signal, a count and a text with `{Action}` where the player's own
+  key goes. `Shared/LessonRules` counts them, pure. Only what the lesson at hand asks for counts.
+- **The sheet.** `client/Tutorial/Tutorial` shows them and listens: to the server's combat events, so that what is ticked really happened; to
+  `CombatActions.onQueued` for a press kept through a stun; and to the body, the menus and the training floor. It sends nothing to the
+  server and takes no input. `Tutorial/Marker` points to the training floor. `Hud.teach` starts or offers it, `Hud` owns it.
+- **What an Awakening may not do** is held by `tests/UltShow.spec`: nothing that glows, and no ball, is more than 16 studs across in two directions
+  unless it is mostly clear, and nothing solid stands between the ordinary camera and the opponent for more than a moment.
+- **Nothing grows.** `tests/Soak.spec` plays twenty rounds of everything twice over and compares what stands and what listens
+  (`tests/support/Census`).
+
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 
 The server alone writes WalkSpeed (`Shared/Stride`). `Shared/Stamina` is one per life in `Server/Combat`.

@@ -49,6 +49,7 @@ type State = {
 	endsAt: number,
 	folder: Folder,
 	extras: { Instance },
+	died: RBXScriptConnection?, -- one a form: a body puts on many before it falls
 	baseTransp: { [BasePart]: number },
 	baseLight: { [PointLight]: number },
 	emitters: { ParticleEmitter },
@@ -358,6 +359,9 @@ local function remove(character: Model)
 		return
 	end
 	states[character] = nil
+	if state.died then
+		state.died:Disconnect()
+	end
 	for _, inst in state.extras do
 		inst:Destroy()
 	end
@@ -696,6 +700,7 @@ function InfernoAscension.activate(character: Model, seconds: number)
 		endsAt = os.clock() + math.clamp(seconds, 0.5, 60),
 		folder = Instance.new("Folder"),
 		extras = {},
+		died = nil,
 		baseTransp = {},
 		baseLight = {},
 		emitters = {},
@@ -745,7 +750,7 @@ function InfernoAscension.activate(character: Model, seconds: number)
 	if not loop then
 		loop = RunService.RenderStepped:Connect(step)
 	end
-	humanoid.Died:Once(function()
+	state.died = humanoid.Died:Once(function()
 		remove(character)
 	end)
 end

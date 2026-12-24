@@ -135,7 +135,7 @@ suite["left in peace a fighter settles, with its signs; a step, a blow or R and 
 	local game_, player = g.engine, g.player
 	local animator = game_.client("Animation/ProceduralAnimator")
 	local fx = game_.client("Vfx/IdleFx")
-	Play.go(game_, player, Vector3.new(200, 3, 100))
+	Play.go(game_, player, Vector3.new(150, 3, 150))
 	for _, class in FOUR do
 		player:SetAttribute("ClassId", class)
 		game_.advance(8)

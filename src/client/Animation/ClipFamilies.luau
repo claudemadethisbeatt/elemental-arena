@@ -22,6 +22,7 @@
 local ClassClips = require("./ClassClips")
 local ClassMoves = require("./ClassMoves")
 local ClipLibrary = require("./ClipLibrary")
+local PlaceClips = require("./PlaceClips")
 local PoseBuilder = require("./PoseBuilder")
 
 type Spec = PoseBuilder.Spec
@@ -252,6 +253,7 @@ end
 --------------------------------------------------------------------------------
 
 ClassMoves.registerAll(register :: any)
+PlaceClips.registerAll(register :: any)
 ClassClips.registerAll(register :: any, function(def, hit, tier): StrikeDef
 	return patchDef(def, TIER_PATCHES[tier], STRIKER[hit])
 end)

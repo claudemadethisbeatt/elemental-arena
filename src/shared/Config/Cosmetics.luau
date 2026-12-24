@@ -48,6 +48,7 @@ export type Item = {
 	hint: string?,
 	hex: string?,
 	clip: string?,
+	place: boolean?, -- found somewhere in the valley (Config/Discoveries), not won
 }
 
 local Cosmetics = {}
@@ -526,6 +527,14 @@ Cosmetics.AURAS = items({
 	{ id = "Rose", name = "Rose", level = 100, hex = "FF7FA6" },
 	{ id = "Abyss", name = "Abyss", level = 250, hex = "4B6BFF" },
 	{ id = "Eclipse", name = "Eclipse", level = 500, hex = "B06BFF" },
+	-- no level opens it (Config/Discoveries)
+	{
+		id = "Wanderlight",
+		name = "Wanderlight",
+		level = 0,
+		hint = "Find four of the valley's quiet places",
+		hex = "9FE8D2",
+	},
 })
 -- How the fall itself looks (Animation/ClassClips).
 Cosmetics.FALLS = items({
@@ -570,6 +579,70 @@ Cosmetics.TITLES = items({
 		name = "Run It Back",
 		level = 0,
 		hint = "Win a rematch you asked for after a loss",
+	},
+	-- found, not won (Config/Discoveries)
+	{
+		id = "GoodManners",
+		name = "Good Manners",
+		level = 0,
+		hint = "Somebody made of straw has never been bowed to",
+		place = true,
+	},
+	{
+		id = "StoneListener",
+		name = "Stone Listener",
+		level = 0,
+		hint = "On the moor they stand in a ring. Be still among them",
+		place = true,
+	},
+	{
+		id = "LeafReader",
+		name = "Leaf Reader",
+		level = 0,
+		hint = "Rest under the oldest tree above the lanterns",
+		place = true,
+	},
+	{
+		id = "StillWater",
+		name = "Still Water",
+		level = 0,
+		hint = "Few go to the far islet, and nobody stays",
+		place = true,
+	},
+	{
+		id = "GlassEcho",
+		name = "Glass Echo",
+		level = 0,
+		hint = "Something fell here once. Stand where it lies",
+		place = true,
+	},
+	{
+		id = "Hearthkeeper",
+		name = "Hearthkeeper",
+		level = 0,
+		hint = "Inferno: rest where two rivers of fire pass by",
+		place = true,
+	},
+	{
+		id = "LightningRod",
+		name = "Lightning Rod",
+		level = 0,
+		hint = "Volt: wait on the highest of three tors",
+		place = true,
+	},
+	{
+		id = "MirrorWalker",
+		name = "Mirror Walker",
+		level = 0,
+		hint = "Rime: stand still where nobody else can stand",
+		place = true,
+	},
+	{
+		id = "Lamplighter",
+		name = "Lamplighter",
+		level = 0,
+		hint = "Dawn: be the only light under the hill",
+		place = true,
 	},
 })
 

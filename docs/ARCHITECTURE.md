@@ -667,6 +667,23 @@ anything left over.
   itself, off every path, and makes its parts only near the camera.
 - **What is far.** `World/Ridges` stands outside the valley's rim, takes its colour from `BiomeController`'s air and is no part of the bake.
 
+### 12m. A valley that knows who is in it (built, never run in Studio; D-039)
+
+- **Arrivals.** `World/Arrivals` introduces a land once per class and session, when this player first stands still in it, in peace and alone.
+  It gives `CameraFeel.play` the frames and never touches the camera itself: the way is worked out and tried (`path`, `fits`) before the
+  camera is asked for. A press of any key (`init.client` calls `skip`), a step, a blow or a duel ends it. The gestures are
+  `Animation/PlaceClips`: `Arrive`, `AtHome` and `AtOdds` for each class.
+- **Affinities.** `World/Affinities` holds what a land is to a class and shows it on every fighter near the camera who is left in peace. Client only.
+- **Frost-Step.** `Shared/World/FrostRules` says whom Mirrormere holds. `Server/World/FrostStepService` lays one unseen part over the lake at
+  start (it is not in the bake) in a collision group that meets nobody but bodies in the group *FrostWalker*, and moves a body in and out of that
+  group. The attribute `FrostStep` tells clients, whose `World/FrostPads` draws the ice. A ray cast for a body must ask in that body's
+  collision group, as `FighterSensor` and `Audio/Footsteps` do; anything else sees water.
+- **Quiet places.** `Config/Discoveries` and `Shared/DiscoveryRules`; `Server/World/DiscoveryService` watches and gives a title through
+  `ProfileService.grantTitle`, and `grantAura` for a drop colour with level 0. Both are kept in the slot's `titles`, so the save is unchanged.
+  `World/Glimpses` runs the same rules on the client only to show that something is happening.
+- **Straw figures** carry `HitKind` (an `ImpactRules` kind) beside `HitSeq`, and `BowSeq`. `MoodModel.react` lays a face for a moment over the mood.
+- **People.** `Figures.take(true)` is one of the shrine's own, with legs and a trade; `take()` is a face in the crowd, as before.
+
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 
 The server alone writes WalkSpeed (`Shared/Stride`). `Shared/Stamina` is one per life in `Server/Combat`.

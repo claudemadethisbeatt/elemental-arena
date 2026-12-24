@@ -95,6 +95,7 @@ local function under(
 	character: Model
 ): (FootstepModel.Surface?, Vector3)
 	params.FilterDescendantsInstances = { character }
+	params.CollisionGroup = root.CollisionGroup -- a floor that holds only some (Shared/World/FrostRules)
 	local reach = humanoid.HipHeight + root.Size.Y / 2 + 1
 	local hit = workspace:Raycast(root.Position, Vector3.new(0, -reach, 0), params)
 	if not hit then

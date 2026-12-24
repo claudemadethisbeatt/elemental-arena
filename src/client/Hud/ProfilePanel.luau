@@ -279,7 +279,7 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		)
 	end
 
-	HudKit.label(
+	local deedsHead = HudKit.label(
 		body,
 		"DeedsHead",
 		"Deeds",
@@ -293,7 +293,7 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 	local deeds: { { id: string, name: TextLabel, hint: TextLabel, mark: Icons.Icon } } = {}
 	local count = 0
 	for _, item in Cosmetics.list("title") do
-		if item.level > 0 then
+		if item.level > 0 or item.place then
 			continue
 		end
 		local column, line = count % 2, count // 2
@@ -353,6 +353,14 @@ function ProfilePanel.build(screen: ScreenGui): Panel.Panel
 		showDuels(state.duels or {})
 		local best = ProfilePanel.favourite(state.slots)
 		cells.Favourite.Text = if best then Classes[best].name else "none yet"
+		local found = 0
+		for _, id in (state.titles or {}) :: { string } do
+			local item = Cosmetics.item("title", id)
+			found += if item and item.place then 1 else 0
+		end
+		deedsHead.Text = if found > 0
+			then string.format("Deeds, and %d of the valley's quiet places", found)
+			else "Deeds"
 		for _, deed in deeds do
 			local done = table.find(state.titles or {}, deed.id) ~= nil
 			deed.mark.tint(if done then PAPER.EMBER else PAPER.TRACK)

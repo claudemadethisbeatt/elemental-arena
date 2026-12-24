@@ -148,6 +148,21 @@ function AmbientCulling.flare(at: Vector3, radius: number, power: number)
 	end
 end
 
+-- The nearest lamp that is lit within `reach`, or nil.
+function AmbientCulling.lampNear(at: Vector3, reach: number): Vector3?
+	local best: Vector3?, closest = nil, reach
+	for _, lamp in lamps do
+		if lamp.near and lamp.light.Enabled then
+			local place = placeOf(lamp.light)
+			local far = if place then (place - at).Magnitude else math.huge
+			if far < closest then
+				best, closest = place, far
+			end
+		end
+	end
+	return best
+end
+
 -- Lights within `radius` lose their nerve for `seconds`: down to a flicker, each in its own time, and back.
 function AmbientCulling.falter(at: Vector3, radius: number, seconds: number)
 	local now = os.clock()

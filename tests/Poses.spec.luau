@@ -10,7 +10,7 @@ local suite: TestKit.Suite = {}
 
 local CFrame = Engine.roblox.CFrame
 local Vector3 = Engine.roblox.Vector3
-local FIELD = Vector3.new(200, 3, 100)
+local FIELD = Vector3.new(150, 3, 150)
 local FOUR = { "InfernoBrawler", "VoltHerald", "RimeWarden", "DawnTemplar" }
 
 local function ready(studio: boolean?): (any, any, any)

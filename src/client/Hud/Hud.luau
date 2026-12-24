@@ -167,10 +167,12 @@ local function announce(state: Profile.State, first: boolean)
 			cue = "UiConfirm",
 		})
 	end
-	if event.kind == "title" then
+	if event.kind == "title" or event.kind == "aura" then
 		show.show({
 			title = event.title or "",
-			line = "A new title, for the wardrobe",
+			line = if event.kind == "title"
+				then "A new title, for the wardrobe"
+				else "A new drop colour, for the wardrobe",
 			color = Palette.GOLD,
 			cue = "UiDiscover",
 		})

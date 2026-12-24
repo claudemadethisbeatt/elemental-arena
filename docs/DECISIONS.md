@@ -548,3 +548,23 @@ Requested in writing by a human developer (the "FIX" specification, third of six
     that were there. The remaining lands keep the light they had.
 - **Left open.** Whether the eyes sit well on every head Roblox gives a player, how far the mountains show through the haze, and what it costs
   on a weak computer can only be answered in Studio (STUDIO_TEST_PLAN S52).
+
+### D-039 Wave 3D: introductions, the ice on Mirrormere, and a valley that answers (2026-12-24)
+
+Requested in writing by a human developer (the "FIX" specification, fourth of six waves), on `fix/wave-3d-world-immersion`. Every number is
+**Provisional**; nobody has seen it in Studio. No level, speed, blow or cost changes, and nothing gives XP.
+
+- **Requested.** A short introduction, easily skipped, the first time a class enters a land; class interactions with the land; a Rime Warden who
+  walks on Mirrormere outside combat; people and dummies that react; optional discoveries that give only things to wear.
+- **Agent choices, to confirm or change:**
+  - The introduction comes when the player **first stands still** in a land, not at its border, so that nobody who runs is stopped. It does not
+    come while another fighter is within 60 studs. The shrine has none, because the drop opens on it, nor have the woods and the outer rim.
+  - It lasts 2.75 to 3.25 seconds with the way back. With reduced motion only the gesture is played.
+  - The lake holds a Rime Warden in the server's physics, through collision groups, and nobody else. The first blow, a duel or an Awakening drops
+    them into 2.5 studs of water. They may still strike or dash there, and lose the ice when a blow lands.
+  - What a land is to a class (`World/Affinities`): fire is at ease in the Caldera, the dunes and the glass and cold in the snow, at the lake and the
+    falls; frost the other way round; lightning at ease on the heights and uneasy in the wet; light at ease in the sun and drawn to the dark.
+  - Nine titles are found, not won: eight places and one courtesy. The courtesy and four places are open to every class; each class has
+    one more of its own. Four of them with one class open the drop colour *Wanderlight*. They belong to the class that found them, like every title.
+  - The wardrobe's hints are all that is said about them. The profile counts them and does not say how many there are.
+- **Left open.** Whether an introduction is welcome or in the way is a question for players. There is no switch for it but reduced motion.

@@ -112,6 +112,8 @@ local function reachPast(character: Model): UltCameras.Reach
 	end
 end
 
+AwakeningCutscene.reachPast = reachPast
+
 -- Where the camera sits at time t (seconds) in a class's cutscene, as a CFrame, and the field of view.
 function AwakeningCutscene.cameraAt(
 	classId: string?,

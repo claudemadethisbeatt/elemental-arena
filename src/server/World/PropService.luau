@@ -2,7 +2,7 @@
 --[[
 	Breakable cover, decided on the server. A prop loses health to impacts, cracks, shatters (its parts are
 	hidden and stop colliding) and reforms after a while, never around somebody standing in its place. Clients
-	draw all of it from the attributes Stage, HitSeq, HitX and HitZ.
+	draw all of it from the attributes Stage, HitSeq, HitX, HitZ and HitKind.
 
 ]]
 
@@ -95,7 +95,8 @@ function PropService.impact(
 	amount: number,
 	dx: number,
 	dz: number,
-	now: number
+	now: number,
+	kind: string?
 )
 	if radius ~= radius or amount ~= amount then
 		return
@@ -121,6 +122,7 @@ function PropService.impact(
 			if px == 0 and pz == 0 then
 				px, pz = outward(at, dummy.centre)
 			end
+			dummy.model:SetAttribute("HitKind", kind)
 			dummy.model:SetAttribute("HitX", px)
 			dummy.model:SetAttribute("HitZ", pz)
 			dummy.model:SetAttribute(

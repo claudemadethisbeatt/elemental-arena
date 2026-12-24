@@ -12,6 +12,8 @@ local RunService = game:GetService("RunService")
 
 local Combat = require(script.Parent.Combat)
 local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
+local Discoveries = require(ReplicatedStorage.Shared.Config.Discoveries)
+local DiscoveryService = require(script.Parent.World.DiscoveryService)
 local DuelService = require(script.Parent.DuelService)
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Network = require(script.Parent.Network)
@@ -40,6 +42,7 @@ local STEP_MS = 100
 local EMOTES: { [string]: boolean } =
 	{ bow = true, flex = true, ignite = true, roar = true, cheer = true, flare = true }
 local GONG_REACH, BELL_REACH = 9, 8
+local BOW_REACH = 9
 local DOJO_REACH = 15
 local RECORD_SECONDS = 3
 local LOOP_GAP_SECONDS = 1.4
@@ -60,6 +63,33 @@ end
 --------------------------------------------------------------------------------
 -- Gestures
 --------------------------------------------------------------------------------
+
+-- Whoever bows to a straw dummy is bowed to. It draws that itself, everywhere (client World/InteractFx), from BowSeq.
+local function greet(player: Player, character: Model)
+	local root = character:FindFirstChild("HumanoidRootPart")
+	if not (root and root:IsA("BasePart")) then
+		return
+	end
+	for _, model in CollectionService:GetTagged(WorldConfig.TAGS.dummy) do
+		local at = model:GetAttribute("Pivot")
+		if typeof(at) == "Vector3" and model:IsDescendantOf(workspace) then
+			local way = (at - root.Position) * Vector3.new(1, 0, 1)
+			if
+				way.Magnitude < BOW_REACH
+				and math.abs(at.Y - root.Position.Y) < BOW_REACH
+				and (way.Magnitude < 0.5 or root.CFrame.LookVector:Dot(way.Unit) > 0.4)
+			then
+				local toward = if way.Magnitude < 0.5 then root.CFrame.LookVector else way.Unit
+				local seq = model:GetAttribute("BowSeq")
+				model:SetAttribute("HitX", -toward.X)
+				model:SetAttribute("HitZ", -toward.Z)
+				model:SetAttribute("BowSeq", (if type(seq) == "number" then seq else 0) + 1)
+				DiscoveryService.give(player, Discoveries.COURTESY)
+				return
+			end
+		end
+	end
+end
 
 local function emote(player: Player, id: string)
 	local now = os.clock()
@@ -84,6 +114,9 @@ local function emote(player: Player, id: string)
 	local seq = character:GetAttribute("EmoteSeq")
 	character:SetAttribute("Emote", id)
 	character:SetAttribute("EmoteSeq", (if type(seq) == "number" then seq else 0) + 1)
+	if id == "bow" then
+		greet(player, character)
+	end
 end
 
 --------------------------------------------------------------------------------

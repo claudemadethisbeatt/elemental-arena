@@ -3907,7 +3907,7 @@ by hand. Alone unless a row says otherwise.
 | Follow a stroller at the shrine to the end of the walk | Feet on the ground, through no post and over no water; slows, looks about, turns round, goes on. |
 | Look at the bottom left on a bright field, in the Caldera and in Hollowroot; `/xp 500`; on a phone (emulator) upright and on its side | A white sheet with the level, a bar and a share. "+500", the bar fills smoothly; a level gained is a white sheet at the right edge. Nothing is cut off or covered. |
 | Sweep the pointer over a menu; travel out of a land while it greets; go on to the next round of a duel right after an Awakening | A few clicks and silence; the greeting ends; nothing of the Awakening goes on. |
-| *FPS and ping* on, "100% computer" on: alt-tab away for two minutes and come back; once more within 15 s of switching it on | It is still on and no strip was shown. The same on High with *Frame-rate guard* on: still High. |
+| *FPS and ping* on, "100% computer" on: alt-tab away for two minutes and come back; once more within 15 s of switching it on | It is still on and no strip was shown. The same on High with *Auto-FPS guard* on: still High. |
 | Beside a second window, watch the game without its focus | Grass, water and crowns move a little coarser; a fight on the screen goes on as ever. |
 | Run through the woods on each preset, then stand still; turn round quickly | Grass, flowers and leaves come in softly and thin out toward the edge; no line on the ground, no piece that appears at a stroke. |
 | "100% computer", then High, then Low; watch the instance count | It falls each time, to where it was. |

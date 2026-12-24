@@ -650,4 +650,106 @@ suite["feet: one voice to a body, every other footfall, through starts, stops, s
 	TestKit.truthy(math.abs(sounded - all / 2) <= 1, sounded .. " heard of " .. all)
 end
 
+suite["running the pointer over a menu, and pressing everything on it, is a few voices and then none"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	noIdleVoice(g.engine)
+	local engine = g.engine
+	local controller, pool = engine.client("Audio/SfxController"), engine.client("Audio/VoicePool")
+	engine.advance(6)
+	Play.tap(engine, "N")
+	engine.advance(0.5)
+	local sheet = Play.find(g.player.screen:FindFirstChild("ElementalMenus"), "Wardrobe")
+	local buttons = {}
+	for _, item in sheet:GetDescendants() do
+		if item:IsA("TextButton") and item.Visible and item.Name ~= "Close" then
+			table.insert(buttons, item)
+		end
+	end
+	TestKit.truthy(#buttons > 20, "a menu full of buttons: " .. #buttons)
+	local most = 0
+	for i = 1, 240 do
+		local button = buttons[i % #buttons + 1]
+		Engine.signalOf(button, "MouseEnter"):Fire()
+		if i % 3 == 0 then
+			Play.click(button)
+		end
+		engine.advance(1 / 60)
+		most = math.max(most, controller.getActiveVoiceCount())
+	end
+	TestKit.truthy(most <= SfxConfig.CATEGORY_MOST.UI + 2, "at once: " .. most)
+	Play.tap(engine, "N")
+	engine.advance(3)
+	TestKit.equal(controller.getActiveVoiceCount(), 0, "quiet again")
+	TestKit.equal(pool.lent(), 0)
+end
+
+suite["travelling away in the middle of a land's greeting ends it, and travelling on at once greets nobody twice"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine = g.engine
+	local controller = engine.client("Audio/SfxController")
+	local camera = engine.workspace.CurrentCamera
+	local shape = engine.shared("World/WorldShape")
+	local Vector3 = Engine.roblox.Vector3
+	-- three places in lands with a voice
+	local places, seen = {}, {}
+	for x = -900, 900, 60 do
+		for z = -900, 900, 60 do
+			local realm = shape.realm(x, z)
+			local cue = engine.client("Audio/ZoneStinger").CUES[realm]
+			if cue and not seen[cue] and #places < 3 and math.abs(x) + math.abs(z) > 400 then
+				seen[cue] = true
+				table.insert(places, Vector3.new(x, shape.height(x, z) + 10, z))
+			end
+		end
+	end
+	TestKit.equal(#places, 3)
+	engine.advance(10)
+	local greeted = 0
+	for _ = 1, 3 do
+		for _, place in places do
+			camera.CFrame = Engine.roblox.CFrame.new(place)
+			for _ = 1, 30 do
+				engine.advance(0.05)
+				if controller.holds("land") then
+					greeted += 1
+					break
+				end
+			end
+			camera.CFrame = Engine.roblox.CFrame.new(0, 12, 8) -- through the shrine, in a blink
+			engine.advance(0.6)
+			TestKit.falsy(controller.holds("land"), "it went on after its land was left")
+			TestKit.truthy(controller.getLoopCount() <= SfxConfig.LOOPS_MOST)
+		end
+	end
+	TestKit.truthy(greeted >= 1 and greeted <= 3, "greetings on three rounds: " .. greeted)
+end
+
+suite["a duel's next round ends the Awakening that was still to be heard, and the new body has none"] = function()
+	local g = Play.boot({ raw = true, studio = true })
+	Play.start(g)
+	local engine, me = g.engine, g.player
+	local Vector3 = Engine.roblox.Vector3
+	local foe = Play.join(engine, "B", Vector3.new(0, 3, 4))
+	local controller = engine.client("Audio/SfxController")
+	local combat = engine.server("Combat")
+	for _, player in { me, foe } do
+		Play.go(engine, player, Vector3.new(-14, 3, 30))
+	end
+	engine.advance(6)
+	TestKit.equal(#engine.client("Duel/DuelState").get().duels, 1, "a duel")
+	combat.debugRefill(me)
+	engine.advance(0.2)
+	Play.tap(engine, "G")
+	engine.advance(1.2)
+	local old = me.Character
+	TestKit.truthy(controller.holds("awakening", old), "it is heard")
+	combat.areaHit(me, foe.UserId, me.root.Position, 500, 0)
+	engine.advance(6)
+	TestKit.truthy(me.Character ~= old, "the next round, on a new body")
+	TestKit.falsy(controller.holds("awakening", old), "the old one's ended with it")
+	TestKit.falsy(controller.holds("awakening", me.Character), "and the new one has none")
+end
+
 return suite

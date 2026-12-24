@@ -15,11 +15,13 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local AbilitiesConfig = require(ReplicatedStorage.Shared.Config.Abilities)
 local Afterimage = require("./Afterimage")
+local BeamFx = require("./BeamFx")
 local ClassVoice = require("../Audio/ClassVoice")
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local FxParts = require("./FxParts")
 local FxTint = require("./FxTint")
 local OwnerLook = require("./OwnerLook")
+local Quality = require("../World/Quality")
 local SfxConfig = require("../Audio/SfxConfig")
 local SfxController = require("../Audio/SfxController")
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
@@ -45,7 +47,7 @@ local function jitter(reach: number): Vector3
 	return Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 2 * reach
 end
 
--- A bolt: a broken line of bars with a pale core.
+-- A bolt: a broken line of bars with a pale core. With fuller effects a violet corona is round it, and a branch leaves it.
 local function bolt(
 	a: Vector3,
 	b: Vector3,
@@ -57,9 +59,25 @@ local function bolt(
 )
 	local from = a
 	local wild = (b - a).Magnitude * 0.09
+	local level = Quality.preset.layers
 	for i = 1, bends do
 		local to = if i == bends then b else a:Lerp(b, i / bends) + jitter(wild)
 		FxParts.bar(from, to, thick, ink.glow, ms, ink.alpha, waitMs)
+		if level >= 3 then
+			BeamFx.show({
+				from = from,
+				to = to,
+				color = ink.accent,
+				width = 0.5 + thick * 4,
+				alpha = 1 - 0.32 * (1 - ink.alpha),
+				ms = ms * 1.15,
+				waitMs = waitMs,
+			})
+		end
+		if level >= 2 and bends >= 5 and i == math.ceil(bends / 2) then
+			local fork = to + (b - a) * 0.22 + jitter(wild * 2.4)
+			FxParts.bar(to, fork, thick * 0.5, ink.glow, ms * 0.8, ink.alpha, waitMs)
+		end
 		if i % 2 == 1 then
 			FxParts.bar(from, to, thick * 0.4, ink.core, ms, 0, waitMs)
 		end

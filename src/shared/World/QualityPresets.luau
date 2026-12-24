@@ -1,7 +1,11 @@
 --!strict
 --[[
-	The four graphics presets and the frame-rate guard. Pure: numbers and decisions only.
+	The graphics presets and the frame-rate guard. Pure: numbers and decisions only.
 	Budgets are ceilings that pools and culling loops read each time, so changing preset takes effect at once.
+
+	The last one, SHOWCASE, is another thing than the rest: it is for looking at, asks for a strong desktop graphics card,
+	and is only ever chosen by a player who went through Shared/QualityGate. Nothing picks it for anybody, and the guard
+	does not take it away: when it is too much the game offers the way back (`stallStep`, `frozen`).
 ]]
 
 export type Preset = {
@@ -27,13 +31,28 @@ export type Preset = {
 	rim: number, -- fighters lit from behind; 0 also stills the runes
 	water: number, -- how much of the sky lies on it, 0..1
 	deepWeather: boolean, -- a second, further layer of what drifts
+	cinema: number, -- 0..1, how far the light goes from a biome's plain mood to its rich one (Shared/World/Biomes)
+	-- what is laid over the baked valley round the camera, in parts
+	coverParts: number, -- clover, ferns, flowers, leaves and pebbles on the ground
+	coverDistance: number,
+	leafParts: number, -- single leaves on the crowns near by
+	shoreRings: number, -- ripples and foam on still water
+	-- effects
+	layers: number, -- 0..3, how many stages an ability's effect has beside its own shapes (Vfx/Layers)
+	effectParts: number, -- parts for every short shape (Vfx/FxParts)
+	effectBeams: number, -- ribbons, halos of lightning
+	combatLights: number, -- light thrown on stone and trees by what fighters do
+	lightShadows: boolean, -- and shadows from the strongest of it
+	cracks: number, -- sets of glowing fissures
+	scarTime: number, -- how much longer than Timings.scarMs a mark stays
 }
 
 export type Guard = { low: number, high: number, level: number, relief: number }
 
 local QualityPresets = {}
 
-QualityPresets.ORDER = table.freeze({ "Low", "Medium", "High", "Ultra" })
+QualityPresets.SHOWCASE = "100% computer"
+QualityPresets.ORDER = table.freeze({ "Low", "Medium", "High", "Ultra", QualityPresets.SHOWCASE })
 QualityPresets.DEFAULT = "High"
 
 local PRESETS: { [string]: Preset } = {
@@ -58,6 +77,18 @@ local PRESETS: { [string]: Preset } = {
 		rim = 0,
 		water = 0.15,
 		deepWeather = false,
+		cinema = 0,
+		coverParts = 0,
+		coverDistance = 0,
+		leafParts = 0,
+		shoreRings = 0,
+		layers = 0,
+		effectParts = 77,
+		effectBeams = 0,
+		combatLights = 0,
+		lightShadows = false,
+		cracks = 8,
+		scarTime = 1,
 	},
 	Medium = {
 		name = "Medium",
@@ -80,6 +111,18 @@ local PRESETS: { [string]: Preset } = {
 		rim = 1,
 		water = 0.4,
 		deepWeather = false,
+		cinema = 0,
+		coverParts = 220,
+		coverDistance = 42,
+		leafParts = 0,
+		shoreRings = 0,
+		layers = 1,
+		effectParts = 132,
+		effectBeams = 0,
+		combatLights = 2,
+		lightShadows = false,
+		cracks = 8,
+		scarTime = 1,
 	},
 	High = {
 		name = "High",
@@ -102,6 +145,18 @@ local PRESETS: { [string]: Preset } = {
 		rim = 2,
 		water = 0.7,
 		deepWeather = true,
+		cinema = 0,
+		coverParts = 600,
+		coverDistance = 60,
+		leafParts = 0,
+		shoreRings = 6,
+		layers = 1,
+		effectParts = 220,
+		effectBeams = 16,
+		combatLights = 4,
+		lightShadows = false,
+		cracks = 8,
+		scarTime = 1,
 	},
 	Ultra = {
 		name = "Ultra",
@@ -124,6 +179,52 @@ local PRESETS: { [string]: Preset } = {
 		rim = 3,
 		water = 1,
 		deepWeather = true,
+		cinema = 0.35,
+		coverParts = 1500,
+		coverDistance = 84,
+		leafParts = 1400,
+		shoreRings = 14,
+		layers = 2,
+		effectParts = 260,
+		effectBeams = 32,
+		combatLights = 6,
+		lightShadows = false,
+		cracks = 10,
+		scarTime = 1.2,
+	},
+	[QualityPresets.SHOWCASE] = {
+		name = QualityPresets.SHOWCASE,
+		globalShadows = true,
+		shadowSoftness = 0.12,
+		depthOfField = 2,
+		sunRays = 1.6,
+		bloom = 1.15,
+		atmosphere = 1.3,
+		cloudCover = 0.8,
+		detailDistance = 2400, -- the whole valley
+		swayDistance = 460,
+		lightDistance = 640,
+		emitterDistance = 760,
+		maxScars = 90,
+		maxDebris = 200,
+		emitterRate = 2.1,
+		ambientParticles = true,
+		trails = true,
+		rim = 6,
+		water = 1.1,
+		deepWeather = true,
+		cinema = 1,
+		coverParts = 5200,
+		coverDistance = 128,
+		leafParts = 4200,
+		shoreRings = 36,
+		layers = 3,
+		effectParts = 560,
+		effectBeams = 90,
+		combatLights = 14,
+		lightShadows = true,
+		cracks = 20,
+		scarTime = 1.9,
 	},
 }
 for _, preset in PRESETS do
@@ -137,11 +238,6 @@ end
 
 function QualityPresets.get(name: string): Preset
 	return PRESETS[name] or PRESETS[QualityPresets.DEFAULT]
-end
-
-function QualityPresets.after(name: string): string
-	local index = QualityPresets.indexOf(name)
-	return QualityPresets.ORDER[index % #QualityPresets.ORDER + 1]
 end
 
 -- The guard looks at one averaged frame rate per second. Slow seconds in a row first thin what is only decoration
@@ -160,6 +256,9 @@ end
 
 -- Feed one second of measured fps; returns the preset the guard wants now. Mutates `guard`.
 function QualityPresets.guardStep(guard: Guard, fps: number, chosen: string): string
+	if chosen == QualityPresets.SHOWCASE then
+		return chosen -- asked for three times over: it is the player's to leave
+	end
 	local ceiling = QualityPresets.indexOf(chosen)
 	guard.level = math.min(guard.level, ceiling)
 	if fps < QualityPresets.GUARD_LOW_FPS then
@@ -186,6 +285,37 @@ function QualityPresets.guardStep(guard: Guard, fps: number, chosen: string): st
 		guard.high = 0
 	end
 	return QualityPresets.ORDER[guard.level]
+end
+
+-- The showcase is never taken away because it is slow, but nobody should have to look for the way out at five frames a
+-- second. `stallStep` is fed one second of fps and says when to offer it: after STALL_SECONDS bad ones in a row, and not
+-- again for STALL_QUIET.
+QualityPresets.STALL_FPS = 24
+QualityPresets.STALL_SECONDS = 6
+QualityPresets.STALL_QUIET = 120
+
+export type Stall = { bad: number, quiet: number }
+
+function QualityPresets.newStall(): Stall
+	return { bad = 0, quiet = 0 }
+end
+
+function QualityPresets.stallStep(stall: Stall, fps: number): boolean
+	stall.quiet = math.max(0, stall.quiet - 1)
+	stall.bad = if fps < QualityPresets.STALL_FPS then stall.bad + 1 else 0
+	if stall.bad < QualityPresets.STALL_SECONDS or stall.quiet > 0 then
+		return false
+	end
+	stall.bad, stall.quiet = 0, QualityPresets.STALL_QUIET
+	return true
+end
+
+-- Its first TRIAL_SECONDS: a client that drew next to nothing in all of them cannot press a button either, and goes back.
+QualityPresets.TRIAL_SECONDS = 15
+QualityPresets.FROZEN_FPS = 6
+
+function QualityPresets.frozen(frames: number, seconds: number): boolean
+	return seconds >= QualityPresets.TRIAL_SECONDS and frames / seconds < QualityPresets.FROZEN_FPS
 end
 
 return table.freeze(QualityPresets)

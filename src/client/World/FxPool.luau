@@ -83,6 +83,86 @@ local RECIPES: { [string]: Recipe } = {
 		spin = 260,
 		glow = 0,
 	},
+	-- leaves that let go in still air: they take their time
+	Falling = {
+		texture = "sparkles_main.dds",
+		color = Color3.fromRGB(206, 120, 60),
+		size = { 0.36, 0.36, 0.22 },
+		alpha = { 0, 0.05, 1 },
+		life = { 4, 7 },
+		speed = { 0.5, 3 },
+		spread = 180,
+		push = Vector3.new(1.4, -1.6, 0.7),
+		drag = 0.8,
+		spin = 160,
+		glow = 0,
+	},
+	-- what hangs over a place after a blow, by element (Vfx/Layers)
+	Smoke = {
+		texture = "smoke_main.dds",
+		color = Color3.fromRGB(74, 62, 60),
+		size = { 1, 3.4, 5.6 },
+		alpha = { 0.6, 0.78, 1 },
+		life = { 1.2, 2.6 },
+		speed = { 1, 4 },
+		spread = 40,
+		push = Vector3.new(0.6, 3.2, 0.3),
+		drag = 1.2,
+		spin = 40,
+		glow = 0,
+	},
+	Cinders = {
+		texture = "fire_main.dds",
+		color = Color3.fromRGB(255, 122, 44),
+		size = { 0.3, 0.22, 0 },
+		alpha = { 0, 0.1, 1 },
+		life = { 1, 2.4 },
+		speed = { 2, 9 },
+		spread = 60,
+		push = Vector3.new(0.8, 3, 0.4),
+		drag = 1.4,
+		spin = 160,
+		glow = 1,
+	},
+	Mist = {
+		texture = "smoke_main.dds",
+		color = Color3.fromRGB(222, 238, 248),
+		size = { 1.6, 4.4, 6.6 },
+		alpha = { 0.72, 0.84, 1 },
+		life = { 1.4, 2.8 },
+		speed = { 1.5, 5 },
+		spread = 180,
+		push = Vector3.new(0, -0.9, 0), -- cold air is heavy: it lies on the ground
+		drag = 2,
+		spin = 20,
+		glow = 0.1,
+	},
+	Static = {
+		texture = "sparkles_main.dds",
+		color = Color3.fromRGB(190, 214, 255),
+		size = { 0.14, 0.3, 0 },
+		alpha = { 0, 0.1, 1 },
+		life = { 0.12, 0.34 },
+		speed = { 10, 26 },
+		spread = 180,
+		push = Vector3.new(0, 4, 0),
+		drag = 5,
+		spin = 400,
+		glow = 1,
+	},
+	GoldDust = {
+		texture = "sparkles_main.dds",
+		color = Color3.fromRGB(255, 222, 150),
+		size = { 0.1, 0.22, 0 },
+		alpha = { 0.4, 0.1, 1 },
+		life = { 1.6, 3.4 },
+		speed = { 0.6, 2.6 },
+		spread = 70,
+		push = Vector3.new(0, 1.3, 0),
+		drag = 0.8,
+		spin = 60,
+		glow = 1,
+	},
 	Splash = {
 		texture = "smoke_main.dds",
 		color = Color3.fromRGB(226, 246, 250),
@@ -150,7 +230,7 @@ local RECIPES: { [string]: Recipe } = {
 	},
 }
 
-local folder: Folder
+local folder: Folder? = nil
 local host: Part
 local emitters: { [string]: { ParticleEmitter } } = {}
 local turns: { [string]: number } = {}
@@ -186,15 +266,20 @@ table.sort(kinds)
 FxPool.KINDS = table.freeze(kinds)
 
 function FxPool.start(world: Instance): Folder
-	folder = Instance.new("Folder")
-	folder.Name = "ClientEffects"
-	folder.Parent = world
+	-- a world that stood here before took its emitters and rings with it
+	table.clear(emitters)
+	table.clear(turns)
+	table.clear(rings)
+	local made = Instance.new("Folder")
+	made.Name = "ClientEffects"
+	made.Parent = world
+	folder = made
 	host = plain("EffectHost")
 	host.Transparency = 1
 	host.Size = Vector3.new(1, 1, 1)
 	host.CFrame = CFrame.new()
-	host.Parent = folder
-	return folder
+	host.Parent = made
+	return made
 end
 
 local function emitterFor(kind: string): ParticleEmitter
@@ -233,6 +318,9 @@ end
 
 -- Throw `wanted` particles (scaled by the preset) out of a point, along `up`.
 function FxPool.burst(kind: string, at: Vector3, wanted: number, color: Color3?, up: Vector3?)
+	if folder == nil or folder.Parent == nil then
+		return -- no world: effects of a fight may come before it stands, or after it is gone
+	end
 	local emitter = emitterFor(kind)
 	local attachment = emitter.Parent :: Attachment
 	local axis = up or Vector3.yAxis

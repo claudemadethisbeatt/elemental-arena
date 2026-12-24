@@ -5,6 +5,9 @@
 	shockwave or a runner kicks the spring and shakes leaves loose.
 
 	Only models within the preset's distance move, and the far half of those only every third frame.
+
+	The wind comes in gusts that travel over the land, so a field bends in waves and not all at once. `hang` lets another
+	module (World/LeafDressing) fix parts of its own to a crown: they go with it.
 ]]
 
 local CollectionService = game:GetService("CollectionService")
@@ -34,6 +37,8 @@ type Unit = {
 	leaf: Color3?,
 	parts: { BasePart },
 	rest: { CFrame },
+	hung: { BasePart }?, -- not the world's: put there by `hang`
+	hungRest: { CFrame }?,
 	rows: { number },
 	rowCount: number,
 	drop: number,
@@ -59,6 +64,9 @@ local STYLES: { [string]: Style } = {
 	Float = { breeze = 0.03, pace = 0.45, stiffness = 14, damping = 2, limit = 0.25, give = 0.6 },
 }
 
+local GUST_LONG = 0.045 -- a crest every 140 studs or so
+local SHED_EVERY = 1.1 -- seconds between two crowns letting a few leaves go, on the presets that show it
+
 local FoliageSway = {}
 
 local units: { [Model]: Unit } = {}
@@ -66,6 +74,7 @@ local list: { Unit } = {}
 local cursor = 0
 local frameCount = 0
 local shedding = 0
+local sinceShed = 0
 
 local function add(model: Instance, float: boolean)
 	if not model:IsA("Model") or units[model] then
@@ -99,6 +108,8 @@ local function add(model: Instance, float: boolean)
 		leaf = if typeof(leaf) == "Color3" then leaf else nil,
 		parts = parts,
 		rest = rest,
+		hung = nil,
+		hungRest = nil,
 		rows = rows,
 		rowCount = (model:GetAttribute("Rows") :: number?) or 1,
 		drop = (model:GetAttribute("Drop") :: number?) or 1,
@@ -139,6 +150,29 @@ function FoliageSway.start()
 		end)
 		CollectionService:GetInstanceRemovedSignal(tag):Connect(remove)
 	end
+end
+
+export type Crown = { model: Model, pivot: Vector3, parts: { BasePart }, rest: { CFrame } }
+
+-- The crowns of the trees within `reach` of a place, as they stand in still air.
+function FoliageSway.crowns(at: Vector3, reach: number): { Crown }
+	local out: { Crown } = {}
+	for _, unit in list do
+		if unit.kind == "Canopy" and (unit.pivot - at).Magnitude < reach then
+			table.insert(out, unit)
+		end
+	end
+	return out
+end
+
+-- Parts that move with a crown from now on, each from its own `rest`; nil lets go of them. False when it is not there.
+function FoliageSway.hang(model: Model, parts: { BasePart }?, rest: { CFrame }?): boolean
+	local unit = units[model]
+	if unit == nil then
+		return false
+	end
+	unit.hung, unit.hungRest = parts, rest
+	return true
 end
 
 local function kick(unit: Unit, dx: number, dz: number, force: number)
@@ -278,7 +312,12 @@ local function pose(
 	local gale = 1 + Quality.resonance * 1.2
 	local wave = now * style.pace + unit.phase
 	local breeze = style.breeze * unit.amount * gale
-	local gust = 0.6 + math.sin(wave) * 0.55 + math.sin(wave * 2.7 + 1.3) * 0.25
+	local way = wind.Unit
+	local crest = math.sin(now * 0.9 - (unit.pivot.X * way.X + unit.pivot.Z * way.Z) * GUST_LONG)
+	local gust = 0.6
+		+ math.sin(wave) * 0.4
+		+ math.sin(wave * 2.7 + 1.3) * 0.2
+		+ crest * 0.22 * math.min(1.6, wind.Magnitude)
 	local leanX = wind.X * breeze * gust + unit.x
 	local leanZ = wind.Z * breeze * gust + math.cos(wave * 0.8) * breeze * 0.35 + unit.z
 
@@ -326,6 +365,35 @@ local function pose(
 		table.insert(parts, part)
 		table.insert(frames, turn * unit.rest[i])
 	end
+	local hung, hungRest = unit.hung, unit.hungRest
+	if hung and hungRest then
+		for i, part in hung do
+			table.insert(parts, part)
+			table.insert(frames, turn * hungRest[i])
+		end
+	end
+end
+
+-- Now and then a crown near the camera lets a few leaves go of itself.
+local function loose(eye: Vector3, dt: number)
+	sinceShed += dt
+	if sinceShed < SHED_EVERY or Quality.preset.cinema <= 0 or Quality.relief > 0 then
+		return
+	end
+	sinceShed = 0
+	local from = math.random(#list)
+	for i = 0, math.min(#list, 60) - 1 do
+		local unit = list[(from + i - 1) % #list + 1]
+		if
+			unit.kind == "Canopy"
+			and unit.active
+			and unit.leaf
+			and (unit.pivot - eye).Magnitude < 90
+		then
+			FxPool.burst("Falling", unit.centre, 3, unit.leaf)
+			return
+		end
+	end
 end
 
 function FoliageSway.step(dt: number)
@@ -343,6 +411,7 @@ function FoliageSway.step(dt: number)
 		local unit = list[cursor]
 		unit.active = (unit.pivot - eye).Magnitude < reach
 	end
+	loose(eye, dt)
 	local gustWind = workspace.GlobalWind
 	local wind = if gustWind.Magnitude > 0.5
 		then gustWind.Unit * math.clamp(gustWind.Magnitude / 10, 0.4, 2.2)

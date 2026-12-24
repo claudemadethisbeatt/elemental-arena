@@ -73,7 +73,7 @@ docs/        design, architecture, tasks, decisions, test plans, handoffs
 ```
 
 Everything else in the place (Workspace, Lighting, StarterGui, ServerStorage, SoundService...) is
-**Studio-owned**: Rojo never touches it. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+**Studio-owned**: Rojo never touches it, but for the few properties named in `default.project.json`. Details: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Architecture rules
 

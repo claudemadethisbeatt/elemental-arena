@@ -131,6 +131,24 @@ _G.ConfluenceLightingSnapshot = nil
 print("[Confluence Lighting] Rolled back to original snapshot.")
 ```
 
+## The rich moods (`100% computer`, and a third of the way on Ultra; D-035)
+
+The preset above stays the base of every biome on Low, Medium and High. `Biomes.LIST[name].rich` is the same place an hour later in
+the day, inside bounds of its own (`Biomes.LIMITS.rich`, checked for every biome in every weather by `tests/Fidelity.spec`):
+
+| | Plain | Rich |
+|---|---|---|
+| Clock | 14.5 to 15.5 | 15.9 to 16.4 (long shadows; still half an hour from one biome to the next) |
+| Bloom | 0.30 at most, threshold 1.25 or more | the same, size 16 instead of 22 |
+| Contrast; saturation | 0.10; 0.10 at most | 0.16; 0.14 at most |
+| Sun shafts | 0.07 at most | 0.12 at most, before the preset's factor of 1.6 |
+| Density | 0.36 at most | the same |
+| Shade | ambient as written | a fifth darker and bluer, never under the floor of `WeatherCycle.FLOOR` |
+| Focus | sharp to 420 studs | the same; the blur beyond is twice as strong and gone in 0.2 s when a fight begins |
+
+A ColorCorrectionEffect tints lights and shadows alike, so the warm light and cool shade are made by `ColorShift_Top` against `Ambient`
+and `OutdoorAmbient`, not by the grade.
+
 ## Inferno Brawler VFX Contrast Verification (Checklist)
 
 When testing `InfernoVfx` (`playEmberBurst`, `playBrawlerRush`, `playFlameUpper`) against the applied preset:

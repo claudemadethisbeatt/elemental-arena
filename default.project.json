@@ -8,6 +8,14 @@
 				"StreamingEnabled": false
 			}
 		},
+		"Lighting": {
+			"$ignoreUnknownInstances": true,
+			"$properties": {
+				"LightingStyle": "Realistic",
+				"PrioritizeLightingQuality": true,
+				"Technology": "Future"
+			}
+		},
 		"ReplicatedStorage": {
 			"$ignoreUnknownInstances": true,
 			"Shared": {

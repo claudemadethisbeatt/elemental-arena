@@ -13,7 +13,7 @@ must not be built ahead of the roadmap. Decision IDs (D-xxx) refer to [DECISIONS
 
 ## 2. Rojo mapping and ownership (built)
 
-`default.project.json` maps three folders and sets a few properties of Workspace and StarterPlayer. Every service in the tree has `$ignoreUnknownInstances`,
+`default.project.json` maps three folders and sets a few properties of Workspace, Lighting and StarterPlayer. Every service in the tree has `$ignoreUnknownInstances`,
 so Rojo never deletes what Studio added next to them.
 
 | Roblox instance | Source | Owner | Replicates to clients |
@@ -24,8 +24,8 @@ so Rojo never deletes what Studio added next to them.
 | `ReplicatedStorage.Remotes` | created at runtime by `Server/Network` | Runtime | Yes |
 | `Workspace.Valley` | baked into the place by `lune run build` or `World/Bake`; built at server start only when neither was done | Generated | Yes, whole |
 | `ServerStorage.ValleyLand` | the surveyed ground, packed by `lune run build`; read once at server start, then destroyed | Generated | **No** |
-| `Workspace.StreamingEnabled` (off), `StarterPlayer.EnableMouseLockOption` | `default.project.json` | **Git** | Yes |
-| Other Workspace content, Lighting, StarterGui, ServerStorage, SoundService, everything else | — | **Studio** | Roblox defaults |
+| `Workspace.StreamingEnabled` (off), `StarterPlayer.EnableMouseLockOption`, `Lighting`'s technology (Future: `Technology`, `LightingStyle`, `PrioritizeLightingQuality`) | `default.project.json` | **Git** | Yes |
+| Other Workspace content, the rest of Lighting, StarterGui, ServerStorage, SoundService, everything else | — | **Studio** | Roblox defaults |
 
 Rules:
 
@@ -34,7 +34,7 @@ Rules:
 - **Studio-owned content is never in this repo** and never synced. Maps and art live in the
   development place file, which is backed up outside Git (STUDIO_TEST_PLAN S0).
 - Before accepting a Rojo sync, read the plugin's change list. It must only touch the three Git-owned
-  folders and the properties listed above. Live sync cannot write `StreamingEnabled`: turn it off once by hand (the server warns while it is on).
+  folders and the properties listed above. Live sync cannot write `StreamingEnabled`: turn it off once by hand (the server warns while it is on). It cannot write the lighting technology either: set it once by hand (S49).
 - `lune run build` produces `build/place.rbxl`: the Git-owned code and the generated valley, nothing Studio-owned. It proves
   the project builds; it is not the development place.
 
@@ -527,14 +527,17 @@ which draw. `AdminRequest` carries the command; `Server/AdminService` decides by
 
 | Ring or pool | Most | Owner |
 |---|---|---|
-| Moving effect parts, ghosts too | 220, times the preset's share | `Vfx/FxParts` |
+| Moving effect parts, ghosts too | 77, 132, 220, 260, 560 by preset | `Vfx/FxParts` |
+| Ribbons; lights thrown by effects | 0 to 90; 0 to 14, by preset | `Vfx/BeamFx`; `Vfx/FxLights` |
+| Marks that still smoke | 0, 0, 0, 6, 16 by preset | `Vfx/Layers` |
+| Ground cover; single leaves; lines on water | 0 to 5200; 0 to 4200; 0 to 36, by preset | `World/GroundCover`; `World/LeafDressing`; `World/WaterLife` |
 | Damage numbers | 24 | `Vfx/DamageNumbers` |
-| Crack sets | 8, of up to 14 cracks | `Vfx/GroundFx` |
+| Crack sets | 8 (10 on Ultra, 20 on 100% computer), of up to 14 cracks | `Vfx/GroundFx` |
 | Ground marks and footprints | 64 | `World/Synergy` |
-| Scars; debris | 6 to 40; 12 to 80, by preset | `World/GroundScars`; `World/DebrisPool` |
+| Scars; debris | 6 to 90; 12 to 200, by preset | `World/GroundScars`; `World/DebrisPool` |
 | Bursts; rings | 4 emitters a kind; 10 | `World/FxPool` |
 | Voices | 24 | `Audio/SfxEngine` |
-| Spectators; walkers | 10 to 54; 2 to 9, by preset | `World/CrowdFx` |
+| Spectators; walkers | 10 to 54; 2 to 12, by preset | `World/CrowdFx` |
 
 The frame-rate guard first thins decoration (`Quality.relief`, after two and four slow seconds) and lowers the preset only
 after six. Code that draws decoration multiplies by `Quality.extra()`; nothing a fighter must read may ask it.
@@ -583,6 +586,26 @@ anything left over.
 - **Duel history.** `ProfileSchema.duels` cleans, orders and caps it; `DuelService.record` writes one entry per duel to both.
 - **Life.** `Audio/ZoneStinger`, `Vfx/IdleProps`, `FoliageSway.boop`, `Synergy.trail`, `World/HorizonFx`, and
   `World/DummyFaces` on the rules of `World/MoodModel`. All draw from the shared pools.
+
+### 12i. The showcase preset and what it draws (built, never run in Studio; D-035)
+
+- **The preset.** `QualityPresets.SHOWCASE` ("100% computer") stands after Ultra in `ORDER`. `Config/Settings` marks it `gated`:
+  the arrows pass over it, `SettingsStore.set` refuses it, and only `SettingsStore.pass` with a `Shared/QualityGate` that was
+  answered three times chooses it. `Settings/GateSheet` draws the gate, `Settings/ShowcaseStrip` the way back.
+- **The guard** returns it unchanged. `World/Graphics` watches instead: `stallStep` (six seconds under 24 fps) offers the way
+  back, and `frozen` (under 6 fps over the first 15 s, window in front) is the one case in which it goes back by itself. A device that is
+  not a desktop draws a saved choice of it as High.
+- **Light.** Every biome has a `rich` mood beside its own (`World/Biomes`); `BiomeController` blends the two by the preset's
+  `cinema`, each under the weather. `LightingRig.focus` clears the horizon's blur in 0.2 s whenever `CombatLock` gives a reason or the
+  camera is scripted; `LightingRig.pass` lets clouds dim the sun. Technology is the place's, one for every preset.
+- **Trees.** `Builder/Flora` makes crowns of masses and fans in four tones on a forked frame. What decides where things stand is drawn from
+  the common stream as often as before (`Kit.aside`), so nothing else in the valley moved.
+- **Round the camera.** `World/GroundCover` lays cells of clover, ferns, moss, flowers, fallen leaves, twigs and pebbles where a
+  ray meets bare Terrain; `World/LeafDressing` hangs single leaves on the nearest crowns, which `FoliageSway.hang` moves with
+  them; `World/WaterLife` draws foam and glints. All client-only, all seeded by place, all in the pools of 12f.
+- **Effects.** `Vfx/Layers` lays the seven beats of an effect round what a class draws already: `cast` (1 to 5), `hit` (6, 7),
+  `residue` over a fresh scar, `gather` and `release` for an Awakening. It reads times and reach from the ability's config and decides
+  nothing.
 
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 

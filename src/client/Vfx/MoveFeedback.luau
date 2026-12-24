@@ -23,6 +23,7 @@ local ClassFx = require("./ClassFx")
 local FxTint = require("./FxTint")
 local InfernoMoves = require("./InfernoMoves")
 local InfernoVfx = require("./InfernoVfx")
+local Layers = require("./Layers")
 
 local MoveFeedback = {}
 
@@ -80,6 +81,7 @@ function MoveFeedback.onEvent(event: Presentation.Event, characterOf: (id: numbe
 				if not ClassFx.ability(character, slot, awake) then
 					InfernoMoves.play(character, slot)
 				end
+				Layers.cast(character, slot, awake)
 				break
 			end
 		end

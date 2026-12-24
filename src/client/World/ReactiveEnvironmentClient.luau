@@ -18,6 +18,7 @@ local FxPool = require("./FxPool")
 local FxTint = require("../Vfx/FxTint")
 local GroundScars = require("./GroundScars")
 local ImpactRules = require(ReplicatedStorage.Shared.World.ImpactRules)
+local Layers = require("../Vfx/Layers")
 local OwnerLook = require("../Vfx/OwnerLook")
 local SfxController = require("../Audio/SfxController")
 local Synergy = require("./Synergy")
@@ -57,7 +58,11 @@ function ReactiveEnvironmentClient.blow(character: Model, at: Vector3, radius: n
 	ReactiveEnvironmentClient.wave(at, radius, 1, 0, 0)
 	ZoneReactions.answer(at, OwnerLook.classOf(character), 1)
 	if scar > 0 then
-		GroundScars.stamp(at, scar, 1, characters(), ReactiveEnvironmentClient.look(character))
+		local hit =
+			GroundScars.stamp(at, scar, 1, characters(), ReactiveEnvironmentClient.look(character))
+		if hit then
+			Layers.residue(OwnerLook.classOf(character), hit.Position, scar)
+		end
 	end
 end
 
@@ -106,6 +111,9 @@ local function show(impact: ImpactRules.Impact, character: Model)
 		ReactiveEnvironmentClient.look(character)
 	)
 	if hit then
+		if HEAT[impact.kind] == 1 then
+			Layers.residue(OwnerLook.classOf(character), hit.Position, impact.scar)
+		end
 		Synergy.touch(
 			OwnerLook.classOf(character),
 			hit.Position,

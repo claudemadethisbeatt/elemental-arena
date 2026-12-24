@@ -2,14 +2,19 @@
 --[[
 	Which biome the camera is in, and the walk of light, weather and wind from one to the next. It looks a few times a
 	second, blends over Timings.biomeBlendMs and writes only while something is changing. While a combat domain holds the
-	sky it waits, and picks up from where it was.
+	sky it waits, and picks up from where it was. How far the light goes toward a biome's rich mood is the preset's `cinema`.
+
+	Two things move all the time: the far horizon comes back into focus the moment this player fights, runs or is in a
+	cutscene, and with a rich sky the clouds pass in front of the sun.
 
 	`onEnter` tells the HUD and the ambience which biome was entered; `current` is the blended mood, for the weather.
 ]]
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Biomes = require(ReplicatedStorage.Shared.World.Biomes)
+local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
 local LightingRig = require("./LightingRig")
 local Ms = require(ReplicatedStorage.Shared.Ms)
 local Quality = require("./Quality")
@@ -27,6 +32,9 @@ BiomeController.current = Biomes.BASE :: Biomes.Mood
 local origin = Vector3.zero
 local from: Biomes.Mood = Biomes.BASE
 local base: Biomes.Mood = Biomes.BASE -- the biome's own mood, before the weather
+local fromRich: Biomes.Mood = Biomes.get("Shrine").rich
+local rich: Biomes.Mood = fromRich -- the same of its rich one
+local calm = true -- this player is at peace, and looks through their own camera
 local weather: string = WeatherCycle.DEFAULT
 local weatherBefore: string = weather
 local weatherProgress = 1
@@ -58,7 +66,7 @@ end
 
 local function enter(name: string)
 	BiomeController.name = name
-	from = base
+	from, fromRich = base, rich
 	progress = 0
 	local title = Biomes.get(name).title
 	for _, listener in listeners do
@@ -66,13 +74,31 @@ local function enter(name: string)
 	end
 end
 
--- The biome's mood under the weather as far as it has come.
-local function compose(): Biomes.Mood
-	local now = WeatherCycle.apply(base, weather)
+-- A mood under the weather as far as it has come.
+local function weathered(mood: Biomes.Mood): Biomes.Mood
+	local now = WeatherCycle.apply(mood, weather)
 	if weatherProgress >= 1 then
 		return now
 	end
-	return Biomes.blend(WeatherCycle.apply(base, weatherBefore), now, Biomes.ease(weatherProgress))
+	return Biomes.blend(WeatherCycle.apply(mood, weatherBefore), now, Biomes.ease(weatherProgress))
+end
+
+local function compose(): Biomes.Mood
+	local share = Quality.preset.cinema
+	return if share > 0
+		then Biomes.blend(weathered(base), weathered(rich), share)
+		else weathered(base)
+end
+
+-- Nobody fights a blurred horizon: a blow, a dash, an Awakening or a cutscene, and it is sharp.
+local function atPeace(camera: Camera): boolean
+	local character = Players.LocalPlayer.Character
+	return camera.CameraType ~= Enum.CameraType.Scriptable
+		and (
+			character == nil
+			or CombatLock.reason(CombatLock.read(character, true, workspace:GetServerTimeNow()))
+				== nil
+		)
 end
 
 function BiomeController.weather(): string
@@ -93,6 +119,7 @@ function BiomeController.step(dt: number)
 	sampled += dt
 	if sampled >= Ms.seconds(Timings.biomeSampleMs) then
 		sampled = 0
+		calm = atPeace(camera)
 		local name = BiomeController.at(camera.CFrame.Position)
 		if name ~= BiomeController.name then
 			enter(name)
@@ -100,7 +127,9 @@ function BiomeController.step(dt: number)
 	end
 	if progress < 1 then
 		progress = math.min(1, progress + dt / Ms.seconds(Timings.biomeBlendMs))
-		base = Biomes.blend(from, Biomes.get(BiomeController.name).mood, Biomes.ease(progress))
+		local entry, eased = Biomes.get(BiomeController.name), Biomes.ease(progress)
+		base = Biomes.blend(from, entry.mood, eased)
+		rich = Biomes.blend(fromRich, entry.rich, eased)
 		written = false
 	end
 	if weatherProgress < 1 then
@@ -108,8 +137,12 @@ function BiomeController.step(dt: number)
 		weatherProgress = math.min(1, weatherProgress + dt / Ms.seconds(ms))
 		written = false
 	end
-	if not written then
+	if not written or writtenPreset ~= Quality.preset then
 		BiomeController.current = compose()
+	end
+	LightingRig.focus(dt, Quality.preset, calm)
+	if written and not LightingRig.isHeld() then
+		LightingRig.pass(BiomeController.current, Quality.preset)
 	end
 	if (written and writtenPreset == Quality.preset) or LightingRig.isHeld() then
 		written = written and not LightingRig.isHeld() -- the domain writes over us: write again after it
@@ -133,7 +166,7 @@ function BiomeController.start(world: Instance)
 	local camera = workspace.CurrentCamera
 	local name = if camera then BiomeController.at(camera.CFrame.Position) else "Shrine"
 	BiomeController.name = name
-	base = Biomes.get(name).mood
+	base, rich = Biomes.get(name).mood, Biomes.get(name).rich
 	local kind = workspace:GetAttribute("Weather")
 	weather = if WeatherCycle.isKind(kind) then kind :: string else WeatherCycle.DEFAULT
 	weatherProgress = 1

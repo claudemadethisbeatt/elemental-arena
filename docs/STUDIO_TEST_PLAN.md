@@ -3651,7 +3651,7 @@ Saving in Studio needs *Enable Studio Access to API Services* (Experience Settin
 
 ## S29. Graphics presets (D-029, never run in Studio)
 
-Press O, Graphics. Switch Low, Medium, High and Ultra in the same spot: shadows, haze, small trim and particles change at
+Press O, Graphics. Switch Low, Medium, High and Ultra (100% computer is S49) in the same spot: shadows, haze, small trim and particles change at
 once. Turn on *FPS and ping* and note both numbers for each preset. With *Auto-FPS guard* on, the preset shown in the
 corner drops while the frame rate is low and recovers afterwards.
 
@@ -3846,3 +3846,27 @@ words, nothing cut off, the rematch buttons can be pressed.
 | **Two clients,** far apart: one Awakens | The other sees a column over the hills and a ring from its foot; nothing about their own screen's light changes. Gone when it ends or the player leaves. |
 | Strike a straw figure and the dummy of the training floor: once, three times, a whole combo, while Awakened; then wait | Calm, cross, dizzy with stars; calm again within about six seconds. Everybody nearby sees the same face. |
 | *FPS and ping* on Low and High with all of this going on | Note the numbers. |
+
+## S49. "100% computer", trees and layered effects (D-035, not yet run)
+
+Before the first look in a development place: `Lighting` > `Technology` = Future (in newer Studio versions `LightingStyle` = Realistic and
+`PrioritizeLightingQuality` on). Live sync cannot write them; a place from `lune run build` has them. Bake the valley again (version 6).
+Use a desktop with a dedicated graphics card and Roblox's own quality slider at its highest.
+
+| Do | Expect |
+|---|---|
+| O, Graphics: press the arrows of *Quality* all the way round | Low, Medium, High, Ultra and Low again. Never the showcase. |
+| *Switch to 100%*, then *Cancel* on the first sheet; again to the second; again to the third | *Confirmation* / *YES*, *Confirmation* / *ACCEPT*, *Final Warning* / *I AM SURE*. Each time the preset is what it was. |
+| Go through all three | It switches at the last press. A strip asks *Keep "100% computer"?* and goes after 15 seconds; the choice stays. Rejoin: still on. |
+| *FPS and ping* on; note the number on every preset in the same spot. Limit the frame rate to under 24 for ten seconds | The preset does not change by itself. The strip offers *BACK TO* the one before. |
+| A phone or tablet (or the device emulator) with the same account | No button, a polite line, and the picture of High. |
+| **Look:** the shrine, then across the valley, from a height | Long soft shadows, golden haze far away, everything within a fight's reach sharp. Clouds move and now and then dim the sun. |
+| Walk from the valley to Mirrormere, to Galewatch Moor, to the Caldera, to Hollowroot | Gold; slate and turquoise; clear and windy; dark with embers; deep shade with shafts of light and spores. No step at a border. |
+| Run in a straight line through the woods, then stop and turn round | Ground cover and leaves come in ahead of you without a visible edge near by; nothing floats, stands on paving or sticks out of a slope. |
+| Look up into a maple, a ginkgo, a blossom tree and an elder; look at their shadows | Several tones in each crown, gaps, forked branches; a broken shadow; roots that go into the ground. |
+| Stand at the mere, the moat and under a fall | Foam comes in to the shore, glints further out, spray at the foot. The bed is hardly seen where it is deep. |
+| Look at the horizon, then dash, strike, and Awaken | The far blur is gone at once and comes back slowly in peace. |
+| **Each class:** three abilities, a fourth strike and an Awakening, by a wall, under a tree, over water, in shade | A ring draws in, motes gather, a burst with light on the stone, a body of several bands, rings and splinters, then smoke (Inferno), static (Volt), mist on the ground (Rime) or gold dust (Dawn). The opponent stays readable all the time. |
+| **Two clients,** *Enemy effect opacity* at 20 % | The other's layers and lights are as faint as the rest of their effects. |
+| Ten minutes of fighting on it, then back to High; watch the instance count and memory | Both settle while fighting, and fall after the switch. |
+| The same walk and fight on Low and Medium | As light and as fast as before; no cover or leaves on Low. |

@@ -86,6 +86,51 @@ suite["scenery costs nothing to touch or to look for, and small things cast no s
 	TestKit.truthy(casting < 8500, "shadow casters: " .. casting)
 end
 
+suite["a tree is many tones and leaves nobody can bump into, and stands in the ground on its roots"] = function()
+	local built = BuiltWorld.get()
+	local trees, hues = 0, {}
+	for _, tree in built.world:GetDescendants() do
+		if tree.Name ~= "ShrineTree" and tree.Name ~= "ElderTree" then
+			continue
+		end
+		trees += 1
+		local tones: { [string]: boolean } = {}
+		local count, casting, feet = 0, 0, 0
+		for _, part in tree:GetDescendants() do
+			if not part:IsA("BasePart") then
+				continue
+			end
+			local at = part.CFrame.Position
+			if part.Name == "Leaves" or part.Name == "Heart" then
+				TestKit.falsy(
+					part.CanCollide or part.CanQuery or part.CanTouch,
+					"leaves in the way"
+				)
+				count += 1
+				casting += if part.CastShadow then 1 else 0
+				tones[string.format("%.1f %.1f %.1f", part.Color.R, part.Color.G, part.Color.B)] =
+					true
+			elseif part.Name == "Root" and part.Shape.Name == "Wedge" then
+				local low = (part.CFrame * CFrame.new(0, -part.Size.Y / 2, -part.Size.Z / 2)).Position
+				TestKit.truthy(
+					low.Y < built.shape.height(low.X, low.Z) + 0.1,
+					string.format("a root ends in the air at %.0f, %.0f", at.X, at.Z)
+				)
+				feet += 1
+			end
+		end
+		local n = 0
+		for _ in tones do
+			n += 1
+		end
+		TestKit.truthy(n >= 4, tree.Name .. " has " .. n .. " tones")
+		TestKit.truthy(casting >= 2 and casting < count / 2, "its shadow has holes")
+		TestKit.truthy(tree.Name == "ElderTree" or feet == 5, "five roots: " .. feet)
+		hues[tree:GetFullName()] = n
+	end
+	TestKit.truthy(trees > 90, "trees looked at: " .. trees)
+end
+
 -- Down the middle of every road and near both its edges: is the way clear at head height and even underfoot?
 suite["no ground comes up through paving, steps, kerbs, plinths or gate feet, and none of them hangs in the air"] = function()
 	local built = BuiltWorld.get()

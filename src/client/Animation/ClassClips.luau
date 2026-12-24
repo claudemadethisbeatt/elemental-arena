@@ -21,14 +21,7 @@ type ClipDef = PoseBuilder.ClipDef
 type EaseKind = PoseBuilder.EaseKind
 type StrikeDef = ClipLibrary.StrikeDef
 
-export type Gait = {
-	lean: number, -- degrees of forward lean at a full run
-	pump: number, -- arm swing
-	twist: number, -- of the torso with the stride
-	stride: number, -- thigh swing
-	bounce: number, -- studs the hips rise and fall
-	elbow: number, -- how bent the arms are carried
-}
+export type Gait = ClipLibrary.Gait
 type Register = (
 	name: string,
 	clip: ClipDef,
@@ -1052,11 +1045,31 @@ ClassClips.STRIKES = {
 	},
 } :: { [string]: { [string]: StrikeDef } }
 
+local function gait(numbers: { number }): Gait
+	return {
+		lean = numbers[1],
+		pump = numbers[2],
+		twist = numbers[3],
+		stride = numbers[4],
+		bounce = numbers[5],
+		elbow = numbers[6],
+		arm = numbers[7],
+		wide = numbers[8],
+		sway = numbers[9],
+	}
+end
+-- lean, pump, twist, stride, bounce, elbow, arm, wide, sway. A sprint is one of these, and an ordinary pace one of WALKS.
 ClassClips.GAITS = {
-	InfernoBrawler = { lean = 17, pump = 62, twist = 20, stride = 44, bounce = 0.22, elbow = 98 },
-	VoltHerald = { lean = 26, pump = 74, twist = 14, stride = 52, bounce = 0.12, elbow = 112 },
-	RimeWarden = { lean = 8, pump = 24, twist = 9, stride = 42, bounce = 0.08, elbow = 36 },
-	DawnTemplar = { lean = 12, pump = 42, twist = 30, stride = 36, bounce = 0.3, elbow = 84 },
+	InfernoBrawler = gait({ 19, 64, 20, 46, 0.22, 98, 8, 6, 0 }), -- shoulders first, fists pumping
+	VoltHerald = gait({ 30, 30, 12, 54, 0.1, 40, -46, 22, 0 }), -- bent low, both arms left behind
+	RimeWarden = gait({ 13, 30, 9, 44, 0.08, 54, 4, 14, 0 }), -- hardly a movement above the hips
+	DawnTemplar = gait({ 11, 32, 34, 38, 0.28, 92, 30, 2, 2 }), -- a charge behind the forward shoulder
+} :: { [string]: Gait }
+ClassClips.WALKS = {
+	InfernoBrawler = gait({ 7, 38, 20, 38, 0.1, 26, -4, 24, 8 }), -- a swagger, the arms out
+	VoltHerald = gait({ 12, 26, 8, 44, 0.05, 74, 12, 4, 2 }), -- on the balls of the feet
+	RimeWarden = gait({ 0, 9, 3, 34, 0.02, 14, 2, 9, 1 }), -- a glide, the head level
+	DawnTemplar = gait({ -4, 10, 8, 32, 0.14, 66, 20, -2, 2 }), -- a march, both hands before the body
 } :: { [string]: Gait }
 
 -- Loops and single gestures, as { seconds, spec, ease } beats from the stance and (unless looped) back to it.
@@ -1136,6 +1149,179 @@ function ClassClips.registerAll(
 	local function own(class: string, name: string, clip: ClipDef)
 		register(class .. "." .. name, clip, { family = "Class", class = class })
 	end
+
+	-- Blows taken: `low` is the moment it lands, `back` what is left of it
+	local function recoil(class: string, name: string, seconds: number, low: Spec, back: Spec)
+		own(
+			class,
+			name,
+			seq(seconds, {
+				{ 0.06, G(low), "snap" },
+				{ seconds * 0.4, G(back), "hold" },
+			})
+		)
+	end
+	-- Volt gives way sideways and is already on the other foot; a heavy one spins him half about
+	recoil("VoltHerald", "HitLight", 0.28, {
+		drop = 0.12,
+		ox = -0.34,
+		ry = 44,
+		rr = 18,
+		wp = 8,
+		wr = 14,
+		hp = 10,
+		lax = -46,
+		laz = 58,
+		le = 14,
+		rax = 66,
+		raz = 52,
+		re = 34,
+		llx = 40,
+		rlx = -30,
+	}, { drop = 0.24, ox = -0.24, ry = 20, rr = 10, lax = -20, laz = 40, le = 30, rax = 60 })
+	recoil("VoltHerald", "HitHeavy", 0.56, {
+		drop = 0.3,
+		ox = -0.4,
+		oz = 0.5,
+		ry = 96,
+		rr = 16,
+		wp = 8,
+		wy = 30,
+		hp = 12,
+		lax = -44,
+		laz = 60,
+		le = 12,
+		rax = 76,
+		raz = 58,
+		re = 16,
+		llx = 40,
+		rlx = -34,
+	}, { drop = 0.62, oz = 0.6, ry = 50, rr = 4, wp = -26, lax = -30, laz = 44, rax = 62, re = 40 })
+	-- Rime takes it standing: the head goes round and comes back; a heavy one slides her away, upright, a hand to the ribs
+	recoil("RimeWarden", "HitLight", 0.32, {
+		drop = 0.08,
+		oz = 0.1,
+		ry = -8,
+		wp = 3,
+		wy = -10,
+		hy = 46,
+		hp = 6,
+		lax = 14,
+		laz = 12,
+		le = 20,
+		rax = 20,
+		raz = -10,
+		re = 30,
+	}, { drop = 0.1, oz = 0.08, hy = 20, hp = 2, lax = 16, le = 24, rax = 24, re = 40 })
+	recoil("RimeWarden", "HitHeavy", 0.64, {
+		drop = 0.22,
+		oz = 0.9,
+		rp = 6,
+		ry = -34,
+		wp = 12,
+		hp = -8,
+		lax = 58,
+		laz = -34,
+		le = 118,
+		rax = -24,
+		raz = 30,
+		re = 14,
+		llx = 44,
+		rlx = -30,
+	}, {
+		drop = 0.3,
+		oz = 1.05,
+		ry = -30,
+		wp = -8,
+		hp = -14,
+		lax = 56,
+		laz = -34,
+		le = 124,
+		rax = -16,
+		re = 20,
+		llx = 40,
+		rlx = -28,
+	})
+	-- Dawn turns the shoulder to it and does not give an inch; a heavy one drives him down behind the unseen shield
+	recoil("DawnTemplar", "HitLight", 0.34, {
+		drop = 0.4,
+		oz = 0.06,
+		ry = 42,
+		wp = -10,
+		wy = 16,
+		hp = -10,
+		lax = 74,
+		laz = 30,
+		le = 104,
+		rax = 20,
+		raz = 24,
+		re = 70,
+		llx = 40,
+		rlx = -26,
+	}, { drop = 0.34, ry = 30, wp = -6, lax = 70, laz = 26, le = 100 })
+	recoil("DawnTemplar", "HitHeavy", 0.7, {
+		drop = 0.92,
+		oz = 0.3,
+		rp = -4,
+		ry = 34,
+		wp = -34,
+		hp = -20,
+		lax = 96,
+		laz = 34,
+		le = 84,
+		rax = -20,
+		raz = 30,
+		re = 30,
+		llx = 60,
+		rlx = -36,
+	}, {
+		drop = 0.98,
+		oz = 0.34,
+		ry = 26,
+		wp = -28,
+		hp = 6,
+		lax = 84,
+		laz = 30,
+		le = 92,
+		rax = -8,
+		re = 44,
+		llx = 62,
+		rlx = -38,
+	})
+	-- and a blow on the guard: each gives from the guard it holds, and comes back to it
+	local function give(class: string, brace: Spec, struck: Spec)
+		own(
+			class,
+			"BlockHit",
+			seq(0.3, {
+				{ 0, G(brace), "smooth" },
+				{ 0.05, withSpec(G(brace), struck), "snap" },
+				{ 0.13, G(brace), "hold" },
+			})
+		)
+	end
+	give(
+		"VoltHerald",
+		{ drop = 0.3, ry = -40, wp = -10, lax = 92, laz = 20, le = 128, rax = 50, re = 128 },
+		{ ox = -0.24, rr = 10, ry = -22, drop = 0.42, lax = 78, wp = 2 }
+	)
+	give(
+		"RimeWarden",
+		{ drop = 0.2, ry = -20, wp = -4, lAimP = 8, le = 30, rax = 40, raz = -20, re = 110 },
+		{ oz = 0.3, ry = -8, wp = 6, lAimP = 20, le = 62, hp = -6 }
+	)
+	give("DawnTemplar", {
+		drop = 0.52,
+		ry = 22,
+		wy = 20,
+		wp = -8,
+		lax = 88,
+		laz = 26,
+		le = 92,
+		rax = 52,
+		raz = 34,
+		re = 64,
+	}, { oz = 0.12, drop = 0.66, ry = 34, wp = -18, lax = 98, le = 112 })
 
 	-- Guards
 	own(

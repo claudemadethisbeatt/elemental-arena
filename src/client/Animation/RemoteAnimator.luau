@@ -32,7 +32,7 @@ local NEAR, FAR = 90, 240 -- studs from the camera
 local HOLD_SECONDS = 12 -- of one held pose, before it is taken up afresh
 -- What a body holds for as long as the server says this is its state.
 local HELD: { [string]: string } =
-	{ Blocking = "Block", Charging = "EnergyCharge", Sliding = "Slide" }
+	{ Blocking = "Block", Charging = "EnergyCharge", Sliding = "Slide", Stunned = "Stagger" }
 local ABILITY_CLIPS = { "Fire1EmberBurst", "Fire2BrawlerRush", "Fire3FlameUpper" }
 
 type Body = {
@@ -41,6 +41,7 @@ type Body = {
 	idle: number,
 	phase: number,
 	run: number,
+	haste: number, -- how much of a run its pace is
 	air: number,
 	owed: number, -- seconds since this body was last posed
 	held: string?,
@@ -90,6 +91,7 @@ local function adopt(character: Model)
 		idle = math.random() * 4, -- not all breathing together
 		phase = 0,
 		run = 0,
+		haste = 0,
 		air = 0,
 		owed = 0,
 		held = nil,
@@ -107,6 +109,7 @@ local function pose(character: Model, body: Body, dt: number, near: boolean)
 	local speed = math.sqrt(velocity.X * velocity.X + velocity.Z * velocity.Z)
 	body.idle += dt
 	local wanted = if speed > 1.5 then math.clamp((speed - 1.5) / 14, 0, 1) else 0
+	body.haste += math.clamp(ClipFamilies.haste(speed) - body.haste, -8 * dt, 8 * dt)
 	if speed > 1.5 then
 		body.phase += dt * FootstepModel.turning(speed)
 	end
@@ -165,7 +168,9 @@ local function pose(character: Model, body: Body, dt: number, near: boolean)
 		then ClipLibrary.computeRunPose(
 			body.phase,
 			0.55 + 0.45 * body.run,
-			ClipFamilies.getGait(class)
+			ClipFamilies.getGait(class),
+			ClipFamilies.getWalk(class),
+			body.haste
 		)
 		else nil
 	for key, joint in body.joints do

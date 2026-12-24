@@ -24,6 +24,10 @@ local OWN = {
 	"Land",
 	"EnergyCharge",
 	"Block",
+	"Slide",
+	"LandingStrike",
+	"HitLight",
+	"HitHeavy",
 	"Fire1EmberBurst",
 	"Fire2BrawlerRush",
 	"Fire3FlameUpper",
@@ -117,8 +121,8 @@ end
 suite["no class is another in a different colour: every move is a different movement"] = function()
 	local families = Engine.new().client("Animation/ClipFamilies")
 	for _, name in OWN do
-		-- a landing on two feet can only differ so much; everything else is told apart at a glance
-		local least = if name == "Land" then 10 else 13
+		-- a landing on two feet and a jolt can only differ so much; everything else is told apart at a glance
+		local least = if name == "Land" or name == "HitLight" then 10 else 13
 		for i = 1, #FOUR do
 			for j = i + 1, #FOUR do
 				local one =
@@ -137,6 +141,55 @@ suite["no class is another in a different colour: every move is a different move
 					)
 				)
 			end
+		end
+	end
+end
+
+suite["nobody walks as they run, nor as anybody else does; and a guard gives way in its own shape"] = function()
+	local engine = Engine.new()
+	local families, library =
+		engine.client("Animation/ClipFamilies"), engine.client("Animation/ClipLibrary")
+	TestKit.equal(families.haste(20), 0, "an ordinary pace is a walk")
+	TestKit.equal(families.haste(29), 1, "a sprint is a run")
+	local function stride(class: string, haste: number): any
+		local keys = {}
+		for i = 0, 7 do
+			local pose = library.computeRunPose(
+				i / 8 * math.pi * 2,
+				1,
+				families.getGait(class),
+				families.getWalk(class),
+				haste
+			)
+			table.insert(keys, { time = i / 8, pose = pose, ease = "smooth" })
+		end
+		table.insert(keys, { time = 1, pose = keys[1].pose, ease = "smooth" })
+		return { duration = 1, looped = true, loopStart = 0, keyframes = keys }
+	end
+	for i, class in FOUR do
+		local gap = apart(stride(class, 0), stride(class, 1))
+		TestKit.truthy(gap >= 9, class .. " walks and runs " .. gap .. " degrees apart")
+		for j = i + 1, #FOUR do
+			for _, haste in { 0, 1 } do
+				gap = apart(stride(class, haste), stride(FOUR[j], haste))
+				TestKit.truthy(
+					gap >= 7,
+					string.format("%s and %s at %d: %.1f", class, FOUR[j], haste, gap)
+				)
+			end
+		end
+	end
+	for _, class in FOUR do
+		local ctx = { class = class, tier = "High", style = "Classic" }
+		local guard, struck = families.resolve("Block", ctx), families.resolve("BlockHit", ctx)
+		local held = guard.keyframes[#guard.keyframes].pose
+		local first = struck.keyframes[2].pose
+		for key, frame in held do
+			local _, angle = (frame:Inverse() * first[key]):ToAxisAngle()
+			TestKit.truthy(
+				math.deg(math.abs(angle)) < 26,
+				class .. ": from the guard it holds, " .. key
+			)
 		end
 	end
 end

@@ -470,6 +470,10 @@ suite["CombatIdle blends into RunBlend with speed and back within 0.2 s"] = func
 
 	root.AssemblyLinearVelocity = { X = 0, Y = 0, Z = -16 }
 	stepFor(h, 0.5)
+	local walkLean = motors.Root.Transform.rx + motors.Waist.Transform.rx
+	TestKit.truthy(walkLean > -18 * DEG, "an ordinary pace is a walk, nearly upright")
+	root.AssemblyLinearVelocity = { X = 0, Y = 0, Z = -29 }
+	stepFor(h, 0.5)
 	local runLean = motors.Root.Transform.rx + motors.Waist.Transform.rx
 	TestKit.truthy(runLean <= -20 * DEG, "sprint leans the body 20+ degrees forward")
 

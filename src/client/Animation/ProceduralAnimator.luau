@@ -44,8 +44,12 @@ local RUN_OUT_SECONDS = 0.17
 local EMPOWER_BLEND_SECONDS = 0.3
 local DIAGNOSTIC_DELAY_SECONDS = 2.0
 -- A looping pose goes on for as long as the server says this is what the fighter is doing. Every other loop is a fall.
-local HELD_BY: { [string]: string } =
-	table.freeze({ Block = "Blocking", EnergyCharge = "Charging", Slide = "Sliding" })
+local HELD_BY: { [string]: string } = table.freeze({
+	Block = "Blocking",
+	EnergyCharge = "Charging",
+	Slide = "Sliding",
+	Stagger = "Stunned",
+})
 -- A pose is up before the server has answered, so it may wait this long for its reason, and no longer.
 local UNHELD_SECONDS = 0.6
 -- In the air, yet not moving at all for this long (a jump's top lasts a hundredth of it): the body stands on something.
@@ -100,6 +104,9 @@ local currentStyle = "Classic"
 local currentClass = "InfernoBrawler"
 local stancePatch: PoseBuilder.Spec? = nil
 local gait = ClipFamilies.getGait("InfernoBrawler")
+local walk = ClipFamilies.getWalk("InfernoBrawler")
+local haste = 0 -- how much of a run the pace is (ClipFamilies.haste), followed smoothly
+local HASTE_RATE = 8
 local empoweredWeight = 0
 local airborne = false
 local airWeight = 0
@@ -328,6 +335,8 @@ local function getBaseLocomotionPose(dt: number): Pose
 		if stillInAir > STILL_IN_AIR_SECONDS then
 			airborne = false
 		end
+		local pace = ClipFamilies.haste(horizSpeed)
+		haste += math.clamp(pace - haste, -HASTE_RATE * dt, HASTE_RATE * dt)
 		if horizSpeed > 1.5 then
 			targetRun = math.clamp((horizSpeed - 1.5) / 14, 0, 1)
 			runPhase += dt * FootstepModel.turning(horizSpeed)
@@ -359,7 +368,7 @@ local function getBaseLocomotionPose(dt: number): Pose
 		return withMode(withAir(idlePose, airAlpha), dt)
 	end
 	local weight = runWeight * runWeight * (3 - 2 * runWeight)
-	local runPose = computeRunPose(runPhase, 0.55 + 0.45 * runWeight, gait)
+	local runPose = computeRunPose(runPhase, 0.55 + 0.45 * runWeight, gait, walk, haste)
 	local out: Pose = {}
 	for key in joints do
 		local pa = idlePose[key] or CFrame.identity
@@ -787,7 +796,7 @@ function ProceduralAnimator.setClass(class: string): boolean
 	end
 	currentClass = class
 	stancePatch = ClipFamilies.getStancePatch(class)
-	gait = ClipFamilies.getGait(class)
+	gait, walk = ClipFamilies.getGait(class), ClipFamilies.getWalk(class)
 	return true
 end
 

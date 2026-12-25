@@ -1,6 +1,7 @@
 --!strict
 --[[
-	The pale trail behind the health bar, pure: it holds a moment after a hit, then drains to the new value.
+	How the bars move, pure. The pale trail behind the health bar holds a moment after a hit, then drains to the new value. A
+	bar that fills by the clock settles on what the server says without a jump back.
 ]]
 
 export type DrainState = {
@@ -11,6 +12,10 @@ export type DrainState = {
 
 local DRAIN_HOLD_SECONDS = 0.28
 local DRAIN_RATE_PER_SECOND = 0.65
+-- The screen runs a bar on until it hears that its charge is over, so what it hears then is a little less than it shows.
+local SLIP = 0.05 -- a step back no longer than this is that, and no price paid: a share of the bar
+local SLIP_BACK = 0.03 -- of the bar a second
+
 local HudPolishModel = {}
 
 local function isFinite(value: unknown): boolean
@@ -31,6 +36,16 @@ function HudPolishModel.newDrain(initialFraction: number): DrainState
 		holdRemaining = 0,
 		lastFraction = clamped,
 	}
+end
+
+-- What a bar that fills by the clock shows, given what it showed and what it should: a gain and a price at once, a small step
+-- back so slowly that it is no jump. Shares of the bar.
+function HudPolishModel.settle(shown: number, target: number, dt: number): number
+	local goal = clamp01(target, 0)
+	if goal < shown and shown - goal <= SLIP and isFinite(dt) then
+		return math.max(goal, shown - SLIP_BACK * math.max(0, dt))
+	end
+	return goal
 end
 
 -- Advance the trailing damage-drain bar toward targetFraction over dt seconds.

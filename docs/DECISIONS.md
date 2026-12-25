@@ -750,3 +750,17 @@ Requested in writing by a human developer (eighth of eleven waves), on `overhaul
   still no faster than running.
 - **Agent choices, to confirm or change:** a slide from a stand is a little shorter than before (20 studs, before 22); a dash counts in full until it is over, also in
   its last 70 ms, which are a brake; dash and slide together go 52 studs for 26 stamina.
+
+
+### D-050 Overhaul, wave 9: a charge gathers faster on home ground (2026-12-24)
+
+Requested in writing by a human developer (ninth of eleven waves), on `overhaul/wave-09-home-biome-charge`. The number is **Provisional**.
+
+- **What:** *R* gives energy and Awakening meter 1.5 times as fast in a land the class is at home in: 22.5 energy and 6 meter a second, before 15 and 4. The startup, the recovery and
+  what a charge can be punished for are the same.
+- **Where:** the lands that already greeted a class as home (the place gestures): the Brawler in the Caldera, the Dunes and the Glass Flats; the Herald on Skybreak, the Moor
+  and the Flats; the Warden in Frostveil, on the Mere and at the Cascades; the Templar at the shrine, in Lantern Vale and in the Dunes. Three each.
+- **Never in a duel.** The rings hang over the valley, so by the map one of them would be somebody's home.
+- **Found on the way:** the Awakening bar did not show a charge at all until it was over; a bar jumped back a little when a charge ended; pulses and hum went by three clocks
+  of their own. They all read one now.
+- **Agent choices, to confirm or change:** 1.5; three homes and not one; that the shrine, where everybody arrives, is the Templar's; the words HOME GROUND under the energy bar.

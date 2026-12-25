@@ -17,6 +17,8 @@ export type EnergyConfig = {
 	chargePerSecond: number,
 	-- And this much Awakening meter (Shared/Awakening), once the startup is over: the way to an ult without a blow.
 	chargeMeterPerSecond: number,
+	-- Both come this many times as fast in a land the class is at home in (Config/Homelands).
+	homeChargeFactor: number,
 	-- From pressing R to the first energy, and from letting go to being able to act.
 	chargeStartupSeconds: number,
 	chargeRecoverySeconds: number,
@@ -36,6 +38,7 @@ local EnergyConfig: EnergyConfig = {
 	passivePerSecond = 2,
 	chargePerSecond = 15,
 	chargeMeterPerSecond = 4,
+	homeChargeFactor = 1.5,
 	chargeStartupSeconds = 0.35,
 	chargeRecoverySeconds = 0.2,
 	chargeMaxSeconds = 30, -- an empty Awakening meter takes 25

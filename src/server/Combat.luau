@@ -57,6 +57,7 @@ local FighterSensor = require(ReplicatedStorage.Shared.World.FighterSensor)
 local Hit = require(ReplicatedStorage.Shared.Hit)
 local HitDebug = require(script.Parent.HitDebug)
 local HoldRules = require(ReplicatedStorage.Shared.HoldRules)
+local HomeGround = require(script.Parent.HomeGround)
 local Invulnerable = require(script.Parent.Invulnerable)
 local LandingConfig = require(ReplicatedStorage.Shared.Config.Landing)
 local LandingRules = require(ReplicatedStorage.Shared.LandingRules)
@@ -278,6 +279,9 @@ local function publish(entry: Entry)
 			Presentation.chargeGainAtAttribute(),
 			if since then serverNow + (since + EnergyConfig.chargeStartupSeconds - now) else nil
 		)
+		local factor, gathered = Energy.charge(entry.energy, EnergyConfig)
+		write(entry, Presentation.chargeFactorAttribute(), factor)
+		write(entry, Presentation.chargeGatheredAttribute(), gathered)
 	end
 	if entry.staminaWritten ~= entry.stamina.version then
 		local value = Stamina.get(entry.stamina, StaminaConfig, now)
@@ -341,8 +345,10 @@ local function rearm()
 			soonest = elementalDue
 		end
 		local full = chargeFullAt(entry)
-		if full ~= nil and (soonest == nil or full < soonest) then
-			soonest = full
+		if full ~= nil then
+			-- who charges stands still, but may be carried off: the ground is looked at now and then
+			local look = math.min(full, os.clock() + Ms.seconds(Timings.homeLookMs))
+			soonest = math.min(look, soonest or look)
 		end
 		local tired = Stamina.nextEventAt(entry.stamina, StaminaConfig)
 		if tired ~= nil and (soonest == nil or tired < soonest) then
@@ -1054,11 +1060,31 @@ local function sync(now: number)
 	end
 end
 
+-- How many times as fast as usual this fighter's charge gathers where they stand, for the class they play.
+local function groundOf(entry: Entry): number
+	local player, root = Players:GetPlayerByUserId(entry.slot.id), rootOf(entry)
+	if player and root and isFiniteVector(root.Position) then
+		return HomeGround.factor(player, root.Position)
+	end
+	return 1
+end
+
+-- A charge goes on over a border, and over a change of class, at the pace of the new ground: what it gave stays given.
+local function settleGround(entry: Entry, now: number)
+	if
+		Energy.isCharging(entry.energy)
+		and Energy.setFactor(entry.energy, EnergyConfig, now, groundOf(entry))
+	then
+		entry.energyVersion += 1
+	end
+end
+
 -- Everything that follows an entry point: publish what clients read, and arm the timer.
 local function settle()
 	local now = os.clock()
 	for _, entry in entries do
 		settleCharge(entry, now)
+		settleGround(entry, now)
 		settleSlide(entry)
 		settleStride(entry, now)
 	end
@@ -1703,6 +1729,7 @@ function Combat.useStyle(id: string, player: Player?)
 		if entry then
 			setEntryStyle(entry, id)
 		end
+		settle() -- another class may be at home here
 		return
 	end
 	defaultStyle = id

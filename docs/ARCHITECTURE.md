@@ -767,6 +767,17 @@ anything left over.
 - The ground is read two studs before and behind. A jump is a rise faster than the ground's own (`hasJumped`); going over a crest, gravity takes the rise away again.
 - The body is still moved by the server's constraint alone: the client shows the pose and the trail ahead of it, never a movement of its own.
 
+### 12v. Home ground (built, never run in Studio; D-050)
+
+- `Config/Homelands` says what the lands are to each class; `Client/World/Affinities` shows it, and `Server/HomeGround.factor` makes it count: the class played now, the
+  land under the feet now (`WorldShape.biome`, the one map for light, music and this), 1 in a duel.
+- `Shared/Energy` counts a charge in seconds at the plain rate, each stretch at its own pace (`setFactor`, `marks`). Energy and Awakening meter both follow from that number,
+  also for a blow that is looked at late.
+- `Combat.settleGround` looks at the ground with every settling and every `Timings.homeLookMs` while somebody charges. A change is published: the energy at that moment, the pace
+  from there on (`CombatChargeFactor`) and what the charge had given (`CombatChargeGathered`).
+- `Client/Gathering` is the one reader of all this: the bars, the prices, the pulses (`ChargeFx`) and the hum (`Sounds`) go by it. `HudPolishModel.settle` keeps a bar from
+  jumping back by what it ran on while the server's last word was on its way.
+
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 
 The server alone writes WalkSpeed (`Shared/Stride`). `Shared/Stamina` is one per life in `Server/Combat`.

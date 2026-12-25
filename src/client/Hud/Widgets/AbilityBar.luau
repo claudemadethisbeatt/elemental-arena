@@ -13,9 +13,10 @@ local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local CombatActions = require("../../CombatActions")
 local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
-local Energy = require(ReplicatedStorage.Shared.Energy)
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
+local Gathering = require("../../Gathering")
 local HudKit = require("../HudKit")
+local HudPolishModel = require("../HudPolishModel")
 local LocalFighter = require("../../LocalFighter")
 local Palette = require("../Palette")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
@@ -67,6 +68,7 @@ end
 function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 	local plates: { Plate } = {}
 	local after = 0
+	local built = 0 -- the Awakening meter as its plate shows it
 	for _, action in ORDER do
 		local big = action == "Awaken"
 		local size = SMALL[action] or WIDTH
@@ -228,16 +230,7 @@ function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 		local function attribute(name: string): any
 			return if character then character:GetAttribute(name) else nil
 		end
-		local value = attribute(Presentation.energyAttribute())
-		local energy = if type(value) == "number"
-			then Energy.predict(
-				EnergyConfig,
-				value,
-				attribute(Presentation.energyAtAttribute()) or serverNow,
-				attribute(Presentation.chargeGainAtAttribute()),
-				serverNow
-			)
-			else EnergyConfig.max
+		local energy = character and Gathering.energy(character) or EnergyConfig.max
 
 		for _, plate in plates do
 			local view: SlotModel.View
@@ -272,7 +265,12 @@ function AbilityBar.build(frame: Frame, touch: Touch?): AbilityBar
 				)
 				label = "Slide"
 			else
-				local share = CombatActions.meter(character) / AwakeningConfig.meterMax
+				built = HudPolishModel.settle(
+					built,
+					CombatActions.meter(character) / AwakeningConfig.meterMax,
+					dt
+				)
+				local share = built
 				label = class.ult.name
 				if awakened.active then
 					view = {

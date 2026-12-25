@@ -8,7 +8,8 @@
 	  Rime     a frost ring closes in, perfectly even, and slivers fly level to the palms
 	  Dawn     rings of light settle inward and slow motes rise, one breath at a time
 
-	The longer it is held, the nearer the pulses come and the higher the hum (the loop is Feedback/Sounds'). One loop runs
+	The more it has gathered, the nearer the pulses come and the higher the hum (the loop is Feedback/Sounds'; both go by
+	Gathering.heat), and on home ground, where it gathers faster, they come that much quicker. One loop runs
 	every charge; the shapes are Vfx/FxParts', so a charge makes no instance. The local fighter's begins on the press
 	(CombatActions), the others' with the server's word; every one ends when the state does.
 ]]
@@ -19,6 +20,7 @@ local RunService = game:GetService("RunService")
 local FloorFx = require("./FloorFx")
 local FxParts = require("./FxParts")
 local FxTint = require("./FxTint")
+local Gathering = require("../Gathering")
 local GroundFx = require("./GroundFx")
 local OwnerLook = require("./OwnerLook")
 local Rig = require("../Feedback/Rig")
@@ -27,15 +29,13 @@ type Ink = { core: Color3, glow: Color3, accent: Color3, alpha: number }
 type Charge = {
 	root: BasePart,
 	ground: Vector3,
-	since: number,
 	nextAt: number,
 	beat: number,
 	seenAt: number, -- when the state last read Charging, or the press
 }
--- One pulse of a class: `heat` is how long it has been held, 0 to 1. Returns the milliseconds to the next.
+-- One pulse of a class: `heat` is how much it has gathered, 0 to 1. Returns the milliseconds to the next.
 type Pulse = (character: Model, charge: Charge, ink: Ink, heat: number) -> number
 
-local FULL_HEAT = 5 -- seconds of holding until the pulses are at their quickest
 local GRACE = 0.45 -- the server's word may take this long to arrive
 local MOST = 6 -- charges drawn at once, the nearest events first come
 
@@ -200,16 +200,10 @@ local function step()
 		elseif now >= charge.nextAt then
 			charge.beat += 1
 			local pulse = PULSES[OwnerLook.classOf(character) or ""] or PULSES.InfernoBrawler
-			charge.nextAt = now
-				+ pulse(character, charge, inkOf(character), ChargeFx.heat(character)) / 1000
+			local ms = pulse(character, charge, inkOf(character), Gathering.heat(character))
+			charge.nextAt = now + ms / 1000 / (Gathering.factor(character) or 1)
 		end
 	end
-end
-
--- How long `character` has been charging, 0 (just begun, or not at all) to 1.
-function ChargeFx.heat(character: Model): number
-	local charge = charges[character]
-	return if charge then math.clamp((os.clock() - charge.since) / FULL_HEAT, 0, 1) else 0
 end
 
 function ChargeFx.begin(character: Model)
@@ -228,7 +222,6 @@ function ChargeFx.begin(character: Model)
 	charges[character] = {
 		root = root,
 		ground = GroundFx.groundPoint(root.Position),
-		since = now,
 		nextAt = now,
 		beat = 0,
 		seenAt = now,

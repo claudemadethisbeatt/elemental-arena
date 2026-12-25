@@ -11,8 +11,8 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CombatActions = require("../../CombatActions")
-local Energy = require(ReplicatedStorage.Shared.Energy)
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
+local Gathering = require("../../Gathering")
 local HudKit = require("../HudKit")
 local HudModel = require("../HudModel")
 local HudPolishModel = require("../HudPolishModel")
@@ -21,7 +21,6 @@ local Ms = require(ReplicatedStorage.Shared.Ms)
 local OwnerLook = require("../../Vfx/OwnerLook")
 local Palette = require("../Palette")
 local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
-local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Profile = require("../../Profile")
 local Ranks = require(ReplicatedStorage.Shared.Config.Ranks)
 local Spring = require("../Spring")
@@ -161,6 +160,19 @@ function Vitals.build(frame: Frame): Vitals
 	energy.trail.Visible = false
 	local gather = HudKit.hairline(energy.track, Palette.TEXT)
 	gather.Transparency = 1
+	-- said only while it counts
+	local home = HudKit.label(
+		frame,
+		"HomeGround",
+		"HOME GROUND",
+		12,
+		Palette.TEXT,
+		UDim2.new(1, -120, 0, 79),
+		UDim2.fromOffset(120, 14),
+		Enum.TextXAlignment.Right,
+		HudKit.STRONG
+	)
+	home.Visible = false
 
 	local statuses: { { frame: Frame, label: TextLabel } } = {}
 	for i = 1, STATUS_SLOTS do
@@ -188,6 +200,7 @@ function Vitals.build(frame: Frame): Vitals
 	local drain = HudPolishModel.newDrain(1)
 	local punch = Spring.new(1)
 	local shown = -1
+	local gathered, breath = 0, 0 -- the energy as the bar shows it, and where its breath is
 	local lastLevel = 0
 	local lastClass: string? = nil
 	local filled = 0 -- the way to the next level as the bar shows it
@@ -245,18 +258,15 @@ function Vitals.build(frame: Frame): Vitals
 
 		local accent = Palette.accent(player:GetAttribute("ClassId"))
 		energy.tint.Color = ColorSequence.new(accent.deep, accent.glow)
-		local value = character and number(character, Presentation.energyAttribute())
-		if character and value then
-			local at = number(character, Presentation.energyAtAttribute()) or serverNow
-			local gainAt = number(character, Presentation.chargeGainAtAttribute())
-			energy.set(
-				Energy.predict(EnergyConfig, value, at, gainAt, serverNow) / EnergyConfig.max
-			)
-			-- while charging the bar breathes, so it is seen to be filling
-			gather.Transparency = if gainAt then 0.35 + 0.3 * math.sin(os.clock() * 9) else 1
-		else
-			energy.set(0)
-		end
+		local value = character and Gathering.energy(character)
+		gathered = HudPolishModel.settle(gathered, (value or 0) / EnergyConfig.max, dt)
+		energy.set(gathered)
+		-- while charging the bar breathes, so it is seen to be filling; quicker where it fills quicker
+		local factor = character and Gathering.factor(character)
+		breath += dt * 9 * (factor or 0)
+		gather.Transparency = if factor then 0.35 + 0.3 * math.sin(breath) else 1
+		home.Visible = factor ~= nil and factor > 1
+		home.TextColor3 = accent.glow
 
 		-- the profile tells class, level and XP in one message; the attributes come one by one, and between two of them a new
 		-- class would stand at the old one's level

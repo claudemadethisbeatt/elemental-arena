@@ -134,7 +134,7 @@ different slots, and none in the Brawler's:
 
 | | Configured |
 |---|---|
-| Charge (`Energy`) | hold R: nothing for 350 ms, then 15 energy and 4 Awakening meter a second; an empty meter takes 25 s; ends by itself when both are full or after 30 s; a dash, strike, guard or cast leaves it at once; letting go, or a blow, costs 200 ms of recovery |
+| Charge (`Energy`) | hold R: nothing for 350 ms, then 15 energy and 4 Awakening meter a second, 1.5 times that on home ground (`Homelands`, never in a duel); an empty meter takes 25 s, 17 s at home; ends by itself when both are full or after 30 s; a dash, strike, guard or cast leaves it at once; letting go, or a blow, costs 200 ms of recovery |
 | Clash (`ClashRules`) | two dashes within 240 ms: 1.5 s, no damage, the loser thrown 9 studs. Two third abilities, Awakenings or awakened specials within 420 ms: up to 3 s, the loser takes 14 and is thrown 18 studs. At most 12 answers a second count; 14 ahead decides it, not before 1.2 s |
 | Class change | out of combat for 6 s, not within 3 s of the last; 1.6 s held and untouchable, unable to act |
 

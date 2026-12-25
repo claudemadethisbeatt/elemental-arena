@@ -500,6 +500,11 @@ export type Realm =
 	| "Valley"
 	| "Vista"
 
+-- The land a body or an eye is in, by its name in World/Biomes: the cave under the Hollow counts as one of its own.
+function WorldShape.biome(x: number, y: number, z: number): string
+	return if WorldShape.inCave(x, y, z) then "Cavern" else WorldShape.realm(x, z)
+end
+
 function WorldShape.realm(x: number, z: number): Realm
 	if x * x + z * z < WorldShape.HILL.top ^ 2 then
 		return "Shrine"

@@ -81,6 +81,7 @@ return table.freeze({
 
 	-- Biomes (client)
 	biomeSampleMs = 200,
+	homeLookMs = 200, -- how often the server looks at the ground under a fighter who charges (Server/HomeGround)
 	biomeBlendMs = 1800, -- how long the light takes to follow a walk from one biome into the next
 	photoBlendMs = 350,
 
@@ -104,7 +105,7 @@ return table.freeze({
 	-- Audio
 	duckAttackMs = 90,
 	duckReleaseMs = 900,
-	chargeRiseMs = 5000, -- how long the hum of a charge climbs
+	chargeRiseMs = 5000, -- how much charge, at the plain rate, its pulses and its hum climb over
 	focusInMs = 450, -- the world stepping back round a fighter who is awakened or badly hurt
 	focusOutMs = 1600,
 	comboWindowMs = 2500, -- landed or taken blows this close together count as one heavy exchange

@@ -143,11 +143,13 @@ suite["what the screen predicts of the meter is what the server gives"] = functi
 	for _, at in { 0.1, 0.35, 2, 7.5 } do
 		local copy = table.clone(energy)
 		Energy.stopCharging(copy, EnergyData, at)
-		local shown = Energy.predictMeter(EnergyData, 0, 100, gainAt, at)
+		local reading = { value = 100, at = 0, gainAt = gainAt, factor = 1, gathered = 0 }
+		local shown = Energy.predictMeter(EnergyData, 0, 100, reading, at)
 		TestKit.truthy(math.abs(shown - Energy.meterEarned(copy, EnergyData)) < 1e-9, "at " .. at)
 	end
-	TestKit.equal(Energy.predictMeter(EnergyData, 90, 100, 0, 1e6), 100, "and never past the top")
-	TestKit.equal(Energy.predictMeter(EnergyData, 0 / 0, 100, 0, 1), 0)
+	local long = { value = 100, at = 0, gainAt = 0, factor = 1, gathered = 0 }
+	TestKit.equal(Energy.predictMeter(EnergyData, 90, 100, long, 1e6), 100, "never past the top")
+	TestKit.equal(Energy.predictMeter(EnergyData, 0 / 0, 100, long, 1), 0)
 end
 
 local plan = Dash.plan(DashData, math.huge) :: Dash.Plan

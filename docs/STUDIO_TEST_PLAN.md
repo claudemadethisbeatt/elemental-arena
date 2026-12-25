@@ -4134,3 +4134,19 @@ No new bake. Once alone, then once with a simulated delay of 100 ms or more (Stu
 | Strike, guard, jump and dash out of a fast slide | At once, as before. |
 | All of it with the delay | Nobody is pulled back. |
 | Slide at a wall and off an edge | The wall stops it; off the edge the body falls, and nothing pushes it on after the slide. |
+
+
+## S64. Home ground (overhaul wave 9, D-050, not yet run)
+
+No new bake. Spend energy first, so that there is something to fill.
+
+| Do | Expect |
+|---|---|
+| Hold *R* as the Brawler at the shrine, then in the Caldera | In the Caldera the bar fills half as fast again, HOME GROUND stands under it, pulses come quicker and the hum climbs sooner. |
+| Each class in one of its homes, and in a land of nobody's | The same; elsewhere nothing is said. |
+| Hold *R* on a border and let another player knock or throw you over it | The charge ends with a blow. Carried by a wind it goes on at the new pace; the bar does not jump. |
+| Change class at home and charge again | The new class's pace, at once. |
+| Hold and let go again and again, with a simulated delay of 100 ms | No bar jumps back. |
+| Watch the Awakening bar while charging | It fills all the way along. |
+| Charge in a duel | The same pace for both. |
+| From a second client | The same pulses and the same hum. |

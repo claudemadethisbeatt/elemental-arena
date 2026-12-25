@@ -2,7 +2,7 @@
 --[[
 	What a land is to who walks there. Fire draws the embers of the Caldera to it and warms its hands in the snow; frost
 	steams where it is hot; lightning jumps to the nearest lantern; the light of dawn is seen where it is dark. Only for the
-	eye: nobody is faster, stronger or safer anywhere, and nothing here is known to the server.
+	eye: what else being at home is worth (a charge gathers faster) is the server's (Server/HomeGround), by the same table.
 
 	Shown for fighters near the camera who are left in peace: a duel, a fight or an Awakening is never decorated, and neither
 	is a slide, a dash or a strike, whose own effects have the ground to themselves. Everything comes from the shared pools (Vfx/FxParts, World/FxPool) but the Templars' glow, of which there are LIGHTS.
@@ -18,6 +18,7 @@ local FighterSensor = require(ReplicatedStorage.Shared.World.FighterSensor)
 local FxParts = require("../Vfx/FxParts")
 local FxPool = require("./FxPool")
 local FxTint = require("../Vfx/FxTint")
+local Homelands = require(ReplicatedStorage.Shared.Config.Homelands)
 local OwnerLook = require("../Vfx/OwnerLook")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local Quality = require("./Quality")
@@ -25,7 +26,7 @@ local RemoteAnimator = require("../Animation/RemoteAnimator")
 local Rig = require("../Feedback/Rig")
 local SfxController = require("../Audio/SfxController")
 
-export type Feeling = "Home" | "Odds"
+type Feeling = Homelands.Feeling
 type Someone = { nextAt: number, gestureAt: number, realm: string, beat: number }
 type Glow = { light: PointLight, on: boolean, wanted: boolean }
 type Ink = { core: Color3, glow: Color3 }
@@ -41,39 +42,6 @@ type Sign = (
 
 local Affinities = {}
 
-local FEELINGS: { [string]: { [string]: Feeling } } = {
-	InfernoBrawler = {
-		Caldera = "Home",
-		Dunes = "Home",
-		Flats = "Home",
-		Frost = "Odds",
-		Mere = "Odds",
-		Cascades = "Odds",
-	},
-	VoltHerald = {
-		Skybreak = "Home",
-		Moor = "Home",
-		Flats = "Home",
-		Fen = "Odds",
-		Mere = "Odds",
-		Hollow = "Odds",
-	},
-	RimeWarden = {
-		Frost = "Home",
-		Mere = "Home",
-		Cascades = "Home",
-		Caldera = "Odds",
-		Dunes = "Odds",
-	},
-	DawnTemplar = {
-		Shrine = "Home",
-		Vale = "Home",
-		Dunes = "Home",
-		Hollow = "Odds",
-		Cavern = "Odds",
-		Fen = "Odds",
-	},
-}
 local GESTURE: { [string]: string } = { Home = "AtHome", Odds = "AtOdds" }
 local NEAR = 70 -- studs from the camera
 local MOST = 8 -- fighters looked at
@@ -91,15 +59,9 @@ local glows: { [Model]: Glow } = {}
 local waited = 0
 local held = false -- this player's body is somebody else's for a moment (World/Arrivals)
 
--- How a land is to a class, or nil when it is all one to them.
-function Affinities.feeling(classId: string?, realm: string): Feeling?
-	local own = FEELINGS[classId or ""]
-	return if own then own[realm] else nil
-end
-
 -- The gesture that goes with it (Animation/PlaceClips), or nil.
 function Affinities.gesture(classId: string?, realm: string): string?
-	local feeling = Affinities.feeling(classId, realm)
+	local feeling: Feeling? = Homelands.feeling(classId, realm)
 	return if feeling then GESTURE[feeling] else nil
 end
 
@@ -238,7 +200,7 @@ local function visit(character: Model, root: BasePart, now: number)
 		someone = { nextAt = now, gestureAt = now + FIRST, realm = realm, beat = 0 }
 		people[character] = someone
 	end
-	local feeling: Feeling? = Affinities.feeling(class, realm)
+	local feeling: Feeling? = Homelands.feeling(class, realm)
 	if feeling and now >= someone.gestureAt then
 		if gesture(character, GESTURE[feeling]) then
 			someone.gestureAt = now + AGAIN * (1 + math.random() * 0.5)

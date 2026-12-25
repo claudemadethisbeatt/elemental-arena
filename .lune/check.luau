@@ -7,6 +7,7 @@
 	     (tests/ and .lune/ use Lune's @lune libraries, which the Roblox platform does not know)
 	  4. Unit tests (lune run test)
 	Pass --fix to format with StyLua instead of only checking. Every step runs even if one fails.
+	Pass --without-tests to leave out step 4: CI runs it beside the others, on machines of its own.
 ]]
 
 local fs = require("@lune/fs")
@@ -23,6 +24,7 @@ local DEFINITIONS_PATH = string.format(".cache/globalTypes-%s.d.luau", LUAU_LSP_
 local LUAU_PATHS = { "src", "tests", ".lune" }
 
 local fix = table.find(process.args, "--fix") ~= nil
+local withoutTests = table.find(process.args, "--without-tests") ~= nil
 
 local function run(title: string, program: string, args: { string }): boolean
 	print(string.format("\n== %s ==", title))
@@ -81,7 +83,11 @@ local typesOk = run(
 	"src",
 })
 table.insert(results, { "types", typesOk })
-table.insert(results, { "tests", run("unit tests", "lune", { "run", "test" }) })
+if withoutTests then
+	print("\n== unit tests == left out (--without-tests)")
+else
+	table.insert(results, { "tests", run("unit tests", "lune", { "run", "test" }) })
+end
 
 print("\n== summary ==")
 local allOk = true

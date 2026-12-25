@@ -9,12 +9,12 @@ permissions:
   contents: read
 
 jobs:
-  check:
+  static:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       # Actions are pinned to commit SHAs (tags can move). To bump: resolve the new tag with
-      # `git ls-remote <repo> refs/tags/<tag>` and update both the SHA and the comment.
+      # `git ls-remote <repo> refs/tags/<tag>` and update both the SHA and the comment, here and in `tests`.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -24,8 +24,44 @@ jobs:
         with:
           version: v1.2.0
           token: ${{ secrets.GITHUB_TOKEN }}
-      - name: Format, lint, type check, unit tests
-        run: lune run check
+      - name: Format, lint, type check
+        run: lune run check --without-tests
       # Proves the Rojo project builds. The place file is not uploaded or published.
       - name: Build place
         run: lune run build
+
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      # When one part fails, the other still says what it found.
+      fail-fast: false
+      matrix:
+        # For more parts, add numbers here: how many there are is counted from this list.
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: CompeyDev/setup-rokit@1d9390883f7ebce19d48f5b8d006e11d387c92ab # v0.2.1
+        with:
+          version: v1.2.0
+          token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Unit tests
+        run: lune run test --part=${{ matrix.part }}/${{ strategy.job-total }}
+
+  # The one job that branch protection on main requires. It must always run: GitHub counts a required job that was
+  # skipped as passed, and this one would be skipped whenever one of the others failed.
+  check:
+    if: always()
+    needs: [static, tests]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Everything passed
+        env:
+          STATIC: ${{ needs.static.result }}
+          TESTS: ${{ needs.tests.result }}
+        run: |
+          echo "static: $STATIC, tests: $TESTS"
+          [ "$STATIC" = "success" ] && [ "$TESTS" = "success" ]

@@ -54,7 +54,8 @@ Routine, reversible work inside an assigned task needs no approval.
 | Rewrite the asset slot list and the audio audit after adding a sound | `lune run slots`, `lune run audio` |
 | Regenerate the asset slot list | `lune run slots` |
 
-**CI runs `lune run check` and `lune run build`. Run both before you call a change done**, and report
+**CI runs what `lune run check` and `lune run build` run, with the tests in two parts side by side (D-053). Run both
+before you call a change done**, and report
 the results truthfully. What cannot run outside Studio (multiplayer, physics, animation, UI) must be
 listed for a human in the pull request, pointing at [docs/STUDIO_TEST_PLAN.md](docs/STUDIO_TEST_PLAN.md).
 

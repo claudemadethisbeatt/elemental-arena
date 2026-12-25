@@ -100,6 +100,14 @@ suite["a full house keeps louder sounds: a quieter cue is skipped, an equal or l
 	local of: { [string]: number } = {}
 	for i, key in keys do
 		local category = SfxConfig.SOUNDS[key].category
+		local family, limit = SfxConfig.familyOf(key)
+		if family and limit then
+			family = "family " .. family
+			if (of[family] or 0) >= limit.most then
+				continue
+			end
+			of[family] = (of[family] or 0) + 1
+		end
 		if
 			#engine.voices < SfxConfig.MAX_ACTIVE_VOICES
 			and (of[category] or 0) < SfxConfig.CATEGORY_MOST[category]
@@ -464,7 +472,7 @@ suite["asked for again, a sound of a fighter's starts over: the old one goes, an
 	engine.advance(8)
 	for i = 1, 12 do
 		TestKit.truthy(controller.at(me, nil, "GuardBreak"), "heard " .. i)
-		engine.advance(0.05)
+		engine.advance(0.1)
 		TestKit.truthy(#playing(engine, "GuardBreak") <= 1, "one of them")
 	end
 	-- the same cue in the same frame is dropped, and what sounds goes on sounding

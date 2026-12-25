@@ -2,16 +2,19 @@
 --[[
 	Plays a land's own two seconds (Audio/ZoneScore) as one walks into it. A border is not a line one crosses once: the
 	stinger waits until one has stayed a moment, never follows another closely, and a land just left does not greet again
-	for a good while. Silent in a duel and in a fight, and it does not outlast its land: walking out, falling, a blow or a
+	for a good while. Wind and music step back for as long as it lasts, so that the two do not lie on one another. Silent in a duel and in a fight, and it does not outlast its land: walking out, falling, a blow or a
 	duel fades what is left of it.
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local AwakeningScore = require("./AwakeningScore")
 local BiomeController = require("../World/BiomeController")
 local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
+local Mixer = require("./Mixer")
 local Ms = require(ReplicatedStorage.Shared.Ms)
+local SfxConfig = require("./SfxConfig")
 local SfxController = require("./SfxController")
 
 export type Memory = {
@@ -107,6 +110,7 @@ function ZoneStinger.step()
 	end
 	if cue and calm and SfxController.play(cue, nil, { channel = CHANNEL }) then
 		greeting = BiomeController.name
+		Mixer.brace(AwakeningScore.length(SfxConfig.SCORES[cue]))
 	end
 end
 

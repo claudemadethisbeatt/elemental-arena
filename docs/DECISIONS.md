@@ -778,3 +778,16 @@ Requested in writing by a human developer (tenth of eleven waves), on `overhaul/
 - **Once for each land and session.** Another class of the same player gets the old short greeting there.
 - **Agent choices, to confirm or change:** that the body stops, because "forward" means something else to a camera that is elsewhere; that somebody close by no longer keeps it from
   beginning, only a fight does; that whoever is hit during it has their camera back in 0.18 s.
+
+
+### D-052 Overhaul, wave 11: no more than one can hear (2026-12-25)
+
+Requested in writing by a human developer (last of eleven waves), on `overhaul/wave-11-audio-overlap-purge`. No sound was added, removed or replaced.
+
+- **What still piled up, and why.** Every limit was on a cue, but each class has cues of its own: four classes could Awaken, swing and cast on top of one another without any
+  limit noticing. The hum of a charge was made outside the one owner: six fighters, six hums. A voice that was fading counted for nothing. A repeating key made its sound start
+  over twenty times a second. And one's own sound made way for a stranger's across the valley if that was newer.
+- **Now** the kind of sound counts, and whose it is. A body has one swing, one breath, one Awakening at a time, and its next takes over from its last. At most two Awakenings are
+  heard, and one's own always is.
+- **Agent choices, to confirm or change:** the numbers of each family; that of more than three charges only the nearest hum; that wind and music step back for a greeting.
+- **Left open:** all of it is counted, none of it was heard. How it sounds only a person can say, and most cues still borrow a recording.

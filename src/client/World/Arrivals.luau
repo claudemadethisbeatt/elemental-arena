@@ -53,7 +53,8 @@ type Framing = {
 type Now = {
 	character: Model,
 	clip: string,
-	gestureAt: number, -- when the clip is played; math.huge once it was
+	voice: string,
+	gestureAt: number, -- when the clip is played, and the voice with it; math.huge once they were
 	endsAt: number,
 	release: CameraFeel.Release?, -- while the camera is on its way
 	over: boolean,
@@ -107,6 +108,7 @@ local FARTHER = 1 / 260 -- and this much more for each stud it is away
 local FLINCH = 0.18 -- seconds, however far, for who is being hit
 local REST = 0.45 -- seconds in which a running body comes to rest
 local STRUCK = 40 -- studs around in which nobody may be fighting
+local CHANNEL, HUSH = "arrival", 0.25 -- the voice of it, and the seconds it takes to go when the scene is ended
 local PUSHED, LET_GO = 0.5, 0.2 -- of a stick's way
 local TURN_MOST = 120 -- degrees the camera comes round
 local EASE_IN = 0.5 -- seconds from where it was
@@ -253,6 +255,7 @@ local function finish(now: Now, at: "once" | "quickly" | "gently")
 	end
 	close(now)
 	ProceduralAnimator.stopClip(now.clip)
+	SfxController.stopChannel(CHANNEL, now.character, HUSH)
 	local release, camera = now.release, workspace.CurrentCamera
 	if at == "once" and release then
 		release()
@@ -318,6 +321,7 @@ local function begin(
 	local now: Now = {
 		character = character,
 		clip = Affinities.gesture(class, name) or "Arrive",
+		voice = framing.voice,
 		gestureAt = rests,
 		endsAt = rests + framing.seconds,
 		release = nil,
@@ -334,8 +338,6 @@ local function begin(
 	FxPool.burst(framing.air, ground + Vector3.new(0, 0.8, 0), 10, tint.glow)
 	FoliageSway.shock(ground, 26, 0.3, 0, 0)
 	AmbientCulling.flare(ground, 34, 0.5)
-	SfxController.at(character, nil, framing.voice)
-
 	local camera = workspace.CurrentCamera
 	if not camera or ConserveMotion.isOn() then
 		return
@@ -443,6 +445,7 @@ function Arrivals.step(dt: number)
 		elseif now >= running.gestureAt then
 			running.gestureAt = math.huge
 			ProceduralAnimator.play(running.clip)
+			SfxController.at(running.character, nil, running.voice, { channel = CHANNEL })
 		end
 		return
 	end

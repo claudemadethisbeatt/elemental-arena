@@ -169,12 +169,11 @@ function AudioAudit.badIds(): { string }
 	return bad
 end
 
--- Sounds that would escape the mixer: made anywhere but in the four modules that put them on a bus.
+-- Sounds that would escape the mixer: made anywhere but in the three modules that put them on a bus.
 AudioAudit.MAKERS = table.freeze({
 	"src/client/Audio/SfxController.luau",
 	"src/client/Audio/VoicePool.luau",
 	"src/client/Audio/Beds.luau",
-	"src/client/Feedback/Sounds.luau",
 })
 function AudioAudit.strayMakers(): { string }
 	local stray = {}

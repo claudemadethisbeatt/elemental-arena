@@ -789,6 +789,17 @@ anything left over.
   A camera that is only easing back no longer refuses the next shot.
 - `BiomeController.follow` keeps light, weather and music with the body until the camera is home.
 
+### 12x. How much may sound at once (built, never run in Studio; D-052)
+
+- **One owner.** `SfxController` makes every sound but the beds (`Beds`, one Sound each for good). `Feedback/Sounds` no longer makes its own: a style's moment is a cue, a recording of its
+  own takes the cue's place (`Shape.id`), and the hum of a charge is a held loop that is `tune`d.
+- **Limits** (`SfxConfig`, applied by `SfxEngine`), in this order: a body's last sound of the same family, the cue, the family, the category, the house (24). A family is one kind of sound
+  from any class (`ClassVoice.partOf`): 4 swings, 3 casts, 2 Awakenings. Who has to go is the lowest `rank`: the cue's priority and whose it is (`NEARNESS`).
+- The same cue of the same body does not start over within `RETRIGGER_MS`; what sounds goes on.
+- Held loops: 3 of a cue, 10 in all. What is fading is limited as well: 6 voices, 3 loops.
+- **Room for what matters.** A land's greeting makes wind and music step back for its length (`Mixer.brace`); the class's voice in a tour comes with the face and ends with the scene. A body
+  that changes class is silenced first (`stopBody`), as one that leaves is.
+
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 
 The server alone writes WalkSpeed (`Shared/Stride`). `Shared/Stamina` is one per life in `Server/Combat`.

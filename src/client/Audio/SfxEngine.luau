@@ -5,16 +5,18 @@
 	Zero Roblox APIs and clock-injected (`now`), so Lune unit-tests voice caps, lowest-priority
 	+ oldest-FIFO eviction, ducking bounds, missing-ID silence, reported-pool picks, and dedupe directly.
 
-	Three hard caps (SfxConfig): voices of one cue, of one category, and of all. A cue at its own cap takes over its oldest
-	voice. A full category or a full house never silences a louder sound for a quieter one: a cue whose priority is
-	below every voice there is the one that is skipped ("voice_cap"); an equal or higher one takes the lowest, oldest
-	slot. So one play ends at most one other, and nothing piles up.
+	Four hard caps (SfxConfig): voices of one cue, of one family (the same kind of sound from any class), of one category,
+	and of all. What is full never silences a louder sound for a quieter one: a play that ranks below every voice there is
+	the one that is skipped ("voice_cap"); an equal or higher one takes the lowest, oldest slot. The rank is the cue's
+	priority and whose it is, so one's own sounds do not make way for somebody's far off. A body's next sound of a family
+	takes over from its last, whatever it ranks. And the same cue of the same body does not start over at once
+	("retrigger"). So one play ends at most one other, and nothing piles up.
 ]]
 
 local AssetManifest = require("../Config/AssetManifest")
 local SfxConfig = require("./SfxConfig")
 
-export type SkipReason = "unknown_key" | "missing_id" | "deduped" | "voice_cap"
+export type SkipReason = "unknown_key" | "missing_id" | "deduped" | "retrigger" | "voice_cap"
 
 export type VoiceRecord = {
 	id: number,
@@ -24,6 +26,9 @@ export type VoiceRecord = {
 	effectiveVolume: number,
 	pitch: number,
 	priority: number,
+	rank: number,
+	family: string?,
+	body: unknown,
 	startedAt: number,
 }
 
@@ -39,8 +44,16 @@ export type AcquireResult = {
 }
 
 -- What one play changes about its cue: a footstep on wood, a distant crack. Multipliers; 1 changes nothing. `replaces` is
--- a voice this one takes over from: that one ends, whatever its priority, and no other.
-export type Shape = { pitch: number?, volume: number?, replaces: number? }
+-- a voice this one takes over from: that one ends, whatever its priority, and no other. `body` is whose it is (any value that
+-- stands for one body) and `whose` how near that one is; `id` a recording of its own in place of the cue's.
+export type Shape = {
+	pitch: number?,
+	volume: number?,
+	replaces: number?,
+	body: unknown,
+	whose: SfxConfig.Whose?,
+	id: string?,
+}
 
 export type Engine = {
 	nextId: number,
@@ -137,7 +150,13 @@ local function placeOf(engine: Engine, voiceId: number?): number?
 end
 
 -- The voice that has to end before this cue may begin, as its place in the list, or nil when there is room.
-local function makeRoom(engine: Engine, key: string, entry: SfxConfig.SfxEntry): number?
+-- The second result: it ends whatever it ranks, because it is of the same body.
+local function makeRoom(
+	engine: Engine,
+	key: string,
+	entry: SfxConfig.SfxEntry,
+	body: unknown
+): (number?, boolean)
 	local function lowest(counts: (VoiceRecord) -> boolean): (number?, number)
 		local at: number?, count = nil, 0
 		for i, voice in engine.voices do
@@ -148,30 +167,47 @@ local function makeRoom(engine: Engine, key: string, entry: SfxConfig.SfxEntry):
 			local held = if at then engine.voices[at] else nil
 			if
 				held == nil
-				or voice.priority < held.priority
-				or (voice.priority == held.priority and voice.startedAt < held.startedAt)
+				or voice.rank < held.rank
+				or (voice.rank == held.rank and voice.startedAt < held.startedAt)
 			then
 				at = i
 			end
 		end
 		return at, count
 	end
+	local family, limit = SfxConfig.familyOf(key)
+	if limit and body ~= nil then
+		local last, ofBody = lowest(function(voice)
+			return voice.family == family and voice.body == body
+		end)
+		if ofBody >= limit.ofBody then
+			return last, true
+		end
+	end
 	local own, ofCue = lowest(function(voice)
 		return voice.key == key
 	end)
 	if ofCue >= SfxConfig.mostOf(key) then
-		return own
+		return own, false
+	end
+	if limit then
+		local like, ofFamily = lowest(function(voice)
+			return voice.family == family
+		end)
+		if ofFamily >= limit.most then
+			return like, false
+		end
 	end
 	local kin, ofCategory = lowest(function(voice)
 		return voice.category == entry.category
 	end)
 	if ofCategory >= SfxConfig.CATEGORY_MOST[entry.category] then
-		return kin
+		return kin, false
 	end
 	local any, all = lowest(function()
 		return true
 	end)
-	return if all >= SfxConfig.MAX_ACTIVE_VOICES then any else nil
+	return if all >= SfxConfig.MAX_ACTIVE_VOICES then any else nil, false
 end
 
 -- Request a voice slot. `unitVolJitter` and `unitPitchJitter` are normalized in [-1, 1].
@@ -202,6 +238,9 @@ function SfxEngine.acquire(
 	end
 
 	local soundId, pool = SfxEngine.resolveSoundId(engine, key, unitPoolRoll, unitPoolPick)
+	if shape and shape.id then
+		soundId, pool = shape.id, nil
+	end
 	if type(soundId) ~= "string" or soundId == "" then
 		return {
 			accepted = false,
@@ -228,10 +267,31 @@ function SfxEngine.acquire(
 
 	local evictedId: number? = nil
 	local replaced = placeOf(engine, if shape then shape.replaces else nil)
-	local givesWay = replaced or makeRoom(engine, key, entry)
+	local last = if replaced then engine.voices[replaced] else nil
+	if
+		last
+		and last.key == key
+		and engine.at - last.startedAt < SfxConfig.RETRIGGER_MS[entry.category] / 1000
+	then
+		return {
+			accepted = false,
+			reason = "retrigger",
+			voice = nil,
+			soundId = soundId,
+			maxDistance = entry.maxDistance,
+			evictedVoiceId = nil,
+		}
+	end
+	local body = if shape then shape.body else nil
+	local whose: SfxConfig.Whose? = if shape then shape.whose else nil
+	local rank = entry.priority + (if whose then SfxConfig.NEARNESS[whose] else 0)
+	local givesWay, itsOwn = replaced, true
+	if not givesWay then
+		givesWay, itsOwn = makeRoom(engine, key, entry, body)
+	end
 	if givesWay then
 		local lowest = engine.voices[givesWay]
-		if replaced == nil and entry.priority < lowest.priority then
+		if not itsOwn and rank < lowest.rank then
 			return {
 				accepted = false,
 				reason = "voice_cap",
@@ -281,6 +341,9 @@ function SfxEngine.acquire(
 			* SfxEngine.effectiveDuckFor(engine, entry.priority, engine.at),
 		pitch = pitch,
 		priority = entry.priority,
+		rank = rank,
+		family = (SfxConfig.familyOf(key)),
+		body = body,
 		startedAt = engine.at,
 	}
 	table.insert(engine.voices, record)

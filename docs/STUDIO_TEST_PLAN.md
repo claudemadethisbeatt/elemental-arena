@@ -4167,3 +4167,20 @@ No new bake. A new session for each round: every land is shown once.
 | Leave and come back; die and come back | It does not come again. |
 | Reduced motion; first person | The camera stays yours. |
 | Two players together | Both see their own; neither keeps the other from it. |
+
+
+## S66. Everybody at once (overhaul wave 11, D-052, not yet run)
+
+With headphones, and the mixer window open. Several clients or dummies.
+
+| Do | Expect |
+|---|---|
+| Strike, dash and slide as fast as you can | Each blow is heard; one hands over to the next without a click. No rattle. |
+| Four fighters of four classes Awaken together | Yours is clear. One other at most beside it. |
+| Six fighters hold *R* | Three hums at most, yours among them. It climbs with the charge and is gone at once when you let go, are hit or fall. |
+| A fight far off while you strike | Your blows are never cut off by it. |
+| Walk into a land | Wind and music step back for its greeting and come up again. |
+| Let a tour run, and end one early | The class's voice comes with the face; ended early, it goes too. |
+| Change class in the middle of a sound; die; go into the next round of a duel | Nothing of before is heard. |
+| Run the pointer over a menu, press everything | One click at a time. |
+| Stand still for a minute | Wind and music, and now and then the fighter. |

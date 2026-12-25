@@ -24,6 +24,7 @@
 
 local AssetManifest = require("../Config/AssetManifest")
 local AwakeningScore = require("./AwakeningScore")
+local ClassVoice = require("./ClassVoice")
 local ZoneScore = require("./ZoneScore")
 
 export type SoundCategory =
@@ -86,7 +87,42 @@ SfxConfig.CATEGORY_MOST = table.freeze({
 	Ambience = 1,
 	Music = 2,
 }) :: { [SoundCategory]: number }
-SfxConfig.LOOPS_MOST = 16 -- held sounds (SfxController.loopOn) at once
+-- Four classes make the same sound with cues of their own, so a cap on each cue holds none of them back together. A family is
+-- one kind of sound, whoever makes it: so many at once in all, and so many of one body, whose next takes over from its last.
+export type Family = { most: number, ofBody: number }
+local FAMILIES: { [string]: Family } = {
+	Swing = { most = 4, ofBody = 1 },
+	Hit = { most = 3, ofBody = 2 },
+	Impact = { most = 3, ofBody = 2 },
+	Dash = { most = 3, ofBody = 1 },
+	Cast = { most = 3, ofBody = 1 },
+	Land = { most = 2, ofBody = 1 },
+	Idle = { most = 1, ofBody = 1 },
+	Awakening = { most = 2, ofBody = 1 }, -- each is several recordings at once
+}
+local FAMILY_OF: { [string]: string } = {
+	Heavy = "Swing",
+	Rush = "Cast",
+	Finish = "Cast",
+	Awaken = "Awakening",
+	Ult = "Awakening",
+}
+SfxConfig.LOOPS_MOST = 10 -- held sounds (SfxController.loopOn) at once
+SfxConfig.LOOPS_OF_CUE = 3 -- and of one cue
+SfxConfig.FADING_MOST = 6 -- voices on their way out, which no cap counts any more
+-- The same cue of the same body does not start over sooner than this: a key that repeats is one sound, not a rattle.
+SfxConfig.RETRIGGER_MS = table.freeze({
+	Combat = 60,
+	Movement = 80,
+	Ability = 100,
+	Reaction = 90,
+	World = 60,
+	UI = 60,
+	Ambience = 400,
+	Music = 60,
+}) :: { [SoundCategory]: number }
+-- Whose a sound is counts as much as what it is: added to its priority when there is no room for all.
+SfxConfig.NEARNESS = table.freeze({ mine = 8, theirs = 0, distant = -8 }) :: { [Whose]: number }
 SfxConfig.LONGEST_MS = 8000 -- no one-shot lasts longer, whatever its recording holds
 -- Interface sounds are never pitched above this, whatever a cue or a pool says: high ones pierce a fight.
 SfxConfig.UI_MAX_PITCH = 1.15
@@ -108,6 +144,13 @@ function SfxConfig.mostOf(key: string): number
 		return SCORE_MOST
 	end
 	return CUE_MOST[key] or CUE_MOST_OF[SfxConfig.SOUNDS[key].category] or CUE_MOST_ELSE
+end
+
+-- The family of a cue and its limits, or nil for a cue that is of none.
+function SfxConfig.familyOf(key: string): (string?, Family?)
+	local part = ClassVoice.partOf(key)
+	local name = if part then FAMILY_OF[part] or part else nil
+	return name, if name then FAMILIES[name] else nil
 end
 
 local STEPS: { [string]: boolean } = { Footstep = true, SprintStep = true }

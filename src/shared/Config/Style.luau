@@ -47,9 +47,10 @@ export type LocomotionConfig = {
 }
 
 export type SoundDef = {
+	-- A recording of the style's own, played in place of the cue's and by the cue's rules. Nothing without a `cue`.
 	id: string?,
-	-- The Audio/SfxConfig cue that is this moment's sound while `id` is nil (the style has no sound of its own),
-	-- heard from the body point. nil: nothing exists for this moment yet.
+	-- The Audio/SfxConfig cue that is this moment's sound, heard from the body point. nil: nothing exists for this moment
+	-- yet.
 	cue: string?,
 	-- What already sounds at this moment from elsewhere, in words: playing something here too would double it. Only for
 	-- a def with no `id` and no `cue`; docs/ASSET_SLOTS.md shows it.

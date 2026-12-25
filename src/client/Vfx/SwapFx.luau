@@ -337,6 +337,9 @@ local function react(player: Player, character: Model)
 	local ground = GroundFx.groundPoint(root.Position) + UP * 0.15
 	local body = likeness(character, root)
 	local ink = inkOf(player, classId)
+	if phase == "Exit" then
+		SfxController.stopBody(character) -- the body stays, but whoever made its sounds leaves
+	end
 	SfxController.at(character, "Root", OwnerLook.voiceOf(classId)(CUES[phase]))
 	if phase == "Exit" then
 		scene.exit(body, root.CFrame, ground, ink, character)

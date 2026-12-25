@@ -58,6 +58,21 @@ function ClassVoice.of(classId: string?, cue: string): string
 	return if prefix and part then prefix .. part else cue
 end
 
+-- What part of a voice a cue is, whichever class it belongs to; nil for a cue that is nobody's voice.
+function ClassVoice.partOf(cue: string): string?
+	local general = ClassVoice.PARTS[cue]
+	if general then
+		return general
+	end
+	for _, prefix in ClassVoice.PREFIX do
+		local part = string.match(cue, "^" .. prefix .. "(%u%l+)$")
+		if part and table.find(ClassVoice.VOICES, part) then
+			return part
+		end
+	end
+	return nil
+end
+
 -- Every cue a class can answer with, for the audits.
 function ClassVoice.all(): { string }
 	local out = {}

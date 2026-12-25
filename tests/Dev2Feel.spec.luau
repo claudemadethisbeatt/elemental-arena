@@ -381,15 +381,15 @@ suite["SfxEngine enforces missing-ID silence, same-frame dedupe, voice-cap evict
 	TestKit.truthy(fc3.accepted, "FireCast allowed again after dedupe window")
 	SfxEngine.reset(eng)
 
-	-- Fill every voice slot: 1 UiClick (prio 5), 1 MeleeWhoosh1 (prio 10), the rest of other cues, for no cue and no
-	-- category may fill the house alone (SfxConfig.mostOf, CATEGORY_MOST)
+	-- Fill every voice slot: 1 UiClick (prio 5), 1 MeleeWhoosh1 (prio 10), the rest of other cues, for no cue, no family and no
+	-- category may fill the house alone (SfxConfig.mostOf, familyOf, CATEGORY_MOST)
 	local firstUi = SfxEngine.acquire(eng, "UiClick", 3.00, 0, 0)
 	TestKit.truthy(firstUi.accepted, "seeded a low-priority voice")
 	TestKit.truthy(SfxEngine.acquire(eng, "MeleeWhoosh1", 3.01, 1, -1).accepted, "and a whoosh")
 	local others = {
 		{ "HitConfirm", "BlockClang", "StaggerLight", "StaggerHeavy" },
 		{ "DashBurst", "JumpBurst", "LandingRush", "PerfectDodge", "WorldAirJump" },
-		{ "RushCast", "RoarCast", "FireBreath", "VoltCast" },
+		{ "RushCast", "RoarCast", "FireBreath", "AwakeningExpire" },
 		{ "WorldShatter", "WorldGround", "WorldShrine", "WorldLaunch", "WorldTreasure" },
 		{ "SteamHiss", "ShockBrace" },
 		{ "MusicDrum", "MusicTick" },

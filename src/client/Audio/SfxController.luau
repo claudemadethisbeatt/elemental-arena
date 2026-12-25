@@ -21,7 +21,8 @@
 	  the slot's generation: whatever was put off for later (a trim, a layer of a score, a fade) asks `current` first and
 	  does nothing for a voice that has been replaced, stopped or is already fading.
 	- What a body made ends with the body: when it leaves the game, everything it hung, owned or held goes (stopBody).
-	- Held sounds (loop, loopOn) are kept here too: one of a cue on one point, SfxConfig.LOOPS_MOST at once.
+	- Held sounds (loop, loopOn) are kept here too: one of a cue on one point, SfxConfig.LOOPS_OF_CUE of a cue and
+	  LOOPS_MOST at once. And of voices that are fading there are FADING_MOST, or the oldest is cut.
 	- Each voice goes to the mixer group of what it is and whose (SfxConfig.groupOf, Audio/Mixer).
 	- Presentation-only: zero remotes, zero gameplay state.
 ]]
@@ -48,8 +49,14 @@ local BUZZ_DEPTH = 0.5
 local NEAR = 45 -- studs from the camera within which another fighter counts as part of this fight
 
 -- `channel`: at most one voice of that name sounds from one body (or, without a body, at all). `owner`: the fighter it
--- comes from, when it does not hang on one.
-export type Shape = { pitch: number?, volume: number?, channel: string?, owner: Model? }
+-- comes from, when it does not hang on one. `id`: a recording of its own in place of the cue's.
+export type Shape = {
+	pitch: number?,
+	volume: number?,
+	channel: string?,
+	owner: Model?,
+	id: string?,
+}
 
 type LiveVoice = {
 	id: number,
@@ -70,6 +77,7 @@ local SfxController = {}
 local rng = Random.new()
 local engine = SfxEngine.new()
 local liveVoices: { [number]: LiveVoice } = {}
+local fading: { number } = {} -- the voices on their way out, the oldest first
 local SCREEN = table.freeze({}) -- whose the slots of no body are
 local slots: { [any]: { [string]: number } } = {} -- the voice in each slot of each body
 local leaving: { [Model]: RBXScriptConnection } = {} -- for the bodies that have slots
@@ -161,6 +169,10 @@ local function destroyLiveVoice(voiceId: number, lost: boolean?)
 		return
 	end
 	liveVoices[voiceId] = nil
+	local out = table.find(fading, voiceId)
+	if out then
+		table.remove(fading, out)
+	end
 	local moving = gliding[voiceId]
 	if moving then
 		gliding[voiceId] = nil
@@ -242,6 +254,10 @@ local function fadeOut(voiceId: number, seconds: number)
 	SfxEngine.release(engine, voiceId) -- no duck or volume sync may bring it back while it fades
 	if seconds > 0 and live.sound.Parent then
 		glide(voiceId, live.bus or live.sound, seconds, { Volume = 0 })
+		table.insert(fading, voiceId)
+		if #fading > SfxConfig.FADING_MOST then
+			destroyLiveVoice(fading[1])
+		end
 		task.delay(seconds, destroyLiveVoice, voiceId)
 	else
 		destroyLiveVoice(voiceId)
@@ -267,18 +283,24 @@ end
 
 -- A sound that lasts as long as what makes it: looped, on a point of a body, faded in, and faded out by `stop`. It is no
 -- voice of the engine's: it neither counts against the one-shots nor gives way to them, but there is one of a cue on one
--- point, and past SfxConfig.LOOPS_MOST the least important, oldest one ends. nil when the cue has no sound.
-export type Loop = { sound: Sound, stop: (seconds: number) -> () }
+-- point, and past SfxConfig.LOOPS_OF_CUE of its cue, or LOOPS_MOST in all, the least important, oldest one ends. nil when
+-- the cue has no sound, or no room. `tune` makes it louder and higher than it began, by these factors, once it is in.
+export type Loop = {
+	sound: Sound,
+	stop: (seconds: number) -> (),
+	tune: (volume: number, pitch: number) -> (),
+}
 type Held = {
 	sound: Sound,
 	key: string,
 	point: Instance,
 	body: Model?,
-	priority: number,
+	rank: number,
 	rise: Tween,
 	gone: RBXScriptConnection,
 }
 local held: { [number]: Held } = {}
+local fadingLoops: { Sound } = {} -- on their way out, the oldest first
 local loopsMade = 0 -- also the generation of a loop: a stop that comes late, or twice, finds nothing
 
 local function endLoop(loopId: number, seconds: number)
@@ -295,49 +317,77 @@ local function endLoop(loopId: number, seconds: number)
 		return
 	end
 	TweenService:Create(sound, TweenInfo.new(seconds), { Volume = 0 }):Play()
-	task.delay(seconds, function()
-		sound:Destroy()
-	end)
+	local function gone()
+		local place = table.find(fadingLoops, sound)
+		if place then
+			table.remove(fadingLoops, place)
+			sound:Destroy()
+		end
+	end
+	table.insert(fadingLoops, sound)
+	if #fadingLoops > SfxConfig.LOOPS_OF_CUE then
+		local oldest = fadingLoops[1]
+		table.remove(fadingLoops, 1)
+		oldest:Destroy()
+	end
+	task.delay(seconds, gone)
 end
 
 -- Makes room for a loop of `key` on `point`; false when every one there is matters more.
-local function roomForLoop(key: string, point: Instance, priority: number): boolean
-	local count, lowest = 0, nil :: number?
+local function roomForLoop(key: string, point: Instance, rank: number): boolean
 	for id, loop in held do
 		if loop.key == key and loop.point == point then
 			endLoop(id, Ms.seconds(HANDOVER_MS))
 			return true
 		end
-		count += 1
-		local least = if lowest then held[lowest] else nil
-		if
-			least == nil
-			or loop.priority < least.priority
-			or (loop.priority == least.priority and id < (lowest :: number))
-		then
-			lowest = id
-		end
 	end
-	if count < SfxConfig.LOOPS_MOST or lowest == nil then
+	local function room(most: number, ofCue: boolean): boolean
+		local count, lowest = 0, nil :: number?
+		for id, loop in held do
+			if ofCue and loop.key ~= key then
+				continue
+			end
+			count += 1
+			local least = if lowest then held[lowest] else nil
+			if
+				least == nil
+				or loop.rank < least.rank
+				or (loop.rank == least.rank and id < (lowest :: number))
+			then
+				lowest = id
+			end
+		end
+		if count < most or lowest == nil then
+			return true
+		elseif held[lowest].rank > rank then
+			return false
+		end
+		endLoop(lowest, Ms.seconds(HANDOVER_MS))
 		return true
 	end
-	if held[lowest].priority > priority then
-		return false
-	end
-	endLoop(lowest, Ms.seconds(HANDOVER_MS))
-	return true
+	return room(SfxConfig.LOOPS_OF_CUE, true) and room(SfxConfig.LOOPS_MOST, false)
 end
 
-function SfxController.loop(character: Model, limb: string, key: string): Loop?
+function SfxController.loop(character: Model, limb: string, key: string, shape: Shape?): Loop?
 	local point = Rig.point(character, limb)
-	return if point then SfxController.loopOn(point, key, character) else nil
+	return if point then SfxController.loopOn(point, key, character, shape) else nil
 end
 
 -- The same on anything in the world: a part, a point. `owner` is whose it is, when it is somebody's.
-function SfxController.loopOn(point: Instance, key: string, owner: Model?): Loop?
+function SfxController.loopOn(point: Instance, key: string, owner: Model?, shape: Shape?): Loop?
 	local entry = SfxConfig.SOUNDS[key]
 	local id, pitch, volume = SfxController.resolve(key)
-	if entry == nil or id == "" or not roomForLoop(key, point, entry.priority) then
+	if shape then
+		id = shape.id or id
+		pitch *= shape.pitch or 1
+		volume *= shape.volume or 1
+	end
+	local near: SfxConfig.Whose? = whose(point, owner)
+	if entry == nil or id == "" then
+		return nil
+	end
+	local rank = entry.priority + (if near then SfxConfig.NEARNESS[near] else 0)
+	if not roomForLoop(key, point, rank) then
 		return nil
 	end
 	local sound = Instance.new("Sound")
@@ -349,14 +399,13 @@ function SfxController.loopOn(point: Instance, key: string, owner: Model?): Loop
 	sound.RollOffMode = Enum.RollOffMode.InverseTapered
 	sound.RollOffMinDistance = 8
 	sound.RollOffMaxDistance = entry.maxDistance or 80
-	sound.SoundGroup = Mixer.group(SfxConfig.groupOf(key, whose(point, owner)))
+	sound.SoundGroup = Mixer.group(SfxConfig.groupOf(key, near))
 	sound.Parent = point
+	local full, speed = entry.volume * volume, sound.PlaybackSpeed
+	local risen = os.clock() + Ms.seconds(LOOP_IN_MS)
 	sound:Play()
-	local rise = TweenService:Create(
-		sound,
-		TweenInfo.new(Ms.seconds(LOOP_IN_MS)),
-		{ Volume = entry.volume * volume }
-	)
+	local rise =
+		TweenService:Create(sound, TweenInfo.new(Ms.seconds(LOOP_IN_MS)), { Volume = full })
 	rise:Play()
 	loopsMade += 1
 	local loopId = loopsMade
@@ -365,7 +414,7 @@ function SfxController.loopOn(point: Instance, key: string, owner: Model?): Loop
 		key = key,
 		point = point,
 		body = bodyOf(point, owner),
-		priority = entry.priority,
+		rank = rank,
 		rise = rise,
 		gone = sound.AncestryChanged:Connect(function()
 			if not sound:IsDescendantOf(game) then
@@ -377,6 +426,12 @@ function SfxController.loopOn(point: Instance, key: string, owner: Model?): Loop
 		sound = sound,
 		stop = function(seconds)
 			endLoop(loopId, seconds)
+		end,
+		tune = function(louder, higher)
+			if held[loopId] and os.clock() >= risen then
+				sound.Volume = full * louder
+				sound.PlaybackSpeed = speed * higher
+			end
 		end,
 	}
 end
@@ -587,6 +642,7 @@ local function startSound(
 		slot = nil -- it is gone already: nobody would ever clear its slots
 	end
 
+	local near: SfxConfig.Whose? = whose(hostParent, body)
 	local result = SfxEngine.acquire(
 		engine,
 		key,
@@ -599,9 +655,13 @@ local function startSound(
 			pitch = if shape then shape.pitch else nil,
 			volume = if shape then shape.volume else nil,
 			replaces = if slot then holder(body, slot) else nil,
+			body = body,
+			whose = near,
+			id = if shape then shape.id else nil,
 		}
 	)
 	local score = if engine.overrides[key] == nil
+			and (shape == nil or shape.id == nil)
 			and result.accepted
 			and SfxConfig.SOUNDS[key].soundId == ""
 		then SfxConfig.SCORES[key]
@@ -637,7 +697,7 @@ local function startSound(
 	sound.Name = key
 	sound.PlaybackSpeed = record.pitch
 	sound.Volume = record.effectiveVolume
-	sound.SoundGroup = Mixer.group(SfxConfig.groupOf(key, whose(hostParent, body)))
+	sound.SoundGroup = Mixer.group(SfxConfig.groupOf(key, near))
 	if result.maxDistance and hostParent then
 		sound.RollOffMode = Enum.RollOffMode.InverseTapered
 		sound.RollOffMinDistance = 8

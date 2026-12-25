@@ -4085,3 +4085,18 @@ The valley has not changed since version 8: no new bake. `Lighting` > `Technolog
 | First person (V) | One's own sleeves, wrists and hands are in the right place. |
 | Look down at the waist from the front | Plain cloth: nothing stands there yet. |
 | Twelve fighters in one place, if there are enough people | Report frames a second against the version before. |
+
+
+## S61. The rank round the waist (overhaul wave 6, D-047, not yet run)
+
+No new bake. `Lighting` > `Technology` = Future stays a setting made by hand. Two clients for the third row.
+
+| Do | Expect |
+|---|---|
+| A class at level 1, seen from the front | A plain band of raw linen with one knot over the left hip and two short ends. Nothing floats beside the shoulder. |
+| `/lvl 15`, `/lvl 35`, `/lvl 50`, `/lvl 100`, `/lvl 250`, `/lvl 500`, `/lvl 750`, `/lvl 1000` | One bar more each time; then colour; a cord; seams; a clasp; one fine lit thread. The new sash is there at once, without a flicker of the old. |
+| Watch both from the other client; change class there and back | Everybody wears the sash of the class they play, never the last one's. |
+| The class picker | Each figure in the sash of its own level. |
+| Run, stop, slide, dash, strike, fall, with level 1,000 | The ends swing with the body, stay before the skirts and never pass through them for longer than a moment. Bars and tassels stay on their ends. |
+| Every set of armour of one class at level 1,000 | One thing round the waist. No flicker. |
+| Win a duel | The pose and the shot of the victor as before; nothing pops up beside them. |

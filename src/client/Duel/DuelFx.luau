@@ -16,7 +16,6 @@ local EdgeFx = require("./EdgeFx")
 local EmoteFx = require("./EmoteFx")
 local Fighters = require("../Feedback/Fighters")
 local Ms = require(ReplicatedStorage.Shared.Ms)
-local RankCrest = require("../Vfx/RankCrest")
 local RingFx = require("./RingFx")
 local SfxController = require("../Audio/SfxController")
 local Timings = require(ReplicatedStorage.Shared.Config.Timings)
@@ -66,7 +65,6 @@ local function onPhase(duel: DuelState.Duel, _before: string?)
 		local character = Fighters.characterOf(duel.winner)
 		if character then
 			EmoteFx.perform(character, EmoteFx.chosen(character, "victory") or "Victory", true)
-			RankCrest.flourish(character)
 		end
 		if mine then
 			DuelShots.victory(duel.winner)

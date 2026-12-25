@@ -164,6 +164,8 @@ function ClassPicker.open(playerGui: Instance, options: Options)
 		local window =
 			HudKit.frame(card, "Window", UDim2.fromOffset(0, 40), UDim2.new(1, 0, 0, 300))
 		local figure = Mannequin.build(window, classId, Cosmetics.default("look", classId))
+		-- each in the sash of its own level
+		figure.wear(Cosmetics.default("look", classId), { level = if slot then slot.level else 1 })
 		figure.silhouette(true)
 		table.insert(figures, figure)
 		Icons.crest(card, classId, UDim2.fromOffset(16, 16), 34)

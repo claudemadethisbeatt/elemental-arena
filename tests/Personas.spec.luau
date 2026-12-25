@@ -487,14 +487,16 @@ suite["in the game: every fighter near by has a face, one far off is spared the 
 	engine.advance(1.2)
 	local count = engine.client("Cosmetics/Dresser").count
 	local look = other:GetAttribute("Look")
-	TestKit.equal(#other.Character.Look:GetChildren(), count(look, true))
+	local sash = { level = other:GetAttribute("PlayerLevel") }
+	TestKit.equal(#other.Character.Look:GetChildren(), count(look, true, sash))
 	Play.go(engine, other, Vector3.new(110, 3, 8))
 	engine.advance(1)
-	TestKit.equal(#other.Character.Look:GetChildren(), count(look, false), "far off")
+	TestKit.equal(#other.Character.Look:GetChildren(), count(look, false, sash), "far off")
 	other.Character:SetAttribute("CombatState", "Stunned")
 	engine.advance(0.2)
 	TestKit.truthy(me.Character.Look, "one's own is always whole")
-	TestKit.equal(#me.Character.Look:GetChildren(), count(me:GetAttribute("Look"), true))
+	sash = { level = me:GetAttribute("PlayerLevel") }
+	TestKit.equal(#me.Character.Look:GetChildren(), count(me:GetAttribute("Look"), true, sash))
 	for _, part in me.Character.Look:GetChildren() do
 		TestKit.truthy(part:GetAttribute("Limb"), "first person knows what it is part of")
 		TestKit.falsy(part.CanCollide or part.CanQuery or part.CanTouch, "nobody can touch it")

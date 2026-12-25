@@ -16,7 +16,7 @@ Clothing.SLIM = table.freeze({
 	UpperArm = { 0.78, 0.82 },
 	LowerArm = { 0.74, 0.78 },
 	Hand = { 0.68, 0.74 },
-	UpperLeg = { 0.86, 0.9 },
+	UpperLeg = { 0.86, 0.92 },
 	LowerLeg = { 0.8, 0.84 },
 	Foot = { 0.84, 0.96 },
 }) :: { [string]: { number } }

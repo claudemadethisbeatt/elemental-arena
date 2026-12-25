@@ -242,7 +242,10 @@ suite["what is put on shows at once, on a new body too, and comes back when limb
 	limbs()
 	engine.advance(0.6)
 	local one = Config.BY_ID[player:GetAttribute("Look")]
-	local count = engine.client("Cosmetics/Dresser").count
+	local dresser = engine.client("Cosmetics/Dresser")
+	local function count(id: string): number
+		return dresser.count(id, true, { level = player:GetAttribute("PlayerLevel") })
+	end
 	TestKit.equal(worn(), count(one.id), "dressed")
 	engine.server("ProfileService").previewLevel(player, 500)
 	local grand = Config.LOOKS[28]

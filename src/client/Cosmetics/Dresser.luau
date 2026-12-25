@@ -1,6 +1,6 @@
 --!strict
 --[[
-	Puts a person (Config/Personas: a face, hair, clothes) and over it a look and one extra (Config/Cosmetics) on a body: one
+	Puts a person (Config/Personas: a face, hair, clothes), the sash of their rank (Config/RankSash) and over it a look and one extra (Config/Cosmetics) on a body: one
 	small part per block, joined to its limb, or placed once for a figure in a window. The parts exist only on this screen. They have no mass and nothing can touch or hit them, so a fighter in a
 	seven-piece armour is exactly the fighter the server knows. Parts that come off are kept and worn again.
 
@@ -19,10 +19,12 @@ local Classes = require(ReplicatedStorage.Shared.Config.Classes)
 local Clothing = require(ReplicatedStorage.Shared.Config.Clothing)
 local Config = require(ReplicatedStorage.Shared.Config.Cosmetics)
 local Personas = require(ReplicatedStorage.Shared.Config.Personas)
+local RankSash = require(ReplicatedStorage.Shared.Config.RankSash)
 local WornJoints = require("../Animation/WornJoints")
 
--- What is worn beside the look: another style of hair (Config/Hairs), and one of Cosmetics.EXTRAS.
-export type Outfit = { hair: string?, extra: string? }
+-- What is worn beside the look: another style of hair (Config/Hairs), one of Cosmetics.EXTRAS, and the sash that belongs to a
+-- `level` of the look's class.
+export type Outfit = { hair: string?, extra: string?, level: number? }
 
 export type Mood = "calm" | "fierce" | "hurt"
 
@@ -167,6 +169,20 @@ local function material(name: string): Enum.Material
 	return (Enum.Material :: any)[name]
 end
 
+local function addPalette(
+	colours: { [string]: Paint },
+	palette: { [string]: Personas.Paint }
+): { [string]: Paint }
+	for name, paint in palette do
+		colours["own " .. name] = {
+			color = Color3.fromHex(paint.hex),
+			material = material(paint.material),
+			transparency = 0,
+		}
+	end
+	return colours
+end
+
 local function paints(look: Config.Look): { [string]: Paint }
 	local persona: Personas.Persona? = Personas.BY_CLASS[look.classId]
 	local class = Classes[look.classId]
@@ -193,13 +209,7 @@ local function paints(look: Config.Look): { [string]: Paint }
 		glow = { color = glow, material = Enum.Material.Neon, transparency = 0.08 },
 	}
 	if persona then
-		for name, paint in persona.palette do
-			colours["own " .. name] = {
-				color = Color3.fromHex(paint.hex),
-				material = material(paint.material),
-				transparency = 0,
-			}
-		end
+		addPalette(colours, persona.palette)
 		-- a darker finish has darker cloth
 		local wear = colours["own wear"]
 		wear.color = wear.color:Lerp(black, finish.dark * 0.35)
@@ -213,21 +223,45 @@ for _, extra in Config.EXTRAS do
 	EXTRAS[extra.id] = extra
 end
 
--- What is put on for a look: the person it belongs to, as far as the armour leaves room, the armour, as far as the extra
--- does, and the extra. Without `fine` the small pieces of the face are left out.
+-- What of a look the sash of a rank takes the place of: one waist, one thing round it.
+local GIRDLES = { "belt", "sash" }
+
+-- What is put on for a look: the person it belongs to, as far as the armour leaves room, the sash, the armour, as far as the
+-- extra does, and the extra. Without `fine` the small pieces of face and cloth are left out.
 local function piecesOf(look: Config.Look, fine: boolean, outfit: Outfit?): { any }
 	local persona: Personas.Persona? = Personas.BY_CLASS[look.classId]
+	local level = if outfit then outfit.level else nil
+	local pieces = look.set.pieces
+	if level then
+		pieces = table.clone(pieces)
+		for _, girdle in GIRDLES do
+			local at = table.find(pieces, girdle)
+			if at then
+				table.remove(pieces, at)
+			end
+		end
+	end
 	local out: { any } = if persona
 		then Personas.shown(
 			persona :: Personas.Persona,
-			look.set.pieces,
+			pieces,
 			fine,
 			if outfit then outfit.hair else nil
 		)
 		else {}
+	if level then
+		for _, block in RankSash.of(look.classId, level).blocks do
+			if fine or not block.fine then
+				table.insert(out, block)
+			end
+		end
+	end
 	local extra: Config.Extra? = if outfit and outfit.extra then EXTRAS[outfit.extra] else nil
 	for _, block in look.set.blocks do
-		if not (extra and table.find(extra.instead, block.piece)) then
+		if
+			table.find(pieces, block.piece)
+			and not (extra and table.find(extra.instead, block.piece))
+		then
 			table.insert(out, block)
 		end
 	end
@@ -272,6 +306,9 @@ function Dresser.dress(
 		return nil
 	end
 	local colours = paints(look)
+	if outfit and outfit.level then
+		addPalette(colours, RankSash.of(look.classId, outfit.level).palette)
+	end
 	local persona: Personas.Persona? = Personas.BY_CLASS[look.classId]
 	local folder = Instance.new("Folder")
 	folder.Name = "Look"

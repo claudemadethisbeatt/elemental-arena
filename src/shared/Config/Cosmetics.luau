@@ -124,10 +124,10 @@ local PIECES: { [string]: { Row } } = {
 		{ "Forearm", "Shell", { 2, 0.12 }, { -0.2, 0, 0, -5 }, "cloth" },
 	},
 	gauntlet = {
-		{ "Forearm", "Shell", { 2, 0.8 }, { -0.06 }, "plate" },
+		{ "Forearm", "Shell", { 2, 0.78 }, { -0.06 }, "plate" },
 		{ "Forearm", "Shell", { 4, 0.2 }, { 0.26 }, "plate" },
 		{ "Forearm", "Shell", { 5, 0.08 }, { 0.36 }, "trim" },
-		{ "Forearm", "Shell", { 3, 0.08 }, { -0.4 }, "trim" },
+		{ "Forearm", "Shell", { 3, 0.08 }, { -0.42 }, "trim" },
 		{ "Fist", "Shell", { 2, 0.2 }, { 0.03 }, "plate" },
 	},
 	bladeBracer = {
@@ -304,7 +304,7 @@ local PIECES: { [string]: { Row } } = {
 	satchel = {
 		{ "Chest", "Block", { 0.18, 2.2, 1.4 }, { 0, 0, 0, 0, 0, -38 }, "trim" },
 		{ "Hips", "Block", { 0.34, 0.64, 0.76 }, { 1.2, -0.23, 0.09 }, "cloth" },
-		{ "Hips", "Block", { 0.4, 0.26, 0.8 }, { 1.2, 0.04, 0.08 }, "plate" },
+		{ "Hips", "Block", { 0.4, 0.26, 0.8 }, { 1.2, 0.03, 0.08 }, "plate" },
 		{ "Hips", "Block", { 0.42, 0.12, 0.14 }, { 1.22, -0.08, 0.08 }, "glow" },
 	},
 	hipLantern = {

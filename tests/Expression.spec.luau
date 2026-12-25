@@ -501,7 +501,6 @@ suite["a duel: each steps in their own way before the bell, the bell ends it, an
 	TestKit.equal(player:GetAttribute("Entrance"), "Kindle")
 	local fx = engine.client("Duel/EmoteFx")
 	local animator = engine.client("Animation/ProceduralAnimator")
-	local crest = engine.client("Vfx/RankCrest")
 	engine.workspace.CurrentCamera.CFrame = CFrame.new(PAD + Vector3.new(0, 6, 12))
 	Play.go(engine, player, PAD)
 	Play.go(engine, foe, PAD)
@@ -527,7 +526,6 @@ suite["a duel: each steps in their own way before the bell, the bell ends it, an
 	TestKit.equal(animator.requested(), "EmoteNap", "a long nap, before the bell")
 	engine.advance(2.6)
 	TestKit.falsy(fx.isOn(player.Character) or fx.isOn(foe.Character), "the bell has gone")
-	TestKit.equal(crest.count(), 0, "no crest in a duel")
 	local combat = engine.server("Combat")
 	combat.areaHit(player, foe.UserId, player.root.Position, 500, 0)
 	engine.advance(5.5)
@@ -541,95 +539,11 @@ suite["a duel: each steps in their own way before the bell, the bell ends it, an
 		end
 	end
 	TestKit.truthy(stood, "unshaken")
-	engine.advance(0.8)
-	local gui = Play.find(player.Character, "RankCrest")
-	TestKit.truthy(gui and gui.Size.X.Scale > 1.6, "the winner's crest stands out")
 end
 
 --------------------------------------------------------------------------------
--- Rank, trail and card
+-- Trail and card
 --------------------------------------------------------------------------------
-
-suite["the crest: beside a fighter at peace, gone before the second blow, and no ring round anybody any more"] = function()
-	local engine, player = started(1000)
-	local crest = engine.client("Vfx/RankCrest")
-	local camera = engine.workspace.CurrentCamera
-	camera.CFrame = CFrame.new(WOODS + Vector3.new(0, 4, 14))
-	engine.client("Vfx/IdleAura").start()
-	engine.advance(1.5)
-	local body = player.Character
-	local gui = Play.find(body, "RankCrest")
-	TestKit.truthy(gui, "it floats there")
-	TestKit.truthy(gui.StudsOffset.X >= 2, "clear of the body: " .. gui.StudsOffset.X)
-	TestKit.truthy(gui.Size.X.Scale < 1.5, "small")
-	TestKit.falsy(gui.AlwaysOnTop, "and behind a wall when it is")
-	TestKit.truthy(Play.find(gui, "Star1"), "with all a legend has")
-	for _, item in body:GetDescendants() do
-		TestKit.falsy(string.find(item.Name, "AuraRing"), "a ring")
-		TestKit.falsy(item:IsA("Highlight") and item.Name == "PressureShimmer", "an outline")
-	end
-	local before = Play.find(gui, "Crest").GroupTransparency
-	TestKit.truthy(before < 0.2)
-	body:SetAttribute("InCombatUntil", engine.now() + 3)
-	engine.advance(0.3)
-	TestKit.equal(Play.find(body, "RankCrest"), nil, "a blow, and it has gone")
-	engine.advance(4)
-	TestKit.truthy(Play.find(body, "RankCrest"), "peace")
-	for _, state in { "Attacking", "Blocking", "Dashing" } do
-		body:SetAttribute("CombatState", state)
-		engine.advance(0.3)
-		TestKit.equal(crest.count(), 0, state)
-		body:SetAttribute("CombatState", "Idle")
-		engine.advance(1)
-	end
-	crest.setHidden(true)
-	engine.advance(0.4)
-	TestKit.equal(crest.count(), 0, "with the names over heads")
-	crest.setHidden(false)
-	engine.advance(1)
-	TestKit.equal(crest.count(), 1)
-	Play.tap(engine, "V")
-	engine.advance(0.4)
-	TestKit.equal(crest.count(), 0, "nor before one's own eyes")
-	Play.tap(engine, "V")
-	engine.advance(0.3)
-	camera.CFrame = CFrame.new(WOODS + Vector3.new(0, 4, crest.REACH + 10))
-	engine.advance(1)
-	TestKit.equal(crest.count(), 0, "nobody far off")
-	camera.CFrame = CFrame.new(WOODS + Vector3.new(0, 4, 14))
-	engine.advance(1)
-	TestKit.equal(crest.count(), 1)
-	-- another rank is another drawing, the same rank is not drawn again
-	local drawn = Play.find(body, "RankMark")
-	engine.server("ProfileService").previewLevel(player, 990)
-	engine.advance(0.2)
-	TestKit.falsy(Play.find(body, "RankMark") == drawn, "XIII")
-	drawn = Play.find(body, "RankMark")
-	engine.server("ProfileService").previewLevel(player, 995)
-	engine.advance(0.2)
-	TestKit.equal(Play.find(body, "RankMark"), drawn)
-	crest.clearAll()
-	TestKit.equal(Play.find(body, "RankCrest"), nil)
-end
-
-suite["no more crests than there may be, however many stand together"] = function()
-	local engine, player = started()
-	local crest = engine.client("Vfx/RankCrest")
-	engine.workspace.CurrentCamera.CFrame = CFrame.new(WOODS + Vector3.new(0, 4, 20))
-	for i = 1, crest.MOST + 3 do
-		local other = engine.join("P" .. i, WOODS + Vector3.new(i % 5 * 3, 0, i // 5 * 3))
-		for _ = 1, 20 do
-			if other.Character then
-				break
-			end
-			engine.advance(0.1)
-		end
-		other.Character:SetAttribute("CombatState", "Idle")
-	end
-	engine.advance(1.5)
-	TestKit.truthy(player.Character)
-	TestKit.truthy(crest.count() > 1 and crest.count() <= crest.MOST, crest.count() .. " crests")
-end
 
 suite["a trail that was earned follows a dash low and behind, thins with strain, and ends; without one there is none"] = function()
 	local engine, player = started(1000)
@@ -813,22 +727,26 @@ suite["hair and an extra are put on the body, the extra finds room, and both com
 	local function worn(): number
 		return #body:FindFirstChild("Look"):GetChildren()
 	end
-	TestKit.equal(worn(), dresser.count(look))
+	local level = player:GetAttribute("PlayerLevel")
+	TestKit.equal(worn(), dresser.count(look, true, { level = level }))
 	wear(engine, player, "hair", "Braid")
 	TestKit.equal(player:GetAttribute("Hair"), "Braid")
-	TestKit.equal(worn(), dresser.count(look, true, { hair = "Braid" }))
-	TestKit.falsy(worn() == dresser.count(look), "another number of pieces")
+	TestKit.equal(worn(), dresser.count(look, true, { hair = "Braid", level = level }))
+	local plain = dresser.count(look, true, { level = level })
+	TestKit.falsy(worn() == plain, "another number of pieces")
 	wear(engine, player, "extra", "Headphones")
-	local both = dresser.count(look, true, { hair = "Braid", extra = "Headphones" })
+	local worn_ = { hair = "Braid", extra = "Headphones", level = level }
+	local both = dresser.count(look, true, worn_)
 	TestKit.equal(worn(), both)
 	for _, part in body.Look:GetChildren() do
 		TestKit.falsy(part.CanCollide or part.CanQuery or part.CanTouch, "nothing to hit")
 	end
 	-- this look has a band round the head, and headphones take its place
-	TestKit.truthy(both < dresser.count(look, true, { hair = "Braid" }) + 7, "the band made room")
+	local before = dresser.count(look, true, { hair = "Braid", level = level })
+	TestKit.truthy(both < before + 7, "the band made room")
 	wear(engine, player, "hair", "Own")
 	wear(engine, player, "extra", "None")
-	TestKit.equal(worn(), dresser.count(look))
+	TestKit.equal(worn(), plain)
 	TestKit.equal(player.humanoid.MaxHealth, 100, "and the fighter is the same fighter")
 end
 

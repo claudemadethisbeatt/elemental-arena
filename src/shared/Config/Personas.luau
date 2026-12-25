@@ -150,6 +150,18 @@ local function read(row: string, into: { Block })
 	end
 end
 
+-- Rows as blocks, for what is worn over a persona and made the same way (Config/RankSash).
+function Personas.blocks(rows: { string }): { Block }
+	local out: { Block } = {}
+	for _, row in rows do
+		read(row, out)
+	end
+	for _, block in out do
+		table.freeze(block)
+	end
+	return table.freeze(out) :: any
+end
+
 -- The look of a pair of eyes: `slant` in degrees, positive for the inner end down; `low`: how far the lid covers them.
 type Eyes = {
 	tall: number,

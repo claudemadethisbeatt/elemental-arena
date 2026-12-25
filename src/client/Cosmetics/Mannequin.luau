@@ -412,7 +412,12 @@ function Mannequin.build(parent: GuiObject, classId: string, lookId: string?): M
 		frame = frame,
 		wear = function(id, beside)
 			local own: Dresser.Outfit = beside or {}
-			if id ~= shown or own.hair ~= outfit.hair or own.extra ~= outfit.extra then
+			if
+				id ~= shown
+				or own.hair ~= outfit.hair
+				or own.extra ~= outfit.extra
+				or own.level ~= outfit.level
+			then
 				shown, outfit = id, own
 				wish += 1
 				arrive()

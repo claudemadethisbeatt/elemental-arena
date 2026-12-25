@@ -2,7 +2,7 @@
 --[[
 	Overhead BillboardGui nametag: the name on the card its player chose (Hud/CardArt), a white sheet like everything that has
 	to be read, with the level and rank under it.
-	- Shows player name, level, rank title and rank tag. The insignia itself floats beside the fighter (Vfx/RankCrest).
+	- Shows player name, level, rank title and rank tag. The rank itself is worn (Shared/Config/RankSash).
 	- AUTOMATICALLY HIDES on LocalPlayer's own character so it never clutters your view.
 	- Visible on all other players; supports a global Hide/Show toggle (setAllHidden).
 	- Cleans up cleanly on PlayerRemoving, CharacterRemoving, and stop().

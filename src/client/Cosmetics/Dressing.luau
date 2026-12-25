@@ -1,6 +1,7 @@
 --!strict
 --[[
-	Dresses every fighter on this screen in what the server says it wears (the Player's Look, Hair and Extra attributes),
+	Dresses every fighter on this screen in what the server says it wears (the Player's Look, Hair and Extra attributes) and in
+	the sash of its rank (its PlayerLevel, which is that of the class it plays),
 	takes it off when the body goes, and leaves far bodies bare. One loop: twice a second it looks at who is near, at once
 	when one of them or a body changes, and each frame it turns the halos of those who are, and lets their faces and clothes
 	live. A body that is not all there yet is dressed as soon as it is; one whose limbs were replaced is dressed again.
@@ -13,8 +14,10 @@ local RunService = game:GetService("RunService")
 local ConserveMotion = require("../Settings/ConserveMotion")
 local Dresser = require("./Dresser")
 local Ms = require(ReplicatedStorage.Shared.Ms)
+local PlayerLevel = require(ReplicatedStorage.Shared.PlayerLevel)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Quality = require("../World/Quality")
+local Ranks = require(ReplicatedStorage.Shared.Config.Ranks)
 
 -- `outfit`: everything it was dressed in, as one word
 type Worn = { outfit: string, fine: boolean, dress: Dresser.Dress }
@@ -79,6 +82,7 @@ local function review()
 				player:GetAttributeChangedSignal("Look"):Connect(soon),
 				player:GetAttributeChangedSignal("Hair"):Connect(soon),
 				player:GetAttributeChangedSignal("Extra"):Connect(soon),
+				player:GetAttributeChangedSignal(PlayerLevel.PRIMARY_ATTRIBUTE):Connect(soon),
 			}
 		end
 		local character = player.Character
@@ -91,9 +95,19 @@ local function review()
 		then
 			continue
 		end
-		local beside: Dresser.Outfit =
-			{ hair = player:GetAttribute("Hair"), extra = player:GetAttribute("Extra") }
-		local outfit = look .. "|" .. tostring(beside.hair) .. "|" .. tostring(beside.extra)
+		local level = PlayerLevel.get(player)
+		local beside: Dresser.Outfit = {
+			hair = player:GetAttribute("Hair"),
+			extra = player:GetAttribute("Extra"),
+			level = level,
+		}
+		-- a level within the same rank changes nothing that is worn
+		local outfit = table.concat({
+			look,
+			tostring(beside.hair),
+			tostring(beside.extra),
+			Ranks.forLevel(level).tag,
+		}, "|")
 		seen[character] = true
 		local held = worn[character]
 		local away = (root.Position - eye).Magnitude

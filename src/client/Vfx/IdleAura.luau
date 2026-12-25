@@ -4,7 +4,7 @@
 	  Lv 1-99    Burst   a few soft wisps curling off the shoulders
 	  Lv 100+    Vortex  a few more, and small embers among them
 	It stays off the silhouette: no ring, no outline, nothing that turns round the body. What a rank looks like is
-	Vfx/RankCrest's. Rebuilt when the player's level or class changes, and removed with the character; nothing here runs every
+	woven into the sash (Shared/Config/RankSash). Rebuilt when the player's level or class changes, and removed with the character; nothing here runs every
 	frame.
 ]]
 

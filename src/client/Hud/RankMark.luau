@@ -10,8 +10,8 @@
 	  5  a chevron below          750
 	  6  three stars over all     1,000
 
-	The profile, the duel's ribbon and the crest beside a fighter (Vfx/RankCrest) all draw it here, so a rank looks the same
-	wherever it is met. On a white sheet (`paper`) its bright metal is deepened until it reads.
+	The profile and the duel's ribbon draw it here, so a rank looks the same on every sheet. On a fighter it is worn, not
+	drawn (Shared/Config/RankSash). On a white sheet (`paper`) its bright metal is deepened until it reads.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

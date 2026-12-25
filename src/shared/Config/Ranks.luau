@@ -1,8 +1,8 @@
 --!strict
 --[[
-	The rank a level earns, for the nametag, the profile card, the crest beside a fighter and the end of a duel: a title of the
-	class's own, a tag, two colours, and the `order` its insignia is drawn in (client Hud/RankMark): 1 below level 100, then
-	one more at 100, 250, 500, 750 and 1,000. Display only, read from the level the SERVER publishes (Shared/PlayerLevel).
+	The rank a level earns, for the nametag, the profile card, the sash a fighter wears (Config/RankSash) and the end of a duel: a
+	title of the class's own, a tag, two colours, and the `order` its insignia is drawn in (client Hud/RankMark): 1 below level
+	100, then one more at 100, 250, 500, 750 and 1,000. `step`: how many ranks of the same order came before it. Display only, read from the level the SERVER publishes (Shared/PlayerLevel).
 	A rank never helps in a fight; this module only names a number the server already decided. Data only.
 ]]
 
@@ -10,6 +10,7 @@ export type Rank = {
 	title: string,
 	tag: string,
 	order: number,
+	step: number,
 	accentHex: string,
 	bgHex: string,
 }
@@ -39,17 +40,21 @@ local Ranks = {}
 local LADDERS: { [string]: { Entry } } = {}
 for i, classId in CLASSES do
 	local ladder: { Entry } = {}
+	local last, step = "", 0
 	for _, row in ROWS do
 		local fields = string.split(row, " | ")
 		local level, tag, order, bright, dark =
 			string.match(fields[1], "^(%d+) (%u+) (%d) (#%x+) (#%x+)$")
 		assert(level and tag and order and bright and dark, "not a rank: " .. row)
+		step = if order == last then step + 1 else 0
+		last = order
 		table.insert(ladder, {
 			minLevel = tonumber(level) :: number,
 			rank = {
 				title = fields[1 + i],
 				tag = tag,
 				order = tonumber(order) :: number,
+				step = step,
 				accentHex = bright,
 				bgHex = dark,
 			},

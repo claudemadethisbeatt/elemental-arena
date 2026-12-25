@@ -680,8 +680,8 @@ anything left over.
 - **Gestures.** `Duel/EmoteFx.perform` plays any of them on any fighter: clip (`Animation/ExpressionClips`), then sounds and drawings on
   their beats (`Duel/EmoteActs`). It looks every frame whether the fighter has begun to do something else and lets go of the body at once.
   No clip loops, so none can be left on. The server only checks that a gesture is owned and that its fighter is out of a fight.
-- **Rank.** `Config/Ranks` has one ladder with names for each class; `Hud/RankMark` draws the insignia. `Vfx/RankCrest` floats it beside a
-  fighter whom `CombatLock.reason` finds in peace, for at most ten within 60 studs. `Vfx/IdleAura` has no rings and no outline any more.
+- **Rank.** `Config/Ranks` has one ladder with names for each class; `Hud/RankMark` draws the insignia on sheets. On the body it is worn: 12s.
+  `Vfx/IdleAura` has no rings and no outline any more.
 - **XP.** Duels and knockouts as before (`Shared/XpRules`); shrines and treasures as before; and new, each once to each class: the practice
   list of the training floor, judged by `Server/StatsService`, and the quiet places (`Config/Discoveries.XP`).
 - **The figure** in the wardrobe (`Cosmetics/Mannequin`) blends from pose to pose, plays a gesture through and takes hair and an extra.
@@ -735,6 +735,15 @@ anything left over.
 - `-forearm`, `-shin`, `-chest` and so on name a place of the body; `PLACES` in `Config/Personas` lists the armour that goes there.
 - `Clothing.WAIST` is kept free in front for the sign of rank.
 - `tests/Personas.spec` puts on every set with every hairstyle and extra that could meet it and fails on two faces nearer than 0.0075 studs.
+
+### 12s. The worn rank (built, never run in Studio; D-047)
+
+- `Config/RankSash.of(classId, level)` gives the blocks and the colours of a sash, one make for each of the fourteen ranks. Its form follows the rank's `order`, the bars on
+  the long end its `step`. The blocks are rows of `Config/Personas`, so the dresser needs to know nothing new about them.
+- `Cosmetics/Dresser` puts it on where an `Outfit` has a `level`; the `belt` and `sash` pieces of armour give way to it. `Cosmetics/Dressing` takes the level from
+  the Player's `PlayerLevel`, which the server publishes for the class being played, and dresses anew only when the *rank* is another.
+- It lies on layers 2 to 5 of the waist (`Clothing.WAIST`). `tests/Personas.spec` and `tests/RankSash.spec` hold every rank with every set of armour to the
+  rule that no two faces share a plane.
 
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 

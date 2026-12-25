@@ -111,6 +111,28 @@ suite["a body that never comes whole is shown as it is after a while, rather tha
 	figure.destroy()
 end
 
+suite["a figure wears the sash of the level it is given, and another one when that changes"] = function()
+	local engine = booted()
+	local dresser = engine.client("Cosmetics/Dresser")
+	local holder = Instance.new("Frame")
+	local figure = engine.client("Cosmetics/Mannequin").build(holder, "RimeWarden", nil)
+	local look = looksOf("RimeWarden")[1]
+	local worn: number? = nil
+	local real = dresser.dress
+	dresser.dress = function(...)
+		local made = real(...)
+		worn = if made then made.parts else nil
+		return made
+	end
+	for _, level in { 1, 300, 1000, 1 } do
+		figure.wear(look, { level = level })
+		run(engine, figure, 0.2)
+		TestKit.equal(worn, dresser.count(look, true, { level = level }), "at level " .. level)
+	end
+	dresser.dress = real
+	figure.destroy()
+end
+
 suite["flicking through every look and class: the last one stands there, once, and nothing of the others"] = function()
 	local engine = booted()
 	local dresser = engine.client("Cosmetics/Dresser")

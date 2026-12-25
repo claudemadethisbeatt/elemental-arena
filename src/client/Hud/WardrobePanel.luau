@@ -701,7 +701,10 @@ function WardrobePanel.build(screen: ScreenGui): Wardrobe
 		local on = worn[placeOf(shelf)]
 		local wearing = look
 		local clip: string?, light: Color3?, idle: string? = nil, nil, worn.idle
-		local outfit: { hair: string?, extra: string? } = { hair = worn.hair, extra = worn.extra }
+		local state = Profile.get()
+		local slot = if state and state.slots then state.slots[classId] else nil
+		local outfit: { hair: string?, extra: string?, level: number? } =
+			{ hair = worn.hair, extra = worn.extra, level = if slot then slot.level else 1 }
 		if row then
 			caption.Text = row.name
 			need.Text = if row.owned then row.tier else row.tier .. "   " .. row.need

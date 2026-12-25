@@ -707,3 +707,17 @@ save, no new bake.
 - **The waist is empty in front,** for the sign of rank of wave 6.
 - **Agent choices, to confirm or change:** the slimmer limbs; up to 84 small blocks for a person near by (56 before), 101 at most with armour (80 before), and
   fewer from afar; the great fan and the war banners take the place of the sun crest, which stood in the same spot.
+
+
+### D-047 Overhaul, wave 6: the rank is worn (2026-12-24)
+
+Requested in writing by a human developer (sixth of eleven waves), on `overhaul/wave-06-worn-rank-progression`. Looks only; no save and no bake changes.
+
+- **Gone:** `Vfx/RankCrest`, the insignia that floated beside the shoulder, with its flourish after a duel and its part of the *Name tags* setting. The
+  insignia is still drawn on the profile and the duel's ribbon.
+- **In its place a sash,** part of the clothes and one make for each of the fourteen ranks: raw linen in one knot below level 100, with a woven bar for each rank;
+  from 100 the class's own colour with a line and two loops; from 250 a braided cord with ferrule and tassel; from 500 a second layer and seams of metal thread; from
+  750 a clasp and a second cord; at 1,000 one lit thread, the class's sign lit in the clasp, and a third end.
+- **Whose rank:** the level the server publishes for the class being played. The picker shows each class in the sash of its own level.
+- **Agent choices, to confirm or change:** belts and sashes that belonged to a set of armour give way to it, so that a waist has one thing round it; the sash is seen
+  in a fight, where the crest was hidden, because it lies inside the silhouette.

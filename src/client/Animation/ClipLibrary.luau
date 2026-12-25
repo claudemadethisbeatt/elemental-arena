@@ -88,73 +88,6 @@ local function computeCombatIdlePose(
 	return pose
 end
 
--- Aggressive forward sprint: ~25 degrees of lean, opposing arm pump, torso twist synced to stride
--- `gait` is a class's own way of running (ClassClips.GAITS); without one it is the Brawler's.
--- How a body goes on its feet: a class's own (ClassClips.GAITS and WALKS), or the Brawler's run.
-export type Gait = {
-	lean: number, -- degrees of forward lean at a full run
-	pump: number, -- arm swing
-	twist: number, -- of the torso with the stride
-	stride: number, -- thigh swing
-	bounce: number, -- studs the hips rise and fall
-	elbow: number, -- how bent the arms are carried
-	arm: number, -- how far forward, and how far from the body
-	wide: number,
-	sway: number, -- the hips over the foot that stands
-}
-local RUN: Gait = {
-	lean = 17,
-	pump = 62,
-	twist = 20,
-	stride = 44,
-	bounce = 0.22,
-	elbow = 98,
-	arm = 8,
-	wide = 6,
-	sway = 0,
-}
-
--- `haste` 0 to 1 goes from the `walk` to the run; without a walk it is a run.
-local function computeRunPose(
-	phase: number,
-	amp: number,
-	gait: Gait?,
-	walk: Gait?,
-	haste: number?
-): Pose
-	local s, c = math.sin(phase), math.cos(phase)
-	local run = gait or RUN
-	local slow, h = walk or run, haste or 1
-	local function of(name: string): number
-		local from, to = (slow :: any)[name], (run :: any)[name]
-		return from + (to - from) * h
-	end
-	local lean, pump, twist, stride = of("lean"), of("pump"), of("twist"), of("stride")
-	local bounce, elbow, arm, wide = of("bounce"), of("elbow"), of("arm"), of("wide")
-	return build({
-		air = true,
-		oy = -(0.06 + bounce * s * s) * amp,
-		rp = -8 * (0.35 + 0.65 * h) * amp,
-		ry = -s * 9 * amp,
-		rr = -s * of("sway") * amp,
-		wp = -lean * amp,
-		wy = s * twist * amp,
-		hp = 0,
-		lax = arm - s * pump * amp,
-		laz = wide,
-		le = elbow + s * 16,
-		rax = arm + s * pump * amp,
-		raz = -wide,
-		re = elbow - s * 16,
-		llx = 6 + s * stride * amp,
-		llz = -2,
-		lk = 14 + math.max(0, c) * 82 * amp,
-		rlx = 6 - s * stride * amp,
-		rlz = 2,
-		rk = 14 + math.max(0, -c) * 82 * amp,
-	})
-end
-
 --------------------------------------------------------------------------------
 -- Clip construction
 --------------------------------------------------------------------------------
@@ -1037,7 +970,6 @@ ClipLibrary.GUARD_SPEC = GUARD_SPEC
 ClipLibrary.GUARD = GUARD
 ClipLibrary.FALL = FALL
 ClipLibrary.computeCombatIdlePose = computeCombatIdlePose
-ClipLibrary.computeRunPose = computeRunPose
 ClipLibrary.strikeClip = strikeClip
 ClipLibrary.freeClip = freeClip
 ClipLibrary.frame = frame

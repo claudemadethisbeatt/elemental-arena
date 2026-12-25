@@ -30,8 +30,9 @@ export type Mood = "calm" | "fierce" | "hurt"
 
 export type Dress = {
 	spin: (now: number) -> (),
-	-- the face and whatever hangs, for a body in this mood that moves at `speed` studs a second
-	live: (now: number, mood: Mood, speed: number) -> (),
+	-- the face and whatever hangs, for a body in this mood that moves at `speed` studs a second and turns at `turn` radians a
+	-- second, to the left positive
+	live: (now: number, mood: Mood, speed: number, turn: number?) -> (),
 	-- in a window, where nothing is welded: every piece back on its limb, after the limbs were moved
 	follow: () -> (),
 	clear: () -> (),
@@ -79,6 +80,8 @@ local BLINK_SECONDS = 0.13
 local BLINK_EVERY = 3.1 -- and up to as much again by chance
 local SHUT = 0.12 -- of an eye's height, closed
 local MOST_LIFT = 42 -- degrees a tail flies up behind a runner
+local MOST_SWING = 24 -- and swings aside in a turn, or forward when the runner stops
+local GIVES = 6 -- how quickly cloth takes up what the body does, a second
 local spare: { Part } = {}
 
 local SHAPES: { [string]: Enum.PartType } = {
@@ -438,7 +441,15 @@ function Dresser.dress(
 			end
 		end
 	end
-	local function trail(now: number, speed: number)
+	-- cloth is always a moment behind the body: the pace and the turn as it has them so far. No physics: two numbers that follow
+	local had, aside, last = 0, 0, nil :: number?
+	local function trail(now: number, speed: number, turn: number)
+		local dt = math.clamp(now - (last or now), 0, 0.1)
+		last = now
+		local catch = 1 - math.exp(-dt * GIVES)
+		had += (speed - had) * catch
+		aside += (math.clamp(turn * 6, -MOST_SWING, MOST_SWING) - aside) * catch
+		local brake = math.clamp((had - speed) * 1.2, 0, MOST_SWING)
 		local lift, fast = math.min(MOST_LIFT, speed * 1.4), math.min(1, speed / 26)
 		for _, piece in living do
 			local lead = piece.lead
@@ -447,11 +458,16 @@ function Dresser.dress(
 			elseif piece.kind == "tail" then
 				local flutter = math.sin(now * 1.7 + piece.phase) * 1.8 * (1 - fast)
 					+ math.sin(now * 11 + piece.phase) * 5 * fast
-				-- in front of the legs cloth is blown against them; it only hangs and stirs
-				local flown = if piece.at.Position.Z > 0 then lift else 0
+				-- in front of the legs cloth is blown against them: it hangs and stirs, and swings out when they stop
+				local behind = piece.at.Position.Z > 0
+				local flown = if behind then math.max(0, lift - brake) else brake
 				piece.now = piece.at
 					* CFrame.new(piece.upper)
-					* CFrame.Angles(math.rad((flown + flutter) * piece.out), 0, 0)
+					* CFrame.Angles(
+						math.rad((flown + flutter) * piece.out),
+						0,
+						math.rad(if behind then -aside else aside)
+					)
 					* CFrame.new(-piece.upper)
 				piece.set(piece.now)
 			end
@@ -486,9 +502,9 @@ function Dresser.dress(
 				piece.set(piece.at * CFrame.Angles(0, 0, now * piece.turns / 60 * math.pi * 2))
 			end
 		end,
-		live = function(now, mood, speed)
+		live = function(now, mood, speed, turn)
 			look_(now, mood)
-			trail(now, speed)
+			trail(now, speed, turn or 0)
 		end,
 		clear = function()
 			table.clear(living)

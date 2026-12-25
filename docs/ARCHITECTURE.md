@@ -745,6 +745,17 @@ anything left over.
 - It lies on layers 2 to 5 of the waist (`Clothing.WAIST`). `tests/Personas.spec` and `tests/RankSash.spec` hold every rank with every set of armour to the
   rule that no two faces share a plane.
 
+### 12t. The legs (built, never run in Studio; D-048)
+
+- `Animation/Stride` is the whole gait, pure: `State`, `step` (what the body really does: its velocity in its own space and how fast it turns), `over` (the stride
+  laid over a standing pose). `ProceduralAnimator` and `RemoteAnimator` both use it and nothing else, so a fighter goes alike on every screen.
+- It begins at the feet. A planted foot goes back at the ground's pace; how long it is down follows from the pace and from how far the class steps (`ClassClips.GAITS`,
+  `WALKS`). Thigh, knee and splay are solved from the hip as it really stands, with the true lengths of a square R15 leg (0.822 and 0.926 studs).
+- Order of precedence, unchanged: stand, stride, fall, Awakened stance, then a clip over all of it with its own blend, then `Secondary`.
+- A landing on the run is taken by `Stride.land` and does not stop the legs; the `Land` clip is for who stands.
+- `FootstepModel.turning` is the cadence for the legs and for the sound of steps.
+- Cloth and sash (`Dresser.live`) follow the pace and the turn a moment late: two numbers, no physics.
+
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 
 The server alone writes WalkSpeed (`Shared/Stride`). `Shared/Stamina` is one per life in `Server/Combat`.

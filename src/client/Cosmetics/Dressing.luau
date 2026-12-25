@@ -20,7 +20,7 @@ local Quality = require("../World/Quality")
 local Ranks = require(ReplicatedStorage.Shared.Config.Ranks)
 
 -- `outfit`: everything it was dressed in, as one word
-type Worn = { outfit: string, fine: boolean, dress: Dresser.Dress }
+type Worn = { outfit: string, fine: boolean, dress: Dresser.Dress, heading: number? }
 
 local Dressing = {}
 
@@ -158,7 +158,13 @@ local function step(dt: number)
 				else nil
 			if root and root:IsA("BasePart") then
 				local speed = (root.AssemblyLinearVelocity * Vector3.new(1, 0, 1)).Magnitude
-				held.dress.live(now, moodOf(character), speed)
+				local look = root.CFrame.LookVector
+				local heading, before = math.atan2(-look.X, -look.Z), held.heading
+				local turned = if before
+					then (heading - before + math.pi) % (2 * math.pi) - math.pi
+					else 0
+				held.heading = heading
+				held.dress.live(now, moodOf(character), speed, if dt > 0 then turned / dt else 0)
 			end
 		end
 	end

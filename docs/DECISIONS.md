@@ -721,3 +721,18 @@ Requested in writing by a human developer (sixth of eleven waves), on `overhaul/
 - **Whose rank:** the level the server publishes for the class being played. The picker shows each class in the sash of its own level.
 - **Agent choices, to confirm or change:** belts and sashes that belonged to a set of armour give way to it, so that a waist has one thing round it; the sash is seen
   in a fight, where the crest was hidden, because it lies inside the silhouette.
+
+
+### D-048 Overhaul, wave 7: a walk that stands on the ground (2026-12-24)
+
+Requested in writing by a human developer (seventh of eleven waves), on `overhaul/wave-07-locomotion-animations`. Looks only: no speed, no rule, no save.
+
+- **Why it looked stiff and skated:** each leg was a pendulum on a sine, and arms and torso swung exactly in step with it. A foot on the ground slid by 17 to 83 % of the
+  ground's speed, depending on the class; now by 4 to 23 %, and by 13 % at most at an ordinary pace. Backwards and sideways a fighter played the forward run. A landing on the
+  run froze the legs in a squat while the body went on. The fighters of others were moved by a second copy of the same code.
+- **Now** the feet are led and the legs follow from them; a heel lands, a foot rolls off its toes; hips sink over the leg that carries and lean over it; shoulders
+  come a moment after the hips and elbows after the shoulders. One goes backwards and sideways on legs that do so, and leans into a turn.
+- **The four ways of going stay** (swagger, balls of the feet, glide, march): the numbers of `GAITS` and `WALKS` did not change.
+- **Slower paces take shorter steps instead of slower ones** (3.2 a second at 9 studs a second, before 1.8), because a leg of 1.75 studs cannot be down for longer. Every
+  other step is still the one that is heard.
+- **Agent choices, to confirm or change:** the cadence at low pace; no squat on landing while running; how far cloth swings.

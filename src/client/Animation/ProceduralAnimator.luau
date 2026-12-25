@@ -20,9 +20,9 @@ local RunService = game:GetService("RunService")
 local ClassIdle = require("./ClassIdle")
 local ClipFamilies = require("./ClipFamilies")
 local ClipLibrary = require("./ClipLibrary")
-local FootstepModel = require("../Audio/FootstepModel")
 local PoseBuilder = require("./PoseBuilder")
 local Secondary = require("./Secondary")
+local Stride = require("./Stride")
 local Tempo = require("./Tempo")
 local UltStances = require("./UltStances")
 
@@ -34,12 +34,9 @@ export type ClipPhases = PoseBuilder.ClipPhases
 local applyEase = PoseBuilder.applyEase
 local FALL = ClipLibrary.FALL
 local computeCombatIdlePose = ClipLibrary.computeCombatIdlePose
-local computeRunPose = ClipLibrary.computeRunPose
 
 local BLEND_IN_SECONDS = 0.07
 local BLEND_OUT_SECONDS = 0.18
-local RUN_IN_SECONDS = 0.16
-local RUN_OUT_SECONDS = 0.17
 local EMPOWER_BLEND_SECONDS = 0.3
 local DIAGNOSTIC_DELAY_SECONDS = 2.0
 -- A looping pose goes on for as long as the server says this is what the fighter is doing. Every other loop is a fall.
@@ -78,8 +75,9 @@ local unheld = 0 -- seconds a looping pose has gone on with nothing to hold it
 local stillInAir = 0
 local elapsed = 0
 local idleTime = 0
-local runPhase = 0
-local runWeight = 0
+local stride = Stride.new() -- the legs: how far they have turned, and which way they go
+local falling = 0 -- studs a second downward, the most of this fall
+local heading: number? = nil
 local atEase = false -- nobody is fighting this fighter (setAtEase)
 local idleStyle: string? = nil -- the way it settles, if not its class's own (setIdle)
 local stillFor = 0
@@ -102,8 +100,6 @@ local currentClass = "InfernoBrawler"
 local stancePatch: PoseBuilder.Spec? = nil
 local gait = ClipFamilies.getGait("InfernoBrawler")
 local walk = ClipFamilies.getWalk("InfernoBrawler")
-local haste = 0 -- how much of a run the pace is (ClipFamilies.haste), followed smoothly
-local HASTE_RATE = 8
 local empoweredWeight = 0
 local airborne = false
 local airWeight = 0
@@ -321,7 +317,6 @@ local function getBaseLocomotionPose(dt: number): Pose
 	empoweredWeight =
 		math.clamp(empoweredWeight + (if empowered then dt else -dt) / EMPOWER_BLEND_SECONDS, 0, 1)
 	airWeight = math.clamp(airWeight + (if airborne then dt / 0.12 else -dt / 0.1), 0, 1)
-	local targetRun = 0
 	local root = boundRoot
 	if root and root.Parent then
 		local vel = root.AssemblyLinearVelocity
@@ -332,21 +327,15 @@ local function getBaseLocomotionPose(dt: number): Pose
 		if stillInAir > STILL_IN_AIR_SECONDS then
 			airborne = false
 		end
-		local pace = ClipFamilies.haste(horizSpeed)
-		haste += math.clamp(pace - haste, -HASTE_RATE * dt, HASTE_RATE * dt)
-		if horizSpeed > 1.5 then
-			targetRun = math.clamp((horizSpeed - 1.5) / 14, 0, 1)
-			runPhase += dt * FootstepModel.turning(horizSpeed)
-		end
-	end
-	-- Rate-limited so stopping always settles in ~0.17 s, then smoothstepped for the visible curve
-	if targetRun > runWeight then
-		runWeight = math.min(targetRun, runWeight + dt / RUN_IN_SECONDS)
-	else
-		runWeight = math.max(targetRun, runWeight - dt / RUN_OUT_SECONDS)
+		falling = if airborne then math.max(falling, -vel.Y) else 0
+		local along, look = root.CFrame:VectorToObjectSpace(vel), root.CFrame.LookVector
+		local now = math.atan2(-look.X, -look.Z)
+		local turned = if heading then (now - heading + math.pi) % (2 * math.pi) - math.pi else 0
+		heading = now
+		Stride.step(stride, along.X, along.Z, if dt > 0 then turned / dt else 0, dt)
 	end
 
-	local left = atEase and targetRun == 0 and not airborne and not empowered
+	local left = atEase and not Stride.isGoing(stride) and not airborne and not empowered
 	stillFor = if left then stillFor + dt else 0
 	calm = math.clamp(
 		calm
@@ -361,18 +350,7 @@ local function getBaseLocomotionPose(dt: number): Pose
 	local idlePose =
 		computeCombatIdlePose(idleTime, empoweredWeight, stancePatch, currentClass, calm, idleStyle)
 	local airAlpha = airWeight * airWeight * (3 - 2 * airWeight)
-	if runWeight < 0.005 then
-		return withMode(withAir(idlePose, airAlpha), dt)
-	end
-	local weight = runWeight * runWeight * (3 - 2 * runWeight)
-	local runPose = computeRunPose(runPhase, 0.55 + 0.45 * runWeight, gait, walk, haste)
-	local out: Pose = {}
-	for key in joints do
-		local pa = idlePose[key] or CFrame.identity
-		local pb = runPose[key] or CFrame.identity
-		out[key] = pa:Lerp(pb, weight)
-	end
-	return withMode(withAir(out, airAlpha), dt)
+	return withMode(withAir(Stride.over(idlePose, stride, gait, walk), airAlpha), dt)
 end
 
 -- Snapshot the live pose so the next state crossfades from exactly what is on screen (no pops)
@@ -597,7 +575,8 @@ function ProceduralAnimator.unbind()
 	table.clear(currentPose)
 	table.clear(blendFromPose)
 	blending = false
-	runWeight = 0
+	stride = Stride.new()
+	falling, heading = 0, nil
 	stillFor, calm = 0, 0
 	sway = Secondary.new()
 	mode, modeShown, modeWeight = nil, nil, 0
@@ -613,17 +592,21 @@ end
 local function watchHumanoid(humanoid: Humanoid)
 	local stateSignal: RBXScriptSignal? = humanoid.StateChanged
 	if stateSignal ~= nil then
-		-- Airborne pose while falling; a short absorbing squat on landing unless a move is playing
+		-- Airborne pose while falling. Landing on the run the knees take it and the legs go on; standing, a short squat, unless
+		-- a move is playing
 		stateConn = stateSignal:Connect(
 			function(_old: Enum.HumanoidStateType, new: Enum.HumanoidStateType)
 				airborne = new == Enum.HumanoidStateType.Freefall
 					or new == Enum.HumanoidStateType.Jumping
-				if new == Enum.HumanoidStateType.Landed then
+				local landed = new == Enum.HumanoidStateType.Landed
+				if landed then
 					Secondary.kick(sway, -90, 0, 0)
+					Stride.land(stride, falling)
 				end
 				if
-					new == Enum.HumanoidStateType.Landed
+					landed
 					and mode == nil
+					and not Stride.isGoing(stride)
 					and (activeClip == nil or activeClipName == "Jump")
 				then
 					ProceduralAnimator.play("Land")
@@ -683,7 +666,7 @@ end
 
 -- How far the legs have turned (Audio/FootstepModel.plant says which foot is down).
 function ProceduralAnimator.stride(): number
-	return runPhase
+	return stride.phase
 end
 
 function ProceduralAnimator.getBoundJointCount(): number

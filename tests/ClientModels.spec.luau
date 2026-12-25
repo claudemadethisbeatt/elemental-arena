@@ -98,8 +98,9 @@ suite["footsteps: each ground has its own voice, a sprint is heavier, and none o
 	TestKit.equal(FootstepModel.surface("Sand", true), "Water", "wet sand is water")
 	TestKit.equal(FootstepModel.surface("Slate", false, "Flats"), "Glass", "the glass flats")
 	TestKit.equal(FootstepModel.surface("Sand", false, "Flats"), "Sand", "but not its dust")
-	-- steps a second: a guard's slow ones, a jog, a run
-	for speed, wanted in { [9] = 1.8, [20] = 3.9, [29] = 4.5 } do
+	-- steps a second: a guard's short ones, a jog, a run. Hardly slower for who goes slowly: a leg reaches two studs, and a
+	-- foot that took longer over nine would have to slide or to float
+	for speed, wanted in { [9] = 3.2, [20] = 3.9, [29] = 4.5 } do
 		local rate = 1 / FootstepModel.beat(speed)
 		TestKit.truthy(
 			math.abs(rate - wanted) < 0.15,

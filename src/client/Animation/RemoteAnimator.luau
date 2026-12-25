@@ -17,12 +17,12 @@ local ClassIdle = require("./ClassIdle")
 local ClipFamilies = require("./ClipFamilies")
 local ClipLibrary = require("./ClipLibrary")
 local CombatLock = require(ReplicatedStorage.Shared.CombatLock)
-local FootstepModel = require("../Audio/FootstepModel")
 local OwnerLook = require("../Vfx/OwnerLook")
 local PoseBuilder = require("./PoseBuilder")
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local RemotePoser = require("./RemotePoser")
 local Secondary = require("./Secondary")
+local Stride = require("./Stride")
 local StylesConfig = require(ReplicatedStorage.Shared.Config.Styles)
 local Tempo = require("./Tempo")
 local UltModeRules = require(ReplicatedStorage.Shared.UltModeRules)
@@ -39,9 +39,9 @@ type Body = {
 	joints: { [string]: any },
 	root: BasePart,
 	idle: number,
-	phase: number,
-	run: number,
-	haste: number, -- how much of a run its pace is
+	stride: Stride.State,
+	heading: number?,
+	falling: number, -- studs a second downward, the most of this fall
 	air: number,
 	owed: number, -- seconds since this body was last posed
 	held: string?,
@@ -89,9 +89,9 @@ local function adopt(character: Model)
 		joints = RemotePoser.jointsOf(character),
 		root = root,
 		idle = math.random() * 4, -- not all breathing together
-		phase = 0,
-		run = 0,
-		haste = 0,
+		stride = Stride.new(),
+		heading = nil,
+		falling = 0,
 		air = 0,
 		owed = 0,
 		held = nil,
@@ -106,19 +106,25 @@ end
 local function pose(character: Model, body: Body, dt: number, near: boolean)
 	local class = OwnerLook.classOf(character) or "InfernoBrawler"
 	local velocity = body.root.AssemblyLinearVelocity
-	local speed = math.sqrt(velocity.X * velocity.X + velocity.Z * velocity.Z)
+	local along, look = body.root.CFrame:VectorToObjectSpace(velocity), body.root.CFrame.LookVector
+	local heading = math.atan2(-look.X, -look.Z)
+	local before = body.heading
+	local turned = if before then (heading - before + math.pi) % (2 * math.pi) - math.pi else 0
+	body.heading = heading
 	body.idle += dt
-	local wanted = if speed > 1.5 then math.clamp((speed - 1.5) / 14, 0, 1) else 0
-	body.haste += math.clamp(ClipFamilies.haste(speed) - body.haste, -8 * dt, 8 * dt)
-	if speed > 1.5 then
-		body.phase += dt * FootstepModel.turning(speed)
+	Stride.step(body.stride, along.X, along.Z, if dt > 0 then turned / dt else 0, dt)
+	local flying = math.abs(velocity.Y) > 9
+	body.air += math.clamp((if flying then 1 else 0) - body.air, -dt * 9, dt * 9)
+	if flying then
+		body.falling = math.max(body.falling, -velocity.Y)
+	elseif body.falling > 0 then
+		Stride.land(body.stride, body.falling)
+		body.falling = 0
 	end
-	body.run += math.clamp(wanted - body.run, -dt * 6, dt * 6)
-	body.air += math.clamp((if math.abs(velocity.Y) > 9 then 1 else 0) - body.air, -dt * 9, dt * 9)
 
 	local awake = character:GetAttribute(Presentation.awakeningUntilAttribute())
 	local lit = if type(awake) == "number" and awake > workspace:GetServerTimeNow() then 1 else 0
-	local peace = wanted == 0
+	local peace = not Stride.isGoing(body.stride)
 		and body.air <= 0
 		and lit == 0
 		and character:GetAttribute("CombatState") == "Idle"
@@ -144,9 +150,7 @@ local function pose(character: Model, body: Body, dt: number, near: boolean)
 	)
 	local weights: { [string]: CFrame }? = nil
 	if near then
-		local along = body.root.CFrame:VectorToObjectSpace(velocity)
-		local look = body.root.CFrame.LookVector
-		Secondary.step(body.sway, class, along.X, along.Z, math.atan2(-look.X, -look.Z), dt)
+		Secondary.step(body.sway, class, along.X, along.Z, heading, dt)
 		weights = Secondary.offsets(body.sway)
 	end
 	local mode = UltModeRules.stanceOf(character)
@@ -154,32 +158,21 @@ local function pose(character: Model, body: Body, dt: number, near: boolean)
 	body.mode = mode or body.mode
 	local ride: PoseBuilder.Pose? = nil
 	if body.ride > 0 and body.mode then
-		local along = body.root.CFrame:VectorToObjectSpace(velocity) / 46
+		local part = along / 46
 		ride = UltStances.pose(
 			body.mode,
 			body.idle,
-			math.clamp(-along.Z, -1, 1),
-			math.clamp(along.X, -1, 1),
-			math.clamp(along.Y, -1, 1),
+			math.clamp(-part.Z, -1, 1),
+			math.clamp(part.X, -1, 1),
+			math.clamp(part.Y, -1, 1),
 			math.clamp(-body.sway.yaw.at / 6, -1, 1)
 		)
 	end
-	local weight = body.run * body.run * (3 - 2 * body.run)
-	local run: PoseBuilder.Pose? = if weight > 0.01
-		then ClipLibrary.computeRunPose(
-			body.phase,
-			0.55 + 0.45 * body.run,
-			ClipFamilies.getGait(class),
-			ClipFamilies.getWalk(class),
-			body.haste
-		)
-		else nil
+	local under =
+		Stride.over(stance, body.stride, ClipFamilies.getGait(class), ClipFamilies.getWalk(class))
 	for key, joint in body.joints do
 		if joint.Parent then
-			local at = stance[key] or CFrame.identity
-			if run then
-				at = at:Lerp(run[key] or CFrame.identity, weight)
-			end
+			local at = under[key] or CFrame.identity
 			if body.air > 0.01 then
 				at = at:Lerp(ClipLibrary.FALL[key] or CFrame.identity, body.air)
 			end
@@ -310,7 +303,7 @@ end
 -- How far another fighter's legs have turned; still for a body nobody poses.
 function RemoteAnimator.stride(character: Model): number
 	local body = bodies[character]
-	return if body then body.phase else 0
+	return if body then body.stride.phase else 0
 end
 
 -- How far another fighter has settled into its idle, 0 to 1.

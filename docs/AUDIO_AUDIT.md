@@ -60,7 +60,7 @@ Written by `lune run audio` from the source; `tests/AudioAudit.spec.luau` fails 
 | KoImpact | client/Duel/EdgeFx.luau:167, client/Feedback/KoFx.luau:52 | Silent Fallback | borrows a reported sound; upload its own |
 | LandingRumble | client/Duel/EmoteActs.luau:527, client/Vfx/ShockwaveFx.luau:167 | Silent Fallback | borrows a reported sound; upload its own |
 | LandingRush | client/Audio/PathAudio.luau:104 | Silent Fallback | borrows a reported sound; upload its own |
-| LandingStrike | client/Animation/AnimationConfig.luau:73, client/Animation/ClassClips.luau:1430, client/Animation/ClassClips.luau:1450 +9 | Silent Fallback | borrows a reported sound; upload its own |
+| LandingStrike | client/Animation/AnimationConfig.luau:73, client/Animation/ClassClips.luau:1431, client/Animation/ClassClips.luau:1451 +9 | Silent Fallback | borrows a reported sound; upload its own |
 | LanternClang | client/World/FoliageSway.luau:290 | Silent Fallback | borrows a reported sound; upload its own |
 | LevelUp | client/Hud/LevelToast.luau:154, client/Vfx/LevelFx.luau:47 | Silent Fallback | borrows a reported sound; upload its own |
 | LowHealthCue | client/Audio/MusicDirector.luau:58, client/Audio/MusicDirector.luau:60 | Silent Fallback | borrows a reported sound; upload its own |

@@ -17,6 +17,7 @@
 	  lax/rax arm swing: positive FORWARD           laz/raz arm abduction: right +out, left -out
 	  le/re  elbow flex (positive)                  llx/rlx thigh angle from vertical: positive FORWARD
 	  lk/rk  knee flex (positive)                   drop  pelvis sink in studs, solves knees (stance mode)
+	  lan/ran ankle, against the shin               lsole/rsole  the sole, against the ground: positive toes UP
 ]]
 
 local PoseBuilder = {}
@@ -79,10 +80,12 @@ export type Spec = {
 	llz: number?,
 	lk: number?,
 	lan: number?,
+	lsole: number?,
 	rlx: number?,
 	rlz: number?,
 	rk: number?,
 	ran: number?,
+	rsole: number?,
 }
 
 local RAD = math.pi / 180
@@ -291,20 +294,30 @@ local function build(s: Spec): Pose
 
 	-- Legs keep their authored thigh angle in the yawed pelvis frame, so pelvis pitch/roll never
 	-- swings the feet; ankles then level the feet again.
-	local function leg(prefix: string, h: number, z: number, k: number, ankle: number?)
+	local function leg(
+		prefix: string,
+		h: number,
+		z: number,
+		k: number,
+		ankle: number?,
+		sole: number?
+	)
 		local desired = matMul(yawM, matAngles(h, 0, z))
 		local hipX, hipY, hipZ = eulerXYZ(matMul(rootT, desired))
 		local shin = matMul(desired, matAngles(-k, 0, 0))
 		local footM = if ankle ~= nil
 			then matAngles(ankle, 0, 0)
 			else matMul(matTranspose(shin), yawM)
+		if sole ~= nil then
+			footM = matMul(footM, matAngles(sole, 0, 0))
+		end
 		local ax, ay, az = eulerXYZ(footM)
 		pose[prefix .. "Leg"] = angles(hipX, hipY, hipZ)
 		pose[prefix .. "Knee"] = angles(-k, 0, 0)
 		pose[prefix .. "Ankle"] = angles(clampDeg(ax, 45), clampDeg(ay, 30), clampDeg(az, 30))
 	end
-	leg("Left", lh, num(s.llz), lk, s.lan)
-	leg("Right", rh, num(s.rlz), rk, s.ran)
+	leg("Left", lh, num(s.llz), lk, s.lan, s.lsole)
+	leg("Right", rh, num(s.rlz), rk, s.ran, s.rsole)
 	return pose
 end
 

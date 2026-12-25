@@ -83,7 +83,8 @@ suite["one blow, one defeat: the hit says it was lethal, then the defeat names w
 	TestKit.equal(foe.Character:GetAttribute("Ragdolled"), true, "the joints were let go")
 	local names = {}
 	for _, item in foe.Character:GetDescendants() do
-		if item:IsA("Motor6D") then
+		-- what a client hung on the body is not the server's
+		if item:IsA("Motor6D") and not item:FindFirstAncestor("Look") then
 			names[item.Name] = true
 		end
 	end

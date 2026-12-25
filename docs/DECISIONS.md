@@ -689,3 +689,21 @@ is version 8: **bake again.**
 - **Paid for with parts nobody missed:** lantern caps of two turned squares instead of four horns (232 fewer), a third of the roadside grass (the client's
   own ground cover grows there), far pines of three triangles instead of four, moss pads. 31,829 parts; fewer than 8,500 cast a shadow, as before.
 - **Agent choices, to confirm or change:** the watcher's hat, the lozenge over a bar as the shrine's mark, the green shoulder of the hill.
+
+
+### D-046 Overhaul, wave 5: clothes that fit (2026-12-24)
+
+Requested in writing by a human developer (fifth of eleven waves), on `overhaul/wave-05-character-models-and-clothing`. Only the client changes: no combat number, no
+save, no new bake.
+
+- **Why clothes overlapped:** a square body has arms exactly as wide as the room beside the chest, and every piece's size was typed by hand. Measured over
+  every set with every hairstyle and extra: 14,805 pairs of faces on one plane. Now none.
+- **Why they trembled:** what hangs and turns was moved by rewriting the offset of its weld every frame, and each time the physics put the whole body together
+  again. It moves by the transform of a motor now.
+- **Changed:** arms and legs are drawn a fifth slimmer on screen and weigh the same. Sizes come from one table of layers. The four outfits are new:
+  a fighter's open vest, bandaged fists and gathered trousers; a rider's jacket closed off centre with a split collar and points behind; a winter robe with a crossed collar,
+  fur and skirts to the shin; a templar's coat under gorget, breastplate and lames, with tabard and cape. All 22 pieces of armour that touch them were refitted.
+- **Materials:** gilded ceramic is marble instead of smooth plastic. Cloth, leather, metal and light are told apart in every outfit.
+- **The waist is empty in front,** for the sign of rank of wave 6.
+- **Agent choices, to confirm or change:** the slimmer limbs; up to 84 small blocks for a person near by (56 before), 101 at most with armour (80 before), and
+  fewer from afar; the great fan and the war banners take the place of the sun crest, which stood in the same spot.

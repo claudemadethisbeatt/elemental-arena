@@ -896,6 +896,7 @@ function Engine.new(options: {
 			"Font",
 			"NumberSequence",
 			"NumberSequenceKeypoint",
+			"PhysicalProperties",
 			"NumberRange",
 			"ColorSequence",
 			"ColorSequenceKeypoint",

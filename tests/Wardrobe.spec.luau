@@ -38,7 +38,7 @@ suite["over a hundred looks, no two alike, each on limbs that exist and small en
 		TestKit.falsy(names[look.classId .. look.name], look.name .. " twice")
 		ids[look.id], names[look.classId .. look.name] = true, true
 		TestKit.truthy(
-			#look.set.blocks >= 4 and #look.set.blocks <= 44,
+			#look.set.blocks >= 4 and #look.set.blocks <= 60,
 			look.id .. " has " .. #look.set.blocks
 		)
 		TestKit.truthy(#look.id <= 48, look.id .. " fits a save")

@@ -722,6 +722,20 @@ anything left over.
 - The four roads down the hill are `WorldShape.PATHS[1..4]`; their second to seventh points are the head and the foot of each flight, and `Zones/Hub` lays
   the stone steps from those same points.
 
+### 12r. Clothes on a body (built, never run in Studio; D-046)
+
+- **`Config/Clothing` is the only place that knows how wide a limb is under cloth.** A row of `Config/Personas` or `Config/Cosmetics` that goes round a limb is a
+  *Shell*: a layer (1 to 5) and a height. `Clothing.shell` gives its size. Layers lie 0.05 apart outward and closer together on the
+  side toward the body, where the chest or the other leg is.
+- **Arms and legs are drawn slimmer** by `Cosmetics/Dresser` (`Clothing.SLIM`), on this screen only. Their density is raised by as much, so the body weighs what it
+  did; joints, height and everything the server knows are untouched; `clear` puts them back. A figure in a window is slimmed the same way.
+- **One joint to a piece** (`Animation/WornJoints`, which has them as `Animation/` has all joints). Still pieces hang on a `Weld` that is written once; pieces
+  that move (face, cloth, halos) on a `Motor6D`, and only its `Transform` is written. Never write `C0` in a loop: the physics rebuilds the body each time.
+- A `hem` in a row is sewn to the tail of the row before it: it takes that tail's motion and disappears with it under the same armour.
+- `-forearm`, `-shin`, `-chest` and so on name a place of the body; `PLACES` in `Config/Personas` lists the armour that goes there.
+- `Clothing.WAIST` is kept free in front for the sign of rank.
+- `tests/Personas.spec` puts on every set with every hairstyle and extra that could meet it and fails on two faces nearer than 0.0075 studs.
+
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 
 The server alone writes WalkSpeed (`Shared/Stride`). `Shared/Stamina` is one per life in `Server/Combat`.

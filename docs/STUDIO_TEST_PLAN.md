@@ -4068,3 +4068,20 @@ older bake is not used: the server builds the world anew and says so in the Outp
 | Look at pillars, floor and gates of the shrine | No mark looks like a cross. |
 | Waterfalls | The white water looks like foam, not like plastic. |
 | Frames a second in the middle of the shrine, against version 7 | No worse. |
+
+
+## S60. Clothes that fit (overhaul wave 5, D-046, not yet run)
+
+The valley has not changed since version 8: no new bake. `Lighting` > `Technology` = Future stays a setting made by hand. *High* or *Ultra*, two clients.
+
+| Do | Expect |
+|---|---|
+| Open the picker and look at the four classes turning | Four outlines one can tell apart in black. Vest, jacket, robe, harness. |
+| Play each class; turn the camera slowly round, close, standing still | No flicker on any edge. No cloth through cloth. The gap between arm and chest is there. |
+| Run, sprint, slide, dash, double jump, strike all four, block, take a blow | Nothing trembles, lags behind its limb or stays in the air. Cloth trails behind a runner and falls again; each hem stays on its cloth. |
+| The same, watching the other client | The same. |
+| `/lvl 1000`; wear *Heart of the Volcano*, *The Last Thunder*, *Midwinter Sovereign* and *The Unsetting Sun*, each with three hairstyles and with fan, banners, wings and satchel | Armour lies over the clothes. No two surfaces fight. |
+| Get knocked out, come back; change class; leave a duel | Dressed at once, limbs as slim as before, nothing left lying. |
+| First person (V) | One's own sleeves, wrists and hands are in the right place. |
+| Look down at the waist from the front | Plain cloth: nothing stands there yet. |
+| Twelve fighters in one place, if there are enough people | Report frames a second against the version before. |

@@ -23,6 +23,7 @@ local ClipLibrary = require("./ClipLibrary")
 local ExpressionClips = require("./ExpressionClips")
 local PlaceClips = require("./PlaceClips")
 local PoseBuilder = require("./PoseBuilder")
+local Stride = require("./Stride")
 
 type Spec = PoseBuilder.Spec
 type ClipDef = PoseBuilder.ClipDef
@@ -932,19 +933,13 @@ function ClipFamilies.dashClipFor(localX: number, localZ: number): string
 	return if localX > 0 then "DashRight" else "DashLeft"
 end
 
-function ClipFamilies.getGait(class: string): ClassClips.Gait?
-	return ClassClips.GAITS[class]
+-- A class's run and its walk (Animation/Stride); the Brawler's for one nobody knows.
+function ClipFamilies.getGait(class: string): Stride.Gait
+	return ClassClips.GAITS[class] or ClassClips.GAITS.InfernoBrawler
 end
 
-function ClipFamilies.getWalk(class: string): ClassClips.Gait?
-	return ClassClips.WALKS[class]
-end
-
-local STROLL, HASTE = 21, 27 -- studs a second: up to one a fighter walks, from the other it runs
-
--- How much of a run the pace is, 0 to 1.
-function ClipFamilies.haste(speed: number): number
-	return math.clamp((speed - STROLL) / (HASTE - STROLL), 0, 1)
+function ClipFamilies.getWalk(class: string): Stride.Gait
+	return ClassClips.WALKS[class] or ClassClips.WALKS.InfernoBrawler
 end
 
 function ClipFamilies.hasClass(class: string): boolean

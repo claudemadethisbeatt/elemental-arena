@@ -78,14 +78,14 @@ end
 
 FootstepModel.LEAST_SPEED = 3 -- slower than this makes no sound: turning on the spot, being nudged
 
--- How fast the stride turns at a speed, in radians a second. Both animators run their legs by this. Up to a walk it grows
--- with the speed; past it a runner takes longer steps more than quicker ones.
+-- How fast the stride turns at a speed, in radians a second (Animation/Stride runs the legs by this). Who goes slowly takes
+-- shorter steps, hardly slower ones: a foot can only be down for as long as its leg reaches.
 function FootstepModel.turning(speed: number): number
-	return math.clamp(math.min(speed, 20) * 0.62 + math.max(0, speed - 20) * 0.2, 5.5, 15)
+	return math.clamp(8.4 + speed * 0.2, 8.4, 15)
 end
 
 -- Which footfall the stride has come to: one more each time a foot comes down, even ones the left foot's. A foot lands
--- where its thigh is furthest forward (Animation/ClipLibrary.computeRunPose).
+-- where its leg is furthest forward (Animation/Stride).
 function FootstepModel.plant(phase: number): number
 	return math.floor((phase - math.pi / 2) / math.pi)
 end

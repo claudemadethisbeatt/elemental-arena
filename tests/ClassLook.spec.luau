@@ -147,14 +147,14 @@ end
 
 suite["nobody walks as they run, nor as anybody else does; and a guard gives way in its own shape"] = function()
 	local engine = Engine.new()
-	local families, library =
-		engine.client("Animation/ClipFamilies"), engine.client("Animation/ClipLibrary")
-	TestKit.equal(families.haste(20), 0, "an ordinary pace is a walk")
-	TestKit.equal(families.haste(29), 1, "a sprint is a run")
+	local families, legs =
+		engine.client("Animation/ClipFamilies"), engine.client("Animation/Stride")
+	TestKit.equal(legs.haste(20), 0, "an ordinary pace is a walk")
+	TestKit.equal(legs.haste(29), 1, "a sprint is a run")
 	local function stride(class: string, haste: number): any
 		local keys = {}
 		for i = 0, 7 do
-			local pose = library.computeRunPose(
+			local pose = legs.pose(
 				i / 8 * math.pi * 2,
 				1,
 				families.getGait(class),

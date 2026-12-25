@@ -15,13 +15,14 @@
 
 local ClipLibrary = require("./ClipLibrary")
 local PoseBuilder = require("./PoseBuilder")
+local Stride = require("./Stride")
 
 type Spec = PoseBuilder.Spec
 type ClipDef = PoseBuilder.ClipDef
 type EaseKind = PoseBuilder.EaseKind
 type StrikeDef = ClipLibrary.StrikeDef
 
-export type Gait = ClipLibrary.Gait
+type Gait = Stride.Gait
 type Register = (
 	name: string,
 	clip: ClipDef,

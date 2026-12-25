@@ -4100,3 +4100,21 @@ No new bake. `Lighting` > `Technology` = Future stays a setting made by hand. Tw
 | Run, stop, slide, dash, strike, fall, with level 1,000 | The ends swing with the body, stay before the skirts and never pass through them for longer than a moment. Bars and tassels stay on their ends. |
 | Every set of armour of one class at level 1,000 | One thing round the waist. No flicker. |
 | Win a duel | The pose and the shot of the victor as before; nothing pops up beside them. |
+
+
+## S62. The walk (overhaul wave 7, D-048, not yet run)
+
+No new bake. Watch from the side and from behind; a second client for the last rows.
+
+| Do | Expect |
+|---|---|
+| Walk (W) and look at one foot | It lands on the heel, stays on its spot while the body goes over it, and leaves from the toes. |
+| Each class: walk, then sprint | Four ways of going, as before, each with weight. The hips sink over the foot that carries. |
+| Press and let go of W quickly, many times; run and turn at once | No joint snaps. The body comes to a stop from its last step. |
+| With the view locked (or while blocking): backwards, left, right, on the diagonals | The feet go the way the body goes. Nobody walks backwards on a forward run. |
+| Run in a circle | It leans into the turn; sash and coat swing out. |
+| Run, then let go | The ends of the sash swing on and come to rest. |
+| Double jump and land while running; then land standing | Running: the knees give and the legs go on. Standing: a short squat. |
+| Strike, dash, slide, block and Awaken out of a run and back into it | Each takes over and gives back without a jump. |
+| The same, watched from the other client, near and 100 studs away | The same. |
+| Listen while walking and sprinting | Steps are heard when a foot comes down. |

@@ -671,3 +671,21 @@ version 7: **a place baked before must be baked again.**
   - No tree is sown within 205 studs of the shrine, so that the view stays open; six stand on the first bench, below eye level.
   - The river ends in a small pool at the foot of the hill. It used to run up to the shrine.
   - Runs to the realms are about 100 studs longer. The best times of *Run to the Source* were set on a shorter course and are kept as they are.
+
+
+### D-045 Overhaul, wave 4: landmarks in layers, light as an accent (2026-12-24)
+
+Requested in writing by a human developer (fourth of eleven waves), on `overhaul/wave-04-world-visual-overhaul`. Nothing moves and no rule changes. The world
+is version 8: **bake again.**
+
+- **How it was judged:** every landmark was drawn from the built parts, near and far, before and after. What looked crude: long blank walls round the
+  shrine; watchers made of stacked boxes; an altar one runs past; roofs that hung in the air over their brackets, with a bare gable; halls and
+  a pagoda base without foot or cornice; windows and a lava floor that were sheets of pure light (one of 7,700 square studs); moss like green plates.
+- **Changed:** the shrine's walls have a foot course, piers and framed fields; its stairs have copings and newels. The watcher is a robed figure under a wide hat.
+  The 29 discovery shrines have a turned foot, a banded stem and three bronze arms round the crystal. Roofs have rafters, gable boards and a plate that
+  meets the posts. Halls, the pagoda, the colonnade in the dunes, the arena's entrance and the duelling rings have feet, cornices, piers or kerbs.
+- **Marks that read as crosses are gone:** the light on the shrine's pillars, the runes in its floor and the spine of the seal. A test looks for them.
+- **Light:** no glowing face is larger than 30 square studs. Lava is molten rock with a lamp over it. Foam is no longer plastic.
+- **Paid for with parts nobody missed:** lantern caps of two turned squares instead of four horns (232 fewer), a third of the roadside grass (the client's
+  own ground cover grows there), far pines of three triangles instead of four, moss pads. 31,829 parts; fewer than 8,500 cast a shadow, as before.
+- **Agent choices, to confirm or change:** the watcher's hat, the lozenge over a bar as the shrine's mark, the green shoulder of the hill.

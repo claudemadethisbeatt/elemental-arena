@@ -4051,3 +4051,20 @@ older bake is not used: the server builds the world anew and says so in the Outp
 | Be thrown over the edge of the world | Wind in the fall only below the ground, then the wipe, then the nearest shrine. No wind when one merely leaps off the hill. |
 | Queue for a duel; ring the gong; watch the shrine's walkers and the birds | Pads, board, gong and walkers stand on the low terrace. Birds sit on two gates and on the pavilions. |
 | Time from joining to PLAY, and frames a second at the kerb on *Medium* and *High*, against the version before | The land to write is an eighth larger: report both numbers. |
+
+
+## S59. Landmarks up close (overhaul wave 4, D-045, not yet run)
+
+**Bake the valley again (version 8).** `Lighting` > `Technology` = Future stays a setting made by hand. Best on *Ultra*, then the first rows once on *Low*.
+
+| Do | Expect |
+|---|---|
+| Walk round the shrine's terraces | Walls with a foot, piers and framed fields. Nothing flickers where stones meet, near or from across the floor. |
+| Stand before a watcher, then behind it, morning and evening light | A robed figure in a wide hat with both hands on a sword. No gap at shoulders, sash or hat. |
+| Look at a pavilion from below and from the gable | Rafters under the eaves, posts that carry the roof, a boarded gable. No daylight between post and roof. |
+| Visit a shrine not found yet | Three bronze arms round a dull crystal. It wakes and lights the arms. |
+| The Forge Sanctum, the Forgotten Vault, the pagoda of Mirrormere, the Buried Court, the entrance of the colosseum | A foot, a cornice, and no blank wall as wide as the building. The seals still open, and doors are clear. |
+| A duel over the caldera | The floor of fire is dark rock with glowing cracks, and does not wash out the picture. The other fighter is easy to see against it. |
+| Look at pillars, floor and gates of the shrine | No mark looks like a cross. |
+| Waterfalls | The white water looks like foam, not like plastic. |
+| Frames a second in the middle of the shrine, against version 7 | No worse. |

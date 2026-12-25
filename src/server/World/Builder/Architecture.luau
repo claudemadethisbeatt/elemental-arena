@@ -25,7 +25,7 @@ Architecture.FORGE =
 Architecture.RUIN = { body = SKIN.ashStone, trim = SKIN.stone, dark = SKIN.ashDark } :: Masonry
 Architecture.CLIFF = { body = SKIN.granite, trim = SKIN.stone, dark = SKIN.stoneDark } :: Masonry
 
--- Moss (or ash) gathered on a ledge: thin pads that hang over its edge a little.
+-- Moss (or ash) gathered on a ledge: a film that hangs over its edge a little.
 function Architecture.overgrow(
 	parent: Instance,
 	frame: CFrame,
@@ -42,10 +42,10 @@ function Architecture.overgrow(
 			"Overgrowth",
 			frame * CFrame.Angles(0, Kit.random(-0.5, 0.5), 0),
 			x,
-			0.05 + 0.03 * i,
+			0.02 + 0.03 * i,
 			z,
 			width * Kit.random(0.25, 0.5),
-			0.22,
+			0.1,
 			depth * Kit.random(0.3, 0.55),
 			skin,
 			TRIM
@@ -100,23 +100,26 @@ function Architecture.pillar(parent: Instance, frame: CFrame, spec: PillarSpec)
 				"RuneInlay",
 				frame,
 				0,
-				1.3 + shaft * 0.62,
+				1.3 + shaft * 0.54,
 				side * w * 0.485,
 				w * 0.09,
-				shaft * 0.34,
+				shaft * 0.2,
 				0.12,
 				spec.runes,
 				TRIM
 			)
+			-- a lozenge over the bar, apart from it: the shrine's own mark
 			box(
 				parent,
-				"RuneCross",
-				frame,
+				"RuneMark",
+				frame
+					* CFrame.new(0, 1.3 + shaft * 0.64 + w * 0.24, side * w * 0.48)
+					* CFrame.Angles(0, 0, math.pi / 4),
 				0,
-				1.3 + shaft * 0.68,
-				side * w * 0.48,
-				w * 0.3,
-				w * 0.08,
+				0,
+				0,
+				w * 0.2,
+				w * 0.2,
 				0.12,
 				spec.runes,
 				TRIM
@@ -600,8 +603,8 @@ end
 export type RoofSpec =
 	{ width: number, depth: number, rise: number, tile: Kit.Skin, ribs: boolean? }
 
--- A swept gable roof: three slabs a side that flatten toward the eave, tile ribs, ridge with horned ends,
--- closed gables. The frame is the centre at eave height; the ridge runs along X.
+-- A swept gable roof: three slabs a side that flatten toward the eave, tile ribs, rafter ends under it, ridge with horned
+-- ends, closed gables behind lacquered boards. The frame is the centre at eave height; the ridge runs along X.
 function Architecture.roof(parent: Instance, frame: CFrame, spec: RoofSpec)
 	local w, rise = spec.width, spec.rise
 	local reach = spec.depth / 2
@@ -623,7 +626,7 @@ function Architecture.roof(parent: Instance, frame: CFrame, spec: RoofSpec)
 				spec.tile
 			)
 			if spec.ribs then
-				local ribs = math.floor(w / 2.6)
+				local ribs = math.floor(w / 3.4)
 				for r = 0, ribs do
 					local x = (r / ribs - 0.5) * (wide - 0.6)
 					local across = frame.RightVector * x + frame.UpVector * 0.5
@@ -653,7 +656,40 @@ function Architecture.roof(parent: Instance, frame: CFrame, spec: RoofSpec)
 			SKIN.woodDark,
 			DETAIL
 		)
+		if spec.ribs then
+			local rafters = math.floor(w / 3.2)
+			for r = 0, rafters do
+				box(
+					parent,
+					"Rafter",
+					frame * CFrame.new((r / rafters - 0.5) * (w - 0.8), 0, side * (reach - 1.5)),
+					0,
+					-0.02,
+					0,
+					0.36,
+					0.34,
+					2.7,
+					SKIN.wood,
+					TRIM
+				)
+			end
+		end
 		for _, edge in { -1, 1 } do
+			-- the board along the gable's edge, in two lengths that follow the sweep
+			for i, stretch in { { 1, 2 }, { 2, 4 } } do
+				local a, b = profile[stretch[1]], profile[stretch[2]]
+				local x = edge * (w / 2 + 0.12 + i * 0.07)
+				Kit.span(
+					parent,
+					"GableBoard",
+					(frame * CFrame.new(x, a[2] - 0.5, side * a[1] * reach)).Position,
+					(frame * CFrame.new(x, b[2] - 0.5, side * b[1] * reach * 0.97)).Position,
+					0.4,
+					0.95,
+					SKIN.lacquerDark,
+					TRIM
+				)
+			end
 			-- upturned corner tiles
 			local tip = frame * CFrame.new(edge * (w / 2 + 0.7), rise * 0.1, side * (reach - 0.1))
 			Kit.part(
@@ -682,6 +718,21 @@ function Architecture.roof(parent: Instance, frame: CFrame, spec: RoofSpec)
 			* CFrame.new(edge * (w / 2 + 0.6), rise + 1.1, 0)
 			* CFrame.Angles(0, 0, edge * 0.55)
 		Kit.part(parent, "RidgeHorn", horn, Vector3.new(2.2, 0.7, 1), SKIN.bronze, TRIM)
+		-- what hangs at the peak of the gable
+		local peak = frame * CFrame.new(edge * (w / 2 + 0.46), rise - 1.5, 0)
+		box(
+			parent,
+			"GablePendant",
+			peak * CFrame.Angles(math.pi / 4, 0, 0),
+			0,
+			0,
+			0,
+			0.24,
+			0.95,
+			0.95,
+			SKIN.bronze,
+			TRIM
+		)
 	end
 end
 
@@ -851,7 +902,8 @@ function Architecture.arch(
 	end
 end
 
--- A robed stone guardian leaning on a sword: the shrine's silent watchers.
+-- A robed stone guardian under a wide straw hat, both hands on a sword: the shrine's silent watchers. The robe falls in
+-- four sloped panels from the sash, the mantle slopes off the neck; nothing of it is a plain stack of boxes.
 function Architecture.guardian(
 	parent: Instance,
 	frame: CFrame,
@@ -876,57 +928,82 @@ function Architecture.guardian(
 	end
 	box(parent, "StatueBase", frame, 0, 0.6 * u, 0, 9 * u, 3 * u, 8 * u, masonry.dark)
 	box(parent, "StatueStep", frame, 0, 2.5 * u, 0, 7.6 * u, 1 * u, 6.6 * u, masonry.trim)
-	box(parent, "RobeHem", frame, 0, 4.6 * u, 0.2 * u, 6 * u, 3.4 * u, 4.8 * u, masonry.body)
-	box(parent, "Robe", frame, 0, 7.6 * u, 0.3 * u, 5 * u, 3.4 * u, 4 * u, masonry.body)
-	for i = -2, 2 do
-		piece(
-			"RobeFold",
-			i * 1.05,
-			6,
-			-2.3 + math.abs(i) * 0.16,
-			0.5,
-			5.6,
-			0.7,
-			masonry.trim,
-			CFrame.Angles(0, 0, -i * 0.03)
+	-- a sloped stone: its tall side against the body, falling away toward `turn`
+	local function slope(
+		name: string,
+		x: number,
+		y: number,
+		z: number,
+		turn: number,
+		size: Vector3,
+		skin: Kit.Skin
+	)
+		local at = frame * CFrame.new(x * u, y * u, z * u) * CFrame.Angles(0, turn, 0)
+		Kit.wedge(parent, name, at, size * u, skin, TRIM)
+	end
+	box(parent, "Robe", frame, 0, 6.1 * u, 0.2 * u, 4.4 * u, 6.6 * u, 3.4 * u, masonry.body)
+	for i = 0, 3 do
+		local across = i % 2 == 0
+		local reach = if across then 1.7 else 2.2
+		local turn = i * math.pi / 2
+		slope(
+			"RobePanel",
+			-math.sin(turn) * (reach + 0.72),
+			2.9,
+			0.2 - math.cos(turn) * (reach + 0.72),
+			turn,
+			Vector3.new(if across then 4.5 else 3.5, 6, 1.5),
+			if across then masonry.body else masonry.trim
 		)
 	end
-	box(parent, "Torso", frame, 0, 10.9 * u, 0.3 * u, 4.6 * u, 3.8 * u, 3 * u, masonry.body)
-	piece("Sash", 0, 9.4, 0.2, 4.9, 0.8, 3.5, masonry.dark)
+	box(parent, "Torso", frame, 0, 11.2 * u, 0.3 * u, 4.2 * u, 3.6 * u, 2.9 * u, masonry.body)
+	piece("Sash", 0, 9.3, 0.25, 4.9, 1, 3.9, masonry.dark)
+	piece("SashKnot", 1.2, 9, -1.95, 1, 1.5, 0.5, masonry.dark, CFrame.Angles(0, 0, 0.12))
 	for _, side in { -1, 1 } do
 		piece(
-			"Pauldron",
-			side * 2.9,
-			12.4,
-			0.3,
-			2.4,
-			1.5,
-			3.4,
+			"Collar",
+			side * 0.72,
+			11.5,
+			-1.22,
+			0.55,
+			3.3,
+			0.35,
 			masonry.trim,
-			CFrame.Angles(0, 0, side * -0.35)
+			CFrame.Angles(0, 0, side * -0.4)
 		)
-		piece(
-			"Arm",
-			side * 2.5,
-			10.7,
-			-0.9,
-			1.4,
-			4,
-			1.5,
-			masonry.body,
-			CFrame.Angles(0.5, 0, side * 0.32)
+		slope(
+			"Mantle",
+			side * 2.35,
+			12,
+			0.3,
+			side * -math.pi / 2,
+			Vector3.new(3.6, 1.7, 2.3),
+			masonry.trim
 		)
-		piece("Eye", side * 0.42, 14.6, -1.32, 0.34, 0.14, 0.2, glow)
+		local arm = CFrame.Angles(0.5, 0, side * 0.32)
+		piece("Arm", side * 2.4, 10.3, -0.8, 1.5, 3.8, 1.6, masonry.body, arm)
+		piece("Cuff", side * 1.95, 9.2, -1.7, 1.8, 0.7, 1.95, masonry.dark, arm)
+		piece("Eye", side * 0.42, 14.3, -0.98, 0.34, 0.14, 0.2, glow)
 	end
 	piece("Hands", 0, 9.4, -2.6, 1.8, 1.1, 1.2, masonry.trim)
-	piece("Head", 0, 14.4, 0, 2.1, 2.3, 2.2, masonry.body)
-	piece("Hood", 0, 15.4, 0.3, 2.9, 1.2, 2.9, masonry.dark, CFrame.Angles(0.12, 0, 0))
-	piece("HoodPeak", 0, 16.2, 0.5, 1.7, 1.1, 2, masonry.dark, CFrame.Angles(0.3, 0, 0))
+	piece("Head", 0, 14, 0.1, 1.9, 2.3, 2, masonry.body)
+	-- the hat: four rounds, each narrower and higher
+	for i, round in { { 5.4, 0.3 }, { 4.2, 0.45 }, { 2.7, 0.5 }, { 1.1, 0.45 } } do
+		local y = 14.7 + (i - 1) * 0.42
+		Kit.drum(
+			parent,
+			"Hat",
+			frame * CFrame.new(0, y * u, 0.1 * u) * CFrame.Angles(0.06, 0, 0),
+			round[2] * u,
+			round[1] * u,
+			if i == 1 then masonry.trim else masonry.dark,
+			if i == 1 then DETAIL else TRIM
+		)
+	end
 	piece("SwordGrip", 0, 10.4, -2.7, 0.5, 2.6, 0.5, masonry.dark)
 	piece("SwordGuard", 0, 8.9, -2.8, 2.8, 0.45, 0.8, masonry.trim)
 	piece("SwordBlade", 0, 5.9, -2.8, 1, 6, 0.4, masonry.trim)
 	piece("SwordRune", 0, 6.4, -3, 0.16, 3.4, 0.12, glow)
-	Architecture.overgrow(parent, frame * CFrame.new(0, 3 * u, 0), 7 * u, 6 * u, SKIN.moss, 3)
 end
 
 -- A chain of alternating links between two points, hanging in a shallow curve.

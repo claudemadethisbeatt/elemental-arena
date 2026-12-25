@@ -357,17 +357,17 @@ function Flora.pine(
 	end
 end
 
--- Far forest on the mountains: one crossed pair of tall triangles, no trunk, no shadow.
+-- Far forest on the mountains: three half triangles round one edge, no trunk, no shadow.
 function Flora.farPine(parent: Instance, x: number, z: number, height: number)
 	local span = height * 0.4
 	local at = CFrame.new(x, Kit.ground(x, z) - 3, z) * CFrame.Angles(0, math.rad(x * 7), 0)
-	for side = 0, 3 do
+	for side = 0, 2 do
 		Kit.wedge(
 			parent,
 			"FarPine",
-			at * CFrame.Angles(0, side * math.pi / 2, 0) * CFrame.new(0, 0, -span / 4),
+			at * CFrame.Angles(0, side * math.pi * 2 / 3, 0) * CFrame.new(0, 0, -span / 4),
 			Vector3.new(span * 0.24, height, span / 2),
-			leafSkin(Flora.PINE, 0.2 + 0.2 * (side % 2)),
+			leafSkin(Flora.PINE, 0.2 + 0.14 * side),
 			LEAF_QUIET
 		)
 	end

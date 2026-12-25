@@ -145,7 +145,8 @@ function Props.pillar(
 	)
 end
 
--- A stone lantern (toro): hexagon of drums, a fire box with corner posts, and a swept cap.
+-- A stone lantern (toro): hexagon of drums, a fire box with corner posts, and a cap whose eaves are two squares turned
+-- against each other.
 function Props.stoneLantern(
 	parent: Instance,
 	frame: CFrame,
@@ -160,7 +161,6 @@ function Props.stoneLantern(
 	Kit.drum(model, "Foot", frame * CFrame.new(0, -0.5, 0), 1.1 * s, 3.2 * s, m.dark)
 	Kit.drum(model, "FootStep", frame * CFrame.new(0, 0.55 * s, 0), 0.4 * s, 2.4 * s, m.trim, TRIM)
 	Kit.drum(model, "Stem", frame * CFrame.new(0, 0.8 * s, 0), 2.6 * s, 1.15 * s, m.body)
-	Kit.drum(model, "StemBand", frame * CFrame.new(0, 1.9 * s, 0), 0.3 * s, 1.4 * s, m.trim, TRIM)
 	Kit.drum(model, "Table", frame * CFrame.new(0, 3.3 * s, 0), 0.5 * s, 2.7 * s, m.trim)
 	local core =
 		box(model, "LanternCore", frame, 0, 4.45 * s, 0, 1.15 * s, 1.1 * s, 1.15 * s, glow, TRIM)
@@ -184,13 +184,19 @@ function Props.stoneLantern(
 	box(model, "CapLow", frame, 0, 5.3 * s, 0, 3.4 * s, 0.4 * s, 3.4 * s, m.dark)
 	box(model, "CapMid", frame, 0, 5.65 * s, 0, 2.4 * s, 0.4 * s, 2.4 * s, m.body, TRIM)
 	box(model, "CapHigh", frame, 0, 6 * s, 0, 1.4 * s, 0.4 * s, 1.4 * s, m.dark, TRIM)
-	for i = 0, 3 do
-		local corner = frame
-			* CFrame.Angles(0, i * math.pi / 2 + math.pi / 4, 0)
-			* CFrame.new(0, 5.55 * s, -2.2 * s)
-			* CFrame.Angles(0.5, 0, 0)
-		box(model, "CapHorn", corner, 0, 0, 0, 0.5 * s, 0.3 * s, 0.9 * s, m.dark, TRIM)
-	end
+	box(
+		model,
+		"CapTurn",
+		frame * CFrame.Angles(0, math.pi / 4, 0),
+		0,
+		5.19 * s,
+		0,
+		3.1 * s,
+		0.34 * s,
+		3.1 * s,
+		m.trim,
+		TRIM
+	)
 	Kit.ball(model, "Finial", (frame * CFrame.new(0, 6.5 * s, 0)).Position, 0.8 * s, m.trim, TRIM)
 	if lit then
 		Kit.light(core, glow.color, 1.7, 20)

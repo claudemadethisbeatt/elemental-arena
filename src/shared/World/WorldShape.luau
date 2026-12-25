@@ -521,7 +521,10 @@ function WorldShape.material(x: number, z: number, height: number, slope: number
 	if realm == "Shrine" then
 		local r = math.sqrt(x * x + z * z)
 		local moat = WorldShape.MOAT
-		return if r > moat.inner and r < moat.outer then "Sand" else "Ground"
+		if r < 115 then
+			return if r > moat.inner and r < moat.outer then "Sand" else "Ground"
+		end
+		return if noise(x / 14, 5.7, z / 14) > -0.25 then "LeafyGrass" else "Grass" -- the shoulder
 	end
 	local grain = noise(x / 14, 5.7, z / 14)
 	local onPath = WorldShape.pathDistance(x, z)

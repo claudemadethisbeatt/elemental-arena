@@ -120,6 +120,11 @@ local function gallery(
 		TRIM
 	)
 	box(model, "GalleryBack", frame, 0, top + 2.4, near + deep - 0.3, width, 4.8, 0.6, masonry.dark)
+	-- piers divide the parapet, and carry on down as brackets
+	for i = 0, 3 do
+		local x = (i / 3 - 0.5) * (width - 2)
+		box(model, "GalleryPier", frame, x, top - 0.1, near - 0.06, 1.3, 3.9, 1, masonry.body, TRIM)
+	end
 	for _, side in { -1, 1 } do
 		box(
 			model,
@@ -239,6 +244,24 @@ local function skybridge(root: Instance, name: string, at: Vector3, sign: boolea
 		box(folder, "Rib", base, 0, -9, i * 19, 14 - math.abs(i) * 2, 6.4, 5, SKIN.granite)
 		box(folder, "RibFoot", base, 0, -15, i * 19, 7 - math.abs(i), 6, 3.6, SKIN.stoneDark)
 	end
+	-- a low kerb along both edges, broken where the bridge has crumbled: it shows the edge and stops nobody
+	for _, side in { -1, 1 } do
+		for i = -4, 4, 2 do
+			box(
+				model,
+				"DeckKerb",
+				base,
+				side * 13.9,
+				0.17,
+				i * 8.6 + 4.3,
+				0.9,
+				0.44 + i % 4 * 0.02,
+				13.4,
+				CLIFF.trim,
+				TRIM
+			)
+		end
+	end
 	-- a bronze line down the middle and a ring where they meet
 	box(model, "Line", base, 0, 0.06, 0, 0.5, 0.08, 84, SKIN.bronze, TRIM)
 	Kit.ring(model, "Mark", {
@@ -336,7 +359,8 @@ local function caldera(root: Instance, name: string, at: Vector3)
 		segments = 30,
 	}, SKIN.emberGlow, TRIM)
 	Kit.drum(folder, "LavaBowl", base * CFrame.new(0, -19, 0), 2, 96, SKIN.obsidian, GROUND)
-	Kit.drum(folder, "Lava", base * CFrame.new(0, -17, 0), 0.6, 88, SKIN.emberGlow, TRIM)
+	-- molten rock, not a sheet of light: its glow is the lamp's
+	Kit.drum(folder, "Lava", base * CFrame.new(0, -17, 0), 0.6, 88, SKIN.lava, TRIM)
 	Kit.light(
 		box(
 			folder,

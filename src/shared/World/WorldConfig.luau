@@ -13,7 +13,7 @@ WorldConfig.WORLD_NAME = "Valley"
 -- The surveyed land of a place made by `lune run build` (Builder/LandCode), in ServerStorage: clients never download it.
 WorldConfig.LAND_NAME = "ValleyLand"
 -- Raise it whenever the builder makes something different: a baked copy with another number is built anew.
-WorldConfig.VERSION = 7
+WorldConfig.VERSION = 8
 -- Where a server puts whatever stood in the valley's place (an old arena, a baseplate) for its session.
 WorldConfig.ASIDE_NAME = "ReplacedByValley"
 -- every Lighting effect and Clouds object this system creates starts with this, so removal finds exactly those

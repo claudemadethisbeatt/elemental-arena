@@ -57,7 +57,7 @@ local function step()
 	local now = os.clock()
 	if
 		root.AssemblyLinearVelocity.Y < -FAST
-		and root.Position.Y < WorldConfig.VOID_Y * 0.35
+		and root.Position.Y < WorldConfig.VOID_Y * WorldConfig.DEEP
 		and now - windAt > Ms.seconds(WIND_AGAIN_MS)
 	then
 		windAt = now

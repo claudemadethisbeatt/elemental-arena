@@ -4031,3 +4031,23 @@ No new bake is needed. `Lighting` > `Technology` = Future stays a setting made b
 | **API access on:** give all four classes different XP, leave, rejoin, go through the four | Each has its own level again, and you come back as the class you left as. |
 | **With a save from before classes** (one level): join, then try each class | The Inferno Brawler has the level. The other three are at 1. |
 | `/lvl 1000` as one class, then change class; open the wardrobe for both | Everything is open for the first. The second is at its real level, and what the first may wear is locked for it. |
+
+
+## S58. The shrine on its hill, and a larger valley (overhaul wave 3, D-044, not yet run)
+
+**The valley must be baked again (version 7):** open a place made by `lune run build`, or in the development place run `World/Bake` in Edit mode and save. An
+older bake is not used: the server builds the world anew and says so in the Output. `Lighting` > `Technology` = Future stays a setting made by hand.
+
+| Do | Expect |
+|---|---|
+| Press PLAY; drop in; turn once round on the floor | One lands on a hilltop. Mountains and realms are to be seen on every side, over kerbs and past posts. No wall rises round the floor. |
+| Walk to the outer kerb and look down | Three grassy benches with worn rock between them, and the valley floor far below. No terrain through the paving, no gap under a terrace, no water out of the moat. |
+| Run down each of the four roads and back up, also with a slide and a dash | Stone stairs, two landings to a road, no snag on a step and no jump needed. The camera does not jerk from step to step. |
+| Leap off the hill beside a road, from the top | One lands on a bench or slides to it; no place holds one fast. |
+| Follow the trail round the foot of the hill; then a side road to each corner; then the ring road | Ground meets every road. No tree, lantern, wall or gate hangs in the air or stands in the way. The land between the realms is open, with low terraced hills. |
+| Go into each of the twelve realms | Each is the place it was: doors open, stairs meet floors, water lies in its bed, wind pads throw to where they did. |
+| Travel to the High Confluence and to Moonwatch Terrace | One stands on the outer terrace and looks out over the valley. |
+| Compass, shrine list, chests, quiet places, *Skybreak Climb*, *Run to the Source* | All lead to where the thing is. |
+| Be thrown over the edge of the world | Wind in the fall only below the ground, then the wipe, then the nearest shrine. No wind when one merely leaps off the hill. |
+| Queue for a duel; ring the gong; watch the shrine's walkers and the birds | Pads, board, gong and walkers stand on the low terrace. Birds sit on two gates and on the pavilions. |
+| Time from joining to PLAY, and frames a second at the kerb on *Medium* and *High*, against the version before | The land to write is an eighth larger: report both numbers. |

@@ -163,18 +163,18 @@ Nooks.SCENES = SCENES
 
 -- Wishes, a few to each land. (Vale and Flats are the Caldera's outlands, the Fen and the Mere the water's.)
 local WISHES: { { any } } = {
-	{ "watch", 232, 172 },
-	{ "boat", 300, -128 },
-	{ "lanterns", 352, 96 },
-	{ "watch", 96, -262 },
-	{ "swords", -118, -302 },
-	{ "circle", 92, -372 },
-	{ "bones", -262, 128 },
-	{ "swords", -356, -108 },
-	{ "watch", -206, -146 },
-	{ "circle", 168, 268 },
-	{ "lanterns", -212, 262 },
-	{ "watch", -272, 312 },
+	{ "watch", 318, 238 },
+	{ "boat", 396, -128 },
+	{ "lanterns", 448, 96 },
+	{ "watch", 96, -358 },
+	{ "swords", -118, -398 },
+	{ "circle", 92, -468 },
+	{ "bones", -358, 128 },
+	{ "swords", -452, -108 },
+	{ "watch", -292, -212 },
+	{ "circle", 232, 352 },
+	{ "lanterns", -286, 344 },
+	{ "watch", -348, 388 },
 }
 
 local folder: Folder? = nil

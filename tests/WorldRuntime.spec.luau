@@ -151,7 +151,7 @@ suite["out of the world, below or over the side, means back to the nearest shrin
 	local engine = SmallWorld.engine()
 	local player = engine.join("A", FAR)
 	SmallWorld.startServer(engine)
-	player.place(Vector3.new(-90, -90, -60), Vector3.new(0, -200, 0))
+	player.place(Vector3.new(-90, -160, -60), Vector3.new(0, -200, 0))
 	engine.advance(0.7) -- the wipe first, then the move
 	TestKit.truthy(
 		(player.root.Position - Vector3.new(-60, 3, -47)).Magnitude < 4,
@@ -160,7 +160,7 @@ suite["out of the world, below or over the side, means back to the nearest shrin
 	TestKit.equal(player.root.AssemblyLinearVelocity.Magnitude, 0, "and not still falling")
 	TestKit.truthy(player.Character:GetAttribute("TeleportedAt"), "marked as the server's own move")
 	engine.advance(2)
-	player.place(Vector3.new(900, 40, 0))
+	player.place(Vector3.new(1000, 40, 0))
 	engine.advance(0.7)
 	TestKit.truthy(player.root.Position.X < 60, "over the side, past a hidden shrine")
 end

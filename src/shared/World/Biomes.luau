@@ -258,7 +258,7 @@ local function biome(title: string, changes: { [string]: any }): Entry
 end
 
 local LIST: { [string]: Entry } = {
-	Shrine = biome("The Sunken Confluence", {
+	Shrine = biome("The High Confluence", {
 		shiftTop = { 255, 240, 210 },
 		air = { 208, 214, 222 },
 		contrast = 0.08,

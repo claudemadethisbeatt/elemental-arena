@@ -651,3 +651,23 @@ its version (4): saves already held XP for each class, and an old save with one 
   - PLAY in Studio enters at the real level. The cap is one command away, or an attribute of Workspace.
   - Treasures and shrines stay found for the whole player, once. Their XP goes to the class that found them.
   - Beating the same player again soon is worth less whichever class one does it with, so that changing class is no way round it.
+
+
+### D-044 Overhaul, wave 3: the shrine on its hill, and a larger valley (2026-12-24)
+
+Requested in writing by a human developer (third of eleven waves), on `overhaul/wave-03-elevated-spawn-and-scale`. No combat number changes. The world is
+version 7: **a place baked before must be baked again.**
+
+- **Why it felt sunken and small:** the floor everybody lands on was y = 0 and the valley around it lay at 13; three terraces rose round it to 10 with walls
+  above that, so no bearing from the floor was open. The realms began 40 studs behind the last terrace.
+- **What stands there now:** the same floor at the same height, with its terraces stepping *down* and outward, on a hill of three benches. The valley floor lies
+  about 50 studs below. A road of stone stairs goes down each side: three flights and two landings, no step higher than one walks.
+- **How the land grew:** every realm kept its own shape and moved outward as a block (96 studs on the axes, 107 on the diagonals). The ring stands 672 studs out
+  instead of 576: 2.08 million square studs inside it instead of 1.59. Between the realms there is open valley with terraced downs, the
+  mountains are higher, and the far ridges rise with them.
+- **Same budget:** 31,921 parts (31,871 before). The stairs cost 180, paid for by three trees at the kerb, twenty shrubs and fewer foundations.
+- **Agent choices, to confirm or change:**
+  - The Sunken Confluence is now called *The High Confluence* (shrine and biome). Its saved id did not change.
+  - No tree is sown within 205 studs of the shrine, so that the view stays open; six stand on the first bench, below eye level.
+  - The river ends in a small pool at the foot of the hill. It used to run up to the shrine.
+  - Runs to the realms are about 100 studs longer. The best times of *Run to the Source* were set on a shorter course and are kept as they are.

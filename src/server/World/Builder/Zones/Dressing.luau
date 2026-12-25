@@ -529,7 +529,7 @@ local SCENES: { { x: number, z: number, build: (folder: Instance, at: (number, n
 		{
 			-- Moor: a kite-flyer's camp. The kite is still up there, in a manner of speaking
 			x = -112,
-			z = -430,
+			z = -526,
 			build = function(folder, at)
 				for _, side in { -1, 1 } do
 					Kit.span(
@@ -589,7 +589,7 @@ local SCENES: { { x: number, z: number, build: (folder: Instance, at: (number, n
 		},
 		{
 			-- Mere: a boat drawn up, and the nets hung out to dry
-			x = 438,
+			x = 534,
 			z = -100,
 			build = function(folder, at)
 				local hull = at(0, 0, 30) * CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, 0.16)
@@ -678,7 +678,7 @@ local SCENES: { { x: number, z: number, build: (folder: Instance, at: (number, n
 		{
 			-- Vale: a cart that lost an argument with a ditch
 			x = 104,
-			z = 446,
+			z = 542,
 			build = function(folder, at)
 				local bed = at(0, 0, 14) * CFrame.new(0, 1.8, 0) * CFrame.Angles(0.1, 0, -0.34)
 				box(folder, "CartBed", bed, 0, 0, 0, 5, 0.4, 8, SKIN.wood)
@@ -734,7 +734,7 @@ local SCENES: { { x: number, z: number, build: (folder: Instance, at: (number, n
 		},
 		{
 			-- Flats: a smith who tried to work the glass, and the row of what came of it
-			x = -444,
+			x = -540,
 			z = -58,
 			build = function(folder, at)
 				box(folder, "AnvilBlock", at(0, 0), 0, 0.7, 0, 2.6, 2.4, 2.6, SKIN.basalt)
@@ -804,7 +804,7 @@ local function scenes(folder: Instance)
 end
 
 -- Three wide steps up to a floor with a rail on the far side: somewhere to look out from. One to an outland.
-local OVERLOOKS = { { 128, -448, 200 }, { 566, 82, 60 }, { -132, 520, 300 }, { -420, 122, 130 } }
+local OVERLOOKS = { { 128, -544, 200 }, { 662, 82, 60 }, { -132, 616, 300 }, { -516, 122, 130 } }
 
 local function overlooks(folder: Instance)
 	for _, place in OVERLOOKS do
@@ -848,7 +848,7 @@ local function overlooks(folder: Instance)
 end
 
 --------------------------------------------------------------------------------
--- The four stones: a class's own sign, cut deep and inlaid, on each diagonal of the valley
+-- The four stones: a class's own sign, cut deep and inlaid, on each diagonal of the shrine's hill
 --------------------------------------------------------------------------------
 
 type Stroke = { number } -- x, y, length, degrees: a bar of the sign on the face of the stone
@@ -857,8 +857,8 @@ local SIGNS: { { skin: Kit.Skin, masonry: Architecture.Masonry, strokes: { Strok
 		{ -- Inferno: a flame that splits
 			skin = SKIN.emberGlow,
 			masonry = Architecture.FORGE,
-			x = -98,
-			z = 98,
+			x = -112,
+			z = 112,
 			strokes = {
 				{ 0, 0, 5, 90 },
 				{ -1, 0.6, 3.4, 118 },
@@ -871,8 +871,8 @@ local SIGNS: { { skin: Kit.Skin, masonry: Architecture.Masonry, strokes: { Strok
 		{ -- Volt: one stroke that turns back on itself, twice
 			skin = SKIN.windGlow,
 			masonry = Architecture.CLIFF,
-			x = -98,
-			z = -98,
+			x = -112,
+			z = -112,
 			strokes = {
 				{ -0.5, 2.3, 3, 64 },
 				{ 0, 0.7, 2.4, 160 },
@@ -884,8 +884,8 @@ local SIGNS: { { skin: Kit.Skin, masonry: Architecture.Masonry, strokes: { Strok
 		{ -- Rime: a crystal of six arms, exact
 			skin = SKIN.frostGlow,
 			masonry = Architecture.FROST,
-			x = 98,
-			z = -98,
+			x = 112,
+			z = -112,
 			strokes = {
 				{ 0, 0, 6, 90 },
 				{ 0, 0, 6, 30 },
@@ -899,8 +899,8 @@ local SIGNS: { { skin: Kit.Skin, masonry: Architecture.Masonry, strokes: { Strok
 		{ -- Dawn: half a sun over a level line
 			skin = SKIN.goldGlow,
 			masonry = Architecture.DUNE,
-			x = 98,
-			z = 98,
+			x = 112,
+			z = 112,
 			strokes = {
 				{ 0, -1.6, 6.4, 0 },
 				{ 0, 1.9, 3, 90 },
@@ -953,7 +953,7 @@ end
 -- A ring that stood once, and stands on its side now in knee-deep water, with something in the middle of it that is
 -- still awake. Nobody can use it, and nothing says what it was. The client gives it its pulse (World/TideFx).
 local function drowned(folder: Instance)
-	local x, z = 520, 37
+	local x, z = 616, 37
 	local bed = Kit.ground(x, z)
 	local level = WorldShape.waterLevel(x, z) or bed
 	local model = Kit.model(folder, "DrownedShrine")

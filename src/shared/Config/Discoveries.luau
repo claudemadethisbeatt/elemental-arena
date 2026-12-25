@@ -27,18 +27,18 @@ Discoveries.XP = 200 -- between a shrine and a hidden one (Config/Shrines)
 
 local PLACES: { Place } = {
 	-- the middle of the standing stones on the moor
-	{ id = "StoneListener", x = 0, y = 32, z = -470, radius = 6, height = 3, seconds = 5 },
+	{ id = "StoneListener", x = 0, y = -32, z = -566, radius = 6, height = 3, seconds = 5 },
 	-- under the old ginkgo above the lantern village
-	{ id = "LeafReader", x = 0, y = 34, z = 540, radius = 12, height = 4, seconds = 5 },
+	{ id = "LeafReader", x = 0, y = -30, z = 636, radius = 12, height = 4, seconds = 5 },
 	-- the far islet of Mirrormere
-	{ id = "StillWater", x = 524, y = 14.4, z = -34, radius = 7, height = 3, seconds = 5 },
+	{ id = "StillWater", x = 620, y = -49.6, z = -34, radius = 7, height = 3, seconds = 5 },
 	-- the bottom of the crater in the glass
-	{ id = "GlassEcho", x = -486, y = 9, z = 0, radius = 12, height = 5, seconds = 5 },
+	{ id = "GlassEcho", x = -582, y = -55, z = 0, radius = 12, height = 5, seconds = 5 },
 	-- one for each class, where its power has something to say
 	{
 		id = "Hearthkeeper", -- between the two fissures, on the forge's terrace
-		x = -290,
-		y = 28,
+		x = -386,
+		y = -36,
 		z = 0,
 		radius = 9,
 		height = 3,
@@ -48,8 +48,8 @@ local PLACES: { Place } = {
 	{
 		id = "LightningRod", -- the highest of the three tors
 		x = 80,
-		y = 74,
-		z = -494,
+		y = 10,
+		z = -590,
 		radius = 14,
 		height = 6,
 		seconds = 6,
@@ -57,8 +57,8 @@ local PLACES: { Place } = {
 	},
 	{
 		id = "MirrorWalker", -- on the water itself, which holds nobody else
-		x = 486,
-		y = 12.04,
+		x = 582,
+		y = -51.96,
 		z = -42,
 		radius = 11,
 		height = 0.8,
@@ -67,9 +67,9 @@ local PLACES: { Place } = {
 	},
 	{
 		id = "Lamplighter", -- in the dark under the Hollow's hill
-		x = -334,
-		y = 15,
-		z = -334,
+		x = -410,
+		y = -49,
+		z = -410,
 		radius = 34,
 		height = 9,
 		seconds = 6,

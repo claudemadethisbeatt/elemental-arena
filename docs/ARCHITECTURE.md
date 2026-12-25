@@ -471,9 +471,9 @@ every part is anchored; none fires touch events; scenery is invisible to rays; n
 trim is sorted into 96-stud cells that `World/AmbientCulling` takes out of the client's world far away, two a frame at most.
 `tests/WorldBuild.spec` holds all of it, the part budget, and that every road can be walked.
 
-The land (`Shared/World/WorldShape`): the shrine in the middle, a realm on each road (Caldera, Cascades, Skybreak, Colosseum), a
+The land (`Shared/World/WorldShape`): the shrine on its hill in the middle, a realm on each road (Caldera, Cascades, Skybreak, Colosseum), a
 biome in each corner (Frost, Fen, Dunes, Hollow), and behind the four realms the outlands (Moor north, Mere east, Vale south,
-Flats west), joined to the corners by a ring road. The containment ring stands 576 studs out along a road, about 828 in a corner. Prop damage, seals,
+Flats west), joined to the corners by a ring road. The containment ring stands 672 studs out along a road, about 940 in a corner. How the realms are set into it: 12q. Prop damage, seals,
 wind, shrines, treasures and travel are server services; the client draws them from attributes on tagged instances.
 Client budgets (scars, debris, lights, emitters, small trim) come from `World/QualityPresets` through `World/Quality`.
 
@@ -705,6 +705,22 @@ anything left over.
 - Before the save is read nobody knows the class: `addXp` keeps the amount (`owed`) and pays it afterwards.
 - `publish` writes `ClassId`, then `PlayerLevel`. The owner's own screen uses neither but the profile message, which has class, level and XP together.
 - `previewLevel` (Studio) is kept by class and never saved.
+
+### 12q. The hill, and the plan of the realms (built, never run in Studio; D-044)
+
+- **y = 0 is still the shrine's combat floor.** The shrine did not move; the valley went down. Its floor lies about 50 studs below, so everything that
+  knows the hub (spawn, drop-in, dojo, pads) kept its numbers.
+- **`Shared/World/Realms` is the plan.** Each realm is drawn once, in the coordinates it always had: its ground, water, extent and materials. A zone
+  builder writes in the same drawing. `Realms.PLACE` and `Realms.DROP` say where the drawing is set down: whole terrain cells, so a
+  realm is the same realm wherever it stands. To move one, change its `PLACE`, and with it its entries in `Config/Shrines`, `Treasures`, `Discoveries`
+  and `Courses`, which are in world coordinates (the tests say which are wrong).
+- **`Shared/World/WorldShape` is the land as it stands**, and what all other code asks. It lays the valley, then every realm's ground in its own frame
+  (each fades out at its own edge, so there is no seam to join), the hill (`HILL`), the roads, and last what is cut: water and the arena's ramp.
+- **`Builder/Kit.within(realm, work)`** builds in a realm's frame: `Kit.ground`, `stand`, `open`, `inside` and `realm` answer for the place where it will
+  stand. The hub, the roads' dressing and the wild are built in world coordinates.
+- `Shared/World/LandMath` holds the curves and noises both use.
+- The four roads down the hill are `WorldShape.PATHS[1..4]`; their second to seventh points are the head and the foot of each flight, and `Zones/Hub` lays
+  the stone steps from those same points.
 
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 

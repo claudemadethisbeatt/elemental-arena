@@ -16,7 +16,9 @@ local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 local SKIN = Kit.SKIN
 local SHRINE = Architecture.SHRINE
 
-local WOODS = 610 -- half the side of the square the forests are sown in
+local WOODS = 710 -- half the side of the square the forests are sown in
+
+local BARE = 205 -- studs from the shrine nearer than which no tree is sown
 
 local Frontier = {}
 
@@ -36,15 +38,19 @@ local function woods(folder: Instance)
 		local x, z = Kit.random(-WOODS, WOODS), Kit.random(-WOODS, WOODS)
 		local realm = WorldShape.realm(x, z)
 		if
-			(realm == "Valley" or (realm == "Skybreak" and z > -200))
+			(realm == "Valley" or (realm == "Skybreak" and z > -296))
 			and WorldShape.reach(x, z) < WorldShape.PLAY_RADIUS - 12
 			and WorldShape.isOpenGround(x, z, 7)
 			and free(x, z, 21)
 		then
+			-- the hill stays low enough to look over from the shrine
+			if x * x + z * z < BARE * BARE then
+				continue
+			end
 			table.insert(placed, Vector3.new(x, 0, z))
 			trees += 1
 			-- out in the back woods the forest is mostly pine, and plainer: it is seen in passing
-			local far = WorldShape.reach(x, z) > 330
+			local far = WorldShape.reach(x, z) > 420
 			if trees % 5 < (if far then 4 else 3) then
 				local tiers = if far then 3 elseif trees % 2 == 0 then 5 else 4
 				Flora.pine(folder, x, z, Kit.random(24, 40), tiers)
@@ -68,7 +74,7 @@ local function woods(folder: Instance)
 	end
 	local shrubs = 0
 	tries = 0
-	while shrubs < 100 and tries < 4500 do
+	while shrubs < 80 and tries < 4500 do
 		tries += 1
 		local x, z = Kit.random(-WOODS, WOODS), Kit.random(-WOODS, WOODS)
 		local realm = WorldShape.realm(x, z) :: string
@@ -132,7 +138,7 @@ local function roadside(folder: Instance)
 	end
 	-- wayside ruins on the outer trail
 	for _, place in
-		{ { -120, -112, 30 }, { 152, -114, 150 }, { 148, 112, 200 }, { -155, 114, 330 } }
+		{ { -178, -243, 30 }, { 148, -258, 150 }, { 160, 252, 200 }, { -142, 262, 330 } }
 	do
 		local at = Kit.stand(place[1], place[2], place[3])
 		Architecture.pillar(
@@ -168,10 +174,10 @@ end
 local function wayposts(folder: Instance)
 	for index, place in
 		{
-			{ 470, -470, Architecture.FROST },
-			{ 470, 470, Architecture.BOG },
-			{ -470, 470, Architecture.DUNE },
-			{ -470, -470, Architecture.ROOT },
+			{ 530, -550, Architecture.FROST },
+			{ 542, 514, Architecture.BOG },
+			{ -530, 566, Architecture.DUNE },
+			{ -526, -514, Architecture.ROOT },
 		} :: { { any } }
 	do
 		local x: number, z: number, masonry: Architecture.Masonry = place[1], place[2], place[3]
@@ -199,12 +205,12 @@ local function vistas(folder: Instance)
 	local pines, tries = 0, 0
 	while pines < 190 and tries < 7000 do
 		tries += 1
-		local x, z = Kit.random(-900, 900), Kit.random(-900, 900)
+		local x, z = Kit.random(-980, 980), Kit.random(-980, 980)
 		local reach = WorldShape.reach(x, z)
 		if
 			reach > WorldShape.PLAY_RADIUS + 8
 			and reach < WorldShape.PLAY_RADIUS + 226
-			and WorldShape.height(x, z) < 170
+			and WorldShape.height(x, z) < 106
 			and WorldShape.slope(x, z) < 1.3
 		then
 			pines += 1
@@ -213,10 +219,10 @@ local function vistas(folder: Instance)
 	end
 	for _, place in
 		{
-			{ -230, -690, 36, 5, 30 },
-			{ 700, 236, 32, 4, -60 },
-			{ -706, 230, 28, 4, 80 },
-			{ 230, 698, 30, 4, 200 },
+			{ -250, -788, 36, 5, 30 },
+			{ 798, 256, 32, 4, -60 },
+			{ -804, 250, 28, 4, 80 },
+			{ 250, 796, 30, 4, 200 },
 		}
 	do
 		Buildings.pagoda(
@@ -229,7 +235,7 @@ local function vistas(folder: Instance)
 	end
 	-- the ribs of a colossal bridge that once left the valley
 	for i = 0, 2 do
-		local x, z = 624 + i * 46, -150 - i * 40
+		local x, z = 720 + i * 46, -150 - i * 40
 		Architecture.arch(
 			folder,
 			Kit.stand(x, z, 52, 30),

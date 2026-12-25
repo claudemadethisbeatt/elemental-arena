@@ -10,8 +10,8 @@ local Flora = require("../Flora")
 local Interactives = require("../Interactives")
 local Kit = require("../Kit")
 local Props = require("../Props")
+local Realms = require(ReplicatedStorage.Shared.World.Realms)
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
-local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
 local SKIN = Kit.SKIN
 local SHRINE = Architecture.SHRINE
@@ -64,7 +64,7 @@ function Cascades.build(root: Instance)
 	-- roads: torii, the stairs up the shelves, bridges over the river and the middle pool
 	Architecture.torii(
 		folder,
-		CFrame.new(171, Kit.ground(171, -30), -30) * EAST * CFrame.Angles(0, 0.2, 0),
+		CFrame.new(176, Kit.ground(176, -26), -26) * EAST * CFrame.Angles(0, 0.72, 0),
 		{ width = 17, height = 20, crest = SKIN.spiritGlow }
 	)
 	Architecture.torii(
@@ -160,13 +160,13 @@ function Cascades.build(root: Instance)
 	-- lanterns over the river and on the pool
 	Architecture.lanternRope(
 		folder,
-		Vector3.new(140, 25, 28),
-		Vector3.new(160, 25, 57),
+		Vector3.new(171, 25, 14),
+		Vector3.new(190, 25, 42),
 		4,
 		3,
 		SKIN.warmGlow
 	)
-	for _, spot in { { 140, 28 }, { 160, 57 } } do
+	for _, spot in { { 171, 14 }, { 190, 42 } } do
 		Kit.drum(
 			folder,
 			"RopePost",
@@ -183,12 +183,12 @@ function Cascades.build(root: Instance)
 			{ 236, -10 },
 			{ 240, 12 },
 			{ 216, 22 },
-			{ 180, 26 },
-			{ 160, 37 },
-			{ 134, 43 },
+			{ 186, 25 },
+			{ 172, 37 },
+			{ 161, 44 },
 		}
 	do
-		floatingLantern(folder, spot[1], spot[2], WorldShape.RIVER_LEVEL)
+		floatingLantern(folder, spot[1], spot[2], Realms.RIVER_LEVEL)
 	end
 
 	Interactives.updraft(folder, 326, 44.2, 27, 4.5, 27, 52)

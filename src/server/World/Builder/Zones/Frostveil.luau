@@ -12,7 +12,7 @@ local Flora = require("../Flora")
 local Interactives = require("../Interactives")
 local Kit = require("../Kit")
 local Props = require("../Props")
-local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
+local Realms = require(ReplicatedStorage.Shared.World.Realms)
 
 local SKIN = Kit.SKIN
 local FROST = Architecture.FROST
@@ -28,7 +28,7 @@ local Frostveil = {}
 
 -- A place on the diagonal: `out` studs past the lake's middle, `side` studs across.
 local function place(out: number, side: number): (number, number)
-	local lake = WorldShape.LAKE
+	local lake = Realms.LAKE
 	return lake.x + OUT.X * out + ALONG.X * side, lake.z + OUT.Z * out + ALONG.Z * side
 end
 
@@ -75,7 +75,7 @@ local function snowcap(folder: Instance, frame: CFrame, width: number, depth: nu
 end
 
 local function lake(folder: Instance)
-	local at = WorldShape.LAKE
+	local at = Realms.LAKE
 	-- pressure ridges: long plates of ice shouldered up against each other, away from the middle
 	for i = 0, 15 do
 		local angle = i * 0.3927 + Kit.random(-0.12, 0.12)
@@ -259,7 +259,7 @@ function Frostveil.build(root: Instance)
 	Props.crackedWall(folder, Kit.stand(262, -300, 60, 0.4), 9, 6, FROST)
 	Props.crackedWall(folder, Kit.stand(306, -252, 30, 0.4), 9, 6, FROST)
 	Props.barricade(folder, Kit.stand(256, -262, 225), 9)
-	Props.dummy(folder, CFrame.new(306, WorldShape.LAKE.level, -292) * CFrame.Angles(0, 0.4, 0))
+	Props.dummy(folder, CFrame.new(306, Realms.LAKE.level, -292) * CFrame.Angles(0, 0.4, 0))
 	-- a hunters' camp under the trees
 	local camp = Kit.stand(384, -352, 120)
 	for _, side in { -1, 1 } do
@@ -295,11 +295,7 @@ function Frostveil.build(root: Instance)
 		local angle, out = Kit.random(0, 6.28), Kit.random(58, 132)
 		local x, z = 330 + math.cos(angle) * out, -330 + math.sin(angle) * out
 		local sx = (x + z) / 2
-		if
-			WorldShape.reach(x, z) < WorldShape.PLAY_RADIUS - 10
-			and WorldShape.isOpenGround(x, z, 5)
-			and math.abs(sx) > 20
-		then
+		if Kit.inside(x, z, 10) and Kit.open(x, z, 5) and math.abs(sx) > 20 then
 			grown += 1
 			Flora.pine(
 				folder,

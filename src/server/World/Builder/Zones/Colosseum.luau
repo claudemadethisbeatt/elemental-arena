@@ -10,7 +10,7 @@ local Flora = require("../Flora")
 local Interactives = require("../Interactives")
 local Kit = require("../Kit")
 local Props = require("../Props")
-local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
+local Realms = require(ReplicatedStorage.Shared.World.Realms)
 
 local SKIN = Kit.SKIN
 local RUIN = Architecture.RUIN
@@ -192,8 +192,8 @@ local function passage(folder: Instance)
 	end
 	Architecture.arch(folder, CFrame.new(CX, 11, 180), 22, 13, 6, 4, RUIN)
 	-- one unbroken slope under the arch and out onto the sand, from the level of the road: nothing to trip on,
-	-- nothing to climb. The land beneath it is cut away (WorldShape.ENTRY).
-	local ramp = WorldShape.ENTRY
+	-- nothing to climb. The land beneath it is cut away (Realms.ENTRY).
+	local ramp = Realms.ENTRY
 	local wide = ramp.half * 2
 	box(
 		folder,

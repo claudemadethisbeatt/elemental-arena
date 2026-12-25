@@ -7,7 +7,7 @@
 	The land itself is written as voxels, block by block: that is what gives continuous ridges, soft riverbanks
 	and exact ground under every wall. Fill calls then add what a height map cannot hold: overhanging outcrops
 	and the crooked basalt fangs of the caldera's rim. Only a skin about 20 studs deep is solid (the
-	whole hill, where a cavern is cut into it), so a world 1,920 studs wide stays light.
+	whole hill, where a cavern is cut into it), so a world 2,048 studs wide stays light.
 ]]
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -19,7 +19,7 @@ local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 local CELL = 4
 local BLOCK = 16 -- columns on a side of one written block
 local SKIN_DEPTH = 20
-local FLOOR = -64 -- world space covered, relative to the origin
+local FLOOR = -128 -- world space covered, relative to the origin
 local CEILING = 448
 
 local TerrainBuilder = {}
@@ -101,13 +101,13 @@ function TerrainBuilder.features(
 	local made, tries = 0, 0
 	while made < 80 and tries < 6000 do
 		tries += 1
-		local x, z = random:NextNumber(-860, 860), random:NextNumber(-860, 860)
+		local x, z = random:NextNumber(-940, 940), random:NextNumber(-940, 940)
 		local reach = WorldShape.reach(x, z)
 		local slope = WorldShape.slope(x, z)
 		if reach > WorldShape.PLAY_RADIUS - 40 and slope > 0.8 and slope < 3 then
 			local y = WorldShape.height(x, z)
 			local radius = random:NextNumber(7, 15)
-			local name = if x < -260 and math.abs(z) < 200 then "Basalt" else "Rock"
+			local name = if x < -356 and math.abs(z) < 200 then "Basalt" else "Rock"
 			ball(x, y - radius * 0.62, z, radius, name)
 			ball(x + radius * 0.7, y - radius * 0.66, z + radius * 0.5, radius * 0.8, name)
 			ball(x - radius * 0.5, y - radius * 0.5, z - radius * 0.7, radius * 0.6, name)
@@ -117,7 +117,7 @@ function TerrainBuilder.features(
 	-- basalt fangs round the caldera: tapering, leaning inward
 	for i = 0, 8 do
 		local side = if i % 2 == 0 then 1 else -1
-		local x = -176 - i * 21
+		local x = -272 - i * 21
 		local z = side * (118 + (i * 13) % 17)
 		local base = WorldShape.height(x, z)
 		for step = 0, 19 do

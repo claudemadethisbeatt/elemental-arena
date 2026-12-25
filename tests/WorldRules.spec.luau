@@ -6,8 +6,10 @@ local CombatLock = require("../src/shared/CombatLock")
 local ImpactRules = require("../src/shared/World/ImpactRules")
 local LaunchMath = require("../src/shared/World/LaunchMath")
 local QualityPresets = require("../src/shared/World/QualityPresets")
+local Realms = require("../src/shared/World/Realms")
 local Settings = require("../src/shared/Config/Settings")
 local TestKit = require("./TestKit")
+local WorldConfig = require("../src/shared/World/WorldConfig")
 local WorldShape = require("../src/shared/World/WorldShape")
 local suite: TestKit.Suite = {}
 
@@ -158,6 +160,52 @@ suite["every biome keeps the lighting guide's bounds, and every realm has one"] 
 			TestKit.truthy(Biomes.LIST[realm], "no light for " .. realm)
 		end
 	end
+end
+
+suite["a realm is set down whole: by whole terrain cells, level places as high as they were drawn, water and cave with them"] = function()
+	TestKit.equal(Realms.DROP % 4, 0, "down by whole cells")
+	for realm, place in Realms.PLACE do
+		TestKit.equal(place.x % 4 + place.z % 4, 0, realm .. " is off the terrain's grid")
+		TestKit.truthy(math.abs(place.x) + math.abs(place.z) >= 96, realm .. " was moved outward")
+	end
+	local function stands(realm: string, x: number, z: number, y: number, what: string)
+		local place = Realms.PLACE[realm]
+		local ground = WorldShape.height(x + place.x, z + place.z)
+		TestKit.truthy(math.abs(ground - (y - Realms.DROP)) < 0.01, what .. " is at " .. ground)
+		TestKit.equal(WorldShape.realm(x + place.x, z + place.z), realm, what .. " is in its realm")
+	end
+	for i, tor in Realms.TORS do
+		stands("Moor", tor.x, tor.z, tor.top, "tor " .. i)
+	end
+	stands("Mere", Realms.ISLES[1].x, Realms.ISLES[1].z, Realms.ISLES[1].top, "the pagoda's island")
+	stands("Vale", Realms.GREEN.x, Realms.GREEN.z, Realms.GREEN.top, "the green")
+	stands("Flats", Realms.CRATER.x, Realms.CRATER.z, Realms.CRATER.floor, "the crater")
+	stands("Skybreak", 0, -330, 93.5, "the duel court")
+	stands("Frost", Realms.LAKE.x, Realms.LAKE.z, Realms.LAKE.level, "the frozen lake")
+	stands("Dunes", Realms.TEMPLE.x, Realms.TEMPLE.z, Realms.TEMPLE.floor - 1, "the buried court")
+	for name, middle in WorldShape.CORNERS do
+		TestKit.equal(WorldShape.realm(middle.x, middle.z), name, "its middle is its own")
+	end
+	for _, pool in WorldShape.POOLS do
+		TestKit.equal(WorldShape.waterLevel(pool.x, pool.z), pool.level, pool.name)
+		TestKit.truthy(pool.level < 0, pool.name .. " lies under the shrine")
+	end
+	local cave = WorldShape.CAVE
+	TestKit.truthy(WorldShape.inCave(cave.x, cave.floor + 3, cave.z), "in the cavern")
+	TestKit.falsy(WorldShape.inCave(cave.x, cave.floor + Realms.DROP, cave.z), "not over it")
+	TestKit.truthy(WorldShape.height(cave.x, cave.z) > cave.roof, "with a roof on it")
+end
+
+suite["whoever falls out of the world has fallen past all of its ground"] = function()
+	local lowest = math.huge
+	for x = -WorldShape.EXTENT, WorldShape.EXTENT, 8 do
+		for z = -WorldShape.EXTENT, WorldShape.EXTENT, 8 do
+			lowest = math.min(lowest, WorldShape.height(x, z))
+		end
+	end
+	TestKit.truthy(lowest < -50, "the valley is deep: " .. lowest)
+	TestKit.truthy(WorldConfig.VOID_Y < lowest - 40, "the void begins below it")
+	TestKit.truthy(WorldConfig.VOID_Y * WorldConfig.DEEP < lowest - 5, "and the fall's wind")
 end
 
 suite["a blend between any two biomes is even: it starts at one, ends at the other, never overshoots"] = function()

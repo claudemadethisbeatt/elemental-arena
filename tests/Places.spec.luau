@@ -22,7 +22,7 @@ local Vector3 = Engine.roblox.Vector3
 local CFrame = Engine.roblox.CFrame
 local FOUR = { "InfernoBrawler", "VoltHerald", "RimeWarden", "DawnTemplar" }
 local SOLES = 3 -- the mock body's root over its feet
-local MOOR = Vector3.new(40, 3, -486)
+local MOOR = Vector3.new(40, 3, -582)
 local WOODS = Vector3.new(150, 3, 150)
 local function CONTEXT(class: string): any
 	return { class = class, style = "Classic", tier = "High" }
@@ -59,7 +59,7 @@ suite["the ice holds a Rime Warden at peace on Mirrormere, and nobody else, nowh
 		TestKit.falsy(FrostRules.holds(onLake({ classId = class }), facts()), class)
 	end
 	TestKit.falsy(FrostRules.holds(onLake({ x = 0, z = 0 }), facts()), "the shrine's moat")
-	TestKit.falsy(FrostRules.holds(onLake({ x = 279, z = -4 }), facts()), "another pool")
+	TestKit.falsy(FrostRules.holds(onLake({ x = 375, z = -4 }), facts()), "another pool")
 	-- nobody is thrown out of the water, and nobody hangs over it
 	TestKit.falsy(FrostRules.holds(onLake({ feet = FrostRules.TOP - 1 }), facts()), "wading")
 	TestKit.truthy(FrostRules.holds(onLake({ feet = FrostRules.TOP - 1, on = true }), facts()))
@@ -109,13 +109,13 @@ local function byTheLake(class: string): (any, any)
 			and from.Y + direction.Y <= top
 			and FrostRules.overWater(from.X, from.Z)
 		then
-			local hit = plain(Vector3.new(from.X, 60, from.Z), Vector3.new(0, -80, 0), params)
+			local hit = plain(Vector3.new(from.X, top + 48, from.Z), Vector3.new(0, -80, 0), params)
 			hit.Position = Vector3.new(from.X, top, from.Z)
 			hit.Material = Engine.roblox.Enum.Material.Glass
 			return hit
 		end
 		if params and params.IgnoreWater == false and FrostRules.overWater(from.X, from.Z) then
-			local hit = plain(Vector3.new(from.X, 60, from.Z), Vector3.new(0, -80, 0), params)
+			local hit = plain(Vector3.new(from.X, top + 48, from.Z), Vector3.new(0, -80, 0), params)
 			hit.Position = Vector3.new(from.X, top, from.Z)
 			hit.Material = Engine.roblox.Enum.Material.Water
 			return if from.Y > top and from.Y + direction.Y <= top then hit else nil
@@ -266,7 +266,7 @@ suite["the way of the camera: round to the face in time, never low, never throug
 		local whole = framing.seconds + arrivals.BLEND
 		TestKit.truthy(whole >= 2 and whole <= 3.5, class .. " takes " .. whole)
 		for degrees = 0, 330, 30 do
-			for _, place in { { 40, -486 }, { -290, 0 }, { 120, -330 }, { -84, -470 } } do
+			for _, place in { { 40, -582 }, { -386, 0 }, { 120, -426 }, { -84, -566 } } do
 				local x, z = place[1], place[2]
 				local ground = Vector3.new(x, WorldShape.height(x, z), z)
 				local angle = math.rad(degrees)
@@ -287,7 +287,7 @@ suite["the way of the camera: round to the face in time, never low, never throug
 	end
 	-- with a wall at two studs all round there is no picture, and the camera is not asked for
 	local framing = arrivals.FRAMINGS.DawnTemplar
-	local ground = Vector3.new(40, WorldShape.height(40, -486), -486)
+	local ground = Vector3.new(MOOR.X, WorldShape.height(MOOR.X, MOOR.Z), MOOR.Z)
 	local function tight(_: any, way: any): number
 		return math.min(2, way.Magnitude)
 	end
@@ -310,7 +310,7 @@ local function traveller(): (any, any, any, any)
 		raw = true,
 		studio = false,
 		ground = function(x: number, z: number): number
-			return if z < -400 then WorldShape.height(x, z) else 0
+			return if z < -490 then WorldShape.height(x, z) else 0
 		end,
 	})
 	Play.start(g)
@@ -471,7 +471,7 @@ suite["signs of a class are for peace: a fight has none, a Templar's glow goes o
 	local engine, player = g.engine, g.player
 	local affinities = engine.client("World/Affinities")
 	player:SetAttribute("ClassId", "DawnTemplar")
-	local dark = Vector3.new(-290, 3, -230)
+	local dark = Vector3.new(-366, 3, -306)
 	TestKit.equal(WorldShape.realm(dark.X, dark.Z), "Hollow")
 	engine.workspace.CurrentCamera.CFrame = CFrame.new(dark + Vector3.new(0, 5, 12))
 	local pace = player.humanoid.WalkSpeed
@@ -489,8 +489,8 @@ suite["signs of a class are for peace: a fight has none, a Templar's glow goes o
 	-- fire in the snow, frost by the embers: both show something, and only out of a fight
 	for class, at in
 		{
-			InfernoBrawler = Vector3.new(268, 3, -340),
-			RimeWarden = Vector3.new(-290, 3, 20),
+			InfernoBrawler = Vector3.new(344, 3, -416),
+			RimeWarden = Vector3.new(-386, 3, 20),
 		}
 	do
 		player:SetAttribute("ClassId", class)

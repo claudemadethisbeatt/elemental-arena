@@ -11,11 +11,11 @@ local Flora = require("../Flora")
 local Interactives = require("../Interactives")
 local Kit = require("../Kit")
 local Props = require("../Props")
-local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
+local Realms = require(ReplicatedStorage.Shared.World.Realms)
 
 local SKIN = Kit.SKIN
 local ROOT = Architecture.ROOT
-local CAVE = WorldShape.CAVE
+local CAVE = Realms.CAVE
 local box = Kit.box
 local TRIM = { solid = false, shadow = false } :: Kit.Options
 local DETAIL = { solid = false, shadow = true } :: Kit.Options
@@ -297,10 +297,7 @@ function Hollowroot.build(root: Instance)
 	for i = 0, 29 do
 		local angle, out = i * 2.399, 70 + i * 2.2
 		local x, z = -322 + math.cos(angle) * out, -322 + math.sin(angle) * out
-		if
-			WorldShape.isOpenGround(x, z, 2)
-			and WorldShape.reach(x, z) < WorldShape.PLAY_RADIUS - 10
-		then
+		if Kit.open(x, z, 2) and Kit.inside(x, z, 10) then
 			if i % 3 == 0 then
 				Flora.shrub(folder, x, z, Kit.random(3, 5.5), Flora.ELDER)
 			else

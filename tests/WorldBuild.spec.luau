@@ -49,15 +49,16 @@ suite["the valley holds what it promises, inside its part budget"] = function()
 	do
 		TestKit.truthy(#tagged(tag) >= least, tag .. ": " .. #tagged(tag))
 	end
-	-- The land inside the ring grew by 64 % in version 3 (966,000 to 1,585,000 square studs), the parts by a fifth. The
-	-- second bound is the one that keeps the client's work in hand: how densely any of it is built.
+	-- The land inside the ring grew by 64 % in version 3 (966,000 to 1,585,000 square studs) and by a third again in version
+	-- 7, on the same number of parts. The second bound is the one that keeps the client's work in hand: how densely any
+	-- of it is built.
 	TestKit.truthy(built.stats.parts < 32000, "part budget: " .. built.stats.parts)
 	local area = 0
 	for degrees = 0, 359 do
 		area += built.shape.edge(math.rad(degrees)) ^ 2 / 2 * math.rad(1)
 	end
-	TestKit.truthy(area > 1.5e6, "room to explore: " .. area)
-	TestKit.truthy(built.stats.parts / area < 0.0202, "parts to the square stud")
+	TestKit.truthy(area > 2e6, "room to explore: " .. area)
+	TestKit.truthy(built.stats.parts / area < 0.016, "parts to the square stud")
 	TestKit.truthy(built.engine.terrain.voxels > 5e6, "the land was written")
 	for _, part in built.parts do
 		TestKit.truthy(part.Anchored, part:GetFullName() .. " is anchored")
@@ -451,6 +452,19 @@ suite["the people of the shrine have clean ground under every step of their walk
 	end
 end
 
+suite["what sits and hangs round the shrine has something to sit on"] = function()
+	local perches = tagged("ValleyPerch")
+	TestKit.truthy(#perches >= 4, "perches: " .. #perches)
+	for _, perch in perches do
+		local at = perch.CFrame.Position
+		local under, part = BuiltWorld.support(at.X, at.Y + 1, at.Z)
+		TestKit.truthy(
+			part and math.abs(at.Y - under) < 0.5,
+			string.format("a bird would sit %.1f studs over %.0f, %.0f", at.Y - under, at.X, at.Z)
+		)
+	end
+end
+
 suite["every chest rests on something level, in the biome it names, and off the water"] = function()
 	local built = BuiltWorld.get()
 	local treasures = built.engine.shared("Config/Treasures")
@@ -489,7 +503,7 @@ suite["the arena is walked into: no lip, no snag and full headroom, from the roa
 	local ramp = built.shape.ENTRY
 	for _, offset in { -6.5, -3, 0, 3, 6.5 } do
 		local last: number? = nil
-		for z = 160, 214, 0.5 do
+		for z = ramp.from - 14, ramp.to + 7, 0.5 do
 			local x = ramp.x + offset
 			-- look from just above head height: whatever is met first is what a fighter would have to step on
 			local start = (last or built.shape.height(x, z)) + 12
@@ -508,7 +522,7 @@ suite["the arena is walked into: no lip, no snag and full headroom, from the roa
 			end
 			last = height
 		end
-		TestKit.truthy(math.abs((last :: number) - 4) < 0.35, "it ends on the arena floor")
+		TestKit.truthy(math.abs((last :: number) - ramp.foot) < 0.35, "it ends on the arena floor")
 	end
 end
 
@@ -536,6 +550,145 @@ suite["the cavern's tunnel is open, wide and level all the way to its heart"] = 
 				)
 			)
 		end
+	end
+end
+
+-- What of the masonry on the shrine's hill a line of sight meets first, or the hill itself; nil: it is clear.
+local function between(from: any, to: any, solids: { any }): string?
+	local built = BuiltWorld.get()
+	local way = to - from
+	local long = way.Magnitude
+	for walked = 0, long, 0.8 do
+		local at = from + way * (walked / long)
+		if built.shape.height(at.X, at.Z) > at.Y then
+			return "the ground"
+		end
+		for _, item in solids do
+			if
+				math.abs(at.X - item.at.X) < item.x
+				and math.abs(at.Y - item.at.Y) < item.y
+				and math.abs(at.Z - item.at.Z) < item.z
+			then
+				local own = item.part.CFrame:PointToObjectSpace(at)
+				local half = item.part.Size / 2
+				if
+					math.abs(own.X) < half.X
+					and math.abs(own.Y) < half.Y
+					and math.abs(own.Z) < half.Z
+				then
+					return item.part.Name
+				end
+			end
+		end
+	end
+	return nil
+end
+
+suite["the shrine is the high place: from its floor one looks out over the land, and from its edge down on the valley"] = function()
+	local built = BuiltWorld.get()
+	local shape = built.shape
+	-- leaves count too: a wall of crowns hides as much as a wall
+	local near = {}
+	for _, part in built.parts do
+		local at = part.CFrame.Position
+		if part.Transparency < 0.5 and at.X ^ 2 + at.Z ^ 2 < 300 ^ 2 and at.Y < 100 then
+			local x, y, z = BuiltWorld.reach(part)
+			table.insert(near, { part = part, at = at, x = x, y = y, z = z })
+		end
+	end
+	local out, down, looks = 0, 0, 0
+	for degrees = 0, 357, 3 do
+		local x, z = math.cos(math.rad(degrees)), math.sin(math.rad(degrees))
+		looks += 1
+		local ray = {}
+		for _, item in near do
+			-- only what lies on this bearing
+			local along, across = item.at.X * x + item.at.Z * z, item.at.X * z - item.at.Z * x
+			if along > 0 and math.abs(across) < item.x + item.z then
+				table.insert(ray, item)
+			end
+		end
+		-- level with the eyes of somebody in the middle of the floor, out to the foot of the hill. One sees past a post or
+		-- a rope: only what is wider than a head and shoulders hides anything
+		for side = -1.6, 1.6, 1.6 do
+			local eye = Vector3.new(-z * side, 5, x * side)
+			if not between(eye, eye + Vector3.new(x * 250, 0, z * 250), ray) then
+				out += 1
+				break
+			end
+		end
+		-- and from the kerb of the last terrace to the valley floor beyond the hill
+		local foot = Vector3.new(x * 285, 0, z * 285)
+		local ground = shape.height(foot.X, foot.Z)
+		local eye = Vector3.new(x * 116, -7 + 5, z * 116)
+		if not between(eye, Vector3.new(foot.X, ground + 6, foot.Z), ray) then
+			down += 1
+		end
+	end
+	TestKit.truthy(out / looks > 0.8, "open bearings from the floor: " .. out .. " of " .. looks)
+	for _, item in near do
+		local long = math.sqrt(item.at.X ^ 2 + item.at.Z ^ 2)
+		if long > 135 and long < 205 then
+			TestKit.truthy(
+				item.at.Y + item.y < 5,
+				string.format("%s stands in the view, %.0f studs out", item.part.Name, long)
+			)
+		end
+	end
+	TestKit.truthy(down / looks > 0.7, "the valley seen from the edge: " .. down .. " of " .. looks)
+	-- a hill, not a rise in the ground: the land round its foot lies far below, on every side
+	local lowest, highest = math.huge, -math.huge
+	for degrees = 0, 355, 5 do
+		local x, z = math.cos(math.rad(degrees)), math.sin(math.rad(degrees))
+		local ground = shape.height(x * 256, z * 256)
+		lowest, highest = math.min(lowest, ground), math.max(highest, ground)
+	end
+	TestKit.truthy(highest < -40, "the foot of the hill is at " .. highest)
+	TestKit.truthy(lowest > -64, "and in no pit: " .. lowest)
+end
+
+suite["one walks from the shrine's floor down to the valley and back up, on any of the four roads, without a jump"] = function()
+	local built = BuiltWorld.get()
+	for index = 1, 4 do
+		local path = built.shape.PATHS[index]
+		local first = path.points[1]
+		local long = math.sqrt(first.x ^ 2 + first.z ^ 2)
+		local x, z = first.x / long, first.z / long
+		local steps: { [any]: boolean } = {}
+		local flight = 0
+		for _, side in { -4.5, 0, 4.5 } do
+			local last: number?, landing: number? = nil, nil
+			for r = 56, built.shape.HILL.foot, 0.5 do
+				local px, pz = x * r - z * side, z * r + x * side
+				local height, part = BuiltWorld.support(px, (last or 0) + 6, pz)
+				if last then
+					TestKit.truthy(
+						math.abs(height - last) < 1.6,
+						string.format(
+							"%s: a step of %.2f at %.0f studs (%s)",
+							path.name,
+							height - last,
+							r,
+							if part then part.Name else "ground"
+						)
+					)
+				end
+				if r % 4 == 0 then
+					TestKit.truthy(
+						(landing or height) - height < 3.6,
+						string.format("%s falls away at %.0f studs", path.name, r)
+					)
+					landing = height
+				end
+				last = height
+				if part and part.Name == "HillStep" and not steps[part] then
+					steps[part] = true
+					flight += 1
+				end
+			end
+			TestKit.truthy((last :: number) < -45, path.name .. " ends in the valley")
+		end
+		TestKit.truthy(flight >= 36, path.name .. " goes down on stone: " .. flight .. " steps")
 	end
 end
 

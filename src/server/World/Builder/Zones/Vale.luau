@@ -12,7 +12,7 @@ local Flora = require("../Flora")
 local Interactives = require("../Interactives")
 local Kit = require("../Kit")
 local Props = require("../Props")
-local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
+local Realms = require(ReplicatedStorage.Shared.World.Realms)
 
 local SKIN = Kit.SKIN
 local SHRINE = Architecture.SHRINE
@@ -57,7 +57,7 @@ local function stall(folder: Instance, frame: CFrame, cloth: Color3)
 end
 
 local function green(folder: Instance)
-	local g = WorldShape.GREEN
+	local g = Realms.GREEN
 	local middle = CFrame.new(g.x, g.top, g.z)
 	Kit.ring(folder, "GreenPaving", {
 		x = g.x,
@@ -124,7 +124,7 @@ function Vale.build(root: Instance)
 	end
 
 	-- the hill of the old tree, with a prayer rope and what somebody hid behind it
-	local hill = WorldShape.GINKGO_HILL
+	local hill = Realms.GINKGO_HILL
 	Flora.tree(folder, hill.x, hill.z - 3, {
 		height = 46,
 		spread = 27,
@@ -169,7 +169,7 @@ function Vale.build(root: Instance)
 	while x <= 132 do
 		for _, z in { 462, 498, 534 } do
 			local at = x + Kit.random(-1.5, 1.5)
-			if WorldShape.isOpenGround(at, z, 4) and math.abs(at) > 72 then
+			if Kit.open(at, z, 4) and math.abs(at) > 72 then
 				Flora.grass(folder, at, z + Kit.random(-5, 5), Kit.random(3, 4.4), Flora.GINKGO)
 			end
 		end

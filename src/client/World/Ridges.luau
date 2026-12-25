@@ -28,13 +28,13 @@ type Face = { part: Part, base: Color3, air: number }
 local Ridges = {}
 
 local RANGES: { Range } = {
-	{ out = 520, low = 170, high = 300, share = 0.28, air = 0.42 },
-	{ out = 1050, low = 280, high = 470, share = 0.33, air = 0.62 },
-	{ out = 1750, low = 420, high = 700, share = 0.39, air = 0.8 },
+	{ out = 520, low = 240, high = 390, share = 0.28, air = 0.42 },
+	{ out = 1050, low = 360, high = 570, share = 0.33, air = 0.62 },
+	{ out = 1750, low = 510, high = 810, share = 0.39, air = 0.8 },
 }
 local PEAKS = 46 -- in all, with every range there
 local THIN = 26 -- studs from front to back
-local FOOT = -90 -- they rise from below the valley's floor: no gap shows under them
+local FOOT = -154 -- they rise from below the valley's floor: no gap shows under them
 local ROCK_LIT, ROCK_DARK = Color3.fromRGB(104, 112, 104), Color3.fromRGB(70, 80, 84)
 local FOLLOW_EVERY, FOLLOW = 0.5, 0.25
 

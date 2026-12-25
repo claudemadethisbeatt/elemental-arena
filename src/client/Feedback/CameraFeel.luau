@@ -153,6 +153,7 @@ type Active = {
 	phase: "play" | "blend",
 	blendFrom: CFrame,
 	blendStart: number,
+	blendSeconds: number,
 }
 
 local SHOT_BIND = "CameraFeelShot"
@@ -208,6 +209,14 @@ local function finish(reason: string, restore: boolean)
 	end
 end
 
+-- The shot is over and the camera the player's; what is left is to ease away from the last frame.
+local function ease(current: Active, now: number)
+	current.phase = "blend"
+	current.blendFrom = current.last
+	current.blendStart = now
+	giveBack(current.camera) -- the default camera places itself first each frame; we ease away from the shot
+end
+
 local function shotStep(dt: number)
 	local current = active
 	if not current then
@@ -225,15 +234,11 @@ local function shotStep(dt: number)
 			return
 		end
 		if cframe == nil then
-			local blend = current.shot.blendSeconds or 0
-			if blend <= 0 then
+			if current.blendSeconds <= 0 then
 				finish("done", true)
 				return
 			end
-			current.phase = "blend"
-			current.blendFrom = current.last
-			current.blendStart = now
-			giveBack(camera) -- the default camera places itself first each frame; we ease away from the shot
+			ease(current, now)
 			return
 		end
 		camera.CFrame = cframe
@@ -244,8 +249,7 @@ local function shotStep(dt: number)
 		end
 		return
 	end
-	local blend = current.shot.blendSeconds or 0
-	local alpha = smooth((now - current.blendStart) / math.max(blend, 1e-3))
+	local alpha = smooth((now - current.blendStart) / math.max(current.blendSeconds, 1e-3))
 	camera.CFrame = current.blendFrom:Lerp(camera.CFrame, alpha)
 	if current.setsFov then
 		camera.FieldOfView += (current.fov0 - camera.FieldOfView) * alpha
@@ -255,17 +259,20 @@ local function shotStep(dt: number)
 	end
 end
 
--- Take the camera for a shot. Returns the function that ends it early (safe twice), or nil when it cannot start:
--- no camera, or another shot is playing and `replace` is not true. A cutscene passes replace = true, a decoration
+-- Ends a shot early (safe twice): easing back over `blendSeconds`, or with none at once.
+export type Release = (blendSeconds: number?) -> ()
+
+-- Take the camera for a shot. Returns the function that ends it early, or nil when it cannot start:
+-- no camera, or another shot is playing and `replace` is not true. One that is over and only easing back is in nobody's way. A cutscene passes replace = true, a decoration
 -- such as the drop-in dive does not, so it never fights a cutscene.
-function CameraFeel.play(shot: Shot, replace: boolean?): (() -> ())?
+function CameraFeel.play(shot: Shot, replace: boolean?): Release?
 	local camera = workspace.CurrentCamera
 	if camera == nil then
 		return nil
 	end
 	local previous = active
 	if previous then
-		if replace ~= true then
+		if replace ~= true and previous.phase == "play" then
 			return nil
 		end
 		finish("replaced", false) -- the new shot inherits the field of view to give back
@@ -286,6 +293,7 @@ function CameraFeel.play(shot: Shot, replace: boolean?): (() -> ())?
 		phase = "play",
 		blendFrom = camera.CFrame,
 		blendStart = 0,
+		blendSeconds = shot.blendSeconds or 0,
 	}
 	if found then
 		mine.diedConnection = found.Died:Connect(function()
@@ -297,9 +305,14 @@ function CameraFeel.play(shot: Shot, replace: boolean?): (() -> ())?
 	active = mine
 	camera.CameraType = Enum.CameraType.Scriptable
 	RunService:BindToRenderStep(SHOT_BIND, Enum.RenderPriority.Camera.Value + 1, shotStep)
-	return function()
-		if active == mine then
+	return function(blendSeconds)
+		if active ~= mine then
+			return
+		elseif not blendSeconds then
 			finish("released", true)
+		elseif mine.phase == "play" then
+			mine.blendSeconds = blendSeconds
+			ease(mine, os.clock())
 		end
 	end
 end

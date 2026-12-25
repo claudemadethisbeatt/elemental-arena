@@ -92,11 +92,12 @@ Engine.signal = signal
 local bytecode: { [string]: any } = {}
 local function compiled(file: string): any
 	if bytecode[file] == nil then
-		-- `game` is a stand-in here, and Lune's own IsDescendantOf takes only the real one
+		-- `game` is a stand-in here, and Lune's own IsDescendantOf takes only the real one. Asked of an instance that is
+		-- destroyed it is an error besides, where Roblox says no.
 		local source = string.gsub(
 			fs.readFile(file),
-			"IsDescendantOf%(game%)",
-			"IsDescendantOf(MOCK_DATA_MODEL)"
+			"([%w_%.]+):IsDescendantOf%(game%)",
+			"MOCK_IS_IN_GAME(%1)"
 		)
 		bytecode[file] = luau.compile(source, { optimizationLevel = 1, debugLevel = 1 })
 	end
@@ -863,7 +864,10 @@ function Engine.new(options: {
 	}
 	local environment: { [string]: any } = {
 		game = serviceGame,
-		MOCK_DATA_MODEL = game,
+		MOCK_IS_IN_GAME = function(instance: any): boolean
+			local there, inside = pcall(instance.IsDescendantOf, instance, game)
+			return there and inside
+		end,
 		workspace = workspace,
 		Instance = made,
 		Random = Random,
@@ -1198,6 +1202,7 @@ function Engine.new(options: {
 			player.spawn(Vector3.new(0, 3, 26), starterPlayer:FindFirstChild("StarterCharacter"))
 		end
 		-- Put the body somewhere, moving at `velocity`, facing `look`.
+		function player.Move() end -- what its controls do with every frame; a test sets MoveDirection instead
 		function player.place(where: any, velocity: any?, look: any?)
 			player.root.CFrame = if look
 				then CFrame.lookAt(where, where + look)

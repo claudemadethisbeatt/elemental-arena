@@ -31,7 +31,7 @@ Written by `lune run audio` from the source; `tests/AudioAudit.spec.luau` fails 
 | DawnFinish | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | DawnHeavy | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | DawnHit | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
-| DawnIdle | client/Duel/EmoteActs.luau:412, client/World/Arrivals.luau:93, client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
+| DawnIdle | client/Duel/EmoteActs.luau:412, client/World/Arrivals.luau:101, client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | DawnImpact | client/Vfx/UltModeFx.luau:466, client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | DawnLand | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | DawnRush | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
@@ -80,7 +80,7 @@ Written by `lune run audio` from the source; `tests/AudioAudit.spec.luau` fails 
 | RimeFinish | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | RimeHeavy | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | RimeHit | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
-| RimeIdle | client/World/Arrivals.luau:84, client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
+| RimeIdle | client/World/Arrivals.luau:92, client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | RimeImpact | client/Vfx/UltModeFx.luau:449, client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | RimeLand | client/Duel/EmoteActs.luau:380, client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | RimeRush | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
@@ -116,7 +116,7 @@ Written by `lune run audio` from the source; `tests/AudioAudit.spec.luau` fails 
 | VoltFinish | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | VoltHeavy | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | VoltHit | client/Vfx/UltModeFx.luau:423, client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
-| VoltIdle | client/World/Affinities.luau:145, client/World/Arrivals.luau:75, client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
+| VoltIdle | client/World/Affinities.luau:145, client/World/Arrivals.luau:83, client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | VoltImpact | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | VoltLand | client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |
 | VoltRush | client/Vfx/UltModeFx.luau:415, client/Audio/ClassVoice.luau:1 | Silent Fallback | borrows a reported sound; upload its own |

@@ -323,46 +323,137 @@ local function traveller(): (any, any, any, any)
 		g.engine.client("Animation/ProceduralAnimator")
 end
 
-local function arrive(engine: any, player: any, x: number?)
+local function arrive(engine: any, player: any, x: number?, running: any?)
 	local z = MOOR.Z
 	local at = Vector3.new(x or MOOR.X, WorldShape.height(x or MOOR.X, z) + SOLES, z)
 	engine.workspace.CurrentCamera.CFrame =
 		CFrame.lookAt(at + Vector3.new(0, 5, 12), at + Vector3.new(0, 1, 0))
-	Play.go(engine, player, at)
+	player.Character:SetAttribute("TeleportedAt", engine.now())
+	player.place(at, running)
+	engine.advance(0.1)
 end
 
-suite["a new land is taken in once, by a fighter who stands still in it, and the camera is given back"] = function()
+suite["the first step into a land shows it, also to who runs: at once, whole, and the camera comes back by itself"] = function()
 	local engine, player, arrivals, animator = traveller()
 	TestKit.falsy(arrivals.isPlaying(), "the woods between the lands are no land")
-	-- running through: never
+	local moves = {}
+	player.Move = function(_, way: any, relative: boolean)
+		TestKit.equal(relative, false, "not by where the camera looks")
+		table.insert(moves, way.Magnitude)
+	end
 	player.humanoid.MoveDirection = Vector3.new(0, 0, -1)
-	arrive(engine, player)
-	player.root.AssemblyLinearVelocity = Vector3.new(0, 0, -24)
-	engine.advance(3)
-	TestKit.falsy(arrivals.isPlaying() or scripted(engine), "whoever runs is let run")
-	player.humanoid.MoveDirection = Vector3.zero
+	arrive(engine, player, nil, Vector3.new(0, 0, -29))
+	engine.advance(0.2)
+	TestKit.truthy(arrivals.isPlaying() and scripted(engine), "in the middle of a run")
+	TestKit.falsy(animator.isPlaying("Arrive"), "the face comes last")
+	engine.advance(1)
+	TestKit.truthy(moves[1] > 0.7 and moves[1] < 1.6, "it takes over the run: " .. moves[1])
+	for i = 2, #moves do
+		TestKit.truthy(moves[i] <= moves[i - 1] + 1e-6, "and slows")
+	end
+	TestKit.equal(moves[#moves], 0, "to rest")
 	player.root.AssemblyLinearVelocity = Vector3.zero
-	engine.advance(0.8)
-	TestKit.truthy(arrivals.isPlaying(), "and then they stop")
-	TestKit.truthy(scripted(engine), "a look at them")
-	TestKit.truthy(animator.isPlaying(""), "doing something")
-	engine.advance(3.4)
+	-- the key of the run is still down, and that is no answer
+	engine.advance(6)
+	TestKit.truthy(arrivals.isPlaying(), "a tour, and not a glance")
+	local farthest, camera = 0, engine.workspace.CurrentCamera
+	local last, gestured = camera.CFrame, false
+	for _ = 1, 60 * 9 do
+		engine.advance(1 / 60)
+		local now = camera.CFrame
+		if scripted(engine) then
+			TestKit.truthy((now.Position - last.Position).Magnitude < 3, "no cut")
+			farthest = math.max(farthest, (now.Position - player.root.Position).Magnitude)
+		end
+		gestured = gestured or animator.isPlaying("")
+		last = now
+	end
+	TestKit.truthy(farthest > 40, "away from them: " .. farthest)
+	TestKit.truthy(gestured, "and at the end they do something")
 	TestKit.falsy(arrivals.isPlaying() or scripted(engine), "over by itself")
+	TestKit.falsy(engine.client("Feedback/CameraFeel").isPlaying(), "nothing holds the camera")
+	local count = #moves
+	engine.advance(1)
+	TestKit.equal(#moves, count, "nor the body")
+end
+
+suite["once for each land; another class of theirs is greeted there with the last part of it only"] = function()
+	local engine, player, arrivals = traveller()
+	arrive(engine, player)
+	engine.advance(15)
+	TestKit.falsy(arrivals.isPlaying())
 	Play.go(engine, player, WOODS)
-	engine.advance(2)
+	engine.advance(1)
 	arrive(engine, player)
 	engine.advance(3)
 	TestKit.falsy(arrivals.isPlaying(), "once")
-	-- another class sees it with other eyes
 	player:SetAttribute("ClassId", "RimeWarden")
+	engine.advance(0.4)
+	TestKit.truthy(arrivals.isPlaying(), "once for each class")
+	engine.advance(arrivals.FRAMINGS.RimeWarden.seconds + 1)
+	TestKit.falsy(arrivals.isPlaying() or scripted(engine), "and that is short")
+	Play.go(engine, player, WOODS)
 	engine.advance(1)
-	TestKit.truthy(arrivals.isPlaying(), "but once for each class")
+	arrive(engine, player)
+	engine.advance(3)
+	TestKit.falsy(arrivals.isPlaying(), "once again")
 end
 
-suite["whatever the player does ends it on the spot: a key, a step, a blow, a duel, a death"] = function()
+suite["the landing shows the shrine and the valley round it, once, and what one flies over is not entered"] = function()
+	local g = Play.watched()
+	Play.enter(g)
+	Play.land(g.engine, g.player)
+	local arrivals = g.engine.client("World/Arrivals")
+	TestKit.truthy(arrivals.isPlaying() and scripted(g.engine), "it begins with the landing")
+	local entered = 0
+	g.engine.client("World/BiomeController").onEnter(function()
+		entered += 1
+	end)
+	local far = 0
+	for _ = 1, 120 do
+		g.engine.advance(1 / 20)
+		local eye = g.engine.workspace.CurrentCamera.CFrame.Position
+		far = (eye - g.player.root.Position).Magnitude
+		if far > 130 then
+			break
+		end
+	end
+	TestKit.truthy(far > 130, "outside, over the valley: " .. far)
+	-- ended from there, the way back is no visit to the valley either
+	arrivals.skip()
+	while g.engine.client("Feedback/CameraFeel").isPlaying() do
+		g.engine.advance(1 / 60)
+	end
+	TestKit.equal(entered, 0, "light and music stay with the body")
+	g.engine.workspace.CurrentCamera.CFrame = CFrame.new(-300, 40, 0)
+	g.engine.advance(0.5)
+	TestKit.equal(entered, 1, "and go by the camera again")
+	TestKit.falsy(arrivals.isPlaying() or scripted(g.engine))
+	-- a new life is no new arrival
+	Play.go(g.engine, g.player, SmallWorld.FAR)
+	g.engine.advance(2)
+	TestKit.falsy(arrivals.isPlaying())
+end
+
+suite["whatever the player does ends it on the spot: any key, a stick, a blow, a duel, a menu, a death"] = function()
+	local UserInput = nil :: any
+	local function stick(way: number)
+		UserInput.InputChanged:Fire({
+			KeyCode = Engine.roblox.Enum.KeyCode.Thumbstick1,
+			Position = Vector3.new(0, way, 0),
+		}, false)
+	end
 	local ends: { [string]: (engine: any, player: any) -> () } = {
-		["a step"] = function(_, player)
-			player.humanoid.MoveDirection = Vector3.new(1, 0, 0)
+		["a step"] = function(engine)
+			Play.press(engine, "W")
+		end,
+		["a key that is nothing"] = function(engine)
+			Play.press(engine, "Y")
+		end,
+		["a stick"] = function()
+			stick(0.9) -- held since before
+			stick(0.1)
+			stick(0.9)
 		end,
 		["a strike"] = function(engine)
 			Play.tap(engine, "", "MouseButton1")
@@ -376,52 +467,113 @@ suite["whatever the player does ends it on the spot: a key, a step, a blow, a du
 		["a menu"] = function(engine)
 			Play.tap(engine, "B")
 		end,
+		["a death"] = function(engine, player)
+			engine.server("Combat").damage(player, 1000)
+		end,
 	}
 	for name, act in ends do
-		local engine, player, arrivals = traveller()
-		arrive(engine, player)
-		engine.advance(1.2)
-		TestKit.truthy(arrivals.isPlaying() and scripted(engine), name .. ": it had begun")
-		act(engine, player)
-		engine.advance(0.1)
-		TestKit.falsy(arrivals.isPlaying(), name .. " ends it")
-		TestKit.falsy(scripted(engine), name .. ": the camera is the player's")
-		if name == "a strike" then
-			TestKit.equal(player.Character:GetAttribute("CombatState"), "Attacking", "with no wait")
+		-- early, on the way out and with the camera far away
+		for _, after in { 0.3, 6 } do
+			local engine, player, arrivals = traveller()
+			UserInput = engine.environment.game:GetService("UserInputService")
+			player.humanoid.MoveDirection = Vector3.new(0, 0, -1)
+			arrive(engine, player)
+			engine.advance(after)
+			local message = name .. " after " .. after
+			TestKit.truthy(arrivals.isPlaying() and scripted(engine), message .. ": it had begun")
+			if name == "a stick" then
+				stick(0.9)
+				engine.advance(0.1)
+				TestKit.truthy(arrivals.isPlaying(), "the run that brought them here")
+			end
+			local moved = 0
+			act(engine, player)
+			engine.advance(0.1)
+			player.Move = function()
+				moved += 1
+			end
+			TestKit.falsy(arrivals.isPlaying(), message .. " ends it")
+			TestKit.falsy(scripted(engine), message .. ": the camera is the player's")
+			if name == "a strike" then
+				TestKit.equal(
+					player.Character:GetAttribute("CombatState"),
+					"Attacking",
+					"with no wait"
+				)
+			end
+			engine.advance(1.5)
+			TestKit.equal(moved, 0, message .. ": and the body")
+			TestKit.falsy(
+				engine.client("Feedback/CameraFeel").isPlaying(),
+				message .. ": nothing is left"
+			)
+			TestKit.equal(
+				engine.workspace.CurrentCamera.CameraType.Name,
+				"Custom",
+				message .. ": no camera is stuck"
+			)
 		end
-		engine.advance(1)
-		TestKit.falsy(engine.client("Feedback/CameraFeel").isPlaying(), name .. ": nothing is left")
 	end
 end
 
-suite["it never begins in a fight, in a duel, beside somebody else, in the air or for one who wants no motion"] = function()
-	local bars: { [string]: (engine: any, player: any) -> () } = {
-		["a fight"] = function(engine, player)
-			player.Character:SetAttribute("InCombatUntil", engine.now() + 60)
+suite["the photo key ends the scene and opens on the spot: a camera on its way home is in nobody's way"] = function()
+	local engine, player, arrivals = traveller()
+	arrive(engine, player)
+	engine.advance(5)
+	TestKit.truthy(arrivals.isPlaying())
+	Play.tap(engine, "P")
+	engine.advance(0.1)
+	TestKit.falsy(arrivals.isPlaying())
+	TestKit.falsy(Play.find(player.screen, "ElementalHud").Enabled, "photo mode")
+	TestKit.truthy(scripted(engine), "with a camera of its own")
+	engine.advance(2)
+	TestKit.truthy(scripted(engine), "that nobody takes away again")
+end
+
+suite["it never begins in a fight, in a duel, beside one, or for one who wants no motion; and then as soon as it may"] = function()
+	local bars: { [string]: (engine: any, player: any, on: boolean) -> () } = {
+		["a fight"] = function(engine, player, on)
+			player.Character:SetAttribute("InCombatUntil", if on then engine.now() + 60 else nil)
 		end,
-		["a duel"] = function(_, player)
-			player.Character:SetAttribute("InDuel", true)
+		["a duel"] = function(_, player, on)
+			player.Character:SetAttribute("InDuel", if on then true else nil)
 		end,
-		["an Awakening"] = function(engine, player)
-			player.Character:SetAttribute("CombatAwakeningUntil", engine.now() + 60)
+		["an Awakening"] = function(engine, player, on)
+			player.Character:SetAttribute(
+				"CombatAwakeningUntil",
+				if on then engine.now() + 60 else nil
+			)
 		end,
 	}
 	for name, bar in bars do
 		local engine, player, arrivals = traveller()
-		bar(engine, player)
+		bar(engine, player, true)
 		arrive(engine, player)
 		engine.advance(3)
 		TestKit.falsy(arrivals.isPlaying(), name) -- an Awakening has a picture of its own
+		bar(engine, player, false)
+		-- (an Awakening's own picture comes to its end first)
+		for _ = 1, 120 do
+			engine.advance(0.1)
+			if arrivals.isPlaying() then
+				break
+			end
+		end
+		TestKit.truthy(arrivals.isPlaying(), name .. " is over")
 	end
 	local engine, player, arrivals = traveller()
 	local z = MOOR.Z
-	local other = Play.join(engine, "B", Vector3.new(60, WorldShape.height(60, z) + SOLES, z))
+	local other = Play.join(engine, "B", Vector3.new(22, WorldShape.height(22, z) + SOLES, z))
+	other.Character:SetAttribute("InCombatUntil", engine.now() + 60)
 	arrive(engine, player)
-	engine.advance(3)
-	TestKit.falsy(arrivals.isPlaying(), "somebody twenty studs away")
-	Play.go(engine, other, Vector3.new(-150, 3, 150))
-	engine.advance(1)
-	TestKit.truthy(arrivals.isPlaying(), "and when they have gone")
+	engine.advance(2)
+	TestKit.falsy(arrivals.isPlaying(), "somebody fights close by")
+	other.Character:SetAttribute("InCombatUntil", nil)
+	engine.advance(0.3)
+	TestKit.truthy(arrivals.isPlaying(), "who only walks along is no reason")
+	other.Character:SetAttribute("InCombatUntil", engine.now() + 60)
+	engine.advance(0.1)
+	TestKit.falsy(arrivals.isPlaying() or scripted(engine), "a fight that comes near ends it")
 	-- reduced motion: the gesture, and the view left alone
 	local still, quiet, there = traveller()
 	quiet:SetAttribute("ReducedMotion", true)
@@ -477,6 +629,7 @@ suite["signs of a class are for peace: a fight has none, a Templar's glow goes o
 	engine.workspace.CurrentCamera.CFrame = CFrame.new(dark + Vector3.new(0, 5, 12))
 	local pace = player.humanoid.WalkSpeed
 	Play.go(engine, player, dark)
+	Play.arrived(engine, player)
 	engine.advance(5)
 	local light = player.root:FindFirstChild("DawnGlow")
 	TestKit.truthy(light and light.Brightness > 0.8, "a light in the dark")
@@ -523,6 +676,8 @@ suite["no sign is drawn into a move: a slide by the water has the ground to itse
 	Play.start(g)
 	local engine, player = g.engine, g.player
 	player:SetAttribute("ClassId", "DawnTemplar")
+	engine.advance(0.3)
+	Play.arrived(engine, player)
 	engine.client("Vfx/IdleFx").clearAll()
 	local parts = engine.client("Vfx/FxParts")
 	local function watch(seconds: number): number

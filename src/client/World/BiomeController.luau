@@ -30,6 +30,7 @@ BiomeController.name = "Shrine"
 BiomeController.current = Biomes.BASE :: Biomes.Mood
 
 local origin = Vector3.zero
+local followed: BasePart? = nil
 local from: Biomes.Mood = Biomes.BASE
 local base: Biomes.Mood = Biomes.BASE -- the biome's own mood, before the weather
 local fromRich: Biomes.Mood = Biomes.get("Shrine").rich
@@ -48,6 +49,12 @@ local listeners: { (name: string, title: string) -> () } = {}
 function BiomeController.at(place: Vector3): string
 	local own = place - origin
 	return WorldShape.biome(own.X, own.Y, own.Z)
+end
+
+-- While a camera is on a way of its own, the land is the one this body is in, and not every one it flies over. nil: the
+-- camera's again.
+function BiomeController.follow(body: BasePart?)
+	followed = body
 end
 
 function BiomeController.onEnter(listener: (name: string, title: string) -> ())
@@ -117,7 +124,9 @@ function BiomeController.step(dt: number)
 	if sampled >= Ms.seconds(Timings.biomeSampleMs) then
 		sampled = 0
 		calm = atPeace(camera)
-		local name = BiomeController.at(camera.CFrame.Position)
+		local body = followed
+		local eye = if body and body.Parent then body.Position else camera.CFrame.Position
+		local name = BiomeController.at(eye)
 		if name ~= BiomeController.name then
 			enter(name)
 		end

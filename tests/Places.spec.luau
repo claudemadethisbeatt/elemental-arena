@@ -90,7 +90,7 @@ end
 
 -- The whole game with the lake's bed for ground; a ray asked for a body on the ice meets the ice.
 local function byTheLake(class: string): (any, any)
-	local g = Play.boot({
+	local g = Play.watched({
 		raw = true,
 		studio = false,
 		ground = function(x: number, z: number): number
@@ -306,7 +306,7 @@ end
 
 -- In the woods, their own camera behind them, about to go somewhere.
 local function traveller(): (any, any, any, any)
-	local g = Play.boot({
+	local g = Play.watched({
 		raw = true,
 		studio = false,
 		ground = function(x: number, z: number): number
@@ -466,7 +466,7 @@ suite["what a land is to a class: real lands, a gesture for each, and four that 
 end
 
 suite["signs of a class are for peace: a fight has none, a Templar's glow goes out, and no body changes pace"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, player = g.engine, g.player
 	local affinities = engine.client("World/Affinities")
@@ -518,7 +518,7 @@ suite["signs of a class are for peace: a fight has none, a Templar's glow goes o
 end
 
 suite["no sign is drawn into a move: a slide by the water has the ground to itself, and they come back after it"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, player = g.engine, g.player
 	player:SetAttribute("ClassId", "DawnTemplar")
@@ -637,7 +637,7 @@ suite["a quiet place can be stood in: floor under it at the height it names, in 
 end
 
 suite["the server gives what was found: a title and a little XP once, the colour after enough of them, and nothing that counts in a fight"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, player = g.engine, g.player
 	local profiles = engine.server("ProfileService")
@@ -675,7 +675,7 @@ suite["the server gives what was found: a title and a little XP once, the colour
 end
 
 suite["a bow to a straw dummy is returned: seen by everybody, and remembered"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, player = g.engine, g.player
 	local straw = engine.workspace.Valley:FindFirstChild("TrainingFigure", true)
@@ -735,7 +735,7 @@ suite["a dummy tells a tap from a blow, a wave and an Awakening: four faces, and
 	end
 	TestKit.equal(glad, 3)
 	-- the straw ones hear from the server what it was
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine = g.engine
 	local straw = engine.workspace.Valley:FindFirstChild("TrainingFigure", true)

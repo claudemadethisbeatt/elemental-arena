@@ -15,7 +15,9 @@ export type Game = { engine: any, player: any }
 
 Play.FAR = SmallWorld.FAR
 
--- Start both halves; what the client sends arrives at the server, and the other way round.
+-- Start both halves; what the client sends arrives at the server, and the other way round. The window is in the background as
+-- far as the valley's decoration goes, which then moves 25 times a second instead of 60 (World/Quality.paced): every test
+-- that is not about it runs a fifth faster for that. One that is starts its game with `Play.watched`.
 function Play.boot(options: any?): Game
 	local engine = SmallWorld.engine(options or { raw = true, studio = false })
 	local player = engine.join("A", SmallWorld.FAR)
@@ -24,7 +26,15 @@ function Play.boot(options: any?): Game
 	engine.wire(player)
 	engine.startClient()
 	engine.advance(0.5)
+	engine.client("World/Quality").away = true
 	return { engine = engine, player = player }
+end
+
+-- The same with somebody looking: everything there is to see moves with every frame.
+function Play.watched(options: any?): Game
+	local g = Play.boot(options)
+	g.engine.client("World/Quality").away = false
+	return g
 end
 
 function Play.press(engine: any, key: string, kind: string?): any
@@ -64,8 +74,11 @@ function Play.go(engine: any, player: any, at: any)
 	engine.advance(0.4)
 end
 
--- Bring a diving player down to the floor and let the landing pass.
+-- Bring a diving player down to the floor and let the landing pass. Nobody looks at the valley meanwhile.
 function Play.land(engine: any, player: any, at: any?)
+	local quality = engine.client("World/Quality")
+	local away = quality.away
+	quality.away = true
 	for _ = 1, 200 do
 		if player.Character:GetAttribute("SpawnDropState") ~= "Diving" then
 			break
@@ -76,6 +89,7 @@ function Play.land(engine: any, player: any, at: any?)
 	end
 	player.place(at or SmallWorld.FAR)
 	engine.advance(4)
+	quality.away = away
 end
 
 -- Another player who has joined, pressed PLAY and landed, and stands at `at`. A player who only joins is still behind the

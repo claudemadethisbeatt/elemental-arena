@@ -13,7 +13,7 @@ local FOUR = { "InfernoBrawler", "VoltHerald", "RimeWarden", "DawnTemplar" }
 local AT = Vector3.new(300, 0.2, 300)
 
 local function start(): (any, any)
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	g.engine.client("Vfx/IdleFx").clearAll()
 	g.engine.advance(2)

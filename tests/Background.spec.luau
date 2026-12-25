@@ -12,7 +12,7 @@ local suite: TestKit.Suite = {}
 local SHOWCASE = QualityPresets.SHOWCASE
 
 local function started(): (any, any, any)
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	g.engine.advance(1)
 	return g.engine, g.player, g.engine.client("World/Graphics")

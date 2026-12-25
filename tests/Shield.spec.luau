@@ -11,7 +11,7 @@ local Vector3 = Engine.roblox.Vector3
 local FIELD = Vector3.new(200, 3, 100)
 
 local function pair(): (any, any, any, any)
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local foe = Play.join(g.engine, "B", FIELD + Vector3.new(0, 0, -6))
 	Play.go(g.engine, g.player, FIELD)

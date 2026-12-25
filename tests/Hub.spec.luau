@@ -95,7 +95,7 @@ suite["the practice list ticks exactly what was done, once"] = function()
 end
 
 suite["the floor's dummy gives back the strikes it was shown, for whoever recorded them, until they leave"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, player = g.engine, g.player
 	Play.go(engine, player, Vector3.new(-50, 3, 60))
@@ -130,7 +130,7 @@ suite["the floor's dummy gives back the strikes it was shown, for whoever record
 end
 
 suite["a gong answers a strike, and not again at once; a gesture is seen, and refused in a fight"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, player = g.engine, g.player
 	local gong
@@ -169,7 +169,7 @@ suite["a gong answers a strike, and not again at once; a gesture is seen, and re
 end
 
 suite["watching a duel: a view beside the ring that ends with it; the crowd stays inside its number"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, me = g.engine, g.player
 	local a = Play.join(engine, "B", Vector3.new(0, 3, 4))
@@ -204,7 +204,7 @@ suite["watching a duel: a view beside the ring that ends with it; the crowd stay
 end
 
 suite["the gallery: a watcher sees the fighters' plates, may only cheer, stays where they are put, and gets home"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, me = g.engine, g.player
 	local CFrame = Engine.roblox.CFrame

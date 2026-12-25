@@ -26,7 +26,7 @@ local function light(rgb: { number }): number
 end
 
 local function started(preset: string): (any, any)
-	local g = Play.boot({ raw = true, studio = true })
+	local g = Play.watched({ raw = true, studio = true })
 	Play.start(g)
 	g.engine.client("World/Graphics").setPreset(preset)
 	g.engine.advance(0.3)

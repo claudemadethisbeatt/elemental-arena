@@ -15,7 +15,7 @@ local Vector3 = Engine.roblox.Vector3
 local CFrame = Engine.roblox.CFrame
 
 local function started(): (any, any)
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	return g.engine, g.player
 end

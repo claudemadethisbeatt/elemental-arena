@@ -32,10 +32,10 @@ local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
 local DropBlastRules = require(ReplicatedStorage.Shared.DropBlastRules)
 local DropCamera = require("./Vfx/DropCamera")
 local DuelShots = require("./Duel/DuelShots")
-local Energy = require(ReplicatedStorage.Shared.Energy)
 local EnergyConfig = require(ReplicatedStorage.Shared.Config.Energy)
 local FighterSensor = require(ReplicatedStorage.Shared.World.FighterSensor)
 local FxTint = require("./Vfx/FxTint")
+local Gathering = require("./Gathering")
 local GuardFx = require("./Feedback/GuardFx")
 local Hit = require(ReplicatedStorage.Shared.Hit)
 local InfernoMoves = require("./Vfx/InfernoMoves")
@@ -172,30 +172,12 @@ function CombatActions.ability(slot: number): (string?, number)
 end
 
 local function energy(character: Model): number
-	local value = character:GetAttribute(Presentation.energyAttribute())
-	if type(value) ~= "number" then
-		return EnergyConfig.max
-	end
-	return Energy.predict(
-		EnergyConfig,
-		value,
-		character:GetAttribute(Presentation.energyAtAttribute()),
-		character:GetAttribute(Presentation.chargeGainAtAttribute()),
-		workspace:GetServerTimeNow()
-	)
+	return Gathering.energy(character) or EnergyConfig.max
 end
 
 -- The Awakening meter now, with what a charge has added since the server last said (0 to AwakeningConfig.meterMax).
 function CombatActions.meter(character: Model?): number
-	return if character
-		then Energy.predictMeter(
-			EnergyConfig,
-			character:GetAttribute(Presentation.awakeningMeterAttribute()),
-			AwakeningConfig.meterMax,
-			character:GetAttribute(Presentation.chargeGainAtAttribute()),
-			workspace:GetServerTimeNow()
-		)
-		else 0
+	return if character then Gathering.meter(character) else 0
 end
 
 local function tell(list: { (string) -> () }, action: string)

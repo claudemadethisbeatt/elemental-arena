@@ -21,6 +21,7 @@
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
@@ -29,10 +30,10 @@ local Ms = require(ReplicatedStorage.Shared.Ms)
 local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local Style = require(ReplicatedStorage.Shared.Config.Style)
 local StyleCues = require(ReplicatedStorage.Shared.StyleCues)
-local Timings = require(ReplicatedStorage.Shared.Config.Timings)
 
 local ClassVoice = require(script.Parent.Parent.Audio.ClassVoice)
 local Fighters = require(script.Parent.Fighters)
+local Gathering = require(script.Parent.Parent.Gathering)
 local Mixer = require(script.Parent.Parent.Audio.Mixer)
 local OwnerLook = require(script.Parent.Parent.Vfx.OwnerLook)
 local Rig = require(script.Parent.Rig)
@@ -45,12 +46,14 @@ local FALLBACK_SECONDS = 10 -- a one-shot that never reports Ended is removed af
 -- shortcut: one style for every fighter (Style.profile), until fighters say which style they use.
 local profile = Style.profile
 
-type Loop = { sound: Sound, rise: Tween, watchers: { RBXScriptConnection } }
+-- A hum, and how loud and high it began.
+type Loop = { sound: Sound, volume: number, speed: number, watchers: { RBXScriptConnection } }
 local LOOP_OUT_MS = 90 -- a hum that is cut off fades this fast, so that it does not click
 
 local Sounds = {}
 
 local loops: { [Model]: Loop } = {}
+local climbing: RBXScriptConnection? = nil
 local oneShots: { [Sound]: true } = {}
 
 local function isDead(character: Model): boolean
@@ -128,12 +131,24 @@ local function stopLoop(character: Model)
 	for _, watcher in loop.watchers do
 		watcher:Disconnect()
 	end
-	loop.rise:Cancel()
+	if next(loops) == nil and climbing then
+		climbing:Disconnect()
+		climbing = nil
+	end
 	local sound = loop.sound
 	TweenService:Create(sound, TweenInfo.new(Ms.seconds(LOOP_OUT_MS)), { Volume = 0 }):Play()
 	task.delay(Ms.seconds(LOOP_OUT_MS), function()
 		sound:Destroy()
 	end)
+end
+
+-- Every hum climbs with what its charge has gathered, and arrives with it (Vfx/ChargeFx quickens by the same measure).
+local function climb()
+	for character, loop in loops do
+		local high = 1 - math.cos(Gathering.heat(character) * math.pi / 2)
+		loop.sound.Volume = loop.volume * (1 + high)
+		loop.sound.PlaybackSpeed = loop.speed * (1 + 0.7 * high)
+	end
 end
 
 local function startLoop(character: Model)
@@ -150,17 +165,6 @@ local function startLoop(character: Model)
 	sound.Volume *= 0.5
 	sound.PlaybackSpeed *= 0.8
 	sound:Play()
-	-- it climbs while the power gathers, and arrives with the last of it (Vfx/ChargeFx quickens to the same clock)
-	local rise = TweenService:Create(
-		sound,
-		TweenInfo.new(
-			Ms.seconds(Timings.chargeRiseMs),
-			Enum.EasingStyle.Sine,
-			Enum.EasingDirection.In
-		),
-		{ Volume = sound.Volume * 2, PlaybackSpeed = sound.PlaybackSpeed * 1.7 }
-	)
-	rise:Play()
 	-- the state may arrive after the event, so what ends the hum is leaving it, not being without it
 	local charging = character:GetAttribute("CombatState") == "Charging"
 	local watchers: { RBXScriptConnection } = {
@@ -177,7 +181,15 @@ local function startLoop(character: Model)
 			end
 		end),
 	}
-	loops[character] = { sound = sound, rise = rise, watchers = watchers }
+	loops[character] = {
+		sound = sound,
+		volume = sound.Volume,
+		speed = sound.PlaybackSpeed,
+		watchers = watchers,
+	}
+	if climbing == nil then
+		climbing = RunService.Heartbeat:Connect(climb)
+	end
 end
 
 -- Play the profile's sound `key` from `character` (for a moment no event marks: Imbue's AwakenExpire).

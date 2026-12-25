@@ -19,6 +19,9 @@
 	                               changes other than by regenerating (spent, earned, charging started or stopped, a new
 	                               life); clients add the regeneration themselves with Shared/Energy.predict
 	  CombatChargeGainAt           present while charging: the server time energy starts to come in (after the startup)
+	  CombatChargeFactor, CombatChargeGathered
+	                               present while charging: how many times as fast as usual it gathers from CombatEnergyAt on
+	                               (more than 1 on home ground), and the seconds of plain charge it had given by then
 	  CombatStamina, CombatStaminaAt, CombatStaminaRate, CombatStaminaRegenAt
 	                               stamina at a server time, how fast it moves from there (negative while it drains) and
 	                               when it begins to come back; written when a dash, a guard, a sprint or a blow changes
@@ -169,6 +172,14 @@ end
 
 function Presentation.chargeGainAtAttribute(): string
 	return "CombatChargeGainAt"
+end
+
+function Presentation.chargeFactorAttribute(): string
+	return "CombatChargeFactor"
+end
+
+function Presentation.chargeGatheredAttribute(): string
+	return "CombatChargeGathered"
 end
 
 function Presentation.staminaAttribute(): string

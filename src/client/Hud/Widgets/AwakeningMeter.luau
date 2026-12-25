@@ -10,10 +10,10 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AwakeningConfig = require(ReplicatedStorage.Shared.Config.Awakening)
 local CombatActions = require("../../CombatActions")
 local HudKit = require("../HudKit")
+local HudPolishModel = require("../HudPolishModel")
 local HudThemeModel = require("../HudThemeModel")
 local LocalFighter = require("../../LocalFighter")
 local Palette = require("../Palette")
-local Presentation = require(ReplicatedStorage.Shared.Presentation)
 local SettingsStore = require("../../Settings/SettingsStore")
 local Spring = require("../Spring")
 
@@ -68,16 +68,19 @@ function AwakeningMeter.build(frame: Frame): Meter
 
 	local key = "G"
 	local shown = Spring.new(0)
+	local built = 0
 	local lit = 0
 
 	local function step(dt: number)
 		local character = Players.LocalPlayer.Character
 		local now = os.clock()
 		local awakened = LocalFighter.awakened()
-		local meter = character and character:GetAttribute(Presentation.awakeningMeterAttribute())
-		local share = if type(meter) == "number"
-			then math.clamp(meter / AwakeningConfig.meterMax, 0, 1)
-			else 0
+		built = HudPolishModel.settle(
+			built,
+			CombatActions.meter(character) / AwakeningConfig.meterMax,
+			dt
+		)
+		local share = built
 		if awakened.active then
 			local view = HudThemeModel.awakenedView(awakened.remaining, awakened.total, now)
 			title.Text = string.format("AWAKENED  %d", math.ceil(awakened.remaining))

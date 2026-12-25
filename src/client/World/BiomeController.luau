@@ -47,10 +47,7 @@ local listeners: { (name: string, title: string) -> () } = {}
 -- The biome of a place in the world.
 function BiomeController.at(place: Vector3): string
 	local own = place - origin
-	if WorldShape.inCave(own.X, own.Y, own.Z) then
-		return "Cavern"
-	end
-	return WorldShape.realm(own.X, own.Z)
+	return WorldShape.biome(own.X, own.Y, own.Z)
 end
 
 function BiomeController.onEnter(listener: (name: string, title: string) -> ())

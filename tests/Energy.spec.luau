@@ -159,20 +159,29 @@ suite["a bad config is a programmer error"] = function()
 	TestKit.truthy(bad({ max = 0 }), "max 0")
 	TestKit.truthy(bad({ spawn = 101 }), "spawn above max")
 	TestKit.truthy(bad({ chargePerSecond = 0 }), "no charging rate")
+	TestKit.truthy(bad({ homeChargeFactor = 0.9 }), "slower at home")
 	TestKit.truthy(bad({ chargeMaxSeconds = 1 }), "a charge that ends before it can fill the bar")
 	TestKit.truthy(bad({ costs = { Roar = 200 } }), "a cost above max")
 	TestKit.truthy(bad({ meleeRewards = {} }), "no rewards")
 end
 
 suite["a client's prediction from the published value adds the regeneration the server does not publish"] = function()
-	near(Energy.predict(C, 50, 100, nil, 105), 60, "passive: 50 at 100, 5 s later")
-	near(Energy.predict(C, 50, 100, 100.35, 100.2), 50, "charging, inside the startup")
-	near(Energy.predict(C, 50, 100, 100.35, 101.35), 65, "charging, a second after the startup")
-	near(Energy.predict(C, 90, 100, nil, 1000), C.max, "capped")
-	near(Energy.predict(C, 50, 100, nil, 90), 50, "a clock behind the write gains nothing")
-	TestKit.equal(Energy.predict(C, nil, 100, nil, 105), 0, "nothing published shows 0")
-	TestKit.equal(Energy.predict(C, 0 / 0, 100, nil, 105), 0, "NaN shows 0")
-	TestKit.equal(Energy.predict(C, "50", 100, nil, 105), 0, "a string shows 0")
+	local function predict(value: any, gainAt: number?, now: number, factor: any): number
+		local reading =
+			{ value = value, at = 100, gainAt = gainAt, factor = factor, gathered = nil :: any }
+		return Energy.predict(C, reading, now)
+	end
+	near(predict(50, nil, 105), 60, "passive: 50 at 100, 5 s later")
+	near(predict(50, 100.35, 100.2), 50, "charging, inside the startup")
+	near(predict(50, 100.35, 101.35), 65, "charging, a second after the startup")
+	near(predict(50, 100.35, 101.35, 1.5), 72.5, "and half as fast again")
+	near(predict(50, nil, 105, 1.5), 60, "which is nothing to who does not charge")
+	near(predict(50, 100.35, 101.35, 0 / 0), 65, "a pace that is none")
+	near(predict(90, nil, 1000), C.max, "capped")
+	near(predict(50, nil, 90), 50, "a clock behind the write gains nothing")
+	TestKit.equal(predict(nil, nil, 105), 0, "nothing published shows 0")
+	TestKit.equal(predict(0 / 0, nil, 105), 0, "NaN shows 0")
+	TestKit.equal(predict("50", nil, 105), 0, "a string shows 0")
 end
 
 suite["a charge stopped at a moment earlier than the last update ends exactly then, the rest is passive"] = function()

@@ -11,6 +11,7 @@ local Discoveries = require("../src/shared/Config/Discoveries")
 local DiscoveryRules = require("../src/shared/DiscoveryRules")
 local Engine = require("./support/Engine")
 local FrostRules = require("../src/shared/World/FrostRules")
+local Homelands = require("../src/shared/Config/Homelands")
 local Play = require("./support/Play")
 local SmallWorld = require("./support/SmallWorld")
 local TestKit = require("./TestKit")
@@ -447,7 +448,7 @@ suite["what a land is to a class: real lands, a gesture for each, and four that 
 	for _, class in FOUR do
 		local home, odds, said = 0, 0, ""
 		for realm in realms do
-			local feeling = affinities.feeling(class, realm)
+			local feeling = Homelands.feeling(class, realm)
 			home += if feeling == "Home" then 1 else 0
 			odds += if feeling == "Odds" then 1 else 0
 			if feeling then
@@ -460,9 +461,9 @@ suite["what a land is to a class: real lands, a gesture for each, and four that 
 		TestKit.falsy(all[said], class .. " is like another")
 		all[said] = true
 	end
-	TestKit.equal(affinities.feeling("InfernoBrawler", "Caldera"), "Home")
-	TestKit.equal(affinities.feeling("RimeWarden", "Caldera"), "Odds")
-	TestKit.equal(affinities.feeling("Nobody", "Caldera"), nil)
+	TestKit.equal(Homelands.feeling("InfernoBrawler", "Caldera"), "Home")
+	TestKit.equal(Homelands.feeling("RimeWarden", "Caldera"), "Odds")
+	TestKit.equal(Homelands.feeling("Nobody", "Caldera"), nil)
 end
 
 suite["signs of a class are for peace: a fight has none, a Templar's glow goes out, and no body changes pace"] = function()

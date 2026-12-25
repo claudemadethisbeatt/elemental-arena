@@ -650,7 +650,7 @@ anything left over.
 
 ### 12m. A valley that knows who is in it (built, never run in Studio; D-039)
 
-- **Arrivals.** `World/Arrivals` introduces a land once per class and session, when this player first stands still in it, in peace and alone.
+- **Arrivals.** `World/Arrivals` shows a land with the first step into it, once per session (12w).
   It gives `CameraFeel.play` the frames and never touches the camera itself: the way is worked out and tried (`path`, `fits`) before the
   camera is asked for. A press of any key (`init.client` calls `skip`), a step, a blow or a duel ends it. The gestures are
   `Animation/PlaceClips`: `Arrive`, `AtHome` and `AtOdds` for each class.
@@ -777,6 +777,17 @@ anything left over.
   from there on (`CombatChargeFactor`) and what the charge had given (`CombatChargeGathered`).
 - `Client/Gathering` is the one reader of all this: the bars, the prices, the pulses (`ChargeFx`) and the hum (`Sounds`) go by it. `HudPolishModel.settle` keeps a bar from
   jumping back by what it ran on while the server's last word was on its way.
+
+### 12w. The first step into a land (built, never run in Studio; D-051)
+
+- `Client/World/Arrivals` decides when: the moment a body on its feet is in a land it has not seen this session, running or not, unless there is a fight, a duel, an Awakening or an open
+  menu; then as soon as that is over. `Client/World/Tours` (pure) is the way of the camera: a cubic through a crane, three places round the land's sight (`SIGHTS`), the
+  face and the player's own camera, begun at the speed of the run. `Tours.find` tries eight ways and takes the first on which nothing stands; without any there is the
+  short greeting of before.
+- While the camera is away the body is brought to rest by `Player:Move` in the shot's own frames, after the player's controls. Nothing of theirs is switched off, so nothing can stay off.
+- Any key, button, finger or a stick pushed anew ends it. `CameraFeel.play` returns a `Release`: with seconds it eases the camera back from that very frame, without it ends at once.
+  A camera that is only easing back no longer refuses the next shot.
+- `BiomeController.follow` keeps light, weather and music with the body until the camera is home.
 
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 

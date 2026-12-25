@@ -764,3 +764,17 @@ Requested in writing by a human developer (ninth of eleven waves), on `overhaul/
 - **Found on the way:** the Awakening bar did not show a charge at all until it was over; a bar jumped back a little when a charge ended; pulses and hum went by three clocks
   of their own. They all read one now.
 - **Agent choices, to confirm or change:** 1.5; three homes and not one; that the shrine, where everybody arrives, is the Templar's; the words HOME GROUND under the energy bar.
+
+
+### D-051 Overhaul, wave 10: a land is shown when one sets foot in it (2026-12-25)
+
+Requested in writing by a human developer (tenth of eleven waves), on `overhaul/wave-10-cutscenes-overhaul`. Looks only: nothing on the server changed.
+
+- **Why it hardly ever came:** the introduction of a land waited until somebody had been in it for 0.8 s and then stood still for 0.45 s with nobody within 60 studs, and was 2.5
+  seconds of their own face. The land was not in it.
+- **Now** it begins with the first step, also in the middle of a run, and is a tour of 10 to 15 seconds: up like a crane, out to what the land is known for and round it, back to
+  the fighter's face and home, in one curve. The shrine has one too, after the first landing: its hill from outside, with the valley round it.
+- **The body comes to rest by itself.** A key already held is no answer; any key after that ends it at once.
+- **Once for each land and session.** Another class of the same player gets the old short greeting there.
+- **Agent choices, to confirm or change:** that the body stops, because "forward" means something else to a camera that is elsewhere; that somebody close by no longer keeps it from
+  beginning, only a fight does; that whoever is hit during it has their camera back in 0.18 s.

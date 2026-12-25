@@ -4150,3 +4150,20 @@ No new bake. Spend energy first, so that there is something to fill.
 | Watch the Awakening bar while charging | It fills all the way along. |
 | Charge in a duel | The same pace for both. |
 | From a second client | The same pulses and the same hum. |
+
+
+## S65. The first step into a land (overhaul wave 10, D-051, not yet run)
+
+No new bake. A new session for each round: every land is shown once.
+
+| Do | Expect |
+|---|---|
+| Press PLAY and let the first landing pass | The camera rises, goes out over the edge of the hill, shows the shrine from outside with the valley round it, and comes back behind you. |
+| Run into the Caldera without letting go of *W* | The tour begins at once, without a jolt. The body runs out within half a second. *W*, still held, does not end it. |
+| Each of the twelve lands, by its road and across country; and the cavern | The camera shows the land's sight, goes through nothing and never jumps. Light and music stay those of the land you are in. |
+| Let a tour run out while holding *W* | The camera is back behind you and you run on. |
+| End one early, in the middle and late: a key, the mouse, jump, a strike, a menu, the photo key; a stick and a finger on a phone | It eases back within a second, and you can act from the first frame. |
+| Be hit during one | You have your camera back at once. |
+| Leave and come back; die and come back | It does not come again. |
+| Reduced motion; first person | The camera stays yours. |
+| Two players together | Both see their own; neither keeps the other from it. |

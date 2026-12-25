@@ -1,20 +1,24 @@
 --!strict
 --[[
-	The first time a fighter comes to rest in a land, they take it in: two and a half seconds in which the camera moves round
-	from where it was to see their face, they do what this place makes them do (Animation/PlaceClips), and the land answers a
-	little. Once for each land, class and session.
+	The first step into a land: the camera leaves the player's shoulder, shows them the whole of it (World/Tours), and comes
+	back to their face, where they do what this place makes them do (Animation/PlaceClips), and to where it was. Once for
+	each land and session. Another class of theirs that comes there later is greeted too, but only with the last part of it.
 
-	It waits for a moment of peace instead of taking one. Whoever runs through a land is not stopped; the introduction comes
-	when they first stand still there. It never begins in a duel, in or near a fight, with somebody else close by, in the air
-	or with a menu open, and whatever the player does ends it on the spot: a step, a key, a blow.
+	It begins at once, also for somebody who runs: the camera sets off at their pace and the body comes to rest by itself,
+	since keys that mean "forward" mean nothing while the camera is elsewhere. A key that is already down when it begins is
+	that run and no answer; any key, button, stick or finger after that ends it on the spot, and the body is the player's
+	from the same frame. So does a blow, a duel or a fight close by. It never begins in a duel, in or near a fight, in the air
+	or with a menu open; it comes as soon as that is over, if they are still there.
 
 	Feedback/CameraFeel owns the camera; this module only says where it would like it, and only where there is room: no nearer
-	the land than Vfx/UltCameras.LEAST and through no wall. Without room, in first person or with reduced motion the camera
-	stays the player's own and only the gesture is played.
+	the land than Vfx/UltCameras.LEAST and through no wall. Without room for the tour there is the last part of it, and
+	without room for that, in first person or with reduced motion, the camera stays the player's own and only the gesture is
+	played.
 ]]
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 
 local Affinities = require("./Affinities")
 local AmbientCulling = require("./AmbientCulling")
@@ -31,6 +35,7 @@ local OwnerLook = require("../Vfx/OwnerLook")
 local Panel = require("../Hud/Panel")
 local ProceduralAnimator = require("../Animation/ProceduralAnimator")
 local SfxController = require("../Audio/SfxController")
+local Tours = require("./Tours")
 local UltCameras = require("../Vfx/UltCameras")
 local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
@@ -48,9 +53,12 @@ type Framing = {
 type Now = {
 	character: Model,
 	clip: string,
+	gestureAt: number, -- when the clip is played; math.huge once it was
 	endsAt: number,
-	release: (() -> ())?,
+	release: CameraFeel.Release?, -- while the camera is on its way
 	over: boolean,
+	pushed: boolean, -- the stick is held, as it was when this began
+	listening: { RBXScriptConnection },
 }
 
 local Arrivals = {}
@@ -94,25 +102,12 @@ local FRAMINGS: { [string]: Framing } = {
 	},
 }
 Arrivals.FRAMINGS = FRAMINGS
--- lands with an introduction. Not the shrine, which the drop opens on, nor the woods and the rim between the lands.
-local LANDS: { [string]: boolean } = {
-	Caldera = true,
-	Cascades = true,
-	Skybreak = true,
-	Colosseum = true,
-	Frost = true,
-	Fen = true,
-	Dunes = true,
-	Hollow = true,
-	Cavern = true,
-	Moor = true,
-	Mere = true,
-	Vale = true,
-	Flats = true,
-}
 Arrivals.BLEND = 0.45 -- seconds back to the player's own camera
-local STAY, STILL = 0.8, 0.45 -- seconds in the land, and standing in it, before it begins
-local ALONE = 60 -- studs around with no other fighter in them
+local FARTHER = 1 / 260 -- and this much more for each stud it is away
+local FLINCH = 0.18 -- seconds, however far, for who is being hit
+local REST = 0.45 -- seconds in which a running body comes to rest
+local STRUCK = 40 -- studs around in which nobody may be fighting
+local PUSHED, LET_GO = 0.5, 0.2 -- of a stick's way
 local TURN_MOST = 120 -- degrees the camera comes round
 local EASE_IN = 0.5 -- seconds from where it was
 local EYES = Vector3.new(0, UltCameras.EYES, 0)
@@ -121,8 +116,7 @@ local SAMPLES, CLIMB = 80, 18 -- looks at the ground under the way; studs a seco
 local DIP = UltCameras.LEAST - UltCameras.EYES + 0.01
 local LOOK_EVERY = 0.1
 
-local seen: { [string]: boolean } = {}
-local land, since, stillSince = "", 0, math.huge
+local seen: { [string]: boolean } = {} -- "land", and "class.land"
 local waited = 0
 local playing: Now? = nil
 
@@ -217,66 +211,123 @@ function Arrivals.fits(path: (number) -> Vector3, seconds: number, ground: Vecto
 	return true
 end
 
-local function moving(humanoid: Humanoid): boolean
-	return humanoid.MoveDirection.Magnitude > 0.1
-end
-
--- Left in peace, on their feet and with nobody about.
+-- Left in peace, on their feet, and nobody at each other's throats close by.
 local function free(character: Model, humanoid: Humanoid, root: BasePart): boolean
-	local facts = CombatLock.read(character, humanoid.Health > 0, workspace:GetServerTimeNow())
-	if CombatLock.reason(facts) ~= nil or moving(humanoid) or root.Anchored then
+	local server = workspace:GetServerTimeNow()
+	if
+		CombatLock.reason(CombatLock.read(character, humanoid.Health > 0, server)) ~= nil
+		or root.Anchored
+	then
 		return false
 	end
 	for _, player in Players:GetPlayers() do
 		local other = if player ~= Players.LocalPlayer then player.Character else nil
-		if other and (other:GetPivot().Position - root.Position).Magnitude < ALONE then
+		if
+			other
+			and (other:GetPivot().Position - root.Position).Magnitude < STRUCK
+			and not CombatLock.isPeaceful(other, server)
+		then
 			return false
 		end
 	end
 	return true
 end
 
-local function finish(now: Now, at: "once" | "gently")
-	if now.over then
-		return
-	end
+-- What it held is let go, whichever way it ended.
+local function close(now: Now)
 	now.over = true
 	if playing == now then
 		playing = nil
 	end
+	for _, connection in now.listening do
+		connection:Disconnect()
+	end
 	Affinities.hold(false)
+end
+
+-- `at`: "gently" the camera eases back from wherever it is, "quickly" it hurries, and "once" it is simply there. The body is
+-- the player's in every case.
+local function finish(now: Now, at: "once" | "quickly" | "gently")
+	if now.over then
+		return
+	end
+	close(now)
 	ProceduralAnimator.stopClip(now.clip)
-	local release = now.release
-	if release and at == "once" then
+	local release, camera = now.release, workspace.CurrentCamera
+	if at == "once" and release then
 		release()
+	elseif release and camera then
+		local root = now.character:FindFirstChild("HumanoidRootPart")
+		local far = if root and root:IsA("BasePart")
+			then (camera.CFrame.Position - root.Position).Magnitude
+			else 0
+		release(if at == "quickly" then FLINCH else Arrivals.BLEND + far * FARTHER)
 	end
 end
 
--- Whatever the player does ends it. The camera eases back; it has been theirs again since the key went down.
+-- Whatever the player does ends it. The camera eases back; they have their body again since the key went down.
 function Arrivals.skip()
 	if playing then
 		finish(playing, "gently")
 	end
 end
 
+-- Any answer at all, but for what is typed into a box.
+local function listen(now: Now)
+	table.insert(
+		now.listening,
+		UserInputService.InputBegan:Connect(function()
+			if UserInputService:GetFocusedTextBox() == nil then
+				finish(now, "gently")
+			end
+		end)
+	)
+	table.insert(
+		now.listening,
+		UserInputService.InputChanged:Connect(function(input: InputObject)
+			if input.KeyCode ~= Enum.KeyCode.Thumbstick1 then
+				return
+			end
+			local way = Vector2.new(input.Position.X, input.Position.Y).Magnitude
+			if way < LET_GO then
+				now.pushed = false
+			elseif way > PUSHED and not now.pushed then
+				finish(now, "gently")
+			end
+		end)
+	)
+end
+
 function Arrivals.isPlaying(): boolean
 	return playing ~= nil
 end
 
-local function begin(character: Model, humanoid: Humanoid, root: BasePart, name: string)
+-- `whole`: with the tour of the land, and not only its last part.
+local function begin(
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart,
+	name: string,
+	whole: boolean
+)
 	local class = OwnerLook.classOf(character) or "InfernoBrawler"
 	local framing = FRAMINGS[class] or FRAMINGS.InfernoBrawler
-	local clip = Affinities.gesture(class, name) or "Arrive"
+	local going = flat(root.AssemblyLinearVelocity)
+	local started = os.clock()
+	local rests = started + (if going.Magnitude > 2 then REST else 0)
 	local now: Now = {
 		character = character,
-		clip = clip,
-		endsAt = os.clock() + framing.seconds,
+		clip = Affinities.gesture(class, name) or "Arrive",
+		gestureAt = rests,
+		endsAt = rests + framing.seconds,
 		release = nil,
 		over = false,
+		pushed = humanoid.MoveDirection.Magnitude > 0.1,
+		listening = {},
 	}
 	playing = now
 	Affinities.hold(true)
-	ProceduralAnimator.play(clip)
+	listen(now)
 
 	local ground = root.Position - Vector3.new(0, humanoid.HipHeight + root.Size.Y / 2, 0)
 	local tint = FxTint.forCharacter(character)
@@ -296,36 +347,72 @@ local function begin(character: Model, humanoid: Humanoid, root: BasePart, name:
 	local look = flat(root.CFrame.LookVector)
 	local forward = if look.Magnitude > 0.01 then look.Unit else Vector3.new(0, 0, -1)
 	local reach = AwakeningCutscene.reachPast(character)
-	if
-		not Arrivals.fits(
-			Arrivals.path(framing, ground, forward, first.Position, reach),
-			framing.seconds,
-			ground
-		)
-	then
-		return
-	end
-	local path = Arrivals.path(framing, ground, forward, first.Position, reach)
-	local face = ground + Vector3.new(0, 4, 0)
 	local fov = camera.FieldOfView
-	now.release = CameraFeel.play({
-		frame = function(t)
-			if now.over or t >= framing.seconds or root.Parent == nil then
-				return nil
-			end
+	-- it slows evenly, so it gets half as far as it would have
+	local rest = ground + going * (rests - started) / 2
+	local tour: Tours.Tour? = nil
+	if whole then
+		local view = {
+			first = first,
+			fov = fov,
+			ground = ground,
+			velocity = going,
+			rest = rest,
+			forward = forward,
+		}
+		tour = Tours.find(Tours.SIGHTS[name], Arrivals.origin, view, framing, function(at)
+			return least(at, rest)
+		end, reach)
+	end
+	local seconds: number
+	local picture: (t: number) -> (CFrame, number)
+	if tour then
+		seconds, picture = tour.seconds, tour.frame
+		now.gestureAt = started + tour.faceAt - 0.4
+	else
+		if
+			not Arrivals.fits(
+				Arrivals.path(framing, rest, forward, first.Position, reach),
+				framing.seconds,
+				rest
+			)
+		then
+			return
+		end
+		local path = Arrivals.path(framing, rest, forward, first.Position, reach)
+		local face = rest + Vector3.new(0, 4, 0)
+		seconds = framing.seconds
+		picture = function(t)
 			local wanted = CFrame.lookAt(path(t), face)
 			local into = smooth(t / EASE_IN)
 			local frame = if into < 1 then first:Lerp(wanted, into) else wanted
 			return frame, fov + (framing.fov - fov) * smooth(t / framing.seconds)
+		end
+	end
+	now.endsAt = started + seconds
+	local walk = humanoid.WalkSpeed
+	local pace = if walk > 0 then going / walk else Vector3.zero
+	now.release = CameraFeel.play({
+		frame = function(t)
+			if now.over or t >= seconds or root.Parent == nil then
+				return nil
+			end
+			-- after the player's own controls in the same frame, so this is what counts
+			Players.LocalPlayer:Move(pace * math.max(0, 1 - t / REST), false)
+			return picture(t)
 		end,
 		blendSeconds = Arrivals.BLEND,
 		onEnd = function(reason)
+			now.release = nil
+			BiomeController.follow(nil) -- not before: on its way back it still flies over other lands
 			if reason ~= "done" then
-				now.release = nil
 				finish(now, "gently")
 			end
 		end,
 	})
+	if now.release then
+		BiomeController.follow(root)
+	end
 end
 
 function Arrivals.start(world: Instance)
@@ -342,15 +429,20 @@ function Arrivals.step(dt: number)
 	local now = os.clock()
 	local running = playing
 	if running then
-		if character ~= running.character or not humanoid or not root then
-			finish(running, "once")
-		elseif not free(character :: Model, humanoid, root) then
-			-- a step of their own is eased out of; a blow or a duel has the camera back at once
-			finish(running, if moving(humanoid) then "gently" else "once")
+		if
+			character ~= running.character
+			or not (character and humanoid and root)
+			or character:GetAttribute("InDuel") == true
+			or root.Anchored
+		then
+			finish(running, "once") -- gone, or taken to where another picture waits
+		elseif not free(character, humanoid, root) then
+			finish(running, "quickly")
 		elseif now >= running.endsAt then
-			running.over = true
-			playing = nil
-			Affinities.hold(false)
+			close(running) -- the clip runs out by itself, and the camera is on its last few inches
+		elseif now >= running.gestureAt then
+			running.gestureAt = math.huge
+			ProceduralAnimator.play(running.clip)
 		end
 		return
 	end
@@ -361,19 +453,18 @@ function Arrivals.step(dt: number)
 	waited = 0
 	local camera = workspace.CurrentCamera
 	if not character or not humanoid or not root or not camera then
-		stillSince = math.huge
 		return
 	end
 	local here = BiomeController.at(root.Position)
-	if here ~= land then
-		land, since = here, now
+	local sight = Tours.SIGHTS[here]
+	if not sight then
+		return -- the woods and the rim between the lands
 	end
-	local resting = not moving(humanoid)
-		and root.AssemblyLinearVelocity.Magnitude < 1.5
-		and humanoid.Health > 0
-	stillSince = if resting then math.min(stillSince, now) else math.huge
-	if not LANDS[here] or now - since < STAY or now - stillSince < STILL then
-		return
+	if sight.within then
+		local off = root.Position - Arrivals.origin - Vector3.new(sight.x, 0, sight.z)
+		if flat(off).Magnitude > sight.within then
+			return
+		end
 	end
 	local key = (OwnerLook.classOf(character) or "") .. "." .. here
 	if
@@ -387,8 +478,9 @@ function Arrivals.step(dt: number)
 	end
 	local ground = FighterSensor.sense(character)
 	if ground and ground.grounded then
-		seen[key] = true
-		begin(character, humanoid, root, here)
+		local whole = not seen[here]
+		seen[here], seen[key] = true, true
+		begin(character, humanoid, root, here, whole)
 	end
 end
 
@@ -397,7 +489,6 @@ function Arrivals.clearAll()
 		finish(playing, "once")
 	end
 	table.clear(seen)
-	land, since, stillSince = "", 0, math.huge
 end
 
 return Arrivals

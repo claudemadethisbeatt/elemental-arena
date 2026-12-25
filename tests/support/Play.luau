@@ -121,9 +121,26 @@ function Play.enter(g: Game)
 	end
 end
 
+-- The first step into a land shows it (World/Arrivals). This ends that, as any key would, for all the tests that are about
+-- something else, and puts the camera behind the player, where Roblox's own script would have it: the mock has none.
+function Play.arrived(engine: any, player: any)
+	engine.client("World/Arrivals").skip()
+	local camera = engine.client("Feedback/CameraFeel")
+	for _ = 1, 120 do
+		engine.advance(1 / 60)
+		if not camera.isPlaying() then
+			break
+		end
+	end
+	local at = player.root.Position
+	engine.workspace.CurrentCamera.CFrame =
+		Engine.roblox.CFrame.lookAt(at + Vector3.new(0, 5, 12), at + Vector3.new(0, 1, 0))
+end
+
 function Play.start(g: Game)
 	Play.enter(g)
 	Play.land(g.engine, g.player)
+	Play.arrived(g.engine, g.player)
 end
 
 return Play

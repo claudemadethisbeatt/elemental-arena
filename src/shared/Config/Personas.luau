@@ -12,7 +12,13 @@
 	Three paints are for more than their own pieces: `cloth` is the trousers and the shirt under everything, `boots` the
 	feet, and `wear` the cloth of whatever armour is worn over it.
 
-	`part` says what of it lives: eyes blink, lids and brows follow the mood, tails of cloth and hair hang and trail.
+	`shirt`, where there is one, is the chest: skin under an open vest.
+
+	Bands round a limb are written as a layer and a height ("Shell"), and Config/Clothing knows how wide that is: that is what
+	keeps cloth off cloth. The waist is left to the sign of rank worn there (Clothing.WAIST).
+
+	`part` says what of it lives: eyes blink, lids and brows follow the mood, tails of cloth and hair hang and trail, and a hem
+	(`lead`) goes with the tail it is sewn to.
 	`fine` is what nobody sees from afar. `under`: pieces of armour that take this one's place. Whatever of the head is
 	painted as hair, or says `hair`, makes room for another style.
 ]]
@@ -27,6 +33,7 @@ export type Block = {
 	part: Part?,
 	fine: boolean,
 	under: { string },
+	lead: Block?,
 	hair: boolean, -- of the hair: gone when another style is worn (Config/Hairs)
 }
 export type Paint = { hex: string, material: string }
@@ -36,16 +43,37 @@ export type Persona = {
 	blocks: { Block },
 }
 
+local Clothing = require("./Clothing")
 local Hairs = require("./Hairs")
 
 local Personas = {}
 
-Personas.MOST = 56 -- blocks of one persona
+Personas.MOST = 84 -- blocks of one persona
 
 --------------------------------------------------------------------------------
 -- A row is "[2] Limb Shape | size | place and turn | paint | what else". 2: one on each side, the left the mirror image of
--- the right. What else: a Part, `fine`, and a piece of armour after a minus.
+-- the right. The size of a Shell is its layer and its height, its place a height and degrees about each axis. What else: a
+-- Part, `fine`, `hem` (sewn to the tail of the row before), and after a minus a piece of armour, or a place of the body with
+-- all the pieces that go there.
 --------------------------------------------------------------------------------
+
+local PLACES: { [string]: { string } } = {
+	forearm = { "gauntlet", "bladeBracer", "coilBracer", "wrap" },
+	shin = { "greaves", "boots" },
+	foot = { "boots" },
+	shoulder = {
+		"roundPauldron",
+		"spikedPauldron",
+		"finPauldron",
+		"crystalPauldron",
+		"slabPauldron",
+	},
+	collar = { "mantle", "cloak", "halfCloak", "collarWings" },
+	chest = { "cuirass" },
+	breast = { "cuirass", "core", "coreStar", "harness" },
+	skirt = { "longCoat", "cloak" },
+	apron = { "longCoat", "tassets", "sash" },
+}
 
 local SIDED: { [string]: boolean } =
 	{ UpperArm = true, LowerArm = true, Hand = true, UpperLeg = true, LowerLeg = true, Foot = true }
@@ -67,14 +95,24 @@ local function read(row: string, into: { Block })
 	local twice, limb, shape = string.match(fields[1], "^(2?)%s*(%u%a+) (%u%a+)")
 	assert(limb and shape and #fields >= 4, "not a row of a persona: " .. row)
 	local size, at = numbers(fields[2]), numbers(fields[3])
+	if shape == "Shell" then
+		local shift: number
+		size, shift = Clothing.shell(limb, size[1], size[2])
+		at = { shift, at[1], 0, at[2] or 0, at[3] or 0, at[4] or 0 }
+		shape = "Block"
+	end
 	local paint = string.match(fields[4], "%a+") :: string
 	local part: Part? = nil
-	local fine = false
+	local fine, hem = false, false
 	local hair = limb == "Head" and (string.sub(paint, 1, 4) == "hair" or paint == "shaved")
 	local under: { string } = {}
 	for word in string.gmatch(fields[5] or "", "%S+") do
 		if string.sub(word, 1, 1) == "-" then
-			table.insert(under, string.sub(word, 2))
+			local piece = string.sub(word, 2)
+			local all = PLACES[piece] or { piece }
+			table.move(all, 1, #all, #under + 1, under)
+		elseif word == "hem" then
+			hem, part = true, "tail"
 		elseif word == "fine" then
 			fine = true
 		elseif word == "hair" then
@@ -86,7 +124,10 @@ local function read(row: string, into: { Block })
 		end
 	end
 	local sides: { number } = if twice == "2" then { 1, -1 } else { 1 }
-	for _, side in sides do
+	local before = #into - #sides
+	for i, side in sides do
+		local lead: Block? = if hem then into[before + i] else nil
+		assert(not hem or lead and lead.part == "tail", "a hem without its tail: " .. row)
 		table.insert(into, {
 			limb = if SIDED[limb] then (if side == 1 then "Right" else "Left") .. limb else limb,
 			shape = shape,
@@ -102,7 +143,8 @@ local function read(row: string, into: { Block })
 			paint = paint,
 			part = part,
 			fine = fine,
-			under = under,
+			under = if lead then lead.under else under, -- what takes the tail takes its hem
+			lead = lead,
 			hair = hair,
 		})
 	end
@@ -203,6 +245,10 @@ Personas.BY_CLASS = table.freeze({
 			scarf = paint("A8201C", FABRIC),
 			scarfLight = paint("D8452A", FABRIC),
 			coat = paint("2B2023", "Leather"),
+			shirt = paint("C98C66"),
+			vest = paint("7A1F1B", FABRIC),
+			wrap = paint("D8C3A0", FABRIC),
+			brass = paint("B5792F", "Metal"),
 			cloth = paint("3B2C2C", FABRIC),
 			wear = paint("8E211C", FABRIC),
 			boots = paint("241A1B", "Leather"),
@@ -212,7 +258,7 @@ Personas.BY_CLASS = table.freeze({
 		rows = {
 			-- hair: a cap, and flames that stand off it
 			"Head Block | 1.27 0.42 1.24 | 0 0.46 0.05 | hair",
-			"Head Block | 1.22 0.7 0.34 | 0 0.02 0.5 | hair",
+			"Head Block | 1.22 0.7 0.36 | 0 0.02 0.5 | hair",
 			"Head Wedge | 0.42 0.95 0.5 | 0 0.98 -0.2 -6 | hair",
 			"2 Head Wedge | 0.36 0.85 0.46 | 0.36 0.9 -0.14 6 0 -20 | hair",
 			"2 Head Wedge | 0.36 0.95 0.44 | 0.3 0.86 0.28 34 0 -14 | hairLight",
@@ -221,16 +267,41 @@ Personas.BY_CLASS = table.freeze({
 			"2 Head Block | 0.24 0.34 0.1 | 0.42 0.36 -0.62 0 0 -20 | hair",
 			"Head Block | 0.22 0.3 0.1 | 0.06 0.42 -0.64 0 0 14 | hairLight",
 			"2 Head Block | 0.1 0.5 0.26 | 0.63 0.06 -0.26 8 | hair",
-			-- the scarf, its two ends over the back
-			"UpperTorso Block | 1.5 0.4 1.24 | 0 0.84 0 4 | scarf | -mantle",
-			"UpperTorso Block | 0.9 0.3 0.3 | -0.2 0.7 -0.58 0 0 10 | scarfLight | -mantle",
-			"UpperTorso Block | 0.42 1.9 0.09 | 0.36 -0.1 0.72 -14 | scarf | tail -mantle -cloak -halfCloak",
-			"UpperTorso Block | 0.36 1.5 0.09 | -0.12 0.08 0.76 -20 | scarfLight | tail -mantle -cloak -halfCloak",
-			-- an open vest and rolled trousers
-			"2 UpperTorso Block | 0.56 1.44 0.1 | 0.68 -0.06 -0.53 | coat | -cuirass -mantle -cloak",
-			"UpperTorso Block | 2.06 1.44 0.1 | 0 -0.06 0.53 | coat | -cuirass -mantle -cloak",
-			"2 LowerLeg Block | 1.12 0.24 1.12 | 0 0.1 0 | coat | -greaves",
-			"2 Hand Block | 1.05 0.14 1.06 | 0 0.12 0 | scarf | -gauntlet",
+			-- a fighter's vest, open over a bandaged waist: broad lapels, sloped shoulders, a split skirt
+			"UpperTorso Shell | 1 0.62 | -0.46 | wrap | -chest",
+			"UpperTorso Shell | 2 0.1 | -0.34 0 0 4 | coat | fine -chest",
+			"UpperTorso Block | 2.12 1.42 0.1 | 0 0.02 0.58 | vest | -chest",
+			"2 UpperTorso Block | 0.07 1.42 1.1 | 1.055 0.02 0 | vest | -chest",
+			"2 UpperTorso Block | 0.74 1.42 0.1 | 0.7 0.02 -0.58 | vest | -chest",
+			"2 UpperTorso Block | 0.2 1.5 0.08 | 0.36 0.04 -0.65 0 0 -8 | coat | -breast",
+			"2 UpperTorso Wedge | 1.16 0.3 0.84 | 0.67 0.93 0 0 -90 0 | vest | -mantle -cloak",
+			"2 UpperArm Shell | 3 0.26 | 0.5 | vest | -shoulder",
+			"2 UpperArm Shell | 4 0.07 | 0.38 | coat | fine -shoulder",
+			"2 LowerTorso Block | 0.76 0.94 0.09 | 0.62 -0.58 -0.7 5 0 4 | vest | tail -apron",
+			"2 LowerTorso Block | 0.8 0.1 0.13 | 0.65 -1.01 -0.74 5 0 4 | coat | hem fine",
+			"LowerTorso Block | 1.94 1.04 0.09 | 0 -0.62 0.72 -7 | vest | tail -skirt",
+			"LowerTorso Block | 1.98 0.1 0.13 | 0 -1.1 0.78 -7 | coat | hem fine",
+			-- the scarf: two turns, a knot, and its ends over the back
+			"UpperTorso Block | 1.44 0.3 1.3 | 0 0.9 -0.02 0 5 | scarf | -mantle",
+			"UpperTorso Block | 1.3 0.24 1.44 | 0 1.06 0.01 3 -6 | scarfLight | -mantle",
+			"UpperTorso Block | 0.32 0.34 0.22 | 0.42 0.76 -0.78 0 0 22 | scarfLight | fine -mantle",
+			"UpperTorso Block | 0.4 1.9 0.08 | 0.36 -0.02 0.84 -13 0 3 | scarf | tail -collar",
+			"UpperTorso Block | 0.34 1.5 0.08 | -0.14 0.14 0.93 -19 0 -4 | scarfLight | tail -collar",
+			-- fists: bandages to the elbow, leather bands and a guard along the arm
+			"2 LowerArm Shell | 1 0.74 | -0.06 | wrap | -forearm",
+			"2 LowerArm Shell | 2 0.1 | 0.2 0 0 5 | coat | -forearm",
+			"2 LowerArm Shell | 2 0.1 | -0.3 0 0 -5 | coat | -forearm",
+			"2 LowerArm Block | 0.1 0.56 0.5 | 0.5 -0.05 0 | coat | -forearm",
+			"2 LowerArm Block | 0.06 0.15 0.15 | 0.57 -0.05 0 45 | brass | fine -forearm",
+			"2 Hand Shell | 1 0.16 | 0.05 | wrap | -gauntlet",
+			-- wide trousers gathered under the knee, bound shins, heavy shoes
+			"2 UpperLeg Shell | 2 0.84 | -0.06 | cloth | -tassets",
+			"2 LowerLeg Shell | 4 0.4 | 0.3 | cloth | -shin",
+			"2 LowerLeg Shell | 5 0.1 | 0.1 | coat | fine -shin",
+			"2 LowerLeg Shell | 1 0.5 | -0.2 | wrap | -shin",
+			"2 LowerLeg Shell | 2 0.08 | -0.16 0 0 6 | coat | fine -shin",
+			"2 Foot Block | 0.98 0.34 1.18 | 0.02 0 -0.06 | boots | -foot",
+			"2 Foot Wedge | 0.9 0.2 0.3 | 0.02 -0.03 -0.8 | coat | -foot",
 		},
 	}),
 	VoltHerald = persona("VoltHerald", {
@@ -243,6 +314,8 @@ Personas.BY_CLASS = table.freeze({
 			coat = paint("332A5C", FABRIC),
 			spark = paint("57DDFF", "Neon"),
 			metal = paint("C9D2E6", "Metal"),
+			lining = paint("5B4FA8", FABRIC),
+			leather = paint("1B1730", "Leather"),
 			cloth = paint("221E38", FABRIC),
 			wear = paint("43387C", FABRIC),
 			boots = paint("16142A", "Leather"),
@@ -252,7 +325,7 @@ Personas.BY_CLASS = table.freeze({
 		rows = {
 			-- hair: everything goes over to the left, in long flat blades
 			"Head Block | 1.27 0.38 1.25 | 0 0.46 0.04 | hair",
-			"Head Block | 1.23 0.6 0.32 | 0 0.1 0.5 | hair",
+			"Head Block | 1.23 0.6 0.34 | 0 0.1 0.51 | hair",
 			"Head Wedge | 0.3 1.1 0.72 | 0.2 0.78 -0.2 0 0 64 | hair",
 			"Head Wedge | 0.26 1.2 0.6 | -0.2 0.74 -0.36 0 8 78 | hairLight",
 			"Head Wedge | 0.26 1 0.56 | -0.36 0.7 0.2 14 0 72 | hair",
@@ -266,14 +339,37 @@ Personas.BY_CLASS = table.freeze({
 			"Head Wedge | 0.24 0.8 0.2 | -0.16 0.2 1.06 200 0 10 | hairLight | tail",
 			-- a mark under one eye
 			"Head Block | 0.05 0.16 0.05 | 0.34 -0.19 -0.6 0 -12 24 | spark | fine",
-			-- a short jacket, closed off centre, its collar up
-			"UpperTorso Block | 1.34 0.46 0.14 | 0 0.92 0.5 -10 | coat | -mantle",
-			"2 UpperTorso Block | 0.14 0.5 0.8 | 0.62 0.92 0.08 0 0 -10 | coat | -mantle",
-			"UpperTorso Block | 2.08 1.1 1.1 | 0 0.22 0 | coat | -cuirass -mantle -cloak",
-			"UpperTorso Block | 0.1 1.1 0.08 | 0.34 0.22 -0.56 0 0 9 | spark | -cuirass -mantle -cloak -core",
-			"2 UpperArm Block | 1.1 0.7 1.1 | 0 0.22 0 | coat",
-			"2 UpperArm Block | 1.14 0.09 1.14 | 0 -0.1 0 | spark",
-			"2 LowerLeg Block | 1.08 0.12 1.08 | 0 0.3 0 | spark | -greaves",
+			-- a rider's jacket closed off centre: a high split collar, sloped shoulders, two long points behind
+			"UpperTorso Shell | 1 1.36 | 0.1 | coat | -chest",
+			"UpperTorso Shell | 2 0.12 | -0.53 | leather | -chest",
+			"UpperTorso Block | 1.2 1.18 0.08 | -0.4 0.15 -0.6 | lining | -breast",
+			"UpperTorso Block | 0.08 1.24 0.07 | 0.24 0.14 -0.65 0 0 9 | spark | -breast",
+			"2 UpperTorso Wedge | 1.14 0.24 0.8 | 0.65 0.9 0 0 -90 0 | coat | -mantle -cloak",
+			"2 UpperTorso Block | 0.1 0.6 0.86 | 0.7 1.04 0.1 0 0 -16 | coat | -collar",
+			"2 UpperTorso Block | 0.06 0.5 0.78 | 0.6 1.05 0.08 0 0 -16 | lining | fine -collar",
+			"UpperTorso Block | 1.36 0.62 0.1 | 0 1.03 0.62 -12 | coat | -collar",
+			"2 UpperArm Block | 0.86 0.12 0.94 | 0.09 0.64 0 0 0 -11 | metal | -shoulder",
+			"2 UpperArm Block | 0.5 0.06 0.98 | 0.2 0.57 0 0 0 -11 | spark | fine -shoulder",
+			"2 LowerTorso Block | 0.62 1.34 0.08 | 0.52 -0.74 0.74 -8 0 5 | coat | tail -skirt",
+			"2 LowerTorso Block | 0.66 0.08 0.12 | 0.575 -1.37 0.83 -8 0 5 | spark | hem fine",
+			"UpperTorso Block | 0.5 1.7 0.07 | -0.6 -0.1 0.86 -9 0 3 | lining | tail -collar",
+			-- sleeves to the elbow, and long gloves with a flared cuff
+			"2 UpperArm Shell | 1 0.86 | 0.12 | coat",
+			"2 UpperArm Shell | 2 0.08 | -0.2 | spark",
+			"2 LowerArm Shell | 2 0.62 | -0.2 | leather | -forearm",
+			"2 LowerArm Shell | 3 0.2 | 0.18 | leather | -forearm",
+			"2 LowerArm Shell | 4 0.07 | 0.27 | metal | -forearm",
+			"2 Hand Shell | 2 0.18 | 0.05 | leather | -gauntlet",
+			"2 Hand Block | 0.1 0.12 0.5 | 0.42 0.05 0 | metal | fine -gauntlet",
+			-- close trousers with a lit seam, guarded knees, boots with a fin
+			"2 UpperLeg Block | 0.05 1 0.12 | 0.46 0 0 | spark | fine -tassets",
+			"2 UpperLeg Shell | 1 0.12 | -0.16 0 0 -6 | leather | -tassets",
+			"2 LowerLeg Block | 0.6 0.34 0.12 | 0.02 0.42 -0.5 -8 | metal | -shin",
+			"2 LowerLeg Shell | 1 0.74 | -0.2 | leather | -shin",
+			"2 LowerLeg Shell | 2 0.12 | 0.14 | metal | -shin",
+			"2 LowerLeg Wedge | 0.07 0.56 0.36 | 0.5 -0.12 0.24 0 180 | spark | -shin",
+			"2 Foot Block | 0.96 0.34 1.14 | 0.02 0 -0.04 | leather | -foot",
+			"2 Foot Wedge | 0.88 0.22 0.36 | 0.02 -0.02 -0.79 | lining | -foot",
 		},
 	}),
 	RimeWarden = persona("RimeWarden", {
@@ -286,6 +382,8 @@ Personas.BY_CLASS = table.freeze({
 			fur = paint("F1F4F8", "Sand"),
 			coat = paint("2D3A78", FABRIC),
 			metal = paint("BFD4F2", "Metal"),
+			lining = paint("A9C2EA", FABRIC),
+			leather = paint("23294C", "Leather"),
 			cloth = paint("1F2850", FABRIC),
 			wear = paint("35448C", FABRIC),
 			boots = paint("191F3E", "Leather"),
@@ -300,19 +398,37 @@ Personas.BY_CLASS = table.freeze({
 			"Head Block | 0.27 0.3 0.09 | -0.14 0.34 -0.645 0 0 1 | hairLight",
 			"Head Block | 0.27 0.36 0.09 | 0.14 0.34 -0.645 0 0 -1 | hair",
 			"Head Block | 0.27 0.3 0.09 | 0.42 0.34 -0.645 0 0 -3 | hairLight",
-			"2 Head Block | 0.2 1.3 0.24 | 0.6 -0.22 -0.42 0 0 3 | hair",
-			"2 Head Wedge | 0.2 0.5 0.24 | 0.62 -1.08 -0.42 180 | hairLight",
+			"2 Head Block | 0.2 1.3 0.24 | 0.6 -0.22 -0.43 0 0 3 | hair",
+			"2 Head Wedge | 0.2 0.5 0.24 | 0.62 -1.08 -0.43 180 | hairLight",
 			"Head Block | 1.12 1.5 0.16 | 0 -1 0.68 -5 | hair | tail",
 			"Head Block | 0.62 1.7 0.1 | 0 -1.12 0.8 -7 | hairLight | tail",
 			"Head Block | 0.42 0.12 0.08 | 0.44 0.52 -0.66 0 0 30 | metal",
-			-- fur, and a coat to the knee, open in front
-			"UpperTorso Block | 1.76 0.42 1.36 | 0 0.82 0 | fur | -mantle",
-			"UpperTorso Block | 1.4 0.26 1.5 | 0 0.98 0.02 6 | fur | -mantle",
-			"UpperTorso Block | 2.08 1.3 1.1 | 0 0 0 | coat | -cuirass -mantle -cloak",
-			"2 LowerTorso Block | 0.72 1.7 0.12 | 0.68 -0.8 -0.6 5 0 4 | coat | tail -sash -tassets -longCoat",
-			"LowerTorso Block | 2.1 1.9 0.12 | 0 -0.86 0.62 -7 | coat | tail -cloak -longCoat",
-			"2 LowerArm Block | 1.1 0.9 1.1 | 0 0.1 0 | coat | -gauntlet -bladeBracer -wrap",
-			"2 LowerArm Block | 1.2 0.22 1.2 | 0 -0.36 0 | fur | -gauntlet -bladeBracer -wrap",
+			-- a long winter robe: a crossed collar, fur round the shoulders, skirts to the shin in four panels
+			"UpperTorso Shell | 1 1.54 | 0 | coat | -chest",
+			"UpperTorso Block | 0.24 1.36 0.08 | 0.3 0.1 -0.6 0 0 -26 | lining | -breast",
+			"UpperTorso Block | 0.24 1.5 0.08 | -0.24 0.03 -0.65 0 0 26 | lining | -breast",
+			"UpperTorso Block | 1.72 0.36 1.38 | 0 0.86 0 | fur | -mantle -cloak",
+			"UpperTorso Block | 1.4 0.24 1.5 | 0 1.05 0.02 5 | fur | -mantle -cloak",
+			"2 UpperTorso Ball | 0.56 0.56 0.56 | 0.9 0.88 -0.3 | fur | -mantle -cloak",
+			"2 UpperTorso Ball | 0.62 0.62 0.62 | 0.92 0.88 0.26 | fur | -mantle -cloak",
+			"UpperTorso Block | 0.3 0.3 0.1 | 0 0.66 -0.72 0 0 45 | metal | fine -mantle -cloak",
+			"2 LowerTorso Block | 0.84 1.8 0.09 | 0.6 -1 -0.76 5 0 3 | coat | tail -apron",
+			"2 LowerTorso Block | 0.88 0.12 0.13 | 0.644 -1.86 -0.834 5 0 3 | lining | hem",
+			"LowerTorso Block | 2 1.9 0.09 | 0 -1.04 0.76 -6 | coat | tail -skirt",
+			"LowerTorso Block | 2.04 0.12 0.13 | 0 -1.94 0.855 -6 | lining | hem",
+			"2 LowerTorso Block | 0.09 1.5 1 | 1.12 -0.88 0 0 0 5 | coat | -apron -skirt",
+			-- sleeves that widen to a cuff of fur, dark gloves
+			"2 UpperArm Shell | 2 1 | 0.04 | coat | -shoulder",
+			"2 LowerArm Shell | 4 0.46 | 0.1 | coat | -forearm",
+			"2 LowerArm Block | 0.94 0.3 1.16 | 0.06 -0.24 0.05 | coat | -forearm",
+			"2 LowerArm Block | 0.98 0.16 1.24 | 0.08 -0.42 0.06 | fur | -forearm",
+			"2 Hand Shell | 1 0.22 | 0 | leather | -gauntlet",
+			-- high boots turned over with fur
+			"2 LowerLeg Shell | 2 0.8 | -0.16 | leather | -shin",
+			"2 LowerLeg Shell | 3 0.14 | 0.26 | fur | -shin",
+			"2 LowerLeg Block | 0.3 0.3 0.08 | 0.02 0.02 -0.54 0 0 45 | metal | fine -shin",
+			"2 Foot Block | 0.98 0.34 1.12 | 0.02 0 -0.04 | leather | -foot",
+			"2 Foot Wedge | 0.9 0.2 0.32 | 0.02 -0.03 -0.76 | coat | -foot",
 		},
 	}),
 	DawnTemplar = persona("DawnTemplar", {
@@ -327,6 +443,7 @@ Personas.BY_CLASS = table.freeze({
 			gold = paint("D9A93E", "Metal"),
 			gem = paint("FFE9A0", "Neon"),
 			leather = paint("4A3524", "Leather"),
+			steel = paint("B8B2A6", "Metal"),
 			cloth = paint("4B4038", FABRIC),
 			wear = paint("DCCFB4", FABRIC),
 			boots = paint("3A2A1E", "Leather"),
@@ -341,20 +458,44 @@ Personas.BY_CLASS = table.freeze({
 			"Head Wedge | 0.4 0.42 1.1 | 0 0.72 0.02 -10 180 0 | hairLight",
 			"Head Block | 0.3 0.22 0.1 | 0.3 0.46 -0.62 0 0 -26 | hairLight",
 			"2 Head Block | 0.08 0.46 0.5 | 0.62 0.12 0 | hairDark",
-			"Head Block | 1.3 0.08 1.3 | 0 0.32 0 | gold",
-			"Head Block | 0.16 0.16 0.08 | 0 0.34 -0.68 0 0 45 | gem",
-			-- the tabard, front and back, and a short cape over the left shoulder
-			"UpperTorso Block | 1.24 1.56 0.1 | 0 -0.02 -0.55 | coat | -cuirass -mantle -cloak -core",
-			"UpperTorso Block | 0.5 0.5 0.06 | 0 0.24 -0.62 | gold | -cuirass -mantle -cloak -core",
-			"UpperTorso Block | 0.5 0.5 0.05 | 0 0.24 -0.62 0 0 45 | gold | -cuirass -mantle -cloak -core",
-			"UpperTorso Block | 1.24 1.56 0.1 | 0 -0.02 0.55 | coat | -cuirass -mantle -cloak",
-			"LowerTorso Block | 1.2 1.6 0.1 | 0 -0.84 -0.58 4 | coat | tail -sash -tassets -longCoat",
-			"LowerTorso Block | 1.2 1.6 0.1 | 0 -0.84 0.58 -4 | coat | tail -cloak -longCoat",
-			"UpperTorso Block | 1 0.22 1.36 | -0.76 0.86 0 0 0 8 | cape | -mantle -cloak -halfCloak",
-			"UpperTorso Block | 1.06 2 0.1 | -0.66 -0.16 0.7 -8 | cape | tail -mantle -cloak -halfCloak",
-			"LowerTorso Block | 2.1 0.3 1.12 | 0 0.08 0 | leather | -belt -sash",
-			"LowerTorso Block | 0.36 0.36 0.08 | 0 0.08 -0.6 | gold | -belt -sash",
-			"2 LowerArm Block | 1.08 0.14 1.08 | 0 0.3 0 | gold | -gauntlet",
+			"Head Block | 1.43 0.08 1.43 | 0 0.32 0 | gold",
+			"Head Block | 0.16 0.16 0.08 | 0 0.34 -0.71 0 0 45 | gem",
+			-- a templar's coat under half a harness: gorget, breastplate, lames on the shoulders, plates at the hip
+			"UpperTorso Shell | 1 1.54 | 0 | coat | -chest",
+			"UpperTorso Block | 1.56 0.86 0.1 | 0 0.24 -0.61 | steel | -breast",
+			"UpperTorso Block | 1.2 0.24 0.09 | 0 -0.29 -0.59 | steel | -breast",
+			"UpperTorso Block | 0.74 0.2 0.09 | 0 -0.5 -0.575 | steel | -breast",
+			"UpperTorso Block | 1.6 0.08 0.14 | 0 0.65 -0.62 | gold | -breast",
+			"UpperTorso Block | 0.44 0.44 0.06 | 0 0.26 -0.69 | gold | -breast",
+			"UpperTorso Block | 0.44 0.44 0.05 | 0 0.26 -0.705 0 0 45 | gold | -breast",
+			"UpperTorso Block | 1.26 0.3 1.26 | 0 0.93 0 | steel | -mantle",
+			"UpperTorso Block | 1.42 0.08 1.42 | 0 1.09 0 | gold | -mantle",
+			"2 UpperTorso Wedge | 1.12 0.2 0.76 | 0.66 0.88 0 0 -90 0 | coat | -mantle -cloak",
+			"2 UpperArm Block | 0.94 0.16 1 | 0.1 0.68 0 0 0 -10 | steel | -shoulder",
+			"2 UpperArm Block | 0.9 0.16 0.95 | 0.13 0.52 0 0 0 -14 | steel | -shoulder",
+			"2 UpperArm Block | 0.86 0.16 0.9 | 0.15 0.36 0 0 0 -18 | gold | -shoulder",
+			"2 LowerTorso Block | 0.1 0.62 0.86 | 1.16 -0.46 0 0 0 11 | steel | -apron",
+			"2 LowerTorso Block | 0.13 0.08 0.9 | 1.215 -0.74 0 0 0 11 | gold | fine -apron",
+			-- the tabard before and behind, and a cape from the left shoulder
+			"LowerTorso Block | 1.16 1.7 0.08 | 0 -0.98 -0.72 4 | coat | tail -apron",
+			"LowerTorso Block | 1.2 0.12 0.12 | 0 -1.78 -0.776 4 | gold | hem",
+			"LowerTorso Block | 1.16 1.7 0.08 | 0 -0.98 0.72 -4 | coat | tail -skirt",
+			"LowerTorso Block | 1.2 0.12 0.12 | 0 -1.78 0.776 -4 | gold | hem",
+			"UpperTorso Block | 1 0.2 1.42 | -0.8 0.95 0.02 0 0 9 | cape | -collar",
+			"UpperTorso Block | 0.26 0.26 0.1 | -0.5 0.84 -0.74 0 0 45 | gold | fine -collar",
+			"UpperTorso Block | 1.04 2.3 0.08 | -0.68 -0.3 0.82 -8 | cape | tail -collar",
+			"UpperTorso Block | 1.08 0.1 0.12 | -0.68 -1.38 0.97 -8 | gold | hem",
+			-- vambraces and knee boots, rimmed in gold
+			"2 UpperArm Shell | 1 0.8 | -0.12 | coat",
+			"2 LowerArm Shell | 2 0.72 | -0.06 | steel | -forearm",
+			"2 LowerArm Shell | 3 0.08 | 0.28 | gold | -forearm",
+			"2 LowerArm Shell | 3 0.08 | -0.36 | gold | -forearm",
+			"2 Hand Shell | 1 0.2 | 0.02 | leather | -gauntlet",
+			"2 LowerLeg Shell | 2 0.86 | -0.14 | leather | -shin",
+			"2 LowerLeg Shell | 3 0.1 | 0.28 | gold | -shin",
+			"2 LowerLeg Block | 0.62 0.36 0.12 | 0.02 0.46 -0.54 -8 | steel | -shin",
+			"2 Foot Block | 0.98 0.34 1.14 | 0.02 0 -0.05 | leather | -foot",
+			"2 Foot Wedge | 0.9 0.2 0.34 | 0.02 -0.03 -0.79 | steel | -foot",
 		},
 	}),
 }) :: { [string]: Persona }

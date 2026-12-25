@@ -64,10 +64,13 @@ export type Item = {
 	place: boolean?, -- found somewhere in the valley (Config/Discoveries), not won
 }
 
+local Clothing = require("./Clothing")
+
 local Cosmetics = {}
 
 --------------------------------------------------------------------------------
--- Pieces. Rows of { limb, shape, size, place, role, spin }; a limb without a side is worn on both.
+-- Pieces. Rows of { limb, shape, size, place, role, spin }; a limb without a side is worn on both. A Shell is a band round
+-- the limb: { layer, height } and { height above its middle, degrees }, as wide as Config/Clothing says that layer is.
 --------------------------------------------------------------------------------
 
 local SIDED = { "Shoulder", "Forearm", "Fist", "Thigh", "Shin", "Boot" }
@@ -88,96 +91,127 @@ type Row = { any }
 local PIECES: { [string]: { Row } } = {
 	-- shoulders
 	roundPauldron = {
-		{ "Shoulder", "Ball", { 1.7, 1.2, 1.6 }, { 0.14, 0.3, 0 }, "plate" },
-		{ "Shoulder", "Block", { 1.24, 0.14, 1.18 }, { 0.08, -0.12, 0 }, "trim" },
+		{ "Shoulder", "Ball", { 1.2, 1.2, 1.2 }, { 0.16, 0.42, 0 }, "plate" },
+		{ "Shoulder", "Shell", { 4, 0.1 }, { 0.02, 0, 0, -6 }, "trim" },
+		{ "Shoulder", "Shell", { 2, 0.3 }, { -0.14, 0, 0, -4 }, "plate" },
 	},
 	spikedPauldron = {
-		{ "Shoulder", "Block", { 1.3, 0.5, 1.24 }, { 0.12, 0.5, 0, 0, 0, -14 }, "plate" },
-		{ "Shoulder", "Wedge", { 0.4, 0.8, 0.5 }, { 0.42, 1, 0, 0, 90, 0 }, "trim" },
+		{ "Shoulder", "Block", { 1.06, 0.3, 1.1 }, { 0.12, 0.62, 0, 0, 0, -14 }, "plate" },
+		{ "Shoulder", "Block", { 0.96, 0.24, 1.02 }, { 0.16, 0.36, 0, 0, 0, -20 }, "plate" },
+		{ "Shoulder", "Block", { 1.1, 0.08, 1.14 }, { 0.14, 0.48, 0, 0, 0, -14 }, "trim" },
+		{ "Shoulder", "Wedge", { 0.36, 0.8, 0.46 }, { 0.36, 1.08, 0, 0, 90, 0 }, "trim" },
 	},
 	finPauldron = {
-		{ "Shoulder", "Block", { 1.24, 0.34, 1.16 }, { 0.1, 0.52, 0, 0, 0, -20 }, "plate" },
-		{ "Shoulder", "Wedge", { 0.16, 1.3, 0.9 }, { 0.6, 0.9, 0.1, 0, 0, -24 }, "glow" },
+		{ "Shoulder", "Block", { 1.02, 0.26, 1.06 }, { 0.12, 0.62, 0, 0, 0, -18 }, "plate" },
+		{ "Shoulder", "Block", { 0.9, 0.16, 0.98 }, { 0.17, 0.4, 0, 0, 0, -24 }, "trim" },
+		{ "Shoulder", "Wedge", { 0.14, 1.3, 0.8 }, { 0.52, 0.96, 0.1, 0, 0, -24 }, "glow" },
 	},
 	crystalPauldron = {
-		{ "Shoulder", "Block", { 0.7, 0.9, 0.7 }, { 0.2, 0.62, 0, 20, 45, -18 }, "plate" },
-		{ "Shoulder", "Block", { 0.4, 1.1, 0.4 }, { 0.46, 0.8, 0.24, -12, 45, -34 }, "glow" },
+		{ "Shoulder", "Shell", { 4, 0.16 }, { 0.3, 0, 0, -8 }, "trim" },
+		{ "Shoulder", "Block", { 0.72, 0.84, 0.72 }, { 0.18, 0.66, 0, 20, 45, -18 }, "plate" },
+		{ "Shoulder", "Block", { 0.36, 1.1, 0.36 }, { 0.42, 0.86, 0.22, -12, 45, -34 }, "glow" },
 	},
 	slabPauldron = {
-		{ "Shoulder", "Block", { 1.6, 0.3, 1.5 }, { 0.26, 0.6, 0, 0, 0, -10 }, "plate" },
-		{ "Shoulder", "Block", { 1.5, 0.26, 1.4 }, { 0.32, 0.32, 0, 0, 0, -18 }, "plate" },
-		{ "Shoulder", "Block", { 1.64, 0.08, 1.54 }, { 0.26, 0.78, 0, 0, 0, -10 }, "trim" },
+		{ "Shoulder", "Block", { 1.24, 0.26, 1.3 }, { 0.24, 0.72, 0, 0, 0, -10 }, "plate" },
+		{ "Shoulder", "Block", { 1.14, 0.22, 1.2 }, { 0.26, 0.46, 0, 0, 0, -16 }, "plate" },
+		{ "Shoulder", "Block", { 1.02, 0.2, 1.1 }, { 0.26, 0.24, 0, 0, 0, -22 }, "plate" },
+		{ "Shoulder", "Block", { 1.28, 0.08, 1.34 }, { 0.26, 0.88, 0, 0, 0, -10 }, "trim" },
 	},
 	-- hands and forearms
 	wrap = {
-		{ "Forearm", "Block", { 1.08, 0.2, 1.08 }, { 0, 0.2, 0 }, "cloth" },
-		{ "Forearm", "Block", { 1.08, 0.2, 1.08 }, { 0, -0.16, 0, 0, 0, 5 }, "cloth" },
+		{ "Forearm", "Shell", { 1, 0.72 }, { -0.04 }, "cloth" },
+		{ "Forearm", "Shell", { 2, 0.12 }, { 0.18, 0, 0, 5 }, "cloth" },
+		{ "Forearm", "Shell", { 2, 0.12 }, { -0.2, 0, 0, -5 }, "cloth" },
 	},
 	gauntlet = {
-		{ "Forearm", "Block", { 1.18, 0.9, 1.18 }, { 0, -0.02, 0 }, "plate" },
-		{ "Forearm", "Block", { 1.26, 0.12, 1.26 }, { 0, 0.42, 0 }, "trim" },
-		{ "Fist", "Block", { 1.12, 0.34, 1.14 }, { 0, 0, 0 }, "plate" },
+		{ "Forearm", "Shell", { 2, 0.8 }, { -0.06 }, "plate" },
+		{ "Forearm", "Shell", { 4, 0.2 }, { 0.26 }, "plate" },
+		{ "Forearm", "Shell", { 5, 0.08 }, { 0.36 }, "trim" },
+		{ "Forearm", "Shell", { 3, 0.08 }, { -0.4 }, "trim" },
+		{ "Fist", "Shell", { 2, 0.2 }, { 0.03 }, "plate" },
 	},
 	bladeBracer = {
-		{ "Forearm", "Block", { 1.12, 0.7, 1.12 }, { 0, 0, 0 }, "plate" },
-		{ "Forearm", "Wedge", { 0.14, 0.7, 1 }, { 0.66, 0.1, 0, 0, 180, 0 }, "glow" },
+		{ "Forearm", "Shell", { 2, 0.72 }, { -0.04 }, "plate" },
+		{ "Forearm", "Shell", { 3, 0.08 }, { 0.26 }, "trim" },
+		{ "Forearm", "Wedge", { 0.12, 0.66, 0.96 }, { 0.54, 0.06, 0, 0, 180, 0 }, "glow" },
 	},
 	coilBracer = {
-		{ "Forearm", "Block", { 1.16, 0.12, 1.16 }, { 0, 0.34, 0 }, "glow" },
-		{ "Forearm", "Block", { 1.16, 0.12, 1.16 }, { 0, 0.06, 0 }, "trim" },
-		{ "Forearm", "Block", { 1.16, 0.12, 1.16 }, { 0, -0.22, 0 }, "glow" },
+		{ "Forearm", "Shell", { 1, 0.74 }, { -0.04 }, "plate" },
+		{ "Forearm", "Shell", { 3, 0.1 }, { 0.26 }, "glow" },
+		{ "Forearm", "Shell", { 2, 0.1 }, { 0 }, "trim" },
+		{ "Forearm", "Shell", { 3, 0.1 }, { -0.26 }, "glow" },
 	},
 	-- body
 	sash = {
-		{ "Hips", "Block", { 2.1, 0.44, 1.12 }, { 0, 0.05, 0 }, "cloth" },
-		{ "Hips", "Block", { 0.5, 1.5, 0.12 }, { -0.7, -0.8, -0.56, 6, 0, 0 }, "cloth" },
+		{ "Hips", "Shell", { 2, 0.4 }, { 0.04 }, "cloth" },
+		{ "Hips", "Block", { 0.46, 1.4, 0.08 }, { -0.66, -0.82, -0.74, 6, 0, 0 }, "cloth" },
+		{ "Hips", "Block", { 0.36, 1.1, 0.08 }, { -0.34, -0.7, -0.68, 5, 0, 4 }, "cloth" },
 	},
 	belt = {
-		{ "Hips", "Block", { 2.12, 0.36, 1.14 }, { 0, 0.06, 0 }, "plate" },
-		{ "Hips", "Block", { 0.5, 0.42, 0.1 }, { 0, 0.06, -0.6 }, "trim" },
+		{ "Hips", "Shell", { 2, 0.32 }, { 0.03 }, "plate" },
+		{ "Hips", "Block", { 0.44, 0.4, 0.08 }, { 0, 0.05, -0.6 }, "trim" },
 	},
 	core = {
-		{ "Chest", "Block", { 1.7, 1.1, 0.24 }, { 0, 0.14, -0.54 }, "plate" },
-		{ "Chest", "Ball", { 0.5, 0.5, 0.3 }, { 0, 0.2, -0.66 }, "glow" },
+		{ "Chest", "Block", { 1.6, 0.9, 0.12 }, { 0, 0.24, -0.62 }, "plate" },
+		{ "Chest", "Block", { 1.1, 0.4, 0.1 }, { 0, -0.36, -0.6 }, "plate" },
+		{ "Chest", "Block", { 1.66, 0.08, 0.16 }, { 0, 0.71, -0.63 }, "trim" },
+		{ "Chest", "Cylinder", { 0.14, 0.6, 0.6 }, { 0, 0.24, -0.67, 0, 90, 0 }, "trim" },
+		{ "Chest", "Cylinder", { 0.14, 0.42, 0.42 }, { 0, 0.24, -0.7, 0, 90, 0 }, "glow" },
 	},
 	cuirass = {
-		{ "Chest", "Block", { 2.12, 1.2, 1.18 }, { 0, 0.16, 0 }, "plate" },
-		{ "Chest", "Block", { 2.18, 0.14, 1.24 }, { 0, -0.36, 0 }, "trim" },
-		{ "Chest", "Block", { 0.18, 1, 0.1 }, { 0, 0.2, -0.62 }, "glow" },
+		{ "Chest", "Shell", { 2, 1.1 }, { 0.22 }, "plate" },
+		{ "Chest", "Shell", { 1, 0.42 }, { -0.52 }, "cloth" },
+		{ "Chest", "Shell", { 3, 0.1 }, { -0.34 }, "trim" },
+		{ "Chest", "Block", { 0.84, 0.66, 0.1 }, { 0.5, 0.36, -0.62, 0, 0, -7 }, "plate" },
+		{ "Chest", "Block", { 0.84, 0.66, 0.1 }, { -0.5, 0.36, -0.62, 0, 0, 7 }, "plate" },
+		{ "Chest", "Block", { 1.3, 0.22, 1.28 }, { 0, 0.87, 0 }, "trim" },
+		{ "Chest", "Block", { 0.14, 0.9, 0.1 }, { 0, 0.22, -0.66 }, "glow" },
 	},
 	harness = {
-		{ "Chest", "Block", { 0.3, 2, 1.1 }, { 0, 0.05, 0, 0, 0, 38 }, "trim" },
-		{ "Chest", "Block", { 0.3, 2, 1.1 }, { 0, 0.05, 0, 0, 0, -38 }, "trim" },
+		{ "Chest", "Block", { 0.26, 1.9, 1.28 }, { 0, 0.04, 0, 0, 0, 38 }, "trim" },
+		{ "Chest", "Block", { 0.26, 1.9, 1.32 }, { 0, 0.04, 0, 0, 0, -38 }, "trim" },
+		{ "Chest", "Cylinder", { 1.38, 0.46, 0.46 }, { 0, 0.04, 0, 0, 90, 0 }, "plate" },
 	},
 	mantle = {
-		{ "Chest", "Block", { 2.5, 0.34, 1.5 }, { 0, 0.82, 0.05 }, "cloth" },
-		{ "Chest", "Block", { 2.56, 0.1, 1.56 }, { 0, 0.62, 0.05 }, "trim" },
+		{ "Chest", "Wedge", { 1.42, 0.4, 1.06 }, { 0.74, 0.92, 0.02, 0, -90, 0 }, "cloth" },
+		{ "Chest", "Wedge", { 1.42, 0.4, 1.06 }, { -0.74, 0.92, 0.02, 0, 90, 0 }, "cloth" },
+		{ "Chest", "Block", { 2.58, 0.1, 1.48 }, { 0, 0.71, 0.02 }, "trim" },
+		{ "Chest", "Block", { 2.1, 0.8, 0.09 }, { 0, 0.28, 0.72, -4, 0, 0 }, "cloth" },
 	},
 	cloak = {
-		{ "Chest", "Block", { 2.2, 0.3, 0.5 }, { 0, 0.8, 0.5 }, "trim" },
-		{ "Chest", "Block", { 2.1, 1.5, 0.12 }, { 0, 0.02, 0.66, -5, 0, 0 }, "cloth" },
-		{ "Hips", "Block", { 2.3, 1.7, 0.12 }, { 0, -0.6, 0.86, -9, 0, 0 }, "cloth" },
+		{ "Chest", "Block", { 1.7, 0.34, 1.36 }, { 0, 0.86, 0.07 }, "trim" },
+		{ "Chest", "Block", { 2, 1.56, 0.09 }, { 0, 0.02, 0.8, -4, 0, 0 }, "cloth" },
+		{ "Hips", "Block", { 2.2, 1.7, 0.09 }, { 0, -0.7, 0.94, -7, 0, 0 }, "cloth" },
+		{ "Hips", "Block", { 2.22, 0.12, 0.12 }, { 0, -1.5, 1.04, -7, 0, 0 }, "trim" },
 	},
 	halfCloak = {
-		{ "Chest", "Block", { 1.1, 0.26, 1.3 }, { -0.7, 0.82, 0.06 }, "trim" },
-		{ "Chest", "Block", { 1.1, 2.4, 0.12 }, { -0.66, -0.4, 0.7, -7, 0, 0 }, "cloth" },
+		{ "Chest", "Block", { 1, 0.24, 1.44 }, { -0.74, 0.9, 0.04, 0, 0, 8 }, "trim" },
+		{ "Chest", "Block", { 1.06, 2.4, 0.09 }, { -0.66, -0.36, 0.84, -7, 0, 0 }, "cloth" },
+		{ "Chest", "Block", { 1.1, 0.1, 0.13 }, { -0.66, -1.53, 0.98, -7, 0, 0 }, "trim" },
 	},
 	-- legs
 	greaves = {
-		{ "Shin", "Block", { 1.14, 0.86, 1.14 }, { 0, -0.04, 0 }, "plate" },
-		{ "Shin", "Block", { 0.5, 0.4, 0.16 }, { 0, 0.44, -0.58 }, "trim" },
+		{ "Shin", "Shell", { 2, 0.84 }, { -0.1 }, "plate" },
+		{ "Shin", "Shell", { 3, 0.08 }, { 0.26 }, "trim" },
+		{ "Shin", "Shell", { 3, 0.08 }, { -0.46 }, "trim" },
+		{ "Shin", "Block", { 0.56, 0.4, 0.14 }, { 0.02, 0.44, -0.54, -8, 0, 0 }, "trim" },
 	},
 	boots = {
-		{ "Boot", "Block", { 1.1, 0.4, 1.2 }, { 0, 0.02, -0.04 }, "plate" },
-		{ "Shin", "Block", { 1.12, 0.3, 1.12 }, { 0, -0.42, 0 }, "trim" },
+		{ "Shin", "Shell", { 1, 0.8 }, { -0.18 }, "cloth" },
+		{ "Shin", "Shell", { 3, 0.26 }, { -0.42 }, "trim" },
+		{ "Shin", "Shell", { 2, 0.1 }, { 0.16 }, "trim" },
+		{ "Boot", "Block", { 0.98, 0.34, 1.16 }, { 0.02, 0, -0.05 }, "plate" },
+		{ "Boot", "Wedge", { 0.9, 0.22, 0.34 }, { 0.02, -0.02, -0.8 }, "plate" },
 	},
 	tassets = {
-		{ "Thigh", "Block", { 1.12, 0.7, 1.12 }, { 0.05, 0.3, 0, 0, 0, 5 }, "plate" },
+		{ "Thigh", "Shell", { 3, 0.34 }, { 0.36, 0, 0, 5 }, "plate" },
+		{ "Thigh", "Shell", { 2, 0.4 }, { 0.06, 0, 0, 3 }, "plate" },
+		{ "Thigh", "Shell", { 4, 0.07 }, { 0.2, 0, 0, 5 }, "trim" },
 	},
 	-- head
 	band = {
-		{ "Head", "Block", { 1.28, 0.22, 1.28 }, { 0, 0.26, 0 }, "cloth" },
-		{ "Head", "Block", { 0.2, 0.7, 0.08 }, { 0.2, 0, 0.7, 14, 0, 10 }, "cloth" },
+		{ "Head", "Block", { 1.45, 0.22, 1.45 }, { 0, 0.28, 0 }, "cloth" },
+		{ "Head", "Block", { 0.2, 0.7, 0.08 }, { 0.2, 0, 0.77, 14, 0, 10 }, "cloth" },
 	},
 	horns = {
 		{ "Head", "Wedge", { 0.2, 0.7, 0.34 }, { 0.42, 0.72, 0, -16, 90, 0 }, "plate" },
@@ -188,7 +222,7 @@ local PIECES: { [string]: { Row } } = {
 		{ "Head", "Block", { 1.1, 0.07, 0.06 }, { 0, 0.12, -0.69 }, "glow" },
 	},
 	crown = {
-		{ "Head", "Cylinder", { 0.2, 1.4, 1.4 }, { 0, 0.5, 0, 0, 0, 90 }, "trim" },
+		{ "Head", "Cylinder", { 0.2, 1.4, 1.4 }, { 0, 0.53, 0, 0, 0, 90 }, "trim" },
 		{ "Head", "Wedge", { 0.14, 0.44, 0.24 }, { 0, 0.78, -0.62 }, "glow" },
 	},
 	-- accents, each class's own
@@ -206,8 +240,8 @@ local PIECES: { [string]: { Row } } = {
 		{ "Chest", "Block", { 0.24, 0.7, 0.24 }, { 0, 1.5, 1, 0, 45, 0 }, "glow", 4 },
 	},
 	sunCrest = {
-		{ "Head", "Cylinder", { 0.08, 2.1, 2.1 }, { 0, 0.5, 0.8, 0, 90, 0 }, "glow", 3 },
-		{ "Head", "Cylinder", { 0.1, 1.6, 1.6 }, { 0, 0.5, 0.82, 0, 90, 0 }, "trim" },
+		{ "Head", "Cylinder", { 0.08, 2.1, 2.1 }, { 0, 0.5, 0.86, 0, 90, 0 }, "glow", 3 },
+		{ "Head", "Cylinder", { 0.12, 1.6, 1.6 }, { 0, 0.5, 0.86, 0, 90, 0 }, "trim" },
 	},
 	sigil = {
 		{ "Chest", "Block", { 1.1, 1.1, 0.06 }, { 0, 0.5, 1.3, 0, 0, 45 }, "glow", 5 },
@@ -221,19 +255,19 @@ local PIECES: { [string]: { Row } } = {
 		{ "Chest", "Wedge", { 0.08, 0.6, 0.5 }, { -0.98, 1.3, 0.36, 0, 0, 18 }, "glow" },
 	},
 	longCoat = {
-		{ "Hips", "Block", { 1.02, 1.9, 0.12 }, { 0.56, -0.92, 0.68, -7, 0, 3 }, "cloth" },
-		{ "Hips", "Block", { 1.02, 1.9, 0.12 }, { -0.56, -0.92, 0.68, -7, 0, -3 }, "cloth" },
-		{ "Hips", "Block", { 0.5, 1.5, 0.1 }, { 0.82, -0.72, -0.58, 5, 0, 4 }, "cloth" },
-		{ "Hips", "Block", { 0.5, 1.5, 0.1 }, { -0.82, -0.72, -0.58, 5, 0, -4 }, "cloth" },
-		{ "Hips", "Block", { 1.06, 0.12, 0.16 }, { 0.61, -1.84, 0.79, -7, 0, 3 }, "trim" },
-		{ "Hips", "Block", { 1.06, 0.12, 0.16 }, { -0.61, -1.84, 0.79, -7, 0, -3 }, "trim" },
+		{ "Hips", "Block", { 0.98, 1.86, 0.09 }, { 0.55, -0.98, 0.8, -7, 0, 3 }, "cloth" },
+		{ "Hips", "Block", { 0.98, 1.86, 0.09 }, { -0.55, -0.98, 0.8, -7, 0, -3 }, "cloth" },
+		{ "Hips", "Block", { 0.52, 1.6, 0.09 }, { 0.84, -0.93, -0.76, 5, 0, 4 }, "cloth" },
+		{ "Hips", "Block", { 0.52, 1.6, 0.09 }, { -0.84, -0.93, -0.76, 5, 0, -4 }, "cloth" },
+		{ "Hips", "Block", { 1, 0.12, 0.12 }, { 0.6, -1.86, 0.91, -7, 0, 3 }, "trim" },
+		{ "Hips", "Block", { 1, 0.12, 0.12 }, { -0.6, -1.86, 0.91, -7, 0, -3 }, "trim" },
 	},
 	kneeCrest = {
-		{ "Shin", "Wedge", { 0.36, 0.5, 0.3 }, { 0, 0.56, -0.62 }, "glow" },
+		{ "Shin", "Wedge", { 0.32, 0.5, 0.26 }, { 0.02, 0.66, -0.68 }, "glow" },
 	},
 	coreStar = {
-		{ "Chest", "Block", { 0.86, 0.86, 0.1 }, { 0, 0.22, -0.66, 0, 0, 45 }, "trim", 2 },
-		{ "Chest", "Block", { 0.5, 0.5, 0.12 }, { 0, 0.22, -0.7 }, "glow", -3 },
+		{ "Chest", "Block", { 0.8, 0.8, 0.08 }, { 0, 0.24, -0.76, 0, 0, 45 }, "trim", 2 },
+		{ "Chest", "Block", { 0.46, 0.46, 0.08 }, { 0, 0.24, -0.81 }, "glow", -3 },
 	},
 	-- extras, worn over any look
 	glasses = {
@@ -268,8 +302,8 @@ local PIECES: { [string]: { Row } } = {
 		{ "Head", "Cylinder", { 0.3, 0.32, 0.32 }, { -0.73, 0.06, 0 }, "glow" },
 	},
 	satchel = {
-		{ "Chest", "Block", { 0.18, 2.2, 1.16 }, { 0, 0, 0, 0, 0, -38 }, "trim" },
-		{ "Hips", "Block", { 0.34, 0.64, 0.76 }, { 1.2, -0.2, 0.08 }, "cloth" },
+		{ "Chest", "Block", { 0.18, 2.2, 1.4 }, { 0, 0, 0, 0, 0, -38 }, "trim" },
+		{ "Hips", "Block", { 0.34, 0.64, 0.76 }, { 1.2, -0.23, 0.09 }, "cloth" },
 		{ "Hips", "Block", { 0.4, 0.26, 0.8 }, { 1.2, 0.04, 0.08 }, "plate" },
 		{ "Hips", "Block", { 0.42, 0.12, 0.14 }, { 1.22, -0.08, 0.08 }, "glow" },
 	},
@@ -317,14 +351,20 @@ local function blocksOf(names: { string }): { Block }
 	for _, name in names do
 		for _, row in PIECES[name] do
 			local limb = row[1] :: string
+			local shape: Shape, size: { number }, p: { number } =
+				row[2], table.clone(row[3]), row[4]
+			if row[2] == "Shell" then
+				local shift: number
+				size, shift = Clothing.shell(LIMBS[limb], size[1], size[2])
+				shape, p = "Block", { shift, p[1], 0, p[2] or 0, p[3] or 0, p[4] or 0 }
+			end
 			local function add(part: string, side: number)
-				local p = row[4]
 				table.insert(
 					out,
 					table.freeze({
 						limb = part,
-						shape = row[2],
-						size = table.freeze(table.clone(row[3])),
+						shape = shape,
+						size = table.freeze(table.clone(size)),
 						-- a left limb wears the mirror image
 						at = table.freeze({
 							p[1] * side,
@@ -652,7 +692,7 @@ local FINISHES: { [string]: Finish } = {
 	Ceramic = {
 		id = "Ceramic",
 		name = "Gilded Ceramic",
-		plate = "SmoothPlastic",
+		plate = "Marble",
 		trim = "Metal",
 		toward = "F6EFE2",
 		bend = 0.7,
@@ -776,7 +816,13 @@ for _, row in
 			instead = { "harness" },
 		},
 		{ id = "Lantern", name = "Hip lantern", level = 195, piece = "hipLantern" },
-		{ id = "Fan", name = "Great fan", level = 290, piece = "backFan", instead = { "sigil" } },
+		{
+			id = "Fan",
+			name = "Great fan",
+			level = 290,
+			piece = "backFan",
+			instead = { "sigil", "sunCrest" },
+		},
 		{
 			id = "Spirit",
 			name = "Shoulder spirit",
@@ -789,7 +835,7 @@ for _, row in
 			name = "Two banners",
 			level = 640,
 			piece = "backBanners",
-			instead = { "sigil", "arcs", "shards" },
+			instead = { "sigil", "arcs", "shards", "sunCrest" },
 		},
 		{
 			id = "Wings",

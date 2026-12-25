@@ -1,8 +1,13 @@
 --!strict
 --[[
 	Puts a person (Config/Personas: a face, hair, clothes) and over it a look and one extra (Config/Cosmetics) on a body: one
-	small part per block, welded to its limb, or placed once for a figure in a window. The parts exist only on this screen. They have no mass and nothing can touch or hit them, so a fighter in a
+	small part per block, joined to its limb, or placed once for a figure in a window. The parts exist only on this screen. They have no mass and nothing can touch or hit them, so a fighter in a
 	seven-piece armour is exactly the fighter the server knows. Parts that come off are kept and worn again.
+
+	Arms and legs are drawn slimmer than they are (Config/Clothing), so that sleeves have room beside the chest. Their joints
+	and their mass do not change, and the server never hears of it.
+
+	Every piece has one joint, to its limb, and nothing pulls it from two sides (Animation/WornJoints).
 
 	A person lives (`live`): the eyes blink, lids, brows and mouth go with the mood of the moment, and what hangs from the
 	head, the shoulders and the hips swings, and trails behind somebody who runs.
@@ -11,8 +16,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Classes = require(ReplicatedStorage.Shared.Config.Classes)
+local Clothing = require(ReplicatedStorage.Shared.Config.Clothing)
 local Config = require(ReplicatedStorage.Shared.Config.Cosmetics)
 local Personas = require(ReplicatedStorage.Shared.Config.Personas)
+local WornJoints = require("../Animation/WornJoints")
 
 -- What is worn beside the look: another style of hair (Config/Hairs), and one of Cosmetics.EXTRAS.
 export type Outfit = { hair: string?, extra: string? }
@@ -46,6 +53,9 @@ type Living = {
 	upper: Vector3,
 	out: number,
 	phase: number,
+	-- a hem: it goes wherever this one goes
+	lead: Living?,
+	now: CFrame,
 }
 type Feature = {
 	open: number,
@@ -78,6 +88,7 @@ local SHAPES: { [string]: Enum.PartType } = {
 -- Cloth of the body under the armour.
 local CLOTHED =
 	{ "UpperTorso", "LowerTorso", "LeftUpperLeg", "RightUpperLeg", "LeftLowerLeg", "RightLowerLeg" }
+local CHEST = { "UpperTorso" } -- where a person wears no shirt, or another than the trousers' cloth
 local SHOD = { "LeftFoot", "RightFoot" }
 local BARE = {
 	"Head",
@@ -108,6 +119,45 @@ local function give(part: Part)
 		table.insert(spare, part)
 	else
 		part:Destroy()
+	end
+end
+
+-- Draws arms and legs at the width clothes are made for. What they weigh stays the same. Returns what puts them back.
+local function slim(body: Model): () -> ()
+	local before: { [BasePart]: { size: Vector3, physics: PhysicalProperties? } } = {}
+	for name, measure in Clothing.SLIM do
+		for _, side in { "Left", "Right" } do
+			local limb = body:FindFirstChild(side .. name)
+			if not (limb and limb:IsA("BasePart")) then
+				continue
+			end
+			local size = limb.Size
+			local wanted = Vector3.new(measure[1], size.Y, measure[2])
+			if (size - wanted).Magnitude < 1e-3 then
+				continue -- a copy of a body that was slimmed already
+			end
+			before[limb] = { size = size, physics = limb.CustomPhysicalProperties }
+			-- a body is plastic to the server, whatever cloth its limbs are painted as here
+			local own = limb.CustomPhysicalProperties
+				or PhysicalProperties.new(Enum.Material.Plastic)
+			local share = size.X * size.Z / (wanted.X * wanted.Z)
+			limb.CustomPhysicalProperties = PhysicalProperties.new(
+				own.Density * share,
+				own.Friction,
+				own.Elasticity,
+				own.FrictionWeight,
+				own.ElasticityWeight
+			)
+			limb.Size = wanted
+		end
+	end
+	return function()
+		for limb, was in before do
+			if limb.Parent then
+				local own: any = limb -- most had no properties of their own, but their material's: nil puts that back
+				own.Size, own.CustomPhysicalProperties = was.size, was.physics
+			end
+		end
 	end
 end
 
@@ -230,6 +280,8 @@ function Dresser.dress(
 	local turning: { Turning } = {}
 	local living: { Living } = {}
 	local laid: { Laid } = {}
+	local hung: { [any]: Living } = {}
+	local broaden = slim(body)
 	for _, block in piecesOf(look, fine ~= false, outfit) do
 		local limb = body:FindFirstChild(block.limb)
 		if not (limb and limb:IsA("BasePart")) then
@@ -248,7 +300,7 @@ function Dresser.dress(
 		part.Anchored = still == true
 		part.LocalTransparencyModifier = 0
 		part.CFrame = limb.CFrame * place
-		local set: (CFrame) -> ()
+		local set: ((CFrame) -> ())? = nil
 		if still then
 			local own: Laid = { part = part, limb = limb, at = place }
 			table.insert(laid, own)
@@ -257,24 +309,19 @@ function Dresser.dress(
 				part.CFrame = limb.CFrame * frame
 			end
 		else
-			local weld = Instance.new("Weld")
-			weld.Part0, weld.Part1 = limb, part
-			weld.C0 = place
-			weld.Parent = part
-			set = function(frame)
-				weld.C0 = frame
-			end
+			local moves = block.part ~= nil or block.spin ~= nil
+			set = WornJoints.hang(limb, part, place, moves)
 		end
 		part:SetAttribute("Limb", block.limb)
 		part.Parent = folder
 		table.insert(worn, part)
-		if block.spin then
+		if block.spin and set then
 			table.insert(turning, { set = set, at = place, turns = block.spin })
 		end
-		if block.part then
+		if block.part and set then
 			-- the upper end of what hangs, however the piece itself is turned
 			local half = Vector3.new(0, part.Size.Y / 2, 0)
-			table.insert(living, {
+			local own: Living = {
 				kind = block.part,
 				part = part,
 				set = set,
@@ -284,7 +331,11 @@ function Dresser.dress(
 				upper = if place.UpVector.Y < 0 then -half else half,
 				out = if at[3] < 0 then 1 else -1,
 				phase = #living * 0.7,
-			})
+				lead = if block.lead then hung[block.lead] else nil,
+				now = place,
+			}
+			hung[block] = own
+			table.insert(living, own)
 		end
 	end
 	local function cover(names: { string }, paint: Paint?)
@@ -300,6 +351,7 @@ function Dresser.dress(
 	end
 	local function tint()
 		cover(CLOTHED, colours["own cloth"] or colours.cloth)
+		cover(CHEST, colours["own shirt"])
 		cover(BARE, colours["own skin"])
 		cover(SHOD, colours["own boots"])
 	end
@@ -352,17 +404,19 @@ function Dresser.dress(
 	local function trail(now: number, speed: number)
 		local lift, fast = math.min(MOST_LIFT, speed * 1.4), math.min(1, speed / 26)
 		for _, piece in living do
-			if piece.kind == "tail" then
+			local lead = piece.lead
+			if lead then
+				piece.set(lead.now * lead.at:Inverse() * piece.at)
+			elseif piece.kind == "tail" then
 				local flutter = math.sin(now * 1.7 + piece.phase) * 1.8 * (1 - fast)
 					+ math.sin(now * 11 + piece.phase) * 5 * fast
 				-- in front of the legs cloth is blown against them; it only hangs and stirs
 				local flown = if piece.at.Position.Z > 0 then lift else 0
-				piece.set(
-					piece.at
-						* CFrame.new(piece.upper)
-						* CFrame.Angles(math.rad((flown + flutter) * piece.out), 0, 0)
-						* CFrame.new(-piece.upper)
-				)
+				piece.now = piece.at
+					* CFrame.new(piece.upper)
+					* CFrame.Angles(math.rad((flown + flutter) * piece.out), 0, 0)
+					* CFrame.new(-piece.upper)
+				piece.set(piece.now)
 			end
 		end
 	end
@@ -403,6 +457,7 @@ function Dresser.dress(
 			table.clear(living)
 			if not gone then
 				watching:Disconnect()
+				broaden()
 				for _, part in worn do
 					give(part)
 				end

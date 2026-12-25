@@ -125,13 +125,13 @@ end
 -- something else, and puts the camera behind the player, where Roblox's own script would have it: the mock has none.
 function Play.arrived(engine: any, player: any)
 	engine.client("World/Arrivals").skip()
-	local camera = engine.client("Feedback/CameraFeel")
-	for _ = 1, 120 do
-		engine.advance(1 / 60)
-		if not camera.isPlaying() then
-			break
-		end
-	end
+	-- a shot that is over with its first frame, in place of a camera that takes a second to ease back
+	engine.client("Feedback/CameraFeel").play({
+		frame = function()
+			return nil
+		end,
+	})
+	engine.advance(1 / 30)
 	local at = player.root.Position
 	engine.workspace.CurrentCamera.CFrame =
 		Engine.roblox.CFrame.lookAt(at + Vector3.new(0, 5, 12), at + Vector3.new(0, 1, 0))

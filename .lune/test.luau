@@ -4,7 +4,8 @@
 	Runs every tests/*.spec.luau. Each spec returns { [testName]: () -> () }; a test fails by erroring.
 	Name specs to run only those, or put ! before a name to leave it out: lune run test World, lune run test !World
 	Several specs run side by side, each in a process of its own (--spec=<file>), one per processor: the
-	ones that start whole games would otherwise outlast CI's time limit on a single core.
+	ones that start whole games would otherwise outlast CI's time limit on a single core. Those that look at the whole
+	built valley share one process (TOGETHER), because building it is most of what each of them takes.
 	Only pure modules (nothing that touches game, workspace or Instance when required) can run here.
 ]]
 
@@ -19,19 +20,19 @@ local WORKERS = tonumber(process.env.NUMBER_OF_PROCESSORS) or 4
 -- The specs that play whole fights take a minute and more each. Started first, they run beside the short ones; started in
 -- the order of the alphabet, the longest began last and ran on alone, while the other workers had nothing left to do.
 local LONGEST = {
+	"WorldBuild",
 	"UltShow",
 	"HudPaper",
 	"Fidelity",
-	"Places",
 	"Soak",
-	"WorldBuild",
 	"Rematch",
 	"Ambience",
 	"Leaks",
-	"LivingWorld",
 	"Weather",
 	"SfxPools",
 }
+-- What tests/support/BuiltWorld made for the first of them it still has for the others.
+local TOGETHER = { "WorldBuild", "Tours", "Places", "LivingWorld" }
 
 local passed, failed = 0, 0
 
@@ -61,8 +62,13 @@ local function runSpec(file: string)
 end
 
 -- A process that dies, or ends without its totals, is a failure of its own: silence never passes.
-local function runApart(file: string)
-	local started, result = pcall(process.exec, "lune", { "run", "test", ONE_SPEC .. file })
+local function runApart(group: { string })
+	local file = table.concat(group, " ")
+	local arguments = { "run", "test" }
+	for _, one in group do
+		table.insert(arguments, ONE_SPEC .. one)
+	end
+	local started, result = pcall(process.exec, "lune", arguments)
 	if not started then
 		failed += 1
 		print(string.format("FAIL  %s (could not start)\n      %s", file, tostring(result)))
@@ -96,10 +102,13 @@ local function wanted(file: string): boolean
 	return matched or not named
 end
 
-local files = {}
+local files: { string } = {}
 local first = process.args[1]
-if first and string.sub(first, 1, #ONE_SPEC) == ONE_SPEC then
-	files = { string.sub(first, #ONE_SPEC + 1) }
+local here = first ~= nil and string.sub(first, 1, #ONE_SPEC) == ONE_SPEC
+if here then
+	for _, argument in process.args do
+		table.insert(files, string.sub(argument, #ONE_SPEC + 1))
+	end
 else
 	for _, file in fs.readDir("tests") do
 		if string.sub(file, -#SPEC_SUFFIX) == SPEC_SUFFIX and wanted(file) then
@@ -115,20 +124,34 @@ else
 	end)
 end
 
-if #files == 1 then
-	runSpec(files[1])
+if here or #files == 1 then
+	for _, file in files do
+		runSpec(file)
+	end
 else
+	local groups: { { string } } = {}
+	local shared: { string }? = nil
+	for _, file in files do
+		if table.find(TOGETHER, string.sub(file, 1, -#SPEC_SUFFIX - 1)) == nil then
+			table.insert(groups, { file })
+		elseif shared then
+			table.insert(shared, file)
+		else
+			shared = { file }
+			table.insert(groups, shared :: { string })
+		end
+	end
 	local taken, finished = 0, 0
-	for _ = 1, math.min(WORKERS, #files) do
+	for _ = 1, math.min(WORKERS, #groups) do
 		task.spawn(function()
-			while taken < #files do
+			while taken < #groups do
 				taken += 1
-				runApart(files[taken])
+				runApart(groups[taken])
 				finished += 1
 			end
 		end)
 	end
-	while finished < #files do
+	while finished < #groups do
 		task.wait(0.05)
 	end
 end

@@ -265,13 +265,22 @@ suite["four shows at every level: their own shapes, nothing solid, nothing over 
 			end
 			TestKit.truthy(most >= 3, where .. " shows " .. most)
 			TestKit.truthy(most <= 70, where .. " is " .. most .. " parts at once")
-			engine.advance(24)
-			local folder = engine.workspace:FindFirstChild("ElementalUltFx")
-			TestKit.equal(#(if folder then folder:GetChildren() else {}), 0, where .. " is over")
-			TestKit.falsy(
-				engine.game:GetService("Lighting"):FindFirstChild("ElementalDomainColorCorrection"),
-				where .. " gave the sky back"
-			)
+			-- within 24 seconds, and nothing comes after it
+			local lighting, sky =
+				engine.game:GetService("Lighting"), "ElementalDomainColorCorrection"
+			local function left(): number
+				local folder = engine.workspace:FindFirstChild("ElementalUltFx")
+				return #(if folder then folder:GetChildren() else {})
+			end
+			for _ = 1, 22 do
+				engine.advance(1)
+				if left() == 0 and not lighting:FindFirstChild(sky) then
+					break
+				end
+			end
+			engine.advance(2)
+			TestKit.equal(left(), 0, where .. " is over")
+			TestKit.falsy(lighting:FindFirstChild(sky), where .. " gave the sky back")
 			TestKit.truthy(
 				#engine.workspace:GetDescendants() < before + 420,
 				where .. " left more than its pools"

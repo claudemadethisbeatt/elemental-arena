@@ -18,7 +18,7 @@ local FIELD = Vector3.new(200, 3, 100)
 
 -- A game with the local player Awakened in `class`, the cutscene over, and a second fighter `gap` away along -z.
 local function awake(class: string, gap: number?): (any, any, any)
-	local g = Play.boot({ raw = true, studio = true })
+	local g = Play.watched({ raw = true, studio = true })
 	Play.start(g)
 	local engine, a = g.engine, g.player
 	local b = if gap then Play.join(engine, "B", FIELD + Vector3.new(0, 0, -gap)) else nil

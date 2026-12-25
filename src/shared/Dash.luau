@@ -23,10 +23,11 @@ export type Plan = { distance: number, speed: number, grade: number? }
 
 local Dash = {}
 
+Dash.MOST_GRADE = 1.2 -- steeper than this is a wall or a fall, not a slope to follow
+
 local COOLDOWN_KEY = "Dash"
 -- An aim shorter than this is no aim: the stick is at rest, or the client sent nothing useful.
 local MIN_AIM = 0.1
-local MOST_GRADE = 1.2 -- steeper than this is a wall or a fall, not a slope to follow
 -- A horizontal facing shorter than this is straight up or down.
 local MIN_FACING = 1e-6
 -- The most WorldRoot:Blockcast takes, from Roblox's documentation: a side of the shape, and the length of
@@ -217,7 +218,7 @@ function Dash.footing(config: Config, plan: Plan, ground: (d: number) -> number?
 	return {
 		distance = reached,
 		speed = reached / (config.durationSeconds - config.exitSeconds / 2),
-		grade = math.clamp((last - from) / reached, -MOST_GRADE, MOST_GRADE),
+		grade = math.clamp((last - from) / reached, -Dash.MOST_GRADE, Dash.MOST_GRADE),
 	}
 end
 

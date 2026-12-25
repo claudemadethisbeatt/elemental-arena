@@ -165,7 +165,7 @@ Legal transitions (`CombatState.TRANSITIONS`, PROVISIONAL D-006):
 | Recovering | Idle, Attacking (buffered combo), Stunned, Dead |
 | Blocking | Idle, Stunned (guard break), Dead |
 | Dodging | Recovering, Dead (a dodge is not stunnable) |
-| Dashing | Recovering, Stunned, Dead |
+| Dashing | Recovering, Sliding (down out of it, with its speed), Stunned, Dead |
 | Casting | Recovering, Stunned, Dead |
 | Sliding | Idle (run out, or jumped out of), Attacking, Blocking, Dashing, Casting, Stunned, Dead |
 | Charging | Recovering, Stunned, Dead |
@@ -755,6 +755,17 @@ anything left over.
 - A landing on the run is taken by `Stride.land` and does not stop the legs; the `Land` clip is for who stands.
 - `FootstepModel.turning` is the cadence for the legs and for the sound of steps.
 - Cloth and sash (`Dresser.live`) follow the pace and the turn a moment late: two numbers, no physics.
+
+### 12u. What a slide keeps (built, never run in Studio; D-049)
+
+- `SlideRules.Motion` is a slide under way: the speed it was entered at, the peak its push makes of that, how far along it is, and what the slope has added.
+  `advance` takes it on by any length of time and `speed` reads it. `Server/Movement` drives the body with exactly this, and `isOver` measures the body against the sum
+  of what it was driven at, so what the server orders and what it allows cannot differ.
+- What is brought in: out of a dash, what the server drives it at; else the body's own velocity along the slide, but no more than `MotionGuard.fastest` (its
+  pace with the usual tolerance, or what a push of the server's may have left it with). A client's claim beyond that is worth nothing.
+- `Dashing -> Sliding` is a transition of `CombatState`. The client lets the key through on the same word of the server's.
+- The ground is read two studs before and behind. A jump is a rise faster than the ground's own (`hasJumped`); going over a crest, gravity takes the rise away again.
+- The body is still moved by the server's constraint alone: the client shows the pose and the trail ahead of it, never a movement of its own.
 
 ### 12c. Movement checks and stamina (built, never run in Studio; D-029)
 

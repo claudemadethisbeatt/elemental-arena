@@ -16,7 +16,7 @@ local Vector2 = Engine.roblox.Vector2
 local SHOWCASE = "100% computer"
 
 local function started(width: number?, height: number?, phone: boolean?): (any, any, any)
-	local g = Play.boot()
+	local g = Play.watched()
 	if width and height then
 		g.engine.workspace.CurrentCamera.ViewportSize = Vector2.new(width, height)
 	end

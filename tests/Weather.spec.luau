@@ -211,7 +211,7 @@ suite["it pulls, throws, spares a duel, leaves no force behind, and ends by itse
 end
 
 suite["the rain is seen: the ground darkens step by step and dries again, and the light follows"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine = g.engine
 	local biome, wet = engine.client("World/BiomeController"), engine.client("World/Wetness")
@@ -229,7 +229,7 @@ suite["the rain is seen: the ground darkens step by step and dries again, and th
 end
 
 suite["the ground answers each element, inside one budget"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local synergy = g.engine.client("World/Synergy")
 	synergy.touch("InfernoBrawler", Vector3.new(0, 0, 0), "Stone", 1)
@@ -247,7 +247,7 @@ suite["the ground answers each element, inside one budget"] = function()
 end
 
 suite["a dodge is perfect only when somebody near was swinging; swirls are rare and the same for all"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, me = g.engine, g.player
 	local foe = engine.join("B", Vector3.new(4, 3, 8))

@@ -413,7 +413,7 @@ local CARRIED: { [string]: number } = table.freeze({
 local function settleSlide(entry: Entry)
 	local state = entry.slot.fighter.state
 	if state ~= "Sliding" then
-		Movement.carry(entry.character, CARRIED[state] or 0, SlideConfig.peakSpeed)
+		Movement.carry(entry.character, CARRIED[state] or 0, SlideConfig.mostSpeed)
 	end
 end
 
@@ -2106,6 +2106,7 @@ function Combat.start()
 		SlideConfig,
 		MovementConfig.walk,
 		MovementConfig.sprint,
+		MovementConfig.flightSpeed,
 		DashRules.maxSpeed(DashConfig)
 	)
 	BlockRules.check(BlockConfig)

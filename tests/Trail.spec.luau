@@ -41,7 +41,7 @@ end
 
 suite["behind the body, below its shoulders, few, and gone soon after: on every preset"] = function()
 	for _, name in QualityPresets.ORDER do
-		local g = Play.boot()
+		local g = Play.watched()
 		Play.start(g)
 		local engine = g.engine
 		engine.client("World/Graphics").setPreset(name)
@@ -70,7 +70,7 @@ suite["behind the body, below its shoulders, few, and gone soon after: on every 
 end
 
 suite["dash after dash makes nothing new, and a strained frame rate keeps the ribbon and drops the rest"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine = g.engine
 	engine.client("Vfx/IdleFx").clearAll()
@@ -105,7 +105,7 @@ suite["dash after dash makes nothing new, and a strained frame rate keeps the ri
 end
 
 suite["each class leaves its own slide behind it, low on the ground, and only while the server says so"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, me = g.engine, g.player.Character
 	engine.client("Vfx/IdleFx").clearAll()

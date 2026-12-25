@@ -187,7 +187,7 @@ end
 --------------------------------------------------------------------------------
 
 local function boot(): (any, any)
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	g.engine.advance(3)
 	return g.engine, g.player

@@ -78,7 +78,7 @@ suite["the guard thins decoration twice before it touches the preset, and gives 
 end
 
 suite["a hundred blows make no more numbers, cracks or ghosts than one ring holds"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, me = g.engine, g.player
 	local numbers = engine.client("Vfx/DamageNumbers")
@@ -106,7 +106,7 @@ suite["a hundred blows make no more numbers, cracks or ghosts than one ring hold
 end
 
 suite["light follows the preset: water, rims and runes, none on Low"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine = g.engine
 	local graphics, glow = engine.client("World/Graphics"), engine.client("World/Glow")
@@ -124,7 +124,7 @@ suite["light follows the preset: water, rims and runes, none on Low"] = function
 end
 
 suite["when the world goes, its loop goes with it"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine = g.engine
 	local path = '"src/client/World"]'

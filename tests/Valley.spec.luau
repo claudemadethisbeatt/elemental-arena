@@ -113,7 +113,7 @@ suite["every scene has a place: open, level, dry, off the paths, near where it w
 end
 
 suite["a scene is there as one comes near, in nobody's way, and is given up when one leaves; none on Low"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine = g.engine
 	local nooks = engine.client("World/Nooks")
@@ -155,7 +155,7 @@ suite["a scene is there as one comes near, in nobody's way, and is given up when
 end
 
 suite["mountains all the way round, each range higher and paler than the one before, and in the colour of the air"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine = g.engine
 	local ridges, graphics = engine.client("World/Ridges"), engine.client("World/Graphics")

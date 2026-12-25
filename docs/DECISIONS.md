@@ -736,3 +736,17 @@ Requested in writing by a human developer (seventh of eleven waves), on `overhau
 - **Slower paces take shorter steps instead of slower ones** (3.2 a second at 9 studs a second, before 1.8), because a leg of 1.75 studs cannot be down for longer. Every
   other step is still the one that is heard.
 - **Agent choices, to confirm or change:** the cadence at low pace; no squat on landing while running; how far cloth swings.
+
+
+### D-049 Overhaul, wave 8: a slide keeps the speed one comes in with (2026-12-24)
+
+Requested in writing by a human developer (eighth of eleven waves), on `overhaul/wave-08-slide-momentum`. Every number is **Provisional**.
+
+- **Why it felt like a cap:** every slide began at 24 studs a second and was pushed to 50, whoever came in and however. A sprinter (29) was braked first; a dash could not
+  go over into a slide at all; the ground did not count, and running up a hill at that speed was taken for a jump, which ended the slide.
+- **Now** it begins at the speed the body has, the push comes on top, and the floor wears it down on one curve. Down a hill it runs on, up a hill it dies.
+- **A slide may cut a dash short.** Nothing else may. It costs what it always cost and has its own cooldown.
+- **Unchanged:** the length (720 ms), the cooldown, the cost, what it may be left for, and the slide of a sprinter on level ground (23 studs, as before). Slide after slide is
+  still no faster than running.
+- **Agent choices, to confirm or change:** a slide from a stand is a little shorter than before (20 studs, before 22); a dash counts in full until it is over, also in
+  its last 70 ms, which are a brake; dash and slide together go 52 studs for 26 stamina.

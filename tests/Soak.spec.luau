@@ -9,7 +9,7 @@ local suite: TestKit.Suite = {}
 local Vector3 = Engine.roblox.Vector3
 
 suite["minutes of everything there is to do, class after class and land after land: the pools fill, and nothing else grows"] = function()
-	local g = Play.boot({ raw = true, studio = true })
+	local g = Play.watched({ raw = true, studio = true })
 	Play.start(g)
 	local engine, me = g.engine, g.player
 	local profiles, combat = engine.server("ProfileService"), engine.server("Combat")

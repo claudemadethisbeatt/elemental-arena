@@ -18,7 +18,7 @@ local Vector3 = Engine.roblox.Vector3
 local FOUR = { "InfernoBrawler", "VoltHerald", "RimeWarden", "DawnTemplar" }
 
 local function start(): (any, any)
-	local g = Play.boot({ raw = true, studio = true })
+	local g = Play.watched({ raw = true, studio = true })
 	Play.start(g)
 	return g.engine, g.player
 end

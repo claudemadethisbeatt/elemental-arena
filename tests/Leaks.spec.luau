@@ -10,7 +10,7 @@ local suite: TestKit.Suite = {}
 local Vector3 = Engine.roblox.Vector3
 
 suite["an evening of guests, blows, duels and storms leaves nothing behind"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, me = g.engine, g.player
 	local combat = engine.server("Combat")

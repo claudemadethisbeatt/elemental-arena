@@ -399,7 +399,7 @@ local function noIdleVoice(engine: any)
 end
 
 suite["a Sound that is loaded is used again, clean, and a fade of its last life does not follow it"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	noIdleVoice(g.engine)
 	local engine = g.engine
@@ -456,7 +456,7 @@ local function playing(engine: any, name: string): { any }
 end
 
 suite["asked for again, a sound of a fighter's starts over: the old one goes, and a refused one ends nothing"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	noIdleVoice(g.engine)
 	local engine, me = g.engine, g.player.Character
@@ -499,7 +499,7 @@ suite["asked for again, a sound of a fighter's starts over: the old one goes, an
 end
 
 suite["what a fighter made goes with the body: what hangs on it, what it left behind, what it held"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	noIdleVoice(g.engine)
 	local engine = g.engine
@@ -547,7 +547,7 @@ suite["what a fighter made goes with the body: what hangs on it, what it left be
 end
 
 suite["an Awakening is one voice to a fighter, and ends with it: broken, fallen, over"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, me = g.engine, g.player.Character
 	local voice = engine.client("Audio/AwakeningVoice")
@@ -588,7 +588,7 @@ suite["an Awakening is one voice to a fighter, and ends with it: broken, fallen,
 end
 
 suite["a Sound lent again plays its new voice to the end, whenever the old one would have been over"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	noIdleVoice(g.engine)
 	local engine, me = g.engine, g.player.Character
@@ -609,7 +609,7 @@ suite["a Sound lent again plays its new voice to the end, whenever the old one w
 end
 
 suite["a cast that is broken takes its breath back"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, me = g.engine, g.player.Character
 	local controller = engine.client("Audio/SfxController")
@@ -626,7 +626,7 @@ suite["a cast that is broken takes its breath back"] = function()
 end
 
 suite["feet: one voice to a body, every other footfall, through starts, stops, sprints and landings"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, player = g.engine, g.player
 	local model = engine.client("Audio/FootstepModel")
@@ -671,7 +671,7 @@ suite["feet: one voice to a body, every other footfall, through starts, stops, s
 end
 
 suite["running the pointer over a menu, and pressing everything on it, is a few voices and then none"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	noIdleVoice(g.engine)
 	local engine = g.engine
@@ -705,7 +705,7 @@ suite["running the pointer over a menu, and pressing everything on it, is a few 
 end
 
 suite["travelling away in the middle of a land's greeting ends it, and travelling on at once greets nobody twice"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine = g.engine
 	local controller = engine.client("Audio/SfxController")
@@ -747,7 +747,7 @@ suite["travelling away in the middle of a land's greeting ends it, and travellin
 end
 
 suite["a duel's next round ends the Awakening that was still to be heard, and the new body has none"] = function()
-	local g = Play.boot({ raw = true, studio = true })
+	local g = Play.watched({ raw = true, studio = true })
 	Play.start(g)
 	local engine, me = g.engine, g.player
 	local Vector3 = Engine.roblox.Vector3

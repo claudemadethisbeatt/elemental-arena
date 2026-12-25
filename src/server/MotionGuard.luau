@@ -47,6 +47,16 @@ function MotionGuard.grant(character: Model, seconds: number)
 	end)
 end
 
+-- The fastest this body may honestly be going: at its own `pace`, or as the server's last push may have left it.
+function MotionGuard.fastest(character: Model, pace: number): number
+	for _, body in bodies do
+		if body.character == character then
+			return MotionRules.fastest(body.watch, MovementConfig, pace, os.clock())
+		end
+	end
+	return pace
+end
+
 -- How many times a body was put back since the server started, for the Studio self-test.
 function MotionGuard.corrections(): number
 	return corrections

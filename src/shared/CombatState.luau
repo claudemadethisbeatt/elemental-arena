@@ -48,7 +48,8 @@ local TRANSITIONS: { [State]: { [State]: true } } = {
 	Blocking = { Idle = true, Stunned = true, Dead = true },
 	-- A dodge cannot be interrupted by a stun: that is what a dodge is for.
 	Dodging = { Recovering = true, Dead = true },
-	Dashing = { Recovering = true, Stunned = true, Dead = true },
+	-- Dashing -> Sliding: down out of a dash, with its speed. Nothing else cuts one short.
+	Dashing = { Recovering = true, Sliding = true, Stunned = true, Dead = true },
 	Casting = { Recovering = true, Stunned = true, Dead = true },
 	-- Holding R for Elemental Energy (Shared/Energy). Letting go, a full bar or the time limit end it in
 	-- Recovering; a damaging hit stuns it out.

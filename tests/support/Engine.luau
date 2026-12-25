@@ -87,6 +87,22 @@ local function signal(owner: any?): any
 end
 Engine.signal = signal
 
+-- A module's bytecode, kept for as long as the process runs: a spec starts dozens of games, each of all the modules, and
+-- reading and compiling them again was half of what a start took. Only the code is shared, never what it returned.
+local bytecode: { [string]: any } = {}
+local function compiled(file: string): any
+	if bytecode[file] == nil then
+		-- `game` is a stand-in here, and Lune's own IsDescendantOf takes only the real one
+		local source = string.gsub(
+			fs.readFile(file),
+			"IsDescendantOf%(game%)",
+			"IsDescendantOf(MOCK_DATA_MODEL)"
+		)
+		bytecode[file] = luau.compile(source, { optimizationLevel = 1, debugLevel = 1 })
+	end
+	return bytecode[file]
+end
+
 -- One signal per instance and event; Lune gives no stable key for an instance, so it carries a number.
 local function keyOf(instance: any): number
 	local id = instance:GetAttribute("MockId")
@@ -936,13 +952,9 @@ function Engine.new(options: {
 				end
 				return load(assert(paths[keyOf(target)], "not a module: " .. tostring(target)))
 			end
-			-- `game` is a stand-in here, and Lune's own IsDescendantOf takes only the real one
-			local source = string.gsub(
-				fs.readFile(file),
-				"IsDescendantOf%(game%)",
-				"IsDescendantOf(MOCK_DATA_MODEL)"
-			)
-			cache[path] = (luau.load(source, { debugName = path, environment = env } :: any) :: any)()
+			local chunk =
+				luau.load(compiled(file), { debugName = path, environment = env } :: any) :: any
+			cache[path] = chunk()
 		end
 		return cache[path]
 	end
@@ -955,7 +967,7 @@ function Engine.new(options: {
 			return load(assert(paths[keyOf(target)], "not a module: " .. tostring(target)))
 		end
 		local chunk =
-			luau.load(fs.readFile(path), { debugName = path, environment = env } :: any) :: any
+			luau.load(compiled(path), { debugName = path, environment = env } :: any) :: any
 		self.task.spawn(chunk)
 	end
 	-- Every module is loaded first, outside any mock thread: one loaded inside would suspend it.

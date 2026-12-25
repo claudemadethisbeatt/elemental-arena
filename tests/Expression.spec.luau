@@ -28,7 +28,7 @@ local WOODS = Vector3.new(150, 3, 150)
 local PAD = Vector3.new(-14, 3, 30)
 
 local function started(level: number?): (any, any)
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	g.engine.request(g.player, "ClassRequest", { classId = "InfernoBrawler" })
 	if level then

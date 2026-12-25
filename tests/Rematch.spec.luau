@@ -18,7 +18,7 @@ type Match = { engine: any, a: any, b: any }
 
 -- Two on the pad, taken to the ring, the bell rung.
 local function match(): Match
-	local g = Play.boot()
+	local g = Play.watched()
 	Play.start(g)
 	local engine, a = g.engine, g.player
 	local b = Play.join(engine, "B", Vector3.new(0, 3, 4))
@@ -276,7 +276,7 @@ suite["on to the next: waiting without a pad, from wherever one is, until matche
 end
 
 suite["the edge of every ring is lit just where the floor ends, the holes too, and only while a duel is on"] = function()
-	local g = Play.boot()
+	local g = Play.watched()
 	local engine = g.engine
 	local home = Engine.roblox.Instance.new("Folder")
 	home.Parent = engine.workspace

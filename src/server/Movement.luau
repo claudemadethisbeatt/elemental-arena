@@ -25,9 +25,10 @@
 	(Shared/Dash.overshoot).
 
 	A slide (Shared/SlideRules) is driven the same way, by a constraint on the root bounded by the slide's own force, but
-	its speed and its heading change all the way along: the server works both out at every step, from the clock and from
-	the direction the player holds. It pushes along the ground only, so gravity, slopes and jumping are the body's own. A
-	body that jumps out of it is told to `onHop`. What is left of the speed when it is cut short is `carry`.
+	its speed and its heading change all the way along: the server works both out at every step, from the speed the body
+	came in with, the clock, the fall of the ground and the direction the player holds. It pushes along the ground only, so
+	gravity, slopes and jumping are the body's own. A body that jumps out of it is told to `onHop`. What is left of the
+	speed when it is cut short is `carry`.
 
 	Cleanup. One dash per character at a time. A stun or death stops it (stun eases out, death does not), and
 	so does the character being removed; the constraint, its attachment and the timers all go with it.
@@ -48,6 +49,7 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local Dash = require(ReplicatedStorage.Shared.Dash)
+local DashConfig = require(ReplicatedStorage.Shared.Config.Dash)
 local MotionGuard = require(script.Parent.MotionGuard)
 local SlideRules = require(ReplicatedStorage.Shared.SlideRules)
 
@@ -77,8 +79,12 @@ export type Glide = {
 	x: number,
 	z: number,
 	scale: number, -- a slowed fighter slides slower
-	beganAt: number, -- os.clock
-	sent: number, -- how far it has been driven
+	motion: SlideRules.Motion,
+	ground: (dx: number, dz: number, fall: number) -> number?,
+	speed: number, -- what drives it now
+	since: number, -- and since when (os.clock)
+	sent: number, -- how far it was driven until then
+	climb: number, -- how fast the ground takes it up, or did just now
 	teleportedAt: unknown,
 	onHop: () -> (),
 	hopped: boolean,
@@ -88,6 +94,7 @@ export type Glide = {
 -- A push goes on being the server's doing for a moment after it ends: the body still slides, and its owner's
 -- positions arrive late.
 local GRANT_AFTER_SECONDS = 0.5
+local LOOK_STUDS = 2 -- the fall of the ground is read this far before and behind the one who slides
 
 local Movement = {}
 
@@ -151,6 +158,29 @@ function Movement.clearDistance(
 	return math.huge
 end
 
+-- What finds the ground under this body, wherever it is by then: its height (dx, dz) from the root, or nil when there is none
+-- within `fall` studs under the feet.
+local function groundUnder(
+	character: Model,
+	humanoid: Humanoid,
+	root: BasePart
+): (dx: number, dz: number, fall: number) -> number?
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.RespectCanCollide = true
+	params.FilterDescendantsInstances = { character }
+	local feet = humanoid.HipHeight + root.Size.Y / 2
+	local above = DashConfig.bodyHeightStuds / 2
+	return function(dx, dz, fall)
+		local hit = workspace:Raycast(
+			root.Position + Vector3.new(dx, above, dz),
+			Vector3.new(0, -(above + feet + fall), 0),
+			params
+		)
+		return if hit then hit.Position.Y else nil
+	end
+end
+
 -- The plan of a dash fitted to the ground under it (Shared/Dash.footing).
 function Movement.footing(
 	character: Model,
@@ -161,22 +191,10 @@ function Movement.footing(
 	plan: Dash.Plan,
 	config: Dash.Config
 ): Dash.Plan
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.RespectCanCollide = true
-	params.FilterDescendantsInstances = { character }
-	local feet = humanoid.HipHeight + root.Size.Y / 2
-	local origin = root.Position
-	local above = config.bodyHeightStuds / 2
+	local ground = groundUnder(character, humanoid, root)
 	return Dash.footing(config, plan, function(d)
 		-- where it stands now must be right under it; ahead, a slope may have taken the ground some way up or down
-		local fall = if d == 0 then 1.5 else d + config.edgeDropStuds
-		local hit = workspace:Raycast(
-			origin + Vector3.new(x * d, above, z * d),
-			Vector3.new(0, -(above + feet + fall), 0),
-			params
-		)
-		return if hit then hit.Position.Y else nil
+		return ground(x * d, z * d, if d == 0 then 1.5 else d + config.edgeDropStuds)
 	end)
 end
 
@@ -329,35 +347,53 @@ local function endGlide(character: Model, glide: Glide)
 		return -- gone, or taken somewhere else by the server itself
 	end
 	local gone = (root.Position - glide.start) * Vector3.new(1, 0, 1)
-	if SlideRules.isOver(glide.config, gone.Magnitude, glide.sent) then
+	local sent = glide.sent + glide.speed * (os.clock() - glide.since)
+	if SlideRules.isOver(glide.config, gone.Magnitude, sent) then
 		character:PivotTo(CFrame.new(glide.start) * root.CFrame.Rotation)
 		root.AssemblyLinearVelocity = Vector3.new(0, root.AssemblyLinearVelocity.Y, 0)
 	end
 end
 
-local function driveGlides(dt: number)
+-- How steeply the ground rises along the way: 0 over an edge or in the air, where no floor pushes.
+local function gradeAlong(glide: Glide): number
+	local x, z = glide.x * LOOK_STUDS, glide.z * LOOK_STUDS
+	local ahead = glide.ground(x, z, DashConfig.edgeDropStuds)
+	local behind = glide.ground(-x, -z, DashConfig.edgeDropStuds)
+	return if ahead and behind
+		then math.clamp((ahead - behind) / (2 * LOOK_STUDS), -Dash.MOST_GRADE, Dash.MOST_GRADE)
+		else 0
+end
+
+local function driveGlides()
 	local now = os.clock()
 	for character, glide in glides do
 		local carry = glide.carry
+		local dt = now - glide.since
+		glide.sent += glide.speed * dt
+		glide.since = now
 		local speed: number
 		if carry then
 			local left = 1 - (now - carry.from) / carry.seconds
 			speed = carry.speed * math.max(0, left)
 		else
-			speed = SlideRules.speed(glide.config, now - glide.beganAt) * glide.scale
 			local held = glide.humanoid.MoveDirection
 			glide.x, glide.z = SlideRules.turn(glide.config, glide.x, glide.z, held.X, held.Z, dt)
+			local grade = gradeAlong(glide)
+			SlideRules.advance(glide.config, glide.motion, grade, dt)
+			speed = SlideRules.speed(glide.config, glide.motion) * glide.scale
+			-- over the top of a rise a body still flies up for a moment, as gravity lets it: that is no jump
+			glide.climb = math.max(grade * speed, glide.climb - workspace.Gravity * dt)
 		end
 		if speed <= 0 or not glide.root:IsDescendantOf(workspace) then
 			endGlide(character, glide)
 			continue
 		end
-		glide.sent += speed * dt
+		glide.speed = speed
 		glide.velocity.VectorVelocity = Vector3.new(glide.x, 0, glide.z) * speed
 		if
 			not glide.hopped
 			and carry == nil
-			and glide.root.AssemblyLinearVelocity.Y > glide.config.hopRiseSpeed
+			and SlideRules.hasJumped(glide.config, glide.root.AssemblyLinearVelocity.Y, glide.climb)
 		then
 			glide.hopped = true
 			glide.onHop()
@@ -369,8 +405,32 @@ local function driveGlides(dt: number)
 	end
 end
 
--- Send `character` sliding along the unit direction (x, z). Returns false, with nothing left behind, when the body cannot
--- be driven (as for a dash). `onHop` is called once if it jumps out of it.
+-- What `character` brings into a slide along the unit direction (x, z): how fast it goes that way now, and the speed the
+-- slide lives on. `pace` is the fastest its own feet may take it. A dash counts in full until it is over: its last moments
+-- are a brake, and a slide lets go of that.
+local function brought(
+	character: Model,
+	root: BasePart,
+	x: number,
+	z: number,
+	pace: number,
+	config: SlideRules.Config
+): (number, number)
+	local run = active[character]
+	if run then
+		-- the server drives this one, and knows
+		local now, whole = run.velocity.VectorVelocity, run.plan.speed
+		return SlideRules.incoming(config, x, z, now.X, now.Z, whole),
+			SlideRules.incoming(config, x, z, run.x * whole, run.z * whole, whole)
+	end
+	local seen = root.AssemblyLinearVelocity
+	local speed =
+		SlideRules.incoming(config, x, z, seen.X, seen.Z, MotionGuard.fastest(character, pace))
+	return speed, speed
+end
+
+-- Send `character` sliding along the unit direction (x, z), at the speed it has. Returns false, with nothing left behind,
+-- when the body cannot be driven (as for a dash). `onHop` is called once if it jumps out of it.
 function Movement.slide(
 	character: Model,
 	humanoid: Humanoid,
@@ -381,8 +441,12 @@ function Movement.slide(
 	config: SlideRules.Config,
 	onHop: () -> ()
 ): boolean
+	-- a slowed fighter brings what they really have, and gets less of everything else
+	local entry, carried = brought(character, root, x, z, humanoid.WalkSpeed, config)
+	local motion = SlideRules.new(config, entry / scale, carried / scale)
+	local first = SlideRules.speed(config, motion) * scale
 	local mass = root.AssemblyMass
-	local force = mass * config.peakSpeed / config.forceRampSeconds
+	local force = mass * motion.peak / config.forceRampSeconds
 	if
 		root.Anchored
 		or root.AssemblyRootPart.Anchored
@@ -399,7 +463,7 @@ function Movement.slide(
 	velocity.Attachment0 = attachment
 	velocity.RelativeTo = Enum.ActuatorRelativeTo.World
 	velocity.VelocityConstraintMode = Enum.VelocityConstraintMode.Vector
-	velocity.VectorVelocity = Vector3.new(x, 0, z) * SlideRules.speed(config, 0) * scale
+	velocity.VectorVelocity = Vector3.new(x, 0, z) * first
 	velocity.ForceLimitsEnabled = true
 	velocity.ForceLimitMode = Enum.ForceLimitMode.PerAxis
 	velocity.MaxAxesForce = Vector3.new(force, 0, force)
@@ -414,8 +478,12 @@ function Movement.slide(
 		x = x,
 		z = z,
 		scale = scale,
-		beganAt = os.clock(),
+		motion = motion,
+		ground = groundUnder(character, humanoid, root),
+		speed = first,
+		since = os.clock(),
 		sent = 0,
+		climb = 0,
 		teleportedAt = character:GetAttribute("TeleportedAt"),
 		onHop = onHop,
 		hopped = false,
@@ -438,12 +506,10 @@ function Movement.carry(character: Model, seconds: number, most: number)
 	if glide == nil or glide.carry then
 		return
 	end
-	local now = os.clock()
-	local speed = math.min(most, SlideRules.speed(glide.config, now - glide.beganAt) * glide.scale)
-	if seconds <= 0 or speed <= 0 then
+	if seconds <= 0 then
 		endGlide(character, glide)
 	else
-		glide.carry = { speed = speed, from = now, seconds = seconds }
+		glide.carry = { speed = math.min(most, glide.speed), from = os.clock(), seconds = seconds }
 	end
 end
 

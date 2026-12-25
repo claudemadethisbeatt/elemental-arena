@@ -65,6 +65,13 @@ function MotionRules.rebase(
 	watch.safeX, watch.safeY, watch.safeZ = x, y, z
 end
 
+-- The fastest a body may go just now: its pace with the tolerance, or what a grant allows while it lasts.
+function MotionRules.fastest(watch: Watch, config: Config, pace: number, now: number): number
+	return if watch.grantUntil > now
+		then math.max(config.flightSpeed, pace)
+		else pace * (1 + config.toleranceShare)
+end
+
 -- Look at the body. `pace` is the fastest WalkSpeed it had since the last look.
 function MotionRules.check(
 	watch: Watch,
@@ -80,10 +87,7 @@ function MotionRules.check(
 		return "ok"
 	end
 	-- a grant that covered any part of the interval covers it all
-	local granted = watch.grantUntil > watch.at
-	local speed = if granted
-		then math.max(config.flightSpeed, pace)
-		else pace * (1 + config.toleranceShare)
+	local speed = MotionRules.fastest(watch, config, pace, watch.at)
 	local reserve = config.slackStuds + pace * config.budgetSeconds
 	watch.budget = math.min(watch.budget, reserve) + speed * seconds
 	local dx, dz = x - watch.x, z - watch.z

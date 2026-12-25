@@ -377,7 +377,7 @@ local function slide(me: Facts): boolean?
 			me.serverNow,
 			true
 		)
-		or not ActionAnimator.play("Slide")
+		or not ActionAnimator.play("Slide", me.state == "Dashing") -- the one thing that may cut a dash short
 	then
 		return false -- pressed just before landing, it goes out on the ground
 	end

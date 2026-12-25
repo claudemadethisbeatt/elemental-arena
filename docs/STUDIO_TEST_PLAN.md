@@ -4118,3 +4118,19 @@ No new bake. Watch from the side and from behind; a second client for the last r
 | Strike, dash, slide, block and Awaken out of a run and back into it | Each takes over and gives back without a jump. |
 | The same, watched from the other client, near and 100 studs away | The same. |
 | Listen while walking and sprinting | Steps are heard when a foot comes down. |
+
+
+## S63. The slide's momentum (overhaul wave 8, D-049, not yet run)
+
+No new bake. Once alone, then once with a simulated delay of 100 ms or more (Studio > Network).
+
+| Do | Expect |
+|---|---|
+| Slide from a stand, a walk and a sprint | Each a little farther than the last. Out of a sprint nothing brakes at the start. |
+| *Q*, then *C* at once; and *C* in the last moment of the dash | It goes down into the slide at the dash's speed and wears off smoothly, about 30 studs. |
+| Jump at a sprint and press *C* as the feet come down | It goes on at the sprint's speed. |
+| Slide down the shrine's hill, then up it | Down: fast, and still fast at the foot. Up: short and slow. Neither ends early, also over the top. |
+| Slide up a hill and jump | The jump is a jump. |
+| Strike, guard, jump and dash out of a fast slide | At once, as before. |
+| All of it with the delay | Nobody is pulled back. |
+| Slide at a wall and off an edge | The wall stops it; off the edge the body falls, and nothing pushes it on after the slide. |

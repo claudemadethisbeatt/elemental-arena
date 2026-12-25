@@ -16,6 +16,22 @@ local SPEC_SUFFIX = ".spec.luau"
 local ONE_SPEC = "--spec="
 -- shortcut: only Windows names its processor count in the environment; elsewhere 4, what CI's machine has.
 local WORKERS = tonumber(process.env.NUMBER_OF_PROCESSORS) or 4
+-- The specs that play whole fights take a minute and more each. Started first, they run beside the short ones; started in
+-- the order of the alphabet, the longest began last and ran on alone, while the other workers had nothing left to do.
+local LONGEST = {
+	"UltShow",
+	"HudPaper",
+	"Fidelity",
+	"Places",
+	"Soak",
+	"WorldBuild",
+	"Rematch",
+	"Ambience",
+	"Leaks",
+	"LivingWorld",
+	"Weather",
+	"SfxPools",
+}
 
 local passed, failed = 0, 0
 
@@ -90,7 +106,13 @@ else
 			table.insert(files, file)
 		end
 	end
-	table.sort(files)
+	local function rank(file: string): number
+		return table.find(LONGEST, string.sub(file, 1, -#SPEC_SUFFIX - 1)) or math.huge
+	end
+	table.sort(files, function(a, b)
+		local first_, second = rank(a), rank(b)
+		return if first_ == second then a < b else first_ < second
+	end)
 end
 
 if #files == 1 then

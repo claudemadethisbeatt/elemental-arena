@@ -1,13 +1,14 @@
 --!strict
 --[[
-	Pure rules for the Studio-only "enter at the level cap" playtest preview, so that everything there is to wear
-	and the full earthquake impact are there the moment PLAY drops you in, without typing /lvl 1000.
+	Pure rules for the Studio-only "enter at the level cap" playtest preview: everything there is to wear and the full
+	earthquake impact the moment PLAY drops you in, without typing /lvl 1000. It is off unless it is asked for, so that Studio
+	shows what players see: every class at the level it has really reached. It holds for the class that presses PLAY only.
 
 	Gating, all of it required:
 	  - RunService:IsStudio() must be true (the server passes it in). A live server NEVER gets a preview level,
 	    whatever the attribute or the default says.
-	  - it is on when ENABLED_BY_DEFAULT below is true (the repository currently ships it true, for Studio only),
-	    or when workspace attribute StudioPreviewLevel is set (true = the level cap, or a number from 1 to it).
+	  - it is on when ENABLED_BY_DEFAULT below is true, or when workspace attribute StudioPreviewLevel is set (true = the
+	    level cap, or a number from 1 to it).
 	  - workspace attribute StudioPreviewLevel = false (or 0, or any junk number) turns it off again, even when
 	    the default is on.
 ]]
@@ -17,7 +18,7 @@ local PlayerLevel = require("./PlayerLevel")
 local StudioPreviewRules = {}
 
 StudioPreviewRules.ATTRIBUTE = "StudioPreviewLevel"
-StudioPreviewRules.ENABLED_BY_DEFAULT = true -- Studio playtests enter at the level cap; set false to opt out (live servers never do)
+StudioPreviewRules.ENABLED_BY_DEFAULT = false
 
 local function isFinite(value: unknown): boolean
 	return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge

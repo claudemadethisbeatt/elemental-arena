@@ -55,12 +55,7 @@ local function setOnPlayerAndCharacter(name: string, value: any)
 end
 
 local function setLevel(requested: number): number
-	local player = Players.LocalPlayer
-	local level = PlayerLevel.set(player, requested)
-	if player.Character then
-		PlayerLevel.set(player.Character, requested)
-	end
-	return level
+	return PlayerLevel.set(Players.LocalPlayer, requested)
 end
 
 local function execute(command: StudioDebugModel.Command)
@@ -69,7 +64,7 @@ local function execute(command: StudioDebugModel.Command)
 		tellServer({ level = level })
 		say(
 			if level == command.level
-				then ("level set to %d"):format(level)
+				then ("level of this class set to %d"):format(level)
 				else ("level %d clamped to %d (max %d)"):format(
 					command.level,
 					level,

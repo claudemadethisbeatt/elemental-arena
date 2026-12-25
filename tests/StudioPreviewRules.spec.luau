@@ -38,7 +38,7 @@ suite["the attribute can switch a default-on preview off, and junk never grants 
 end
 
 suite["whatever the repository default is, only Studio ever honours it"] = function()
-	TestKit.equal(type(StudioPreviewRules.ENABLED_BY_DEFAULT), "boolean")
+	TestKit.equal(StudioPreviewRules.ENABLED_BY_DEFAULT, false, "Studio shows the real level")
 	TestKit.equal(
 		StudioPreviewRules.level(false, StudioPreviewRules.ENABLED_BY_DEFAULT, nil),
 		nil,

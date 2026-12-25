@@ -262,7 +262,7 @@ suite["what is put on shows at once, on a new body too, and comes back when limb
 	)
 end
 
-suite["at a previewed level every class's looks are open, as the server says when one is asked for"] = function()
+suite["at a previewed level the looks of that class are open, and of no other"] = function()
 	local g = Play.boot()
 	Play.start(g)
 	local engine, player = g.engine, g.player
@@ -278,7 +278,7 @@ suite["at a previewed level every class's looks are open, as the server says whe
 	engine.server("ProfileService").previewLevel(player, 1000)
 	engine.advance(0.1)
 	TestKit.equal(locked("InfernoBrawler"), 0)
-	TestKit.equal(locked("VoltHerald"), 0, "and the class that is not being played")
+	TestKit.truthy(locked("VoltHerald") > 20, "the other class is where it was")
 	TestKit.equal(
 		#panel.rows("title", "InfernoBrawler", engine.client("Profile").get(), "", "Locked"),
 		15,

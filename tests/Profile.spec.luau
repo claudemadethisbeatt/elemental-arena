@@ -2,12 +2,15 @@
 -- Saves: old ones become new ones without a loss or an error, and the service never damages what it could not read.
 local Engine = require("./support/Engine")
 local LevelCurve = require("../src/shared/LevelCurve")
+local Play = require("./support/Play")
 local PlayerLevel = require("../src/shared/PlayerLevel")
 local ProfileSchema = require("../src/shared/ProfileSchema")
+local Ranks = require("../src/shared/Config/Ranks")
 local TestKit = require("./TestKit")
 local suite: TestKit.Suite = {}
 
 local STORE = "PlayerProfiles"
+local FOUR = { "InfernoBrawler", "VoltHerald", "RimeWarden", "DawnTemplar" }
 
 suite["the level curve rises, reaches the cap, and turns back into the same level"] = function()
 	local last = -1
@@ -405,6 +408,313 @@ suite["every class has its own save: level, looks, stats and layout, and merging
 		local safe = ProfileSchema.migrate({ version = 3, slots = junk })
 		TestKit.equal(ProfileSchema.slot(safe, "VoltHerald").xp, 0)
 	end
+end
+
+--------------------------------------------------------------------------------
+-- Every class its own level
+--------------------------------------------------------------------------------
+
+-- A server with one player, who has this save; `last` is the newest profile they were told.
+local function playing(stored: any?): (any, any, any, () -> any)
+	local engine = running()
+	engine.stores[STORE] = { player_1 = stored }
+	local service = engine.server("ProfileService")
+	service.start()
+	local player = engine.join("A", Engine.roblox.Vector3.new(0, 3, 0))
+	engine.advance(0.1)
+	local told: any = nil
+	return engine,
+		service,
+		player,
+		function()
+			for _, state in engine.take("ProfileChanged", player) do
+				told = state
+			end
+			return told
+		end
+end
+
+suite["XP goes to the class being played and to no other, and each is where it was when it is played again"] = function()
+	local _, service, player, last = playing()
+	-- what each class should have, kept beside the service
+	local own = {}
+	for _, class in FOUR do
+		own[class] = 0
+	end
+	for i = 1, 160 do
+		local class = FOUR[(i * 13 // 5) % 4 + 1] -- every class after every other, and some twice running
+		service.setClass(player, class)
+		local state = last()
+		TestKit.equal(state.classId, class)
+		TestKit.equal(state.xp, own[class], class .. " as it was left")
+		TestKit.equal(state.level, LevelCurve.levelFor(own[class]))
+		TestKit.equal(PlayerLevel.get(player), state.level, "what everybody sees")
+		TestKit.equal(player:GetAttribute("ClassId"), class)
+		TestKit.equal(state.into, LevelCurve.progress(own[class]).into, "the bar")
+		local amount = i * 37 % 900 + 1
+		own[class] += amount
+		service.addXp(player, amount, "test")
+		state = last()
+		for id, slot in state.slots do
+			TestKit.equal(slot.xp, own[id], id .. " after " .. class .. " earned " .. amount)
+			TestKit.equal(slot.level, LevelCurve.levelFor(own[id]))
+		end
+	end
+end
+
+suite["a class never played stands at level 1 with nothing, whatever the others have"] = function()
+	local _, service, player, last = playing()
+	service.setClass(player, "InfernoBrawler")
+	service.addXp(player, LevelCurve.totalFor(800), "test")
+	TestKit.equal(PlayerLevel.get(player), 800)
+	for _, class in { "VoltHerald", "RimeWarden", "DawnTemplar" } do
+		service.setClass(player, class)
+		local state = last()
+		TestKit.equal(PlayerLevel.get(player), 1, class)
+		TestKit.equal(state.level, 1)
+		TestKit.equal(state.xp, 0)
+		TestKit.equal(state.into, 0)
+		TestKit.equal(state.needed, LevelCurve.stepAt(1))
+		TestKit.equal(state.slots.InfernoBrawler.level, 800, "and the first keeps its own")
+		TestKit.falsy(service.wear(player, "aura", "Eclipse"), "nothing the other's level opened")
+	end
+end
+
+suite["four levels are saved, and are the same four after coming back"] = function()
+	local engine, service, player = playing()
+	local levels = { InfernoBrawler = 12, VoltHerald = 260, RimeWarden = 1, DawnTemplar = 77 }
+	for class, level in levels do
+		service.setClass(player, class)
+		service.addXp(player, LevelCurve.totalFor(level), "test") -- nothing at all for level 1
+	end
+	service.setClass(player, "VoltHerald")
+	engine.leave(player)
+	engine.advance(1)
+	local stored = engine.stores[STORE].player_1
+	for class, level in levels do
+		TestKit.equal(stored.slots[class].xp, LevelCurve.totalFor(level), class .. " in the store")
+	end
+	local _, again, back, last = playing(stored)
+	TestKit.equal(last().classId, "VoltHerald", "the class they left as")
+	TestKit.equal(PlayerLevel.get(back), 260)
+	for class, level in levels do
+		again.setClass(back, class)
+		TestKit.equal(PlayerLevel.get(back), level, class .. " after coming back")
+		TestKit.equal(last().xp, LevelCurve.totalFor(level))
+	end
+end
+
+suite["an old save with one level gives it to the one class there was, and to no other"] = function()
+	local saves: { [string]: any } = {
+		["level"] = { level = 42 },
+		["Level"] = { Level = 42, xp = 0 },
+		["PlayerLevel"] = { PlayerLevel = 42 },
+		["version 1"] = { version = 1, xp = LevelCurve.totalFor(42) },
+		["version 2"] = { version = 2, xp = LevelCurve.totalFor(42), treasures = { a = true } },
+	}
+	for name, save in saves do
+		local profile = ProfileSchema.migrate(save)
+		local count = 0
+		for _ in profile.slots do
+			count += 1
+		end
+		TestKit.equal(count, 1, name .. ": one class has a save")
+		-- through the game: switch to each other class, leave, and come back
+		local engine, service, player, last = playing(save)
+		TestKit.equal(PlayerLevel.get(player), 42, name)
+		for _, class in { "VoltHerald", "RimeWarden", "DawnTemplar" } do
+			service.setClass(player, class)
+			TestKit.equal(PlayerLevel.get(player), 1, name .. ", as " .. class)
+			TestKit.equal(last().xp, 0)
+		end
+		engine.leave(player)
+		engine.advance(1)
+		local slots = engine.stores[STORE].player_1.slots
+		TestKit.equal(LevelCurve.levelFor(slots.InfernoBrawler.xp), 42, name .. ", stored")
+		for _, class in { "VoltHerald", "RimeWarden", "DawnTemplar" } do
+			TestKit.equal(slots[class].xp, 0, name .. ", stored as " .. class)
+		end
+	end
+	-- a save that has classes keeps to them, whatever else lies beside
+	local mixed = ProfileSchema.migrate({
+		version = 4,
+		level = 900,
+		xp = 1e6,
+		active = "RimeWarden",
+		slots = { VoltHerald = { xp = 50 } },
+	})
+	TestKit.equal(mixed.slots.VoltHerald.xp, 50)
+	TestKit.equal(mixed.slots.InfernoBrawler, nil)
+	TestKit.equal(ProfileSchema.slot(mixed).xp, 0, "the Warden was never played")
+end
+
+suite["what is earned while the save is read goes to the class it turns out to be, on top of what that has"] = function()
+	local engine = running()
+	engine.stores[STORE] = {
+		player_1 = { version = 4, active = "VoltHerald", slots = { VoltHerald = { xp = 500 } } },
+	}
+	engine.storeFails = 1 -- the first try fails: it takes a while
+	local service = engine.server("ProfileService")
+	service.start()
+	local player = engine.join("A", Engine.roblox.Vector3.new(0, 3, 0))
+	TestKit.falsy(service.isLoaded(player))
+	service.addXp(player, 75, "knockout")
+	service.addXp(player, 25, "knockout")
+	engine.advance(20)
+	local states = engine.take("ProfileChanged", player)
+	local state = states[#states]
+	TestKit.equal(state.xp, 600)
+	TestKit.equal(state.slots.InfernoBrawler, nil, "nobody played that class")
+	engine.leave(player)
+	engine.advance(1)
+	local slots = engine.stores[STORE].player_1.slots
+	TestKit.equal(slots.VoltHerald.xp, 600)
+	TestKit.equal(slots.InfernoBrawler, nil)
+end
+
+suite["a rank is read from a class's own level: every step of every class, and two classes of one player"] = function()
+	for _, class in FOUR do
+		local ladder = Ranks.LADDERS[class]
+		for i, entry in ladder do
+			TestKit.equal(Ranks.forLevel(entry.minLevel, class), entry.rank, class .. " " .. i)
+			if i > 1 then
+				local below = Ranks.forLevel(entry.minLevel - 1, class)
+				TestKit.equal(below, ladder[i - 1].rank, class .. " just below " .. i)
+			end
+			for _, other in FOUR do
+				if other ~= class then
+					local theirs = Ranks.forLevel(entry.minLevel, other)
+					TestKit.truthy(theirs.title ~= entry.rank.title, "titles of its own")
+					TestKit.equal(theirs.tag, entry.rank.tag, "at the same steps")
+				end
+			end
+		end
+	end
+	local _, service, player = playing()
+	local function rank(): string
+		return Ranks.forLevel(PlayerLevel.get(player), player:GetAttribute("ClassId")).title
+	end
+	service.setClass(player, "VoltHerald")
+	service.addXp(player, LevelCurve.totalFor(100), "test")
+	TestKit.equal(rank(), "Thunder Champion")
+	service.setClass(player, "RimeWarden")
+	TestKit.equal(rank(), "First Frost")
+	service.setClass(player, "VoltHerald")
+	TestKit.equal(rank(), "Thunder Champion")
+end
+
+suite["a previewed level is of the class it was asked for, opens nothing for another, and is not saved"] = function()
+	local engine, service, player, last = playing()
+	service.setClass(player, "VoltHerald")
+	service.previewLevel(player, 900)
+	TestKit.equal(PlayerLevel.get(player), 900)
+	service.setClass(player, "RimeWarden")
+	TestKit.equal(PlayerLevel.get(player), 1, "the Warden's own")
+	local state = last()
+	TestKit.equal(state.slots.VoltHerald.level, 900, "the picker shows what playing it would")
+	TestKit.equal(state.slots.RimeWarden.level, 1)
+	TestKit.falsy(service.wear(player, "aura", "Eclipse"))
+	service.setClass(player, "VoltHerald")
+	TestKit.equal(PlayerLevel.get(player), 900, "still previewed")
+	service.previewLevel(player, nil)
+	TestKit.equal(PlayerLevel.get(player), 1, "and over")
+	engine.leave(player)
+	engine.advance(1)
+	TestKit.equal(engine.stores[STORE].player_1.slots.VoltHerald.xp, 0)
+end
+
+suite["on the screen: the sheet, the picker and the light of a level follow the class, in Studio too"] = function()
+	for _, studio in { false, true } do
+		local g = Play.boot({ raw = true, studio = studio })
+		Play.start(g)
+		local engine, player = g.engine, g.player
+		local service = engine.server("ProfileService")
+		local sheet = Play.find(player.screen, "LevelSheet")
+		TestKit.equal(PlayerLevel.get(player), 1, "PLAY gives nobody a level")
+		-- The light of a level gained: its pillars, taller than a house, where the fighter stands. Not everything that is drawn:
+		-- a fighter at rest has sparks of its own now and then, in the same pool.
+		local function pillars(): number
+			local folder = engine.workspace:FindFirstChild("ElementalFxParts")
+			local count = 0
+			for _, part in if folder then folder:GetChildren() else {} do
+				local off = part.CFrame.Position - player.root.Position
+				local beside = (off * Engine.roblox.Vector3.new(1, 0, 1)).Magnitude < 1
+				count += if part.Transparency < 1 and part.Size.X > 20 and beside then 1 else 0
+			end
+			return count
+		end
+		-- none in the seconds after something, at whatever moment one looks
+		local function dark(seconds: number, why: string)
+			for _ = 1, seconds * 10 do
+				engine.advance(0.1)
+				TestKit.equal(pillars(), 0, why)
+			end
+		end
+		local function shown(level: string, share: string, class: string)
+			TestKit.equal(Play.find(sheet, "Level").Text, level, class)
+			TestKit.equal(Play.find(sheet, "Onward").Text, share, class)
+		end
+		service.setClass(player, "VoltHerald")
+		engine.advance(1)
+		service.addXp(player, LevelCurve.totalFor(60) + LevelCurve.stepAt(60) // 2, "test")
+		engine.advance(0.1)
+		TestKit.equal(pillars(), 2, "60 levels gained are seen")
+		engine.advance(12)
+		shown("60", "50%", "Volt")
+		service.setClass(player, "RimeWarden")
+		engine.advance(0.1)
+		shown("1", "0%", "Rime")
+		dark(3, "a switch to a lower level")
+		service.setClass(player, "VoltHerald")
+		engine.advance(0.1)
+		shown("60", "50%", "Volt again")
+		TestKit.equal(pillars(), 0, "a switch is no level gained")
+		dark(3, "nor is it one a little later")
+		service.addXp(player, LevelCurve.stepAt(60), "test")
+		engine.advance(0.1)
+		TestKit.equal(pillars(), 2, "a level gained is seen")
+		-- two classes at one level: the next step of either is still a step
+		service.setClass(player, "DawnTemplar")
+		service.addXp(player, LevelCurve.totalFor(61), "test")
+		engine.advance(12)
+		service.setClass(player, "VoltHerald")
+		dark(3, "a switch between equals")
+		service.addXp(player, LevelCurve.stepAt(61), "test")
+		engine.advance(0.1)
+		TestKit.equal(pillars(), 2, "after a switch between equals")
+	end
+end
+
+suite["the picker says a level for all four: one never played is at 1"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, player = g.engine, g.player
+	engine.server("ProfileService").setClass(player, "VoltHerald")
+	engine.server("ProfileService").addXp(player, LevelCurve.totalFor(33), "test")
+	engine.advance(12)
+	Play.tap(engine, "J")
+	engine.advance(0.5)
+	local levels = {}
+	for _, item in player.screen:GetDescendants() do
+		if item.Name == "Level" and item:IsA("TextLabel") and string.match(item.Text, "^LV %d") then
+			table.insert(levels, item.Text)
+		end
+	end
+	table.sort(levels)
+	TestKit.equal(table.concat(levels, ", "), "LV 1, LV 1, LV 1, LV 33")
+end
+
+suite["a run belongs to the class that made it: parries, and duels won in a row"] = function()
+	local g = Play.boot()
+	Play.start(g)
+	local engine, player = g.engine, g.player
+	local service = engine.server("ProfileService")
+	service.setClass(player, "VoltHerald")
+	player:SetAttribute("Streak", 4)
+	service.addXp(player, 10, "test")
+	TestKit.equal(player:GetAttribute("Streak"), 4, "the same class goes on")
+	service.setClass(player, "RimeWarden")
+	TestKit.equal(player:GetAttribute("Streak"), 0)
 end
 
 return suite

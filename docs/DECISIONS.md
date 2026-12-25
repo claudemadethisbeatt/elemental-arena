@@ -633,3 +633,21 @@ Requested in writing by a human developer (the "Comprehensive quality, visual an
   ASSET_PIPELINE); the server gate, off until a human turns it on; the Studio self-test, which now runs with the Brawler's kit.
 - **From now on** `tests/DeadCode.spec` fails on a module nobody loads, a function nobody calls, an attribute nobody reads and a clip nobody plays.
 - **Left open.** Many documents under `docs/` are dated reports and hand-offs of both developers. They stay until the developers decide which to keep.
+
+
+### D-043 Overhaul, wave 2: every class its own level (2026-12-24)
+
+Requested in writing by a human developer (second of eleven waves), on `overhaul/wave-02-per-character-levels`. No combat number changes and the save keeps
+its version (4): saves already held XP for each class, and an old save with one level already gave it to the Inferno Brawler alone.
+
+- **What did cross over, and no longer does:**
+  - **The Studio preview.** PLAY in Studio put every class at level 1,000, and `/lvl` moved all four. A preview belongs to one class now.
+  - **XP earned while the save was still being read** went to the Inferno Brawler, whatever class was being played, and was lost where that one had more
+    already. It waits, and is paid to the class the save names.
+  - **A change of class could look like a level gained** to others, because the new level was published before the new class; and after a change
+    between two classes of one level, the next real gain was not shown.
+  - **Runs:** parries and duels won in a row, begun as one class, counted for the title and the record of another.
+- **Agent choices, to confirm or change:**
+  - PLAY in Studio enters at the real level. The cap is one command away, or an attribute of Workspace.
+  - Treasures and shrines stay found for the whole player, once. Their XP goes to the class that found them.
+  - Beating the same player again soon is worth less whichever class one does it with, so that changing class is no way round it.

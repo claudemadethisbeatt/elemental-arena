@@ -126,6 +126,14 @@ local function temple(folder: Instance)
 					4,
 					DUNE.trim
 				)
+				-- the course above it, standing out over both faces, and a dark band between the two
+				local over = CFrame.new(
+					at.x + math.cos(ahead) * 33.2,
+					y + 23.9 + i % 2 * 0.05,
+					at.z + math.sin(ahead) * 33.2
+				) * CFrame.Angles(0, -ahead + math.pi / 2, 0)
+				box(folder, "ArchitraveBand", over, 0, 0, 0, 15.2, 0.5, 4.5, DUNE.dark, TRIM)
+				box(folder, "Cornice", over, 0, 0.6, 0, 16.2, 0.8, 5.6, DUNE.body, DETAIL)
 			end
 		end
 	end

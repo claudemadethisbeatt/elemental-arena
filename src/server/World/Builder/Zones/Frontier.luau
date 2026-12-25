@@ -74,7 +74,7 @@ local function woods(folder: Instance)
 	end
 	local shrubs = 0
 	tries = 0
-	while shrubs < 80 and tries < 4500 do
+	while shrubs < 70 and tries < 4500 do
 		tries += 1
 		local x, z = Kit.random(-WOODS, WOODS), Kit.random(-WOODS, WOODS)
 		local realm = WorldShape.realm(x, z) :: string
@@ -101,7 +101,7 @@ local function woods(folder: Instance)
 	end
 	-- tall grass gathers along the roads, where people run through it
 	for _, path in WorldShape.PATHS do
-		local gap = if string.find(path.name, "Ring", 1, true) then 5 else 2
+		local gap = if string.find(path.name, "Ring", 1, true) then 6 else 3
 		for i = 2, #path.points - 1, gap do
 			local a, b = path.points[i], path.points[i + 1]
 			local long = math.max(0.1, math.sqrt((b.x - a.x) ^ 2 + (b.z - a.z) ^ 2))

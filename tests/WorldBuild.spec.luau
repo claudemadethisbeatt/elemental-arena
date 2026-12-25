@@ -88,6 +88,98 @@ suite["scenery costs nothing to touch or to look for, and small things cast no s
 	TestKit.truthy(casting < 8500, "shadow casters: " .. casting)
 end
 
+suite["light is an accent: nothing glows by the yard, nothing looks like plastic, and no two strokes make a cross"] = function()
+	local built = BuiltWorld.get()
+	local strokes: { [any]: { any } } = {}
+	local glowing = 0
+	for _, part in built.parts do
+		if part.Transparency > 0.9 then
+			continue
+		end
+		local material, size = part.Material.Name, part.Size
+		TestKit.falsy(
+			material == "SmoothPlastic" or material == "Plastic",
+			part:GetFullName() .. " is plastic"
+		)
+		if material == "Neon" then
+			glowing += 1
+			local face = math.max(size.X * size.Y, size.Y * size.Z, size.X * size.Z)
+			TestKit.truthy(face < 30, part:GetFullName() .. " is a sheet of light: " .. face)
+			local list = strokes[part.Parent] or {}
+			strokes[part.Parent] = list
+			table.insert(list, part)
+		end
+	end
+	TestKit.truthy(glowing > 1000, "and there is light: " .. glowing)
+	-- the longest way a stroke runs, and how long it is; nil: it is no stroke
+	local function run(part: any): (any, number)
+		local size, frame = part.Size, part.CFrame
+		local long = math.max(size.X, size.Y, size.Z)
+		local middle = size.X + size.Y + size.Z - long - math.min(size.X, size.Y, size.Z)
+		if part.Shape.Name ~= "Block" or long < middle * 2 then
+			return nil, 0
+		end
+		local way = if long == size.X
+			then frame.RightVector
+			elseif long == size.Y then frame.UpVector
+			else frame.LookVector
+		return way, long
+	end
+	for parent, list in strokes do
+		for i, a in list do
+			local wayA, longA = run(a)
+			if wayA == nil then
+				continue
+			end
+			local met = 0
+			local cross = nil
+			for k, b in list do
+				if k == i or (a.CFrame.Position - b.CFrame.Position).Magnitude > longA / 2 then
+					continue
+				end
+				met += 1
+				local wayB, longB = run(b)
+				-- one shorter stroke square across a longer one
+				if wayB and math.abs(wayA:Dot(wayB)) < 0.1 and longB < longA then
+					local off = b.CFrame.Position - a.CFrame.Position
+					if (off - wayA * off:Dot(wayA)).Magnitude < longB * 0.2 then
+						cross = b
+					end
+				end
+			end
+			-- a sign of many strokes (a snowflake, a seal) is not one
+			TestKit.falsy(cross and met < 4, string.format("%s: %s", parent:GetFullName(), a.Name))
+		end
+	end
+end
+
+suite["what one walks up to is built in layers: a broad foot, a narrower body, a head that stands out over it"] = function()
+	local built = BuiltWorld.get()
+	local function wide(model: any, name: string): number
+		local part = model:FindFirstChild(name)
+		TestKit.truthy(part, model.Name .. " has no " .. name)
+		-- a round stone lies on its axis
+		return if part.Shape.Name == "Cylinder" then part.Size.Y else part.Size.X
+	end
+	local shrines = tagged("ValleyBeacon")
+	TestKit.truthy(#shrines >= 29)
+	for _, model in shrines do
+		local body = wide(model, "AltarStem")
+		TestKit.truthy(wide(model, "AltarFoot") > body * 3, "its foot")
+		TestKit.truthy(wide(model, "AltarBase") > body * 1.3, "its base")
+		TestKit.truthy(wide(model, "AltarTable") > body * 1.5, "its table")
+		local crystal = model:FindFirstChild("Crystal")
+		TestKit.falsy(crystal.CanCollide, "the crystal is in nobody's way")
+	end
+	-- both outer walls of the shrine are broken up, all the way round
+	local piers, fields = 0, 0
+	for _, part in built.world.ConfluenceShrine:GetDescendants() do
+		piers += if part.Name == "WallPier" then 1 else 0
+		fields += if part.Name == "WallField" then 1 else 0
+	end
+	TestKit.truthy(piers >= 32 and fields >= 60, piers .. " piers, " .. fields .. " fields")
+end
+
 suite["a tree is many tones and leaves nobody can bump into, and stands in the ground on its roots"] = function()
 	local built = BuiltWorld.get()
 	local trees, hues = 0, {}

@@ -107,7 +107,7 @@ local function floor(folder: Instance)
 				folder,
 				"Rune",
 				at,
-				(i % 3 - 1) * 0.45,
+				(i % 2 - 0.5) * 1.2, -- a hook, to one side: laid across the stroke it would be a cross
 				0.075,
 				-0.7 + (i % 2) * 0.9,
 				1.1,
@@ -162,7 +162,6 @@ local function seal(folder: Instance)
 				TRIM
 			)
 		end
-		box(folder, "SealSigil", at, 0, 0.1, 0.2, 0.26, 0.08, 4.2, gate.glow, TRIM)
 	end
 	Kit.drum(folder, "SealHeart", CFrame.new(0, 0, 0), 0.13, 2.6, SKIN.bronze, TRIM)
 	Kit.drum(folder, "SealCore", CFrame.new(0, 0, 0), 0.17, 1.3, SKIN.goldGlow, TRIM)
@@ -232,6 +231,51 @@ local function terraces(folder: Instance)
 	ring("RiserHighCap", 101.2, 2.6, MID + 0.9, 0.5, 72, SKIN.stoneLight, road(5.1), nil)
 	ring("TerraceHigh", 107.6, 12, HIGH, 3, 72, SKIN.flag, nil, GROUND)
 	ring("OuterKerb", 114, 1.8, HIGH + 0.5, 4, 72, SKIN.stoneDark, road(5.1), nil)
+	-- the two outer walls: a foot course, a pier every fifteen degrees, and between the piers a sunk field in a raised edge
+	for _, wall in
+		{ { radius = 91.6, top = LOW, foot = MID }, { radius = 102.2, top = MID, foot = HIGH } }
+	do
+		ring(
+			"WallFoot",
+			wall.radius + 0.1,
+			1.7,
+			wall.foot + 0.75,
+			1.4,
+			36,
+			SKIN.stoneDark,
+			road(9),
+			GROUND
+		)
+		for i = 0, 23 do
+			local bearing = i * 15 + 7.5
+			if not Kit.nearCardinal(bearing, 8) then
+				local tall = wall.top - wall.foot + 0.3
+				local at = facing(bearing, wall.radius, wall.foot)
+				box(folder, "WallPier", at, 0, tall / 2, -0.1, 2.2, tall, 1.3, SKIN.granite, GROUND)
+				box(
+					folder,
+					"WallPierCap",
+					at,
+					0,
+					tall + 0.35,
+					0.1,
+					2.9,
+					0.62,
+					2.2,
+					SKIN.stone,
+					TRIM
+				)
+			end
+			local between = facing(i * 15, wall.radius, wall.foot)
+			if not Kit.nearCardinal(i * 15, 12) then
+				local field = between * CFrame.new(0, 2.3, 0)
+				local wide = wall.radius * 0.2618 - 4.6
+				local edge, sunk = SKIN.stoneLight, SKIN.stoneDark
+				box(folder, "WallField", field, 0, 0, 0.02, wide, 1.9, 0.5, edge, TRIM)
+				box(folder, "WallField", field, 0, 0, -0.06, wide - 0.8, 1.3, 0.5, sunk, TRIM)
+			end
+		end
+	end
 	-- shallow buttresses give the moat wall a rhythm, and ivy falls down the wall below it
 	for i = 0, 23 do
 		local bearing = i * 15 + 7.5
@@ -327,6 +371,21 @@ local function descents(folder: Instance)
 					2.4,
 					SKIN.stoneDark
 				)
+				Kit.span(
+					folder,
+					"HillCoping",
+					head + beside * side - away.Unit + Vector3.new(0, 1.36, 0),
+					foot + beside * side + away.Unit + Vector3.new(0, 1.36, 0),
+					1.8,
+					0.4,
+					SKIN.stoneLight,
+					TRIM
+				)
+				for _, stop in { head - away.Unit * 1.4, foot + away.Unit * 1.4 } do
+					local newel = CFrame.lookAt(stop + beside * side, stop + beside * side + away)
+					box(folder, "Newel", newel, 0, 0.5, 0, 2, 4, 2, SKIN.stone, GROUND)
+					box(folder, "NewelCap", newel, 0, 2.7, 0, 2.6, 0.5, 2.6, SKIN.stoneLight, TRIM)
+				end
 			end
 		end
 	end

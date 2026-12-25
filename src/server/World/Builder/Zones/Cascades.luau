@@ -119,16 +119,9 @@ function Cascades.build(root: Instance)
 	local basin = pavilion * CFrame.new(0, 1.3, 3)
 	Kit.drum(folder, "BasinFoot", basin, 0.9, 9, SKIN.stoneDark)
 	Kit.drum(folder, "BasinWall", basin * CFrame.new(0, 0.9, 0), 1, 7.8, SKIN.stoneLight)
-	local mirror = Kit.drum(
-		folder,
-		"BasinWater",
-		basin * CFrame.new(0, 1.92, 0),
-		0.12,
-		6.8,
-		SKIN.spiritGlow,
-		TRIM
-	)
-	mirror.Transparency = 0.35
+	local mirror =
+		Kit.drum(folder, "BasinWater", basin * CFrame.new(0, 1.92, 0), 0.12, 6.8, SKIN.water, TRIM)
+	mirror.Transparency = 0.25
 	Kit.light(mirror, SKIN.spiritGlow.color, 3.2, 34)
 	for i = 0, 11 do
 		local at = basin * CFrame.Angles(0, i * math.pi / 6, 0) * CFrame.new(0, 7, -3.4)

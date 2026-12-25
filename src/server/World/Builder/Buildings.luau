@@ -101,6 +101,33 @@ function Buildings.pavilion(parent: Instance, frame: CFrame, spec: PavilionSpec)
 			SKIN.lacquerDark,
 			DETAIL
 		)
+		-- the plate the rafters lie on: it closes the gap between the brackets and the roof
+		box(
+			parent,
+			"WallPlate",
+			frame,
+			0,
+			floor + h + 0.2,
+			side * (d / 2 + 0.05),
+			w + 3.4,
+			0.62,
+			0.9,
+			SKIN.lacquer,
+			TRIM
+		)
+		box(
+			parent,
+			"WallPlate",
+			frame,
+			side * (w / 2 + 0.05),
+			floor + h + 0.17,
+			0,
+			0.9,
+			0.6,
+			d + 1.6,
+			SKIN.lacquer,
+			TRIM
+		)
 		-- a carved frieze of short struts under the beam
 		for i = 1, across * 3 do
 			box(
@@ -205,6 +232,33 @@ function Buildings.pagoda(
 )
 	local quiet = { solid = solid == true, shadow = true } :: Kit.Options
 	box(parent, "PagodaBase", frame, 0, 0, 0, width * 1.5, 12, width * 1.5, SKIN.stoneDark, quiet)
+	if solid then
+		-- the base one stands before: a foot, a cornice, and piers with a lighter field between them
+		box(parent, "BaseFoot", frame, 0, 0.5, 0, width * 1.6, 2.6, width * 1.6, SKIN.granite, TRIM)
+		box(
+			parent,
+			"BaseCornice",
+			frame,
+			0,
+			5.4,
+			0,
+			width * 1.58,
+			0.8,
+			width * 1.58,
+			SKIN.stone,
+			TRIM
+		)
+		for i = 0, 3 do
+			local face = frame
+				* CFrame.Angles(0, i * math.pi / 2, 0)
+				* CFrame.new(0, 3.4, -width * 0.75)
+			box(parent, "BasePanel", face, 0, 0, 0, width * 1.12, 2.3, 0.3, SKIN.stone, TRIM)
+			for _, side in { -0.69, 0.69 } do
+				local x, wide = width * side, width * 0.12
+				box(parent, "BasePier", face, x, 0, 0, wide, 3.4, 0.7, SKIN.granite, TRIM)
+			end
+		end
+	end
 	local y = 6
 	for storey = 0, storeys - 1 do
 		local w = width * (1 - storey * 0.14)
@@ -222,33 +276,47 @@ function Buildings.pagoda(
 			SKIN.plaster,
 			quiet
 		)
+		for turn = 0, 3 do
+			-- a lit slot, and on a tower one can walk up to, its frame and three bars before it
+			local face = frame
+				* CFrame.new(0, y + tall * 0.45, 0)
+				* CFrame.Angles(0, turn * math.pi / 2, 0)
+				* CFrame.new(0, 0, -w * 0.4)
+			local wide = w * (if solid then 0.2 else 0.15)
+			local high = tall * (if solid then 0.34 else 0.29)
+			box(parent, "PagodaWindow", face, 0, 0, -0.08, wide, high, 0.2, SKIN.warmGlow, TRIM)
+			if solid then
+				box(
+					parent,
+					"WindowFrame",
+					face,
+					0,
+					0,
+					0,
+					wide + 1,
+					high + 1,
+					0.22,
+					SKIN.woodDark,
+					TRIM
+				)
+				for bar = -1, 1 do
+					box(
+						parent,
+						"WindowBar",
+						face,
+						bar * wide * 0.29,
+						0,
+						-0.17,
+						0.2,
+						high,
+						0.24,
+						SKIN.woodDark,
+						TRIM
+					)
+				end
+			end
+		end
 		for _, side in { -1, 1 } do
-			box(
-				parent,
-				"PagodaWindow",
-				frame,
-				0,
-				y + tall * 0.45,
-				side * w * 0.405,
-				w * 0.3,
-				tall * 0.42,
-				0.2,
-				SKIN.warmGlow,
-				TRIM
-			)
-			box(
-				parent,
-				"PagodaWindow",
-				frame,
-				side * w * 0.405,
-				y + tall * 0.45,
-				0,
-				0.2,
-				tall * 0.42,
-				w * 0.3,
-				SKIN.warmGlow,
-				TRIM
-			)
 			for _, other in { -1, 1 } do
 				box(
 					parent,
@@ -621,6 +689,49 @@ function Buildings.hall(parent: Instance, frame: CFrame, spec: HallSpec)
 			Kit.wedge(parent, "ButtressCap", cap, Vector3.new(2.4, 1.8, 2), m.trim, DETAIL)
 		end
 	end
+	-- a foot and a cornice run round the walls, and the front has a pier at each corner with a field sunk between it and
+	-- the door
+	local function strip(
+		name: string,
+		x: number,
+		y: number,
+		z: number,
+		size: Vector3,
+		skin: Kit.Skin
+	)
+		Kit.part(parent, name, frame * CFrame.new(x, y, z), size, skin, TRIM)
+	end
+	local function course(y: number, tall: number, out: number, skin: Kit.Skin, door: boolean)
+		local x, z = w / 2 + thick + out / 2 - 0.1, d / 2 + thick + out / 2 - 0.1
+		local along = Vector3.new(out + 0.2, tall, d + 2 * thick + 2 * out)
+		local across = Vector3.new(w + 2 * thick, tall, out + 0.2)
+		strip("HallCourse", -x, y, 0, along, skin)
+		strip("HallCourse", x, y, 0, along, skin)
+		strip("HallCourse", 0, y, z, across, skin)
+		if not door then
+			strip("HallCourse", 0, y, -z, across, skin)
+			return
+		end
+		local half = Vector3.new(jamb - 2, tall, out + 0.2)
+		for _, side in { -1, 1 } do
+			strip("HallCourse", side * (spec.door / 2 + jamb / 2 + 1), y, -z, half, skin)
+		end
+	end
+	course(0.8, 1.6, 0.5, m.dark, true)
+	course(h - 0.5, 1, 0.8, m.trim, false)
+	local face = -d / 2 - thick - 0.2
+	for _, side in { -1, 1 } do
+		local pier = Vector3.new(2, h - 1.2, 0.8)
+		strip("HallPier", side * (w / 2 + thick - 0.8), h / 2, face, pier, m.dark)
+		local field, high = jamb - 5.6, h * 0.56
+		if field > 1.5 then
+			local x = side * (spec.door / 2 + 2.4 + field / 2)
+			local edge = Vector3.new(field, high, 0.4)
+			local sunk = edge - Vector3.new(0.9, 0.9, 0)
+			strip("HallField", x, h * 0.46, face + 0.14, edge, m.trim)
+			strip("HallField", x, h * 0.46, face + 0.06, sunk, m.dark)
+		end
+	end
 	local over = h - spec.doorHeight
 	box(
 		parent,
@@ -884,7 +995,6 @@ function Buildings.floatingSpan(parent: Instance, frame: CFrame, length: number,
 			TRIM
 		)
 	end
-	Architecture.overgrow(parent, frame, width * 0.9, length * 0.8, SKIN.moss, 2)
 end
 
 return Buildings

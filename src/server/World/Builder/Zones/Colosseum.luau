@@ -257,6 +257,20 @@ local function passage(folder: Instance)
 		RUIN.dark,
 		TRIM
 	)
+	-- over the cornice the attic goes on in two lower steps, and under it runs a row of blocks
+	box(folder, "EntranceStep", CFrame.new(CX, 44.6, 180), 0, 0, 0, 25, 1.5, 6.2, RUIN.body, TRIM)
+	box(folder, "EntranceStep", CFrame.new(CX, 45.9, 180), 0, 0, 0, 15, 1.3, 5, RUIN.trim, TRIM)
+	for i = 0, 8 do
+		local x = CX + (i / 8 - 0.5) * 28.6
+		box(folder, "Dentil", CFrame.new(x, 42.55, 180), 0, 0, 0, 1.3, 1, 7.7, RUIN.body, TRIM)
+	end
+	-- a raised edge round the name
+	for _, side in { -1, 1 } do
+		local edge = CFrame.new(CX, 29.4 + side * 1.8, 177.6)
+		box(folder, "NameEdge", edge, 0, 0, 0, 16.2, 0.5, 1.5, RUIN.trim, TRIM)
+		local stop = CFrame.new(CX + side * 7.8, 29.4, 177.6)
+		box(folder, "NameEnd", stop, 0, 0, 0, 0.6, 3.2, 1.4, RUIN.trim, TRIM)
+	end
 	for _, side in { -1, 1 } do
 		box(
 			folder,
@@ -453,7 +467,7 @@ function Colosseum.build(root: Instance)
 		4.6,
 		RUIN.trim
 	)
-	box(folder, "TombSeam", tomb, 0, 4.18, 0, 8.5, 0.12, 4.1, SKIN.ashGlow, TRIM)
+	box(folder, "TombSeam", tomb, 0, 4.18, 0, 8.5, 0.12, 4.1, SKIN.lava, TRIM)
 	local blade = tomb * CFrame.new(0, 5, 0) * CFrame.Angles(0, 0, 0.09)
 	box(folder, "BuriedBlade", blade, 0, 3.2, 0, 0.9, 6.4, 0.24, SKIN.ironDark, TRIM)
 	box(folder, "BuriedGuard", blade, 0, 6.5, 0, 2.8, 0.4, 0.7, SKIN.bronze, TRIM)

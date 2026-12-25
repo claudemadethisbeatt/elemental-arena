@@ -337,7 +337,8 @@ function Interactives.resonancePad(parent: Instance, frame: CFrame, glow: Kit.Sk
 	light:SetAttribute("Off", true)
 end
 
--- A discovery shrine: a small altar with a dormant crystal that wakes, once, for whoever finds it.
+-- A discovery shrine: an altar of turned and squared stones, and over it three bronze arms that bend in round a dormant
+-- crystal, which wakes, once, for whoever finds it.
 function Interactives.beacon(
 	parent: Instance,
 	id: string,
@@ -355,20 +356,25 @@ function Interactives.beacon(
 	Kit.tag(model, TAGS.beacon)
 	Kit.drum(model, "AltarFoot", frame * CFrame.new(0, -1, 0), 1.7, 6.4, masonry.dark)
 	Kit.drum(model, "AltarStep", frame * CFrame.new(0, 0.6, 0), 0.5, 5, masonry.trim)
-	box(model, "AltarStem", frame, 0, 2.1, 0, 1.7, 2.4, 1.7, masonry.body)
-	box(model, "AltarTable", frame, 0, 3.45, 0, 2.6, 0.45, 2.6, masonry.trim)
+	box(model, "AltarBase", frame, 0, 1.3, 0, 2.5, 0.6, 2.5, masonry.dark, TRIM)
+	box(model, "AltarStem", frame, 0, 2.5, 0, 1.7, 2.8, 1.7, masonry.body)
+	box(model, "AltarBand", frame, 0, 2.3, 0, 1.86, 0.26, 1.86, SKIN.bronze, TRIM)
+	box(model, "AltarNeck", frame, 0, 3.68, 0, 2.2, 0.32, 2.2, masonry.dark, TRIM)
+	box(model, "AltarTable", frame, 0, 4.04, 0, 2.9, 0.42, 2.9, masonry.trim)
+	Kit.drum(model, "AltarRing", frame * CFrame.new(0, 4.2, 0), 0.26, 2.3, SKIN.bronze, TRIM)
 	for i = 0, 2 do
-		local prong = frame
-			* CFrame.Angles(0, i * math.pi * 2 / 3, 0)
-			* CFrame.new(0, 4.6, -1.15)
-			* CFrame.Angles(-0.3, 0, 0)
-		box(model, "AltarProng", prong, 0, 0, 0, 0.35, 2.2, 0.35, SKIN.bronze, TRIM)
+		local arm = frame * CFrame.Angles(0, i * math.pi * 2 / 3, 0)
+		local foot = (arm * CFrame.new(0, 4.3, -0.95)).Position
+		local bend = (arm * CFrame.new(0, 6.1, -1.6)).Position
+		local tip = (arm * CFrame.new(0, 7.9, -0.75)).Position
+		Kit.rod(model, "AltarProng", foot, bend, 0.36, SKIN.bronze, TRIM)
+		Kit.rod(model, "AltarProng", bend, tip, 0.27, SKIN.bronze, TRIM)
 	end
 	local crystal = Kit.part(
 		model,
 		"Crystal",
-		frame * CFrame.new(0, 5.2, 0) * CFrame.Angles(math.rad(45), 0, math.rad(35)),
-		Vector3.new(1.05, 1.05, 1.05),
+		frame * CFrame.new(0, 6.1, 0) * CFrame.Angles(math.rad(45), 0, math.rad(35)),
+		Vector3.new(1.3, 1.3, 1.3),
 		{
 			material = Enum.Material.Glass,
 			color = glow.color:Lerp(Color3.new(0.3, 0.3, 0.35), 0.45),
@@ -378,7 +384,6 @@ function Interactives.beacon(
 	local light = Kit.light(crystal, glow.color, 2, 22)
 	light.Enabled = false
 	light:SetAttribute("Off", true)
-	Architecture.overgrow(model, frame * CFrame.new(0, 1.1, 0), 4.4, 4.4, SKIN.moss, 2)
 end
 
 -- A rising column of wind. `speed` is studs per second at its heart; it lets go at the top.

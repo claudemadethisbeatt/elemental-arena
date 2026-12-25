@@ -13,7 +13,7 @@ WorldConfig.WORLD_NAME = "Valley"
 -- The surveyed land of a place made by `lune run build` (Builder/LandCode), in ServerStorage: clients never download it.
 WorldConfig.LAND_NAME = "ValleyLand"
 -- Raise it whenever the builder makes something different: a baked copy with another number is built anew.
-WorldConfig.VERSION = 6
+WorldConfig.VERSION = 7
 -- Where a server puts whatever stood in the valley's place (an old arena, a baseplate) for its session.
 WorldConfig.ASIDE_NAME = "ReplacedByValley"
 -- every Lighting effect and Clouds object this system creates starts with this, so removal finds exactly those
@@ -49,7 +49,8 @@ WorldConfig.TAGS = table.freeze({
 	detail = "ValleyDetail", -- one map cell of small trim, drawn only when it is near (Folder)
 })
 
-WorldConfig.VOID_Y = -75 -- below this a character is brought back to the shrine
+WorldConfig.VOID_Y = -139 -- below this a character is brought back to the shrine
+WorldConfig.DEEP = 0.6 -- this part of the way down to it, a fall is below all the ground there is
 WorldConfig.BEYOND = 40 -- this far past the containment ring counts as out of the world
 WorldConfig.CRACKED_AT = 0.6 -- fraction of a prop's health at which it shows its first cracks
 WorldConfig.PAD_RADIUS = 5.5

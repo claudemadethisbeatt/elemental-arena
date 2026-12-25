@@ -19,8 +19,8 @@ suite["minutes of everything there is to do, class after class and land after la
 	local lands = {
 		Vector3.new(0, 3, 8),
 		Vector3.new(150, 3, 150),
-		Vector3.new(-290, 3, 20),
-		Vector3.new(268, 3, -340),
+		Vector3.new(-386, 3, 20),
+		Vector3.new(344, 3, -416),
 		Vector3.new(-50, 3, 60),
 	}
 	local classes = { "InfernoBrawler", "VoltHerald", "RimeWarden", "DawnTemplar" }

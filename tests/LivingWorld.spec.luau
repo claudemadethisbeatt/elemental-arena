@@ -67,10 +67,10 @@ suite["each outland answers a blow in its own way, once, and nowhere else does"]
 	local camera = engine.workspace.CurrentCamera
 	for realm, at in
 		{
-			Vale = Vector3.new(20, 18, 470),
-			Flats = Vector3.new(-486, 10, 10),
-			Mere = Vector3.new(440, 14, 0),
-			Moor = Vector3.new(0, 33, -470),
+			Vale = Vector3.new(20, -46, 566),
+			Flats = Vector3.new(-582, -54, 10),
+			Mere = Vector3.new(536, -50, 0),
+			Moor = Vector3.new(0, -31, -566),
 		}
 	do
 		camera.CFrame = Engine.roblox.CFrame.new(at + Vector3.new(0, 10, 20))

@@ -104,7 +104,7 @@ suite["a climb: the clock starts at the leaving, a teleport ends it, the summit 
 		engine.advance(0.3)
 	end
 	at(course.from)
-	player.place(Vector3.new(0, 20, -210))
+	player.place(Vector3.new(0, -44, -306))
 	engine.advance(5)
 	at(course.to)
 	local state = engine.client("Profile").get()
@@ -112,7 +112,7 @@ suite["a climb: the clock starts at the leaving, a teleport ends it, the summit 
 	TestKit.truthy(best > 4800 and best < 6000, "timed by the server: " .. tostring(best))
 	TestKit.truthy(table.find(state.titles, "SkyWalker"), "the summit's title")
 	at(course.from)
-	player.place(Vector3.new(0, 20, -210))
+	player.place(Vector3.new(0, -44, -306))
 	engine.advance(1)
 	player.Character:SetAttribute("TeleportedAt", engine.now())
 	at(course.to)

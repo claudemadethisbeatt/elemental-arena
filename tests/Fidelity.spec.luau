@@ -172,7 +172,7 @@ suite["ground cover: inside its number, under the shin, on bare ground only, the
 	local paving = Engine.roblox.Instance.new("Part")
 	engine.raycast = function(from: any)
 		local at = Vector3.new(from.X, WorldShape.height(from.X, from.Z), from.Z)
-		local paved, wet = from.X > 210, from.Z > 210
+		local paved, wet = from.X > 330, from.Z > 240
 		return {
 			Position = at,
 			Normal = Vector3.new(
@@ -200,7 +200,7 @@ suite["ground cover: inside its number, under the shin, on bare ground only, the
 			if at.Y > -900 then
 				TestKit.falsy(part.CanCollide or part.CanQuery or part.CanTouch, "in the way")
 				TestKit.falsy(part.CastShadow)
-				TestKit.truthy(at.X <= 212 and at.Z <= 212, "on paving or in water")
+				TestKit.truthy(at.X <= 332 and at.Z <= 242, "on paving or in water")
 				local over = at.Y - WorldShape.height(at.X, at.Z)
 				TestKit.truthy(over < cover.HIGHEST and over > -1, "it stands " .. over)
 				if math.abs(at.X - x) < 12 and math.abs(at.Z - z) < 12 then
@@ -214,20 +214,20 @@ suite["ground cover: inside its number, under the shin, on bare ground only, the
 		table.sort(out)
 		return out
 	end
-	stand(170, 170, 4)
-	local first = lying(170, 170)
+	stand(290, 200, 4)
+	local first = lying(290, 200)
 	local _, made = cover.count()
 	TestKit.truthy(#first > 30, "dense at one's feet: " .. #first)
 	TestKit.truthy(made <= params.coverParts, "parts: " .. made)
 	-- a long walk and back
 	for i = 1, 8 do
-		stand(170 - i * 45, 170, 1)
+		stand(290 - i * 45, 200, 1)
 		_, made = cover.count()
 		TestKit.truthy(made <= params.coverParts, "parts on the way: " .. made)
 	end
-	TestKit.equal(#lying(170, 170), 0, "what is far behind is taken up")
-	stand(170, 170, 4)
-	TestKit.equal(table.concat(lying(170, 170), "\n"), table.concat(first, "\n"), "the same again")
+	TestKit.equal(#lying(290, 200), 0, "what is far behind is taken up")
+	stand(290, 200, 4)
+	TestKit.equal(table.concat(lying(290, 200), "\n"), table.concat(first, "\n"), "the same again")
 	local last = made
 	for _, name in { "Ultra", "High", "Medium" } do
 		engine.client("World/Graphics").setPreset(name)
@@ -407,7 +407,7 @@ suite["shores: foam finds the edge of the water, stays few, and nothing floats w
 	local engine, player = started(SHOWCASE)
 	local water = engine.client("World/WaterLife")
 	-- the mere has a beach, the moat has walls
-	for name, ring in { mere = { 486, 57 }, moat = { 0, 75 } } do
+	for name, ring in { mere = { 582, 57 }, moat = { 0, 75 } } do
 		local wet, found = 0, 0
 		for i = 0, 47 do
 			local angle = i / 48 * math.pi * 2
@@ -430,7 +430,7 @@ suite["shores: foam finds the edge of the water, stays few, and nothing floats w
 		)
 	end
 	TestKit.equal(water.shore(0, 300), nil, "dry land has none")
-	local at = Vector3.new(486, 24, 40)
+	local at = Vector3.new(582, -40, 40)
 	player.place(at)
 	engine.workspace.CurrentCamera.CFrame = CFrame.new(at)
 	local most = 0

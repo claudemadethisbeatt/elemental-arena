@@ -24,16 +24,16 @@ local COURSES: { Course } = {
 	{
 		id = "SkybreakClimb",
 		name = "Skybreak Climb",
-		from = spot(0, 14, -186, 12, 9), -- under the broken torii at the foot of the cliffs
-		to = spot(62, 151, -352, 12, 14), -- on the North spire, where the shaft ends
+		from = spot(0, -50, -282, 12, 9), -- under the broken torii at the foot of the cliffs
+		to = spot(62, 87, -448, 12, 14), -- on the North spire, where the shaft ends
 		mostMs = 600000,
 		title = "SkyWalker",
 	},
 	{
 		id = "SourceRun",
 		name = "Run to the Source",
-		from = spot(108, 10, 0, 11, 9), -- the shrine's east gate
-		to = spot(362, 64, 14, 11, 12), -- the Silent Source
+		from = spot(108, -7, 0, 11, 9), -- the shrine's east gate
+		to = spot(458, 0, 14, 11, 12), -- the Silent Source
 		mostMs = 300000,
 	},
 }

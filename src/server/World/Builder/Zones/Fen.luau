@@ -11,8 +11,8 @@ local Flora = require("../Flora")
 local Interactives = require("../Interactives")
 local Kit = require("../Kit")
 local Props = require("../Props")
+local Realms = require(ReplicatedStorage.Shared.World.Realms)
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
-local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
 local SKIN = Kit.SKIN
 local BOG = Architecture.BOG
@@ -137,10 +137,10 @@ local function lilies(folder: Instance, x: number, z: number)
 		local angle = i * 1.4 + x
 		local at = Vector3.new(
 			x + math.cos(angle) * (1 + i * 0.9),
-			WorldShape.FEN_LEVEL + 0.04 + i * 0.02,
+			Realms.FEN_LEVEL + 0.04 + i * 0.02,
 			z + math.sin(angle) * (1 + i * 0.9)
 		)
-		if Kit.ground(at.X, at.Z) < WorldShape.FEN_LEVEL - 0.7 then
+		if Kit.ground(at.X, at.Z) < Realms.FEN_LEVEL - 0.7 then
 			Kit.drum(folder, "LilyPad", CFrame.new(at), 0.08, Kit.random(1.6, 3), SKIN.moss, TRIM)
 			if i % 3 == 0 then
 				Kit.ball(
@@ -158,7 +158,7 @@ end
 
 local function driftingLantern(folder: Instance, x: number, z: number)
 	local model = Kit.model(folder, "FloatingLantern")
-	local at = CFrame.new(x, WorldShape.FEN_LEVEL, z)
+	local at = CFrame.new(x, Realms.FEN_LEVEL, z)
 	box(model, "LanternRaft", at, 0, 0.14, 0, 1.9, 0.24, 1.9, SKIN.woodDark, TRIM)
 	local core = box(model, "LanternCore", at, 0, 0.95, 0, 1.1, 1.4, 1.1, SKIN.fenGlow, TRIM)
 	core.Transparency = 0.15
@@ -237,7 +237,7 @@ function Fen.build(root: Instance)
 	end
 
 	-- a sunken boat
-	local boat = CFrame.new(284, WorldShape.FEN_LEVEL - 0.6, 356) * CFrame.Angles(0.06, 0.8, 0.2)
+	local boat = CFrame.new(284, Realms.FEN_LEVEL - 0.6, 356) * CFrame.Angles(0.06, 0.8, 0.2)
 	box(folder, "BoatKeel", boat, 0, 0, 0, 3.4, 0.5, 13, SKIN.woodDark)
 	for _, side in { -1, 1 } do
 		box(
@@ -318,14 +318,14 @@ function Fen.build(root: Instance)
 			if i % 3 == 0 then SKIN.fenGlow else nil
 		)
 		lilies(folder, x + 8, z - 7)
-		if i % 2 == 0 and Kit.ground(x - 9, z + 6) < WorldShape.FEN_LEVEL - 0.6 then
+		if i % 2 == 0 and Kit.ground(x - 9, z + 6) < Realms.FEN_LEVEL - 0.6 then
 			driftingLantern(folder, x - 9, z + 6)
 		end
 	end
 	for i = 0, 63 do
 		local angle, out = i * 2.399, 16 + i * 1.45
 		local x, z = 324 + math.cos(angle) * out, 330 + math.sin(angle) * out
-		local depth = WorldShape.FEN_LEVEL - Kit.ground(x, z)
+		local depth = Realms.FEN_LEVEL - Kit.ground(x, z)
 		if depth > -1.4 and depth < 1.2 then
 			Flora.grass(folder, x, z, Kit.random(4, 6.4), Flora.FEN)
 		end

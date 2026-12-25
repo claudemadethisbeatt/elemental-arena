@@ -54,6 +54,22 @@ export type Stats = {
 
 local Main = {}
 
+-- What is built in each realm's own drawing (Shared/World/Realms), and set down where the realm stands.
+local REALMS: { { realm: string, build: (root: Instance) -> () } } = {
+	{ realm = "Caldera", build = Caldera.build },
+	{ realm = "Cascades", build = Cascades.build },
+	{ realm = "Skybreak", build = Skybreak.build },
+	{ realm = "Colosseum", build = Colosseum.build },
+	{ realm = "Frost", build = Frostveil.build },
+	{ realm = "Fen", build = Fen.build },
+	{ realm = "Dunes", build = Dunes.build },
+	{ realm = "Hollow", build = Hollowroot.build },
+	{ realm = "Moor", build = Moor.build },
+	{ realm = "Mere", build = Mere.build },
+	{ realm = "Vale", build = Vale.build },
+	{ realm = "Flats", build = Flats.build },
+}
+
 -- The valley is downloaded whole (default.project.json turns streaming off). These marks only matter in a place where that
 -- switch was left on: zones that must never stream out from under a fighter, and what is seen from across the map.
 local PERSISTENT: { [string]: boolean } = {
@@ -141,21 +157,16 @@ function Main.build(terrain: Terrain, wanted: Vector3, known: LandCode.Land?): (
 	root:SetAttribute("Origin", origin)
 	Kit.begin(origin)
 	Props.begin()
+	Hub.build(root)
+	Pace.breathe()
+	for _, zone in REALMS do
+		Kit.within(zone.realm, function()
+			zone.build(root)
+		end)
+		Pace.breathe()
+	end
 	for _, build in
 		{
-			Hub.build,
-			Caldera.build,
-			Cascades.build,
-			Skybreak.build,
-			Colosseum.build,
-			Frostveil.build,
-			Fen.build,
-			Dunes.build,
-			Hollowroot.build,
-			Moor.build,
-			Mere.build,
-			Vale.build,
-			Flats.build,
 			Treasury.build,
 			Frontier.build,
 			Social.build,

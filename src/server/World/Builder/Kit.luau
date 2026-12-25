@@ -3,7 +3,8 @@
 	The building kit every other builder module uses: one way to make a part, with collision hygiene, weathering
 	and the map's origin handled here and nowhere else.
 
-	Coordinates are map space (WorldShape's). `Kit.begin` sets where that space sits in the world. A decorative
+	Coordinates are map space (WorldShape's); `Kit.begin` sets where that space sits in the world. Inside `Kit.within` they
+	are those of a realm's own drawing (Shared/World/Realms), and all that is made or asked there is where the realm stands. A decorative
 	part (`solid = false`) never collides, is never touched and never found by a raycast, so detail cannot catch
 	a fighter, a dash sweep or the drop-in.
 ]]
@@ -11,6 +12,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Realms = require(ReplicatedStorage.Shared.World.Realms)
 local WorldConfig = require(ReplicatedStorage.Shared.World.WorldConfig)
 local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
 
@@ -49,6 +51,7 @@ Kit.STEP = 0.06
 Kit.BAND = 0.12
 
 local origin = CFrame.new()
+local shift = Vector3.zero -- from the drawing now built from to the map
 local rng = Random.new(7)
 local count = 0
 
@@ -125,8 +128,19 @@ end
 
 function Kit.begin(at: Vector3)
 	origin = CFrame.new(at)
+	shift = Vector3.zero
 	rng = Random.new(7)
 	count = 0
+end
+
+-- Runs `work` in a realm's own drawing: it writes and asks for places as they were drawn.
+function Kit.within(realm: string, work: () -> ())
+	local place = Realms.PLACE[realm]
+	local home = origin
+	shift = Vector3.new(place.x, -Realms.DROP, place.z)
+	origin = home + shift
+	work()
+	origin, shift = home, Vector3.zero
 end
 
 function Kit.partCount(): number
@@ -159,12 +173,26 @@ function Kit.worldFrame(frame: CFrame): CFrame
 end
 
 function Kit.ground(x: number, z: number): number
-	return WorldShape.height(x, z)
+	return WorldShape.height(x + shift.X, z + shift.Z) - shift.Y
+end
+
+-- May scenery stand here (WorldShape.isOpenGround)?
+function Kit.open(x: number, z: number, clearance: number): boolean
+	return WorldShape.isOpenGround(x + shift.X, z + shift.Z, clearance)
+end
+
+-- Is this place at least `margin` studs inside the ring nobody leaves?
+function Kit.inside(x: number, z: number, margin: number): boolean
+	return WorldShape.reach(x + shift.X, z + shift.Z) < WorldShape.PLAY_RADIUS - margin
+end
+
+function Kit.realm(x: number, z: number): WorldShape.Realm
+	return WorldShape.realm(x + shift.X, z + shift.Z)
 end
 
 -- A frame standing on the ground at (x, z), turned `degrees` about the vertical.
 function Kit.stand(x: number, z: number, degrees: number?, sink: number?): CFrame
-	return CFrame.new(x, WorldShape.height(x, z) - (sink or 0), z)
+	return CFrame.new(x, Kit.ground(x, z) - (sink or 0), z)
 		* CFrame.Angles(0, math.rad(degrees or 0), 0)
 end
 

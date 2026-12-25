@@ -11,7 +11,7 @@ local Flora = require("../Flora")
 local Interactives = require("../Interactives")
 local Kit = require("../Kit")
 local Props = require("../Props")
-local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
+local Realms = require(ReplicatedStorage.Shared.World.Realms)
 
 local SKIN = Kit.SKIN
 local DUNE = Architecture.DUNE
@@ -74,7 +74,7 @@ local function obelisk(folder: Instance, frame: CFrame, height: number)
 end
 
 local function temple(folder: Instance)
-	local at = WorldShape.TEMPLE
+	local at = Realms.TEMPLE
 	local y = at.floor
 	Kit.drum(folder, "CourtBed", CFrame.new(at.x, y - 5, at.z), 4.6, 82, DUNE.dark, GROUND)
 	for band = 0, 4 do
@@ -347,12 +347,12 @@ function Dunes.build(root: Instance)
 		end
 	end
 	Props.barricade(folder, Kit.stand(-284, 296, 225, 0.4), 9)
-	Props.dummy(folder, CFrame.new(-318, WorldShape.TEMPLE.floor, 306))
-	Props.dummy(folder, CFrame.new(-304, WorldShape.TEMPLE.floor, 326) * CFrame.Angles(0, 1.6, 0))
+	Props.dummy(folder, CFrame.new(-318, Realms.TEMPLE.floor, 306))
+	Props.dummy(folder, CFrame.new(-304, Realms.TEMPLE.floor, 326) * CFrame.Angles(0, 1.6, 0))
 	for i = 0, 17 do
 		local angle, out = i * 2.4, 52 + i * 3.6
 		local x, z = -330 + math.cos(angle) * out, 330 + math.sin(angle) * out
-		if WorldShape.isOpenGround(x, z, 2) then
+		if Kit.open(x, z, 2) then
 			if i % 3 == 0 then
 				Flora.shrub(folder, x, z, Kit.random(2.6, 4), Flora.DRY)
 			else

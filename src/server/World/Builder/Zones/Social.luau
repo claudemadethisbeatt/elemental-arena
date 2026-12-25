@@ -195,14 +195,23 @@ local function tablet(parent: Instance, frame: CFrame, text: string)
 	Interactives.engrave(slab, "Lore", text, Color3.fromRGB(214, 200, 170))
 end
 
-local function secrets(folder: Instance)
+-- Each of these is found in a realm, and set down there in that realm's own drawing (Kit.within).
+local SECRETS: { [string]: (folder: Instance) -> () } = {}
+
+function SECRETS.Frost(folder: Instance)
+	tablet(folder, Kit.stand(236, -300, 40), "The lake froze the night\nthe gate was closed.")
+end
+
+function SECRETS.Dunes(folder: Instance)
+	tablet(folder, Kit.stand(-250, 210, 80), "Leave the low sun\nto those who guard it.")
+end
+
+function SECRETS.Skybreak(folder: Instance)
 	tablet(
 		folder,
 		Kit.stand(-24, -214, 160),
 		"Four came to the seal.\nNone of them asked who made it."
 	)
-	tablet(folder, Kit.stand(236, -300, 40), "The lake froze the night\nthe gate was closed.")
-	tablet(folder, Kit.stand(-250, 210, 80), "Leave the low sun\nto those who guard it.")
 
 	-- a very small training dummy, asleep on a ledge of the second cliff
 	local bed = CFrame.new(-31, 59.3, -244) * CFrame.Angles(0, 0.6, 0)
@@ -213,7 +222,9 @@ local function secrets(folder: Instance)
 		box(chibi, "ClosedEye", bed, side * 0.26, 1.12, -1.62, 0.24, 0.06, 0.1, SKIN.woodDark, TRIM)
 	end
 	box(chibi, "Pillow", bed, 0, 0.12, -1.3, 1.8, 0.4, 1, SKIN.paper)
+end
 
+function SECRETS.Cascades(folder: Instance)
 	-- a rune behind the water of the lowest fall
 	local rune = CFrame.new(251.6, 13.4, -4) * CFrame.Angles(0, -math.pi / 2, 0)
 	local sign = secret(folder, "Rune", rune)
@@ -233,7 +244,9 @@ local function secrets(folder: Instance)
 			TRIM
 		)
 	end
+end
 
+function SECRETS.Caldera(folder: Instance)
 	-- a bench beside a crack that is, by all appearances, on fire
 	local bench = Kit.stand(-176, 34, 200)
 	local fine = secret(folder, "Fine", bench)
@@ -262,21 +275,28 @@ end
 
 function Social.build(root: Instance)
 	local folder = Kit.folder(root, "ShrineLife")
-	Social.pad(folder, inward(37, 84.6, 3.06))
-	Social.pad(folder, inward(53, 84.6, 3.06))
-	board(folder, inward(45, 88, 3))
+	Social.pad(folder, inward(37, 84.6, 0.06))
+	Social.pad(folder, inward(53, 84.6, 0.06))
+	board(folder, inward(45, 88, 0))
 	Social.sparRing(folder, polar(135, 28, 0))
 	Social.sparRing(folder, polar(315, 28, 0))
-	Social.dojo(folder, inward(212, 84.8, 3.04))
-	Social.gong(folder, inward(135, 87.4, 3))
+	Social.dojo(folder, inward(212, 84.8, 0.04))
+	Social.gong(folder, inward(135, 87.4, 0))
 	Social.bell(folder, polar(248, 34, 17))
 	for i = 0, 23 do
-		mark(folder, "Path", "ValleyPath", polar(i * 15 + 4, 82.4, 3.1), i + 1)
+		mark(folder, "Path", "ValleyPath", polar(i * 15 + 4, 82.4, 0.1), i + 1)
 	end
-	for i, spot in { { 45, 118, 21 }, { 160, 112, 14 }, { 225, 118, 21 }, { 315, 118, 21 } } do
+	-- on two of the gates and on both pavilions
+	for i, spot in
+		{ { 0, 109.4, 16.3 }, { 66, 119, 10.3 }, { 180, 109.4, 16.3 }, { 204, 119, 10.3 } }
+	do
 		mark(folder, "Perch", "ValleyPerch", polar(spot[1], spot[2], spot[3]), i)
 	end
-	secrets(folder)
+	for _, realm in { "Skybreak", "Frost", "Dunes", "Cascades", "Caldera" } do
+		Kit.within(realm, function()
+			SECRETS[realm](folder)
+		end)
+	end
 end
 
 return Social

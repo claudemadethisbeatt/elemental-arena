@@ -12,7 +12,7 @@ local Flora = require("../Flora")
 local Interactives = require("../Interactives")
 local Kit = require("../Kit")
 local Props = require("../Props")
-local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
+local Realms = require(ReplicatedStorage.Shared.World.Realms)
 
 local SKIN = Kit.SKIN
 local SHRINE = Architecture.SHRINE
@@ -21,7 +21,7 @@ local Mere = {}
 
 function Mere.build(root: Instance)
 	local folder = Kit.folder(root, "Mirrormere")
-	local isle = WorldShape.ISLES[1]
+	local isle = Realms.ISLES[1]
 	local middle = CFrame.new(isle.x, isle.top, isle.z)
 	Buildings.pagoda(folder, middle, 18, 5, SKIN.roofTeal, true)
 	Interactives.beacon(
@@ -60,7 +60,7 @@ function Mere.build(root: Instance)
 		{ width = 19, height = 22, crest = SKIN.spiritGlow }
 	)
 	-- the islet nobody has built a bridge to
-	local far = WorldShape.ISLES[2]
+	local far = Realms.ISLES[2]
 	Interactives.beacon(
 		folder,
 		"HeronIslet",
@@ -115,7 +115,7 @@ function Mere.build(root: Instance)
 		local angle = i * 0.1745 + Kit.random(-0.06, 0.06)
 		local out = 65 + Kit.random(0, 5)
 		local x, z = 486 + math.cos(angle) * out, math.sin(angle) * out
-		if WorldShape.isOpenGround(x, z, 2) then
+		if Kit.open(x, z, 2) then
 			Flora.grass(folder, x, z, Kit.random(3, 5), Flora.FEN)
 		end
 	end

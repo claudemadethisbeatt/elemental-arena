@@ -11,7 +11,7 @@ local Flora = require("../Flora")
 local Interactives = require("../Interactives")
 local Kit = require("../Kit")
 local Props = require("../Props")
-local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
+local Realms = require(ReplicatedStorage.Shared.World.Realms)
 
 local SKIN = Kit.SKIN
 local FORGE = Architecture.FORGE
@@ -60,7 +60,7 @@ end
 
 function Flats.build(root: Instance)
 	local folder = Kit.folder(root, "GlassFlats")
-	local crater = WorldShape.CRATER
+	local crater = Realms.CRATER
 	local middle = CFrame.new(crater.x, crater.floor, crater.z)
 
 	-- the floor of the crater: a wide fighting ring fused flat
@@ -157,7 +157,7 @@ function Flats.build(root: Instance)
 	for i = 0, 17 do
 		local angle, out = i * 2.399, 72 + i * 2.6
 		local x, z = crater.x + math.cos(angle) * out * 0.72, math.sin(angle) * out
-		if WorldShape.isOpenGround(x, z, 3) then
+		if Kit.open(x, z, 3) then
 			Flora.shrub(folder, x, z, Kit.random(2.4, 4), Flora.CHARRED)
 		end
 	end

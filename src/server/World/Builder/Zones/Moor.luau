@@ -12,7 +12,7 @@ local Flora = require("../Flora")
 local Interactives = require("../Interactives")
 local Kit = require("../Kit")
 local Props = require("../Props")
-local WorldShape = require(ReplicatedStorage.Shared.World.WorldShape)
+local Realms = require(ReplicatedStorage.Shared.World.Realms)
 
 local SKIN = Kit.SKIN
 local CLIFF = Architecture.CLIFF
@@ -24,7 +24,7 @@ local Moor = {}
 
 -- The stones stand in pairs under a lintel, except where the ring road passes through (east and west).
 local function stoneRing(folder: Instance)
-	local ring = WorldShape.STONE_RING
+	local ring = Realms.STONE_RING
 	local middle = CFrame.new(ring.x, ring.top, ring.z)
 	Kit.drum(folder, "RingHeart", middle * CFrame.new(0, -0.7, 0), 0.76, 9, SKIN.stoneLight, GROUND)
 	Kit.ring(folder, "RingFlag", {
@@ -77,12 +77,7 @@ local function stoneRing(folder: Instance)
 end
 
 -- Pieces of the high road, hanging between two tors: short leaps, each a little higher than the last.
-local function highRoad(
-	folder: Instance,
-	from: WorldShape.Mound,
-	to: WorldShape.Mound,
-	spans: number
-)
+local function highRoad(folder: Instance, from: Realms.Mound, to: Realms.Mound, spans: number)
 	local a = Vector3.new(from.x, from.top, from.z)
 	local b = Vector3.new(to.x, to.top, to.z)
 	local flat = Vector3.new(b.X - a.X, 0, b.Z - a.Z)
@@ -101,7 +96,7 @@ end
 
 function Moor.build(root: Instance)
 	local folder = Kit.folder(root, "GalewatchMoor")
-	local tors = WorldShape.TORS
+	local tors = Realms.TORS
 	stoneRing(folder)
 	highRoad(folder, tors[1], tors[3], 4)
 	highRoad(folder, tors[3], tors[2], 3)
@@ -178,12 +173,12 @@ function Moor.build(root: Instance)
 	Props.boulder(folder, Kit.stand(44, -520, 40, 0.8), 6, SKIN.rock)
 	Props.boulder(folder, Kit.stand(118, -500, 10, 0.8), 6.5, SKIN.rock)
 	Props.pillar(folder, Kit.stand(-34, -452, 0, 0.3), 8, 2.4, CLIFF)
-	Props.dummy(folder, CFrame.new(10, WorldShape.STONE_RING.top, -458))
+	Props.dummy(folder, CFrame.new(10, Realms.STONE_RING.top, -458))
 	local made, tries = 0, 0
 	while made < 46 and tries < 900 do
 		tries += 1
 		local x, z = Kit.random(-150, 150), Kit.random(-560, -412)
-		if WorldShape.realm(x, z) == "Moor" and WorldShape.isOpenGround(x, z, 3) then
+		if Kit.realm(x, z) == "Moor" and Kit.open(x, z, 3) then
 			made += 1
 			if made % 9 == 0 then
 				Flora.pine(folder, x, z, Kit.random(13, 19), 3, Flora.DRY)

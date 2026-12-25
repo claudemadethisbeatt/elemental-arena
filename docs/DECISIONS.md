@@ -791,3 +791,14 @@ Requested in writing by a human developer (last of eleven waves), on `overhaul/w
   heard, and one's own always is.
 - **Agent choices, to confirm or change:** the numbers of each family; that of more than three charges only the nearest hum; that wind and music step back for a greeting.
 - **Left open:** all of it is counted, none of it was heard. How it sounds only a person can say, and most cues still borrow a recording.
+
+
+### D-053 CI runs the tests in two parts side by side (2026-12-25)
+
+Requested by a human developer, on `go/ci-split-tests`. Nothing about the game changed.
+
+- **Why:** one job did everything one after the other and has a limit of 15 minutes. On a slow machine the tests alone took over 14, and runs without a single failure were cut off.
+- **Now** `static` (format, lint, types, build) and the two parts of `tests` run at the same time, each with the same limit of 15 minutes. `lune run test --part=1/2` deals the specs
+  out, longest first, so every spec is in exactly one part. `lune run check` on one's own machine still runs everything.
+- **The required job is still called `check`** (D-017). It runs last and always, and passes only when both others succeeded: failed, cancelled or skipped is a failure.
+- **For more room later:** add a number to the list `part` in `.github/workflows/ci.yml`. The number of parts follows from it.

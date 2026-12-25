@@ -3,6 +3,7 @@
 	Unit test runner. Usage (from the repo root): lune run test
 	Runs every tests/*.spec.luau. Each spec returns { [testName]: () -> () }; a test fails by erroring.
 	Name specs to run only those, or put ! before a name to leave it out: lune run test World, lune run test !World
+	--part=1/2 runs the first of two parts, for CI, which gives each part a machine of its own.
 	Several specs run side by side, each in a process of its own (--spec=<file>), one per processor: the
 	ones that start whole games would otherwise outlast CI's time limit on a single core. Those that look at the whole
 	built valley share one process (TOGETHER), because building it is most of what each of them takes.
@@ -15,6 +16,7 @@ local task = require("@lune/task")
 
 local SPEC_SUFFIX = ".spec.luau"
 local ONE_SPEC = "--spec="
+local PART = "^%-%-part=(%d+)/(%d+)$"
 -- shortcut: only Windows names its processor count in the environment; elsewhere 4, what CI's machine has.
 local WORKERS = tonumber(process.env.NUMBER_OF_PROCESSORS) or 4
 -- The specs that play whole fights take a minute and more each. Started first, they run beside the short ones; started in
@@ -36,6 +38,19 @@ local TOGETHER = { "WorldBuild", "Tours", "Places", "LivingWorld" }
 
 local passed, failed = 0, 0
 
+-- Which part of how many. Taken out of the arguments, so that what is left are names of specs.
+local part, parts = 1, 1
+local names: { string } = {}
+for _, argument in process.args do
+	if string.sub(argument, 1, #"--part") == "--part" then
+		local which, count = string.match(argument, PART)
+		part, parts = tonumber(which) or 0, tonumber(count) or 0
+		assert(part >= 1 and part <= parts, "a part is written --part=1/2, not " .. argument)
+	else
+		table.insert(names, argument)
+	end
+end
+
 local function runSpec(file: string)
 	local specName = string.sub(file, 1, -#".luau" - 1)
 	local loaded, suiteOrErr = pcall(require, "../tests/" .. specName)
@@ -44,12 +59,12 @@ local function runSpec(file: string)
 		print(string.format("FAIL  %s (could not load)\n      %s", file, tostring(suiteOrErr)))
 		return
 	end
-	local names = {}
+	local tests = {}
 	for name in suiteOrErr do
-		table.insert(names, name)
+		table.insert(tests, name)
 	end
-	table.sort(names)
-	for _, name in names do
+	table.sort(tests)
+	for _, name in tests do
 		local ok, err = pcall(suiteOrErr[name])
 		if ok then
 			passed += 1
@@ -89,7 +104,7 @@ end
 -- Whether the arguments ask for this spec: named by one (when any names are given) and excluded by none.
 local function wanted(file: string): boolean
 	local named, matched = false, false
-	for _, argument in process.args do
+	for _, argument in names do
 		if string.sub(argument, 1, 1) == "!" then
 			if string.find(file, string.sub(argument, 2), 1, true) then
 				return false
@@ -103,10 +118,10 @@ local function wanted(file: string): boolean
 end
 
 local files: { string } = {}
-local first = process.args[1]
+local first = names[1]
 local here = first ~= nil and string.sub(first, 1, #ONE_SPEC) == ONE_SPEC
 if here then
-	for _, argument in process.args do
+	for _, argument in names do
 		table.insert(files, string.sub(argument, #ONE_SPEC + 1))
 	end
 else
@@ -124,7 +139,7 @@ else
 	end)
 end
 
-if here or #files == 1 then
+if here or (#files == 1 and parts == 1) then
 	for _, file in files do
 		runSpec(file)
 	end
@@ -141,6 +156,14 @@ else
 			table.insert(groups, shared :: { string })
 		end
 	end
+	-- Dealt out like cards, longest first, so that each part gets its share of the long ones and every group is in one part.
+	local dealt = {}
+	for index, group in groups do
+		if (index - 1) % parts == part - 1 then
+			table.insert(dealt, group)
+		end
+	end
+	groups = dealt
 	local taken, finished = 0, 0
 	for _ = 1, math.min(WORKERS, #groups) do
 		task.spawn(function()

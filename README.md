@@ -31,7 +31,8 @@ documented exceptions. See [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMA
 | Unit tests only | `lune run test` |
 | Build a place file with the valley baked in (`build/place.rbxl`) | `lune run build` |
 
-CI runs `lune run check` and `lune run build` on every pull request and on pushes to `main`.
+CI runs the same checks and the build on every pull request and on pushes to `main`, with the unit tests in two parts side
+by side. The job `check` passes only when all of them did.
 
 ## Structure
 
